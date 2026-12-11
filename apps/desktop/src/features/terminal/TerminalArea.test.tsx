@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { getUiPreferences, setUiPreferences } from '@/app/uiPreferences';
 import { INITIAL_CHAT } from '@/features/claudeChat/chatModel';
 import { useChatStore } from '@/features/claudeChat/chatStore';
+import type { BackgroundTask } from '@/features/claudeChat/tasks/taskModel';
 import {
   type CloseAsk,
   type CloseOutcome,
@@ -98,6 +99,40 @@ describe('what became of a closed tab’s worktree', () => {
     expect(
       await screen.findByText('已保留 worktree fix-login，可以從 Worktree 清單接回。'),
     ).toBeInTheDocument();
+    unmount();
+  });
+});
+
+describe('the card’s bar', () => {
+  it('names the conversation and where it works, then its tools in a group of their own', async () => {
+    const first = useTerminalStore.getState().openTab(1, 'claude', FOLDER, { chat: true });
+    useTerminalStore.getState().updateTab(first, { phase: 'ready' });
+    const running = { id: 'task', state: 'running' } as BackgroundTask;
+    useChatStore.setState({
+      chats: {
+        [first]: {
+          ...INITIAL_CHAT,
+          phase: 'active',
+          pane: 'chat',
+          title: '修正登入錯誤',
+          tasks: [running, { ...running, id: 'other' }],
+        },
+      },
+    });
+    const { unmount } = renderWithProviders(<TerminalArea view={view} />);
+    const title = await screen.findByRole('heading', { level: 2, name: '修正登入錯誤' });
+    const heading = title.parentElement as HTMLElement;
+    expect(heading).toHaveClass('heading');
+    expect(within(heading).getByText('app')).toHaveClass('placeName');
+    const tasks = screen.getByRole('button', { name: '背景任務，2 個進行中' });
+    const trailing = tasks.closest('.trailing') as HTMLElement;
+    expect(trailing).not.toBeNull();
+    expect(trailing).toContainElement(screen.getByRole('radiogroup', { name: '顯示方式' }));
+    expect(trailing).not.toContainElement(heading);
+    expect(heading.parentElement).toBe(trailing.parentElement);
+    expect(
+      heading.compareDocumentPosition(trailing) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
     unmount();
   });
 });

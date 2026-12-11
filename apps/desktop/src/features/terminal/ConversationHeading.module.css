@@ -1,9 +1,18 @@
+/*
+ * One line: the title, then where it works. The place only joins the title's line when its icon
+ * and a few characters of its name fit beside the whole title; otherwise it wraps onto a second
+ * line that is clipped away, so it is never left as a lone icon and the title keeps the line.
+ */
 .heading {
   display: flex;
   flex: 1;
+  flex-wrap: wrap;
+  align-content: flex-start;
   align-items: center;
-  gap: 10px;
+  column-gap: 10px;
   min-width: 0;
+  height: 1lh;
+  overflow: clip;
 }
 
 .title {
@@ -17,21 +26,28 @@
   white-space: nowrap;
 }
 
-/* Where it works, quieter than the title; it gives way first when the bar is short. */
+/*
+ * Where it works, quieter than the title. It asks for its icon and about four CJK or eight Latin
+ * characters with the ellipsis (5em), never takes less, grows to its whole name when there is
+ * room, and never stretches past it.
+ */
 .place {
+  --place-icon: 12px;
+  --place-gap: 4px;
   display: inline-flex;
-  flex: 0 100 auto;
+  flex: 1 0 calc(var(--place-icon) + var(--place-gap) + 5em);
   align-items: center;
-  gap: 4px;
+  gap: var(--place-gap);
   min-width: 0;
+  max-width: max-content;
   font-size: 12px;
   color: var(--color-text-tertiary);
 }
 
 .place svg:global(.lucide) {
   flex: none;
-  width: 12px;
-  height: 12px;
+  width: var(--place-icon);
+  height: var(--place-icon);
 }
 
 .placeName {
@@ -39,10 +55,4 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-@container tab-card (max-width: 560px) {
-  .place {
-    display: none;
-  }
 }
