@@ -2,7 +2,8 @@
 //! `agy -p /usage --output-format json` asks Google with agy's own sign-in, which is never read
 //! here. It only runs on agy 1.1.11 and later: older print modes sent the unknown slash command
 //! to the model as a prompt, spending the user's quota. It runs in a new private folder whose
-//! `open` and `xdg-open` fail, so that a signed-out agy cannot open a browser to sign in.
+//! `open` and `xdg-open` fail; as that cannot stop every way to open a browser, a signed-out agy
+//! is never asked: only one a run showed signed in (`Team::may_ask_agy`).
 
 mod report;
 
@@ -51,7 +52,7 @@ struct Limits {
 }
 
 const LIMITS: Limits = Limits {
-    version: Duration::from_secs(3),
+    version: Duration::from_secs(10),
     version_output: 4 << 10,
     report: Duration::from_secs(100),
     report_output: 1 << 20,
@@ -113,7 +114,8 @@ async fn read_within(
     let (resolved, identity, folder) = tokio::task::spawn_blocking(move || prepare(&binary))
         .await
         .map_err(|_| Failure::Failed)??;
-    let env = environment(env, folder.path()).ok_or(Failure::Failed)?;
+    let env = environment(env, folder.path())
+        .ok_or_else(|| not_read("its folder's path is not text", Failure::Failed))?;
     let kept = versions
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
@@ -132,10 +134,12 @@ async fn read_within(
                 })
                 .await;
             // An answer that is no version, or none in time, is asked again next time.
-            let version = printed
-                .ok()
-                .and_then(|printed| parse_version(&printed.stdout))
-                .ok_or(Failure::Failed)?;
+            let printed = printed.map_err(|failure| {
+                tracing::info!(step = "version", ?failure, "agy's usage was not read");
+                Failure::Failed
+            })?;
+            let version = parse_version(&printed.stdout)
+                .ok_or_else(|| not_read("it printed no plain version", Failure::Failed))?;
             versions
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner)
@@ -144,7 +148,10 @@ async fn read_within(
         }
     };
     if version < MINIMUM {
-        return Err(Failure::Failed);
+        return Err(not_read(
+            "it is older than 1.1.11, which has no usage report",
+            Failure::Failed,
+        ));
     }
     let printed = computer
         .run(Run {
@@ -156,10 +163,18 @@ async fn read_within(
             max_stdout: limits.report_output,
         })
         .await
-        .map_err(|_| Failure::Failed)?;
+        .map_err(|failure| {
+            tracing::info!(step = "report", ?failure, "agy's usage was not read");
+            Failure::Failed
+        })?;
     let observed_at = Timestamp::now();
     let _ = tokio::task::spawn_blocking(move || drop(folder)).await;
-    let windows = parse_report(&printed.stdout).ok_or(Failure::Failed)?;
+    let windows = parse_report(&printed.stdout).ok_or_else(|| {
+        not_read(
+            "its report has no usage windows: signed out, or a format not known here",
+            Failure::Failed,
+        )
+    })?;
     Ok(Snapshot::new(
         TeamQuotaSource::AgentCommand,
         observed_at,
@@ -169,12 +184,19 @@ async fn read_within(
 
 /// The binary's identity and the run's private folder. Blocking.
 fn prepare(program: &Path) -> Result<(PathBuf, Identity, TempDir), Failure> {
-    let (resolved, identity) = identity(program).ok_or(Failure::Missing)?;
+    let (resolved, identity) = identity(program)
+        .ok_or_else(|| not_read("its program is gone or is not a file", Failure::Missing))?;
     let folder = private_folder().map_err(|error| {
         tracing::warn!(%error, "agy's usage report has no folder to run in");
         Failure::Failed
     })?;
     Ok((resolved, identity, folder))
+}
+
+/// Says in the log why agy's usage was not read, as no reading shows on its card then.
+fn not_read(reason: &str, failure: Failure) -> Failure {
+    tracing::info!(reason, "agy's usage was not read");
+    failure
 }
 
 /// Where `program` resolves to and what it is there, when it is a regular executable file.

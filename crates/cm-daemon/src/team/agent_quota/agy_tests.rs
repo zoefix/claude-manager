@@ -47,6 +47,35 @@ fn the_spec_example_gives_gemini_and_claude_gpt_weeks() {
     );
 }
 
+/// SKW10WSD: agy 1.5.29 on Windows reports a five-hour and a weekly window per group.
+#[test]
+fn five_hour_and_weekly_windows_both_read() {
+    let report = usage(json!([
+        {"name": "Gemini Models", "buckets": [
+            {"id": "gemini-5h", "window": "5h", "remaining_fraction": 0.75,
+             "reset_time": "2026-12-11T15:00:00Z"},
+            {"id": "gemini-weekly", "window": "weekly", "remaining_fraction": 0.5,
+             "reset_time": "2026-12-15T00:00:00Z"},
+        ]},
+    ]));
+    let windows = windows_of(&report).unwrap();
+    let shown: Vec<_> = windows
+        .iter()
+        .map(|window| (window.kind(), window.minutes, window.percent()))
+        .collect();
+    assert_eq!(
+        shown,
+        [
+            ("five_hour_gemini".to_owned(), Some(300), 25),
+            ("seven_day_gemini".to_owned(), Some(10_080), 50),
+        ]
+    );
+    assert_eq!(
+        windows[0].resets_at,
+        "2026-12-11T15:00:00Z".parse::<Timestamp>().ok()
+    );
+}
+
 #[test]
 fn camel_case_wins_over_snake_case_and_every_share_shape_reads() {
     let report = usage(json!([

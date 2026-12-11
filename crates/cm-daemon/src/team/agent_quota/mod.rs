@@ -255,18 +255,15 @@ impl Team {
         self.note_agent_sign_in(&TeamMemberRef::Agent(agent.to_owned()), false);
     }
 
-    /// Whether Antigravity's usage report may be asked of `agent`: on a Mac, once a run showed
-    /// it signed in. agy has no command that says so without signing in, and a signed-out agy
-    /// opens a sign-in page however it is shut in; on Windows it is not asked at all until that
-    /// is checked on a real computer.
+    /// Whether Antigravity's usage report may be asked of `agent`: once a run showed it signed
+    /// in. agy has no command that says so without signing in, and a signed-out agy opens a
+    /// sign-in page however it is shut in (on Windows through `start` or rundll32).
     fn may_ask_agy(&self, agent: &str) -> bool {
-        !cfg!(windows)
-            && self
-                .agent_quota
-                .signed_in
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .contains(agent)
+        self.agent_quota
+            .signed_in
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .contains(agent)
     }
 }
 
