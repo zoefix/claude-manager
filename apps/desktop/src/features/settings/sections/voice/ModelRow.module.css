@@ -1,0 +1,73 @@
+/* 「模型」: the list or the field, with the way to read the list again beside it. */
+
+.control {
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+  max-width: 100%;
+}
+
+/* Lines up with the field's box when the field grows a problem line under it. */
+.refresh {
+  flex: none;
+  margin-top: calc((var(--control) - var(--control-small)) / 2);
+}
+
+/* Model ids read as what they are: names to copy exactly. */
+.combo input {
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+}
+
+.combo input::placeholder {
+  font-family: var(--font-ui);
+  font-size: var(--text-body);
+}
+
+.id {
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.missing {
+  color: var(--color-text-secondary);
+}
+
+[data-focused] > * > .missing {
+  color: inherit;
+}
+
+.note {
+  color: var(--color-text-tertiary);
+}
+
+/* The reason, then the way to try again, on one line when it fits. */
+.problem {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.retry[data-variant] {
+  --_height: 22px;
+  --_padding: 0 6px;
+  font-weight: var(--weight-regular);
+  color: var(--color-link);
+}
+
+/* As the other inline links: the ring hugs the pill and stays off the reason beside it. */
+.retry[data-focus-visible] {
+  outline-offset: 0;
+}
+
+@container settings (width < 560px) {
+  .control {
+    width: 100%;
+  }
+
+  .control > :first-child {
+    flex: 1;
+    width: auto;
+  }
+}

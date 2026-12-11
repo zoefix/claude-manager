@@ -5,6 +5,7 @@ import {
   KeyRound,
   Link2,
   MessagesSquare,
+  Mic,
   Package,
   Palette,
   SlidersHorizontal,
@@ -32,12 +33,14 @@ import { ConversationsSettings } from './sections/ConversationsSettings';
 import { GeneralSettings } from './sections/GeneralSettings';
 import { SharePagesSettings } from './sections/SharePagesSettings';
 import { SshSettings } from './sections/SshSettings';
+import { VoiceSettings } from './sections/voice/VoiceSettings';
 
 type Hue = 'blue' | 'purple' | 'pink' | 'green' | 'orange' | 'teal' | 'graphite';
 
 const ICONS: Record<Exclude<SettingsSection, 'account'>, { icon: ReactNode; hue: Hue }> = {
   general: { icon: <SlidersHorizontal />, hue: 'graphite' },
   appearance: { icon: <Palette />, hue: 'blue' },
+  voice: { icon: <Mic />, hue: 'orange' },
   commands: { icon: <SquareTerminal />, hue: 'purple' },
   ssh: { icon: <KeyRound />, hue: 'teal' },
   phone: { icon: <Smartphone />, hue: 'blue' },
@@ -52,6 +55,7 @@ const CONTENT: Record<SettingsSection, () => ReactNode> = {
   account: AccountSettings,
   general: GeneralSettings,
   appearance: AppearanceSettings,
+  voice: VoiceSettings,
   commands: CommandsSettings,
   ssh: SshSettings,
   phone: PhoneRemoteSettings,

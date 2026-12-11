@@ -1,0 +1,279 @@
+/* 「設定 › 語音輸入」. Rows, groups and fields are the app's own; this lays out what is new. */
+
+/* A group with its 「進階」 disclosure right under it. */
+.section {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+
+/* The chevron lines up with the group's rounded edge, as a group title does. */
+.advanced {
+  margin-inline-start: 2px;
+}
+
+/*
+ * The open panel clips what it holds; it reaches out far enough that the group's own shadow
+ * isn't cut into a hard edge, and lets clicks through where it only holds that room.
+ */
+.advanced > :last-child {
+  margin: 0 -28px -28px;
+  padding: 0 28px 28px;
+  pointer-events: none;
+}
+
+.advanced > :last-child > * {
+  pointer-events: auto;
+}
+
+.advancedGroup {
+  margin-inline-start: -2px;
+}
+
+/* Trailing fields share one width, so their edges line up down the page. */
+.control {
+  width: 260px;
+  max-width: 100%;
+}
+
+.narrow {
+  width: 168px;
+  max-width: 100%;
+}
+
+/*
+ * Rows whose control can grow a problem line keep the label level with the field, not centered
+ * on field and problem together.
+ */
+.fieldRow[data-layout] {
+  align-items: flex-start;
+}
+
+.fieldRow[data-layout] > :first-child {
+  padding-top: calc((var(--control) - var(--leading-body)) / 2);
+}
+
+/* A status in words, with a dot that agrees; color only for the state itself. */
+.state {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-tertiary);
+  animation: var(--motion-fade-in);
+}
+
+.state[data-tone="ok"] {
+  color: var(--color-ok);
+}
+
+.state[data-tone="warn"] {
+  color: var(--color-warn);
+}
+
+.state[data-tone="danger"] {
+  color: var(--color-danger);
+}
+
+.state > :global(span:last-child) {
+  min-width: 0;
+}
+
+.fix {
+  animation: var(--motion-fade-in);
+}
+
+/* Words in an empty monospaced field read as words, not as a value to copy. */
+.wordsPlaceholder input::placeholder {
+  font-family: var(--font-ui);
+  font-size: var(--text-body);
+}
+
+/* Stands in for a value still being read, the size of a small button. */
+.placeholder {
+  display: block;
+  width: 72px;
+  height: 10px;
+  border-radius: var(--radius-control);
+  background: var(--color-control);
+  animation: var(--motion-breathe);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .placeholder {
+    animation: none;
+  }
+}
+
+/* Quiet links under a row's label, such as 「還原預設」. */
+.links {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 4px;
+  margin-inline-start: -8px;
+}
+
+.links > button[data-variant] {
+  --_height: 22px;
+  --_padding: 0 8px;
+  font-weight: var(--weight-regular);
+  color: var(--color-link);
+}
+
+/* A key being typed in: the field, then its buttons, wrapping under it when space is short. */
+.keyEntry {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: flex-end;
+  gap: 8px;
+  max-width: 100%;
+}
+
+.keyField {
+  width: 220px;
+  max-width: 100%;
+}
+
+.keyActions {
+  display: flex;
+  gap: 6px;
+  padding-top: calc((var(--control) - var(--control-small)) / 2);
+}
+
+/* The recorder lines up with the fields under it when the row stacks. */
+.recorder {
+  max-width: 100%;
+}
+
+/* A row's state, then a line that helps with it. */
+.lines {
+  display: grid;
+  gap: 2px;
+}
+
+/* Where to get something, with the link that opens it in the browser. */
+.hint {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  /* A link wrapped under the words keeps its focus ring off them. */
+  gap: 4px 6px;
+}
+
+/*
+ * Inline links among lines of text (also 「還原預設」 and the model list's 「重試」): the
+ * keyboard focus ring hugs the pill, and the spacing around keeps it off the words.
+ */
+.hint > button[data-focus-visible],
+.links > button[data-focus-visible] {
+  outline-offset: 0;
+}
+
+.externalLink[data-variant] {
+  --_height: 22px;
+  --_padding: 0 6px;
+  gap: 4px;
+  margin-inline-start: -6px;
+  font-weight: var(--weight-regular);
+  color: var(--color-link);
+}
+
+/* The words and the external-link icon after them, on one line. */
+.externalLink > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.externalLink svg:global(.lucide) {
+  flex: none;
+  width: 13px;
+  height: 13px;
+  margin: 0;
+}
+
+/* A choice whose words can run long: as wide as a field at most. */
+.resource {
+  max-width: 260px;
+}
+
+.mono {
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+/* A test's outcome: the line with its dot, then what came back. */
+.result {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.sample {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--color-text-tertiary);
+}
+
+/* A stacked row's label with a counter at its end. */
+.stackedLabel {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.counter {
+  font-size: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-tertiary);
+}
+
+.counter[data-over] {
+  color: var(--color-danger);
+}
+
+.wide {
+  width: 100%;
+}
+
+.slider {
+  width: 220px;
+  max-width: 100%;
+}
+
+/* Narrow windows: a trailing field takes the row's width under its label. */
+@container settings (width < 560px) {
+  .fieldRow[data-layout="inline"] {
+    flex-wrap: wrap;
+  }
+
+  .fieldRow[data-layout="inline"] > :last-child {
+    flex: 1 1 100%;
+    justify-content: stretch;
+  }
+
+  .fieldRow[data-layout="inline"] .control,
+  .fieldRow[data-layout="inline"] .keyEntry,
+  .fieldRow[data-layout="inline"] .recorder,
+  .fieldRow[data-layout="inline"] .recorder > button {
+    width: 100%;
+  }
+
+  .keyEntry {
+    flex-wrap: nowrap;
+  }
+
+  .keyField {
+    flex: 1;
+    width: auto;
+  }
+
+  .fieldRow[data-layout] > :first-child {
+    padding-top: 0;
+  }
+}

@@ -5,6 +5,7 @@
       "account": "メンバーシップ",
       "general": "一般",
       "appearance": "外観",
+      "voice": "音声入力",
       "commands": "ターミナルコマンド",
       "ssh": "SSH アクセス",
       "phone": "スマートフォン",
@@ -83,6 +84,237 @@
         "fitCenter": "中央に表示",
         "readable": "パネルは画像の明るさに合わせて自動で調整され、文字はいつも読みやすく保たれます。",
         "heldBack": "「透明度を下げる」または「コントラストを上げる」がオンのときは、壁紙を表示しません。"
+      }
+    },
+    "voice": {
+      "enabled": "音声入力",
+      "enabledNote": "ショートカットを押して話すと、整えた文章をカーソル位置に入力します",
+      "hotkeyState": {
+        "active": "{hotkey} を押して話し始めます",
+        "needsAccessibility": "ショートカットには「アクセシビリティ」の許可が必要です",
+        "invalid": "このショートカットは使えません。別のキーにしてください",
+        "failed": "システムがショートカットを有効にしませんでした。別のキーで試してください"
+      },
+      "advanced": "詳細設定",
+      "access": {
+        "title": "権限",
+        "microphone": "マイク",
+        "accessibility": "アクセシビリティ",
+        "grant": "許可する",
+        "openSettings": "システム設定を開く",
+        "loadFailed": "権限の状態を読み取れません",
+        "accessibilityMissing": "未許可。ショートカットと貼り付けに必要です",
+        "microphoneStates": {
+          "granted": "許可済み",
+          "notDetermined": "まだ許可していません",
+          "denied": "拒否されています",
+          "restricted": "システムで制限されています",
+          "unknown": "確認できません"
+        },
+        "windows": {
+          "openSettings": "Windows の設定を開く"
+        }
+      },
+      "hotkey": {
+        "title": "ショートカット",
+        "key": "キー",
+        "recorderLabel": "ショートカット：{keys}。押してから新しいショートカットを入力します",
+        "prompt": "新しいショートカットを押してください",
+        "cancelHint": "Esc でキャンセル",
+        "restore": "デフォルトに戻す",
+        "useFn": "fn キーを使う",
+        "saved": "ショートカットを {keys} に変更しました",
+        "problems": {
+          "needsKey": "通常のキーも一緒に押してください（例：⌥ とスペース）",
+          "unsupported": "このキーはショートカットにできません",
+          "blocksTyping": "これでは文字が入力できなくなります。⌘、⌥、⌃ のいずれかを加えてください",
+          "windows": {
+            "needsKey": "通常のキーも一緒に押してください（例：Alt とスペース）",
+            "unsupported": "このキーはショートカットにできません",
+            "blocksTyping": "これでは文字が入力できなくなります。Ctrl、Alt、Win のいずれかを加えてください"
+          }
+        },
+        "mode": "モード",
+        "modes": {
+          "auto": "自動",
+          "autoNote": "短く押すと切り替え、長押しで話す",
+          "toggle": "切り替え",
+          "toggleNote": "押すと開始、もう一度押すと終了",
+          "hold": "押している間",
+          "holdNote": "押している間だけ録音し、離すと終了"
+        }
+      },
+      "asr": {
+        "title": "音声認識（Volcengine）",
+        "apiKey": "API Key",
+        "keyHint": "Volcengine コンソールで API Key を作成し、ここに貼り付けます",
+        "openConsole": "Volcengine コンソールを開く",
+        "openConsoleLabel": "Volcengine コンソールを開く（ブラウザで開きます）",
+        "resourceId": "リソース ID",
+        "resources": {
+          "seedDuration": "Doubao ストリーミング音声認識 2.0（時間課金）",
+          "seedConcurrent": "Doubao ストリーミング音声認識 2.0（同時接続課金）",
+          "bigDuration": "Doubao ストリーミング音声認識 1.0（時間課金）",
+          "bigConcurrent": "Doubao ストリーミング音声認識 1.0（同時接続課金）",
+          "custom": "カスタム：{id}"
+        },
+        "endpoint": "サービスのアドレス"
+      },
+      "llm": {
+        "title": "整形（言語モデル）",
+        "protocol": "プロトコル",
+        "openai": "OpenAI 互換",
+        "anthropic": "Anthropic",
+        "baseUrl": "サービスのアドレス",
+        "presets": "よく使うサービス",
+        "presetNames": {
+          "ark": "Volcengine Ark",
+          "openai": "OpenAI",
+          "deepseek": "DeepSeek",
+          "openrouter": "OpenRouter",
+          "anthropic": "Anthropic"
+        },
+        "apiKey": "API キー",
+        "model": "モデル",
+        "modelExample": "例：{model}",
+        "modelPlaceholder": "モデル名",
+        "temperature": "温度",
+        "maxTokens": "最大出力トークン数",
+        "timeout": "応答の待ち時間",
+        "timeoutNote": "超えると認識結果をそのまま入力します"
+      },
+      "models": {
+        "placeholder": "モデルを選択",
+        "refresh": "モデル一覧を再読み込み",
+        "loading": "モデル一覧を読み込み中…",
+        "failed": "モデル一覧を読み込めません：{reason}",
+        "manualNote": "このサービスはモデル一覧を提供していません。モデル名を入力してください（Volcengine Ark では推論エンドポイント ID）",
+        "missing": "現在：{id}（一覧にありません）",
+        "empty": "このサービスには使えるモデルがありません"
+      },
+      "key": {
+        "set": "設定済み",
+        "placeholder": "キーを貼り付け",
+        "save": "保存",
+        "replace": "変更",
+        "remove": "削除",
+        "removeTitle": "「{name}」を削除しますか？",
+        "removeBody": "キーはキーチェーンから削除されます。再び使うには、もう一度貼り付けてください。",
+        "saved": "「{name}」を保存しました",
+        "removed": "「{name}」を削除しました",
+        "problems": {
+          "required": "キーを貼り付けてください",
+          "tooLong": "キーが長すぎます",
+          "spaces": "キーに空白は使えません"
+        },
+        "windows": {
+          "removeBody": "キーは資格情報マネージャーから削除されます。再び使うには、もう一度貼り付けてください。"
+        }
+      },
+      "test": {
+        "label": "接続",
+        "run": "接続をテスト",
+        "again": "もう一度テスト",
+        "never": "まだテストしていません",
+        "running": "テスト中…",
+        "ok": "利用できます · {time}",
+        "needsKey": "先にキーを設定してください",
+        "needsModel": "先にモデルを入力してください"
+      },
+      "problems": {
+        "tooLong": "{max} 文字までです",
+        "spaces": "空白は使えません",
+        "addressHttp": "完全なアドレスを入力してください（例：https://api.example.com/v1）",
+        "insecureHttp": "http:// はこのコンピュータ上のサービスにだけ使えます",
+        "addressWs": "完全なアドレスを入力してください（例：wss://example.com/api）",
+        "insecureWs": "ws:// はこのコンピュータ上のサービスにだけ使えます"
+      },
+      "glossary": {
+        "title": "用語集",
+        "label": "固有名詞",
+        "note": "1 行に 1 つ。認識と整形でこの表記を守ります",
+        "count": "{count}／{max}",
+        "placeholder": "Claude Manager\nTauri\nVolcengine",
+        "problems": {
+          "tooMany": "{max} 個までです（現在 {count} 個）",
+          "tooLong": "{line} 行目が {max} 文字を超えています",
+          "characters": "{line} 行目に使えない文字があります"
+        }
+      },
+      "styles": {
+        "title": "スタイル",
+        "names": {
+          "prompt": "コーディング用プロンプト",
+          "light": "軽い整形",
+          "raw": "原文のまま"
+        },
+        "rawNote": "言語モデルを使わず、認識結果をそのまま入力します",
+        "active": "使用中",
+        "use": "使用",
+        "useLabel": "「{name}」を使用",
+        "nowActive": "「{name}」を使用します",
+        "more": "「{name}」のその他の操作",
+        "add": "スタイルを追加",
+        "duplicate": "複製",
+        "delete": "削除",
+        "deleteEllipsis": "削除…",
+        "restore": "デフォルトに戻す",
+        "copyName": "{name}（コピー）",
+        "newName": "新しいスタイル",
+        "name": "名前",
+        "prompt": "プロンプト",
+        "promptPlaceholder": "話した内容をどう整えるかを書きます。例：箇条書きにして、丁寧な口調にする。",
+        "promptCount": "{count}／{max}",
+        "limit": "{max} 個までです",
+        "deleteTitle": "「{name}」を削除しますか？",
+        "deleted": "「{name}」を削除しました",
+        "restored": "「{name}」を元に戻しました",
+        "problems": {
+          "name": {
+            "required": "名前を入力してください",
+            "tooLong": "名前は {max} 文字までです",
+            "characters": "名前に使えない文字があります"
+          },
+          "prompt": {
+            "tooLong": "プロンプトは {max} 文字までです",
+            "characters": "プロンプトに使えない文字があります"
+          }
+        }
+      },
+      "try": {
+        "title": "試してみる",
+        "style": "スタイル",
+        "sample": "サンプル",
+        "samplePlaceholder": "話すような文章を入力または貼り付けます。例：えーと このバグを見てほしい",
+        "run": "整形",
+        "timing": "{style} · 整形 {time}",
+        "raw": "「原文のまま」は整形しません",
+        "notPolished": "未整形：{reason}",
+        "tooLong": "テキストが長すぎます",
+        "copy": "結果をコピー"
+      },
+      "polishErrors": {
+        "notConfigured": "モデルまたはキーが未設定です",
+        "keychainFailed": "キーを読み取れません",
+        "authFailed": "サービスがキーを受け付けません",
+        "quotaExceeded": "クォータまたは残高が不足しています",
+        "unreachable": "サービスに接続できません",
+        "timeout": "サービスの応答が遅すぎます",
+        "serviceFailed": "サービスがエラーを返しました",
+        "emptyOutput": "モデルから使える結果が返りませんでした"
+      },
+      "output": {
+        "title": "出力",
+        "language": "出力言語",
+        "languageApp": "アプリの言語に合わせる",
+        "restoreClipboard": "貼り付け後にクリップボードを元に戻す",
+        "sounds": "開始と終了時に効果音を鳴らす",
+        "showCapsule": "他のアプリで話すときに状態カプセルを表示",
+        "proxy": "プロキシ",
+        "proxyNote": "認識と整形のサービスへの接続方法",
+        "proxyDirect": "使用しない",
+        "proxySystem": "システムのプロキシ",
+        "proxyMissing": "削除されたプロキシ"
       }
     },
     "commands": {

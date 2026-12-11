@@ -5,6 +5,7 @@
       "account": "会员",
       "general": "通用",
       "appearance": "外观",
+      "voice": "语音输入",
       "commands": "终端命令",
       "ssh": "SSH 连接",
       "phone": "手机",
@@ -83,6 +84,237 @@
         "fitCenter": "居中",
         "readable": "面板会根据图片明暗自动调整，文字始终清晰。",
         "heldBack": "开启“降低透明度”或“增强对比度”时，不显示壁纸。"
+      }
+    },
+    "voice": {
+      "enabled": "语音输入",
+      "enabledNote": "按快捷键说话，整理成文字填到光标处",
+      "hotkeyState": {
+        "active": "按 {hotkey} 开始说话",
+        "needsAccessibility": "快捷键需要先允许“辅助功能”",
+        "invalid": "这个快捷键无法使用，请换一个",
+        "failed": "系统没有让快捷键生效，请换一个再试"
+      },
+      "advanced": "高级",
+      "access": {
+        "title": "权限",
+        "microphone": "麦克风",
+        "accessibility": "辅助功能",
+        "grant": "授权",
+        "openSettings": "打开系统设置",
+        "loadFailed": "无法读取权限状态",
+        "accessibilityMissing": "尚未允许，快捷键和粘贴需要它",
+        "microphoneStates": {
+          "granted": "已允许",
+          "notDetermined": "尚未授权",
+          "denied": "已拒绝",
+          "restricted": "受系统限制",
+          "unknown": "无法确定"
+        },
+        "windows": {
+          "openSettings": "打开 Windows 设置"
+        }
+      },
+      "hotkey": {
+        "title": "快捷键",
+        "key": "按键",
+        "recorderLabel": "快捷键：{keys}。点按后按下新的快捷键",
+        "prompt": "按下新的快捷键",
+        "cancelHint": "Esc 取消",
+        "restore": "恢复默认",
+        "useFn": "改用 fn 键",
+        "saved": "快捷键已改为 {keys}",
+        "problems": {
+          "needsKey": "组合键还需要一个普通按键，例如 ⌥ 加空格键",
+          "unsupported": "这个键不能用作快捷键",
+          "blocksTyping": "这样会挡住打字，请加上 ⌘、⌥ 或 ⌃",
+          "windows": {
+            "needsKey": "组合键还需要一个普通按键，例如 Alt 加空格键",
+            "unsupported": "这个键不能用作快捷键",
+            "blocksTyping": "这样会挡住打字，请加上 Ctrl、Alt 或 Win"
+          }
+        },
+        "mode": "模式",
+        "modes": {
+          "auto": "自动",
+          "autoNote": "轻按切换，按住说话",
+          "toggle": "切换",
+          "toggleNote": "按一下开始，再按一下结束",
+          "hold": "按住说话",
+          "holdNote": "按住时录音，松开就结束"
+        }
+      },
+      "asr": {
+        "title": "语音识别（火山引擎）",
+        "apiKey": "API Key",
+        "keyHint": "到火山引擎控制台创建 API Key，粘贴到这里",
+        "openConsole": "打开火山引擎控制台",
+        "openConsoleLabel": "打开火山引擎控制台（在浏览器中打开）",
+        "resourceId": "资源 ID",
+        "resources": {
+          "seedDuration": "豆包流式语音识别 2.0（小时版）",
+          "seedConcurrent": "豆包流式语音识别 2.0（并发版）",
+          "bigDuration": "豆包流式语音识别 1.0（小时版）",
+          "bigConcurrent": "豆包流式语音识别 1.0（并发版）",
+          "custom": "自定义：{id}"
+        },
+        "endpoint": "服务地址"
+      },
+      "llm": {
+        "title": "润色（语言模型）",
+        "protocol": "协议",
+        "openai": "OpenAI 兼容",
+        "anthropic": "Anthropic",
+        "baseUrl": "服务地址",
+        "presets": "常用服务",
+        "presetNames": {
+          "ark": "火山方舟",
+          "openai": "OpenAI",
+          "deepseek": "DeepSeek",
+          "openrouter": "OpenRouter",
+          "anthropic": "Anthropic"
+        },
+        "apiKey": "API 密钥",
+        "model": "模型",
+        "modelExample": "例如 {model}",
+        "modelPlaceholder": "模型名称",
+        "temperature": "温度",
+        "maxTokens": "最大输出 token 数",
+        "timeout": "等待响应",
+        "timeoutNote": "超时就填入识别原文"
+      },
+      "models": {
+        "placeholder": "选择模型",
+        "refresh": "重新读取模型列表",
+        "loading": "正在读取模型列表…",
+        "failed": "无法读取模型列表：{reason}",
+        "manualNote": "这个服务不提供模型列表，请手动输入模型名称（火山方舟可填推理接入点 ID）",
+        "missing": "当前：{id}（列表中没有）",
+        "empty": "这个服务没有列出可用的模型"
+      },
+      "key": {
+        "set": "已设置",
+        "placeholder": "粘贴密钥",
+        "save": "保存",
+        "replace": "更换",
+        "remove": "移除",
+        "removeTitle": "要移除“{name}”吗？",
+        "removeBody": "密钥会从钥匙串中删除，之后需要重新粘贴才能使用。",
+        "saved": "已保存“{name}”",
+        "removed": "已移除“{name}”",
+        "problems": {
+          "required": "请粘贴密钥",
+          "tooLong": "密钥太长了",
+          "spaces": "密钥不能包含空格"
+        },
+        "windows": {
+          "removeBody": "密钥会从凭据管理器中删除，之后需要重新粘贴才能使用。"
+        }
+      },
+      "test": {
+        "label": "连接",
+        "run": "测试连接",
+        "again": "重新测试",
+        "never": "还没有测试",
+        "running": "正在测试…",
+        "ok": "可以使用 · {time}",
+        "needsKey": "先设置密钥",
+        "needsModel": "先填写模型"
+      },
+      "problems": {
+        "tooLong": "最多 {max} 个字符",
+        "spaces": "不能有空格",
+        "addressHttp": "请输入完整地址，例如 https://api.example.com/v1",
+        "insecureHttp": "只有这台电脑上的服务可以用 http://",
+        "addressWs": "请输入完整地址，例如 wss://example.com/api",
+        "insecureWs": "只有这台电脑上的服务可以用 ws://"
+      },
+      "glossary": {
+        "title": "词汇表",
+        "label": "专有名词",
+        "note": "一行一个，识别和润色都按这样写",
+        "count": "{count}／{max}",
+        "placeholder": "Claude Manager\nTauri\n火山引擎",
+        "problems": {
+          "tooMany": "最多 {max} 个，现在有 {count} 个",
+          "tooLong": "第 {line} 行超过 {max} 个字",
+          "characters": "第 {line} 行有无法使用的字符"
+        }
+      },
+      "styles": {
+        "title": "风格",
+        "names": {
+          "prompt": "编程提示词",
+          "light": "轻度润色",
+          "raw": "原文"
+        },
+        "rawNote": "不经过语言模型，直接填入识别结果",
+        "active": "使用中",
+        "use": "使用",
+        "useLabel": "使用“{name}”",
+        "nowActive": "现在使用“{name}”",
+        "more": "“{name}”的更多操作",
+        "add": "新建风格",
+        "duplicate": "复制一份",
+        "delete": "删除",
+        "deleteEllipsis": "删除…",
+        "restore": "恢复默认",
+        "copyName": "{name}（副本）",
+        "newName": "新风格",
+        "name": "名称",
+        "prompt": "提示词",
+        "promptPlaceholder": "写下这个风格要怎样整理说出来的话，例如：写成列表，语气正式。",
+        "promptCount": "{count}／{max}",
+        "limit": "最多 {max} 种风格",
+        "deleteTitle": "要删除“{name}”吗？",
+        "deleted": "已删除“{name}”",
+        "restored": "已恢复“{name}”",
+        "problems": {
+          "name": {
+            "required": "请输入名称",
+            "tooLong": "名称最多 {max} 个字",
+            "characters": "名称有无法使用的字符"
+          },
+          "prompt": {
+            "tooLong": "提示词最多 {max} 个字",
+            "characters": "提示词有无法使用的字符"
+          }
+        }
+      },
+      "try": {
+        "title": "试试看",
+        "style": "风格",
+        "sample": "示例文字",
+        "samplePlaceholder": "输入或粘贴一段像说话一样的文字，例如：嗯 帮我看一下这个 bug",
+        "run": "润色",
+        "timing": "{style} · 润色用了 {time}",
+        "raw": "“原文”不经过润色",
+        "notPolished": "未润色：{reason}",
+        "tooLong": "文字太长了",
+        "copy": "复制结果"
+      },
+      "polishErrors": {
+        "notConfigured": "还没设置好模型或密钥",
+        "keychainFailed": "读不到密钥",
+        "authFailed": "服务不接受这个密钥",
+        "quotaExceeded": "额度或余额用完了",
+        "unreachable": "连不上服务",
+        "timeout": "服务太久没有响应",
+        "serviceFailed": "服务返回了错误",
+        "emptyOutput": "模型没有给出可用的结果"
+      },
+      "output": {
+        "title": "输出",
+        "language": "输出语言",
+        "languageApp": "跟随 App 语言",
+        "restoreClipboard": "粘贴后恢复剪贴板",
+        "sounds": "开始和结束时播放提示音",
+        "showCapsule": "在其他 App 中说话时显示状态胶囊",
+        "proxy": "代理服务器",
+        "proxyNote": "连接识别和润色服务的方式",
+        "proxyDirect": "不使用",
+        "proxySystem": "使用系统代理",
+        "proxyMissing": "已删除的代理服务器"
       }
     },
     "commands": {

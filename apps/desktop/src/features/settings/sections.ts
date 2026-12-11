@@ -3,6 +3,7 @@ export const SETTINGS_SECTIONS = [
   'account',
   'general',
   'appearance',
+  'voice',
   'commands',
   'ssh',
   'phone',
