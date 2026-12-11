@@ -13,6 +13,9 @@ import { freeName } from '../lineup/model/names';
 import { PRESET_LOOK, type PresetId } from '../lineup/presets';
 import { workerOf } from '../model/workers';
 import { useWorkers } from '../useWorkers';
+import { cardsAfter, verifierBalance } from '../verify/balance';
+import { withVerifier } from '../verify/fields';
+import { VerifierHint } from '../verify/VerifierHint';
 import { existingOf, withCard, without, withSeats, withWorker } from './draft';
 import styles from './LineupCard.module.css';
 import { LineupLine } from './LineupLine';
@@ -75,7 +78,14 @@ export function LineupCard({
     line.current?.focus({ preventScroll: true });
   }, [isPending]);
 
-  const add = (preset: PresetId) => {
+  const balance = verifierBalance(
+    cardsAfter(
+      members,
+      draft.cards.map((card) => card.member),
+    ),
+  );
+
+  const add = (preset: PresetId, isVerifying = false) => {
     const used = draft.cards.map((card) => ({
       id: card.key,
       name: card.member.name,
@@ -87,17 +97,16 @@ export function LineupCard({
     const first = firstWorker(workers, [...members, ...used]);
     if (!first) return;
     const name = freeName(
-      t(`crewLineup.preset.${preset}.name`),
+      isVerifying ? t('crew.verify.card.mark') : t(`crewLineup.preset.${preset}.name`),
       [...members, ...used].map((each) => each.name),
     );
-    setDraft(
-      withCard(draft, {
-        name,
-        worker: first.worker,
-        avatar: { kind: 'icon', ...PRESET_LOOK[preset] },
-        seats: 1,
-      }),
-    );
+    const card = {
+      name,
+      worker: first.worker,
+      avatar: { kind: 'icon', ...PRESET_LOOK[preset] },
+      seats: 1,
+    } as const;
+    setDraft(withCard(draft, withVerifier(card, isVerifying)));
   };
 
   return (
@@ -158,6 +167,12 @@ export function LineupCard({
               );
             })}
           </ul>
+          {balance && (
+            <VerifierHint
+              balance={balance}
+              onAdd={isEditable ? () => add('review', true) : undefined}
+            />
+          )}
           {isEditable && (
             <div className={styles.actions}>
               <AddMember className={styles.add} onPick={add}>

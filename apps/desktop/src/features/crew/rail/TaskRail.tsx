@@ -1,11 +1,12 @@
 import { ListChecks, X } from 'lucide-react';
-import { type ReactNode, useCallback, useId, useMemo, useRef, useState } from 'react';
+import { type ReactNode, useCallback, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useCrewGoals, useCrewOpenTasks } from '@/ipc/crewQueries';
 import type { CrewGoal, CrewProject, CrewTask } from '@/ipc/types';
-import { useFormat, useNow } from '@/lib/useFormat';
+import { useNow } from '@/lib/useFormat';
 import { IconButton } from '@/ui/IconButton';
 import { SegmentedControl } from '@/ui/SegmentedControl';
+import { type TabPanel, tabPanelProps } from '../board/PanelTabs';
 import { requestLeadFocus } from '../chat/focusLead';
 import { type RailBy, railByMember, railOf } from '../model/rail';
 import { orderOf } from '../model/railList';
@@ -62,6 +63,8 @@ export function TaskRail({
   goal,
   scope,
   onScope,
+  tabs,
+  panel,
   openTask,
   revealTask,
   isDrawer,
@@ -73,6 +76,10 @@ export function TaskRail({
   goal: CrewGoal | undefined;
   scope: RailScope;
   onScope: (scope: RailScope) => void;
+  /** 「任務｜討論」, the column's title, with how many tasks the list shows. */
+  tabs: (count: number | null) => ReactNode;
+  /** What the list is as the shown tab's panel. */
+  panel: TabPanel;
   /** The task open in the middle. */
   openTask: string | undefined;
   /** The task whose row must be in sight, folded or not: the one shown or last shown. */
@@ -83,8 +90,6 @@ export function TaskRail({
   onClose: () => void;
 }) {
   const { t } = useTranslation();
-  const format = useFormat();
-  const titleId = useId();
   const now = useNow(30_000);
   const taskTime = useTaskTime();
   const context = useWordContext(project);
@@ -264,7 +269,7 @@ export function TaskRail({
   return (
     <aside
       className={styles.rail}
-      aria-labelledby={titleId}
+      aria-label={t('crew.rail.title')}
       data-picking={selection.isOn || undefined}
       onKeyDown={(event) => {
         if (isSearchKey(event)) {
@@ -279,13 +284,7 @@ export function TaskRail({
       }}
     >
       <div className={styles.head}>
-        <h2 id={titleId} className={styles.title}>
-          {t('crew.rail.title')}
-        </h2>
-        <span className={styles.count}>
-          <span aria-hidden="true">{tasks ? format.number(count) : '–'}</span>
-          {tasks && <span className="visually-hidden">{t('crew.rail.count', { count })}</span>}
-        </span>
+        {tabs(tasks ? count : null)}
         <SegmentedControl
           className={styles.scope}
           aria-label={t('crew.rail.scope')}
@@ -307,46 +306,48 @@ export function TaskRail({
           />
         )}
       </div>
-      {hasToolbar && (
-        <RailToolbar
-          view={view}
-          onView={(next) => {
-            setView(next);
-            rememberPlace(project.id, { view: next === 'member' ? 'member' : undefined });
-          }}
-          search={search}
-          onSearch={setSearch}
-          isPicking={selection.isOn}
-          onPicking={(isPicking) => (isPicking ? picking.start() : picking.stop())}
-          canPick={inView.length > 0}
-          pickRef={pickButton}
-        />
-      )}
-      {view === 'status' && members.length > 1 && !isShowingResults && (
-        <MemberChips
-          project={project}
-          members={members}
-          picked={member}
-          onPick={(next) => setPicked(next)}
-        />
-      )}
-      {tasks && <NeedsYouTray entries={tray.entries} setting={setting} />}
-      <UpdateStopped tasks={stoppedByUpdate} />
-      <div ref={scrollRef} className={styles.scroll}>
-        {body}
-      </div>
-      {selection.isOn && (
-        <div ref={bar} className={styles.barSlot}>
-          <BatchBar
-            project={project}
-            tasks={inView.filter((task) => selection.ids.has(task.id))}
-            hasAll={inView.every((task) => selection.ids.has(task.id))}
-            onSelectAll={selectAll}
-            onStop={picking.stop}
-            onDone={picking.drop}
+      <div className={styles.panel} {...tabPanelProps(panel)}>
+        {hasToolbar && (
+          <RailToolbar
+            view={view}
+            onView={(next) => {
+              setView(next);
+              rememberPlace(project.id, { view: next === 'member' ? 'member' : undefined });
+            }}
+            search={search}
+            onSearch={setSearch}
+            isPicking={selection.isOn}
+            onPicking={(isPicking) => (isPicking ? picking.start() : picking.stop())}
+            canPick={inView.length > 0}
+            pickRef={pickButton}
           />
+        )}
+        {view === 'status' && members.length > 1 && !isShowingResults && (
+          <MemberChips
+            project={project}
+            members={members}
+            picked={member}
+            onPick={(next) => setPicked(next)}
+          />
+        )}
+        {tasks && <NeedsYouTray entries={tray.entries} setting={setting} />}
+        <UpdateStopped tasks={stoppedByUpdate} />
+        <div ref={scrollRef} className={styles.scroll}>
+          {body}
         </div>
-      )}
+        {selection.isOn && (
+          <div ref={bar} className={styles.barSlot}>
+            <BatchBar
+              project={project}
+              tasks={inView.filter((task) => selection.ids.has(task.id))}
+              hasAll={inView.every((task) => selection.ids.has(task.id))}
+              onSelectAll={selectAll}
+              onStop={picking.stop}
+              onDone={picking.drop}
+            />
+          </div>
+        )}
+      </div>
     </aside>
   );
 }

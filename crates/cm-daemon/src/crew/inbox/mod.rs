@@ -94,6 +94,20 @@ impl Crew {
             due.projects
         };
         for project in projects {
+            // A goal counts what waits for the person, so a change of its inbox (a thread
+            // handed to the person or taken back, an ask, a lineup) is a change of the goal.
+            let goals: Vec<String> = {
+                let state = self.state();
+                state
+                    .goals
+                    .values()
+                    .filter(|goal| goal.project == project)
+                    .map(|goal| goal.id.clone())
+                    .collect()
+            };
+            for goal in goals {
+                self.publish_counts(&goal);
+            }
             let items = self.inbox_now(&project);
             let is_new = {
                 let mut told = lock(&self.inboxes.told);

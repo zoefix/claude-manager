@@ -37,6 +37,7 @@ impl Crew {
         let original = self.forkable(&params.task).await?;
         self.within_rate(&original.goal)?;
         let mut fork = self.fork_of(&original, params.member.as_deref())?;
+        fork.verification = self.verifier_of_fork(&fork, original.verification.as_ref());
         // Where its branch starts, once it is made.
         fork.base = self.work_taken_up(&original).await?;
         fork.id = self.new_task_id().await?;
@@ -155,6 +156,8 @@ impl Crew {
             review: None,
             standing: None,
             hand_in: None,
+            // Chosen once the fork is made (`verifier_of_fork`).
+            verification: None,
             live: Live::default(),
             ..original.clone()
         })

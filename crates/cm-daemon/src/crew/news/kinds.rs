@@ -5,6 +5,7 @@ use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
 use crate::crew::board::record::json;
+use crate::crew::threads::BoardNews;
 
 /// One thing to tell 駕駛員.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -210,6 +211,53 @@ pub(in crate::crew) enum News {
         /// One a line: where, and how much is free; names are data.
         disks: Vec<String>,
     },
+    /// The board (`docs/crew-board.md`): a question passed up to 駕駛員, which wakes it, or a
+    /// line that goes with its next news.
+    Board {
+        board: BoardNews,
+    },
+    /// Where a task's verification is (`docs/crew-board.md`〈驗證員〉); `passed` and `to_lead` wake
+    /// 駕駛員.
+    Verify {
+        task: String,
+        title: String,
+        /// The author's card.
+        member: String,
+        /// The verifier's card.
+        verifier: String,
+        step: VerifyStep,
+        /// 1 to 3.
+        #[serde(default)]
+        round: u32,
+        /// The verification review.
+        #[serde(default)]
+        review: Option<String>,
+    },
+    /// A task went turns without changing a file, committing or reporting.
+    NoProgress {
+        task: String,
+        title: String,
+        member: String,
+        turns: u32,
+        #[serde(default)]
+        last_tool: Option<String>,
+    },
+}
+
+/// How far a task's verification is, as 駕駛員 is told.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(in crate::crew) enum VerifyStep {
+    /// Its verifier started on it.
+    Started,
+    /// It waits for its verifier card's seat.
+    Waiting,
+    /// Its verifier said `ready`.
+    Passed,
+    /// Its verifier said `fix_then_merge`: the comments went back to its author.
+    SentBack,
+    /// Its rounds are used up: 駕駛員 judges it.
+    ToLead,
 }
 
 impl News {
@@ -237,6 +285,9 @@ impl News {
             Self::MovedIn { .. } => "moved_in",
             Self::Converted { .. } => "converted",
             Self::DisksLow { .. } => "disks_low",
+            Self::Board { .. } => "board",
+            Self::Verify { .. } => "verify",
+            Self::NoProgress { .. } => "no_progress",
         }
     }
 
@@ -250,8 +301,16 @@ impl News {
             | Self::HandInNote { task, .. }
             | Self::Silent { task, .. }
             | Self::Review { task, .. }
-            | Self::OutsideScope { task, .. } => Some(task),
+            | Self::OutsideScope { task, .. }
+            | Self::Verify { task, .. }
+            | Self::NoProgress { task, .. } => Some(task),
             Self::JobEnded { task, .. } => task.as_deref(),
+            Self::Board {
+                board:
+                    BoardNews::PassedUp { from, .. }
+                    | BoardNews::Warned { from, .. }
+                    | BoardNews::Answered { by: from, .. },
+            } => from.as_deref(),
             _ => None,
         }
     }
@@ -268,6 +327,9 @@ impl News {
                 | Self::Paused { .. }
                 | Self::JobEnded { .. }
                 | Self::Watch { .. }
+                | Self::Board {
+                    board: BoardNews::PassedUp { .. } | BoardNews::Answered { .. }
+                }
         )
     }
 

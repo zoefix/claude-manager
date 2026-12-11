@@ -5,6 +5,8 @@ import type { InfiniteData, QueryClient, QueryKey } from '@tanstack/react-query'
 import { removeBy, upsertBy } from './events';
 import { queryKeys } from './queryKeys';
 import type {
+  CrewBoard,
+  CrewBoardBudget,
   CrewGoal,
   CrewJob,
   CrewLineup,
@@ -12,6 +14,7 @@ import type {
   CrewTask,
   CrewTaskDetail,
   CrewTaskPage,
+  CrewThread,
   CrewWatch,
   DaemonEvent,
 } from './types';
@@ -27,7 +30,8 @@ export type CrewEventName =
   | 'crew.pauseState'
   | 'crew.watch'
   | 'crew.job'
-  | 'crew.inbox';
+  | 'crew.inbox'
+  | 'crew.board';
 
 export type CrewDaemonEvent = Extract<DaemonEvent, { event: CrewEventName }>;
 
@@ -54,6 +58,8 @@ const CREW_ROOTS: readonly QueryKey[] = [
   ['crewDashboard'],
   ['crewWorktrees'],
   ['crewTaskDiff'],
+  ['crewBoard'],
+  ['crewThread'],
 ];
 
 export function invalidateCrew(client: QueryClient): void {
@@ -162,6 +168,44 @@ function countsChanged(client: QueryClient, goal: CrewGoal): void {
   }
 }
 
+/** Threads of a goal changed: each shown page takes them in place, with the hour's budget when
+ * known. A thread no page holds yet, or a new decision, has the goal's pages read again. */
+export function applyThreads(
+  client: QueryClient,
+  goal: string,
+  threads: readonly CrewThread[],
+  budget?: CrewBoardBudget,
+): void {
+  for (const thread of threads) {
+    if (client.getQueryData(queryKeys.crewThread(thread.id)) !== undefined) {
+      replace(client, queryKeys.crewThread(thread.id), thread);
+    }
+  }
+  const decides = threads.some((thread) => thread.posts.some((post) => post.kind === 'decision'));
+  const changed = new Map(threads.map((thread) => [thread.id, thread]));
+  for (const [key, data] of client.getQueriesData<InfiniteData<CrewBoard>>({
+    queryKey: ['crewBoard', goal],
+  })) {
+    if (!data) continue;
+    const shown = new Set(data.pages.flatMap((page) => page.threads.map(byId)));
+    // A read under way may be the one an earlier change asked for: cancelling it would lose
+    // that change, so it is read again once more instead.
+    const isReading = client.getQueryState(key)?.fetchStatus === 'fetching';
+    if (isReading || decides || threads.some((thread) => !shown.has(thread.id))) {
+      void client.invalidateQueries({ queryKey: key });
+      continue;
+    }
+    client.setQueryData<InfiniteData<CrewBoard>>(key, {
+      ...data,
+      pages: data.pages.map((page) => ({
+        ...page,
+        budget: budget ?? page.budget,
+        threads: page.threads.map((thread) => changed.get(thread.id) ?? thread),
+      })),
+    });
+  }
+}
+
 function forgetProject(client: QueryClient, project: string): void {
   for (const key of [
     queryKeys.crewGoals(project),
@@ -235,6 +279,9 @@ export function applyCrewEvent(client: QueryClient, event: CrewDaemonEvent): voi
     case 'crew.inbox':
       replace(client, queryKeys.crewInbox(event.data.project), event.data);
       void client.invalidateQueries({ queryKey: ['crewFlow', event.data.project] });
+      return;
+    case 'crew.board':
+      applyThreads(client, event.data.goal, event.data.threads, event.data.budget);
       return;
   }
 }

@@ -2,6 +2,7 @@
 //! it. No path of this computer, worktree, host, address or credential is among the fields; words
 //! go through [`text::Places`] and are cut to a phone's limits.
 
+mod board;
 pub(crate) mod folder;
 mod goal;
 mod inbox;
@@ -30,6 +31,7 @@ use cm_remote::api::{
 use self::text::Places;
 use crate::crew::Crew;
 
+pub(crate) use board::Titles;
 pub(crate) use goal::need_of;
 pub(crate) use project::new_member;
 pub(crate) use work::{diff_file_id, job_from, worktree_id};
@@ -53,6 +55,9 @@ pub(crate) struct View {
     /// The phone asked for `crew3` (remote.md, 第三期契約): without it, each thing made is as
     /// the second version made it ([`ForCrew2Phone`]).
     pub(crate) crew3: bool,
+    /// The phone asked for `crew4` (`docs/crew-board.md`): without it, a board thread for the
+    /// person and a wait for an answer read as kinds it does not know.
+    pub(crate) crew4: bool,
 }
 
 /// What of 協作 a phone asked for and was given.
@@ -60,6 +65,7 @@ pub(crate) struct View {
 pub(crate) struct Sight {
     pub(crate) crew2: bool,
     pub(crate) crew3: bool,
+    pub(crate) crew4: bool,
 }
 
 pub(crate) fn account(id: cm_model::InstanceId) -> InstanceId {
@@ -111,6 +117,7 @@ impl View {
     pub(crate) fn see(&mut self, sight: Sight) {
         self.crew2 = sight.crew2;
         self.crew3 = sight.crew2 && sight.crew3;
+        self.crew4 = self.crew3 && sight.crew4;
     }
 
     /// `value` as this phone reads it: made as for `crew3`, then as each older version made it.

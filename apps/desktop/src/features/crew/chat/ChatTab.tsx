@@ -3,18 +3,20 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Button } from 'react-aria-components';
 import { useTranslation } from 'react-i18next';
 import { CrewCallsProvider } from '@/features/claudeChat/crew/crewCalls';
-import { useCrewGoals, useCrewOpenTasks, useCrewTask } from '@/ipc/crewQueries';
+import { useCrewGoals, useCrewOpenTasks } from '@/ipc/crewQueries';
 import type { CrewProject, CrewTask } from '@/ipc/types';
 import { useFormat } from '@/lib/useFormat';
 import { IconButton } from '@/ui/IconButton';
 import { Tooltip } from '@/ui/Tooltip';
-import { markSeen } from '../attention/seenStore';
+import { BoardRail } from '../board/BoardRail';
+import { PanelTabs } from '../board/PanelTabs';
+import { ThreadView } from '../board/ThreadView';
+import { useBoardSide } from '../board/useBoardSide';
 import { GoalStage } from '../motion/GoalStage';
 import { PanelStage } from '../motion/PanelStage';
 import { placeOf, rememberPlace } from '../placeMemory';
 import { useTray } from '../rail/inbox/useTray';
 import { keptScope, type RailScope, TaskRail } from '../rail/TaskRail';
-import { noteRecent } from '../recentTasks';
 import { TaskView } from '../task/TaskView';
 import { LoadProblem } from '../ui/LoadProblem';
 import { useCrewNav } from '../useCrewNav';
@@ -28,51 +30,28 @@ import { goalOrder, shownGoals, yourTasksByGoal } from './goalGroups';
 import { NewGoal } from './NewGoal';
 import { takeListRequest } from './showList';
 import { useNarrow } from './useNarrow';
+import { useOpenTask } from './useOpenTask';
 import { WaitingBanner } from './WaitingBanner';
-
-/** The task the address names, wherever it is known, and what the page does on meeting it. */
-function useOpenTask(project: CrewProject, id: string | undefined, hasGoal: boolean) {
-  const go = useCrewNav();
-  const { data: open } = useCrewOpenTasks(project.id);
-  const { data: detail, isError } = useCrewTask(id ?? null);
-  const task = open?.find((each) => each.id === id) ?? detail?.task;
-  const shown = id && task?.id === id ? task : undefined;
-  // A link to another project's task moves the page there; one that names no goal opens its own.
-  const owner = shown?.project;
-  const goal = shown?.goal;
-  useEffect(() => {
-    if (owner && owner !== project.id) go({ project: owner, goal });
-    else if (goal && !hasGoal) go({ goal });
-  }, [owner, goal, hasGoal, project.id, go]);
-  // Gone for good: the list again.
-  useEffect(() => {
-    if (id && isError && !shown) go({ task: undefined });
-  }, [id, isError, shown, go]);
-  useEffect(() => {
-    if (shown) {
-      markSeen(shown);
-      noteRecent(shown.project, shown.id);
-    }
-  }, [shown]);
-  return shown;
-}
 
 /**
  * 對話: the goals down the left, the conversation with 駕駛員 in the middle, and on the right the
- * tasks, or one of them opened at the side with 駕駛員 still in view. ⌘-click or 放大 opens a task
- * in the middle, the list beside it. A narrow window keeps the conversation and opens the two
- * sides over it on request.
+ * tasks or the goal's board (「任務｜討論」), or one task or thread opened at the side with 駕駛員
+ * still in view. ⌘-click or 放大 opens a task in the middle, the list beside it. A narrow window
+ * keeps the conversation and opens the two sides over it on request.
  */
 export function ChatTab({
   project,
   goal: wanted,
   task: openTask,
+  thread: openThread,
   isTaskInMiddle,
   onSettings,
 }: {
   project: CrewProject;
   goal: string | undefined;
   task: string | undefined;
+  /** A thread of the board, at the side. */
+  thread: string | undefined;
   isTaskInMiddle: boolean;
   onSettings: () => void;
 }) {
@@ -80,11 +59,14 @@ export function ChatTab({
   const format = useFormat();
   const goalsId = useId();
   const panelId = useId();
+  const tasksPanel = useId();
+  const boardPanel = useId();
   const go = useCrewNav();
   const { data: allGoals, isPending, error, refetch } = useCrewGoals(project.id);
   const task = useOpenTask(project, openTask, wanted !== undefined);
   const isAtSide = task !== undefined && !isTaskInMiddle;
-  const mode = isAtSide ? 'task' : 'list';
+  const isThreadAtSide = openThread !== undefined && !isAtSide;
+  const mode = isAtSide || isThreadAtSide ? 'task' : 'list';
   const lastAtSide = useRef<string | null>(null);
   if (isAtSide) lastAtSide.current = task.id;
 
@@ -103,7 +85,7 @@ export function ChatTab({
   }, []);
   // A side that fits again is no drawer; a task at the side opens the drawer by itself.
   const side =
-    isPanelDrawer && isAtSide
+    isPanelDrawer && (isAtSide || isThreadAtSide)
       ? 'panel'
       : asked === 'goals' && isGoalsDrawer
         ? 'goals'
@@ -113,7 +95,8 @@ export function ChatTab({
   const closeSide = useCallback(() => {
     setAsked(null);
     if (isAtSide) go({ task: undefined });
-  }, [isAtSide, go]);
+    else if (isThreadAtSide) go({ thread: undefined });
+  }, [isAtSide, isThreadAtSide, go]);
   // A side opened over the conversation takes the keyboard; closed, it gives it back.
   const opened = useRef<'goals' | 'panel' | null>(null);
   const opener = useRef<Element | null>(null);
@@ -153,7 +136,7 @@ export function ChatTab({
 
   const pick = (id: string) => {
     setAsked(null);
-    go({ goal: id, task: isTaskInMiddle ? undefined : openTask });
+    go({ goal: id, task: isTaskInMiddle ? undefined : openTask, thread: undefined });
   };
   const openAt = useCallback(
     (id: string, at: 'side' | 'middle') =>
@@ -170,8 +153,28 @@ export function ChatTab({
     needsYou > 0 ? t('crew.rail.showWithCount', { count: needsYou }) : t('crew.rail.show');
   const backToList = () => {
     if (isPanelDrawer) setAsked('panel');
-    go({ task: undefined });
+    go({ task: undefined, thread: undefined });
   };
+  const board = useBoardSide({
+    project,
+    goal,
+    thread: isThreadAtSide ? openThread : undefined,
+    scopedGoal: scope === 'goal' && goal ? goal.id : null,
+    aside: tray.aside,
+  });
+  const openThreadAt = (id: string) => go({ thread: id, tab: 'chat' });
+  const panels = { tasks: tasksPanel, board: boardPanel };
+  const tabPanel = (tab: 'tasks' | 'board') => ({ id: panels[tab], tab: `${panels[tab]}-tab` });
+  const tabs = (tasksShown: number | null) => (
+    <PanelTabs
+      tab={board.tab}
+      panels={panels}
+      tasks={tasksShown}
+      forYou={board.forYou}
+      isBoardOff={!goal}
+      onTab={board.choose}
+    />
+  );
 
   const rail = (
     <TaskRail
@@ -182,6 +185,8 @@ export function ChatTab({
         setScope(next);
         rememberPlace(project.id, { scope: next === 'all' ? 'all' : undefined });
       }}
+      tabs={tabs}
+      panel={tabPanel('tasks')}
       openTask={isTaskInMiddle ? openTask : undefined}
       revealTask={isTaskInMiddle ? openTask : (lastAtSide.current ?? undefined)}
       isDrawer={isPanelDrawer}
@@ -189,6 +194,23 @@ export function ChatTab({
       onClose={closeSide}
     />
   );
+  const list =
+    board.tab === 'board' && goal ? (
+      <BoardRail
+        key={goal.id}
+        project={project}
+        goal={goal}
+        tabs={tabs(board.taskCount)}
+        panel={tabPanel('board')}
+        label={t('crew.board.label')}
+        openThread={board.lastThread ?? undefined}
+        isDrawer={isPanelDrawer}
+        onOpen={openThreadAt}
+        onClose={closeSide}
+      />
+    ) : (
+      rail
+    );
   const view = (one: CrewTask, at: 'side' | 'middle') => (
     <TaskView
       key={one.id}
@@ -254,9 +276,9 @@ export function ChatTab({
           if (side !== null) {
             event.stopPropagation();
             closeSide();
-          } else if (isAtSide && isInPanel && !isTyping) {
+          } else if ((isAtSide || isThreadAtSide) && isInPanel && !isTyping) {
             event.stopPropagation();
-            go({ task: undefined });
+            go({ task: undefined, thread: undefined });
           }
         }}
       >
@@ -328,18 +350,38 @@ export function ChatTab({
           data-crew-glass={side === 'panel' || undefined}
         >
           {columns.edge('panel', panelId)}
-          <WaitingBanner count={isAtSide ? elsewhere : 0} onShow={backToList} />
+          <WaitingBanner count={isAtSide || isThreadAtSide ? elsewhere : 0} onShow={backToList} />
           <PanelStage
-            stageKey={isAtSide ? `task-${task.id}` : 'list'}
-            depth={isAtSide ? 1 : 0}
+            stageKey={
+              isAtSide ? `task-${task.id}` : isThreadAtSide ? `thread-${openThread}` : board.tab
+            }
+            depth={isAtSide || isThreadAtSide ? 1 : 0}
             isShown={!isPanelDrawer || side === 'panel'}
             focusOn={(panel) =>
               isAtSide
                 ? panel.querySelector<HTMLElement>('[data-task-title]')
-                : panel.querySelector<HTMLElement>(`[data-task-open="${lastAtSide.current}"]`)
+                : isThreadAtSide
+                  ? panel.querySelector<HTMLElement>('[data-thread-title]')
+                  : board.tab === 'board'
+                    ? panel.querySelector<HTMLElement>(`[data-thread-open="${board.lastThread}"]`)
+                    : panel.querySelector<HTMLElement>(`[data-task-open="${lastAtSide.current}"]`)
             }
           >
-            {isAtSide ? view(task, 'side') : rail}
+            {isAtSide ? (
+              view(task, 'side')
+            ) : isThreadAtSide ? (
+              <ThreadView
+                key={openThread}
+                project={project}
+                goal={goal}
+                thread={openThread}
+                backTo={t('crew.board.tab')}
+                onBack={backToList}
+                onOpenTask={(id) => openAt(id, 'side')}
+              />
+            ) : (
+              list
+            )}
           </PanelStage>
         </div>
       </div>

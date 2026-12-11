@@ -1,0 +1,204 @@
+/*
+ * The board's column, built as the task list is: a 56px head on the other columns' line, the
+ * hour's cost, the filters, then one scroller with the pinned decisions and the threads.
+ */
+.rail {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* What the shown tab of the column's title shows: everything under the head. */
+.panel {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  height: 56px;
+  padding: 0 16px;
+}
+
+.close {
+  flex: none;
+  margin-right: -6px;
+  margin-left: auto;
+}
+
+.scroll {
+  --rail-fade-start: 0px;
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  padding: 0 8px 24px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scroll-padding-block: 16px;
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 var(--rail-fade-start));
+  mask-image: linear-gradient(to bottom, transparent 0, #000 var(--rail-fade-start));
+}
+
+.scroll[data-more-start] {
+  --rail-fade-start: 18px;
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  transition: opacity var(--duration-short) var(--ease);
+}
+
+/* Another filter's threads are on their way: the ones shown step back until they come. */
+.list[data-stale] {
+  opacity: 0.55;
+}
+
+.more {
+  align-self: center;
+  margin-top: 8px;
+  padding: 4px 10px;
+  border: none;
+  border-radius: 7px;
+  outline: none;
+  background: transparent;
+  color: var(--crew-live-ink);
+  font: 560 12px / 18px var(--font-ui);
+  cursor: default;
+}
+
+.more[data-hovered] {
+  background: var(--crew-card-2);
+}
+
+.more[data-focus-visible] {
+  outline: 3px solid var(--color-focus);
+}
+
+.more[data-pending] {
+  opacity: 0.6;
+}
+
+.empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 40px 24px 28px;
+  text-align: center;
+  animation: var(--motion-rise-in);
+}
+
+.emptyIcon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  margin-bottom: 2px;
+  border-radius: 12px;
+  background: var(--crew-well);
+  color: var(--crew-text-3);
+}
+
+.emptyTitle {
+  margin: 0;
+  color: var(--crew-text-2);
+  font: 560 13px / 1.5 var(--font-ui);
+  text-wrap: balance;
+}
+
+.emptyBody {
+  max-width: 260px;
+  margin: 0;
+  color: var(--crew-text-3);
+  font-size: 12px;
+  line-height: 1.55;
+  text-wrap: pretty;
+}
+
+.clear {
+  padding: 2px 4px;
+  border: none;
+  border-radius: 4px;
+  outline: none;
+  background: none;
+  color: var(--crew-live-ink);
+  font: 560 12px / 18px var(--font-ui);
+  cursor: default;
+}
+
+.clear[data-hovered] {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.clear[data-focus-visible] {
+  outline: 3px solid var(--color-focus);
+}
+
+.skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 6px;
+}
+
+.skelRow {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  padding: 9px 10px;
+}
+
+.skelMark {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 9px;
+  background: var(--crew-well);
+}
+
+.skelLines {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 7px;
+  padding-top: 2px;
+}
+
+.skelLines > span {
+  height: 9px;
+  border-radius: 5px;
+  background: var(--crew-well);
+}
+
+.skelLines > span[data-quiet] {
+  opacity: 0.6;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .empty {
+    animation: none;
+  }
+
+  .list {
+    transition: none;
+  }
+}

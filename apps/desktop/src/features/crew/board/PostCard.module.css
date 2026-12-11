@@ -1,0 +1,159 @@
+/*
+ * A post as a quiet card. Who wrote it leads; a teammate's words are shown as written, selectable,
+ * never in the person's bubble. The person's own posts carry a hairline of the accent, decisions
+ * one of the decision's violet, the system's notes sit on the well.
+ */
+.post {
+  --crew-ring-gap: var(--crew-pane);
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 0;
+  padding: 10px 12px 11px;
+  border-radius: var(--radius-tile);
+  background: var(--crew-pane);
+  box-shadow: var(--crew-shadow-card);
+  animation: var(--motion-row-in);
+}
+
+.post[data-by="you"] {
+  box-shadow:
+    var(--crew-shadow-card),
+    inset 0 0 0 1px color-mix(in srgb, var(--color-accent) 28%, transparent);
+}
+
+.post[data-kind="decision"] {
+  box-shadow:
+    var(--crew-shadow-card),
+    inset 3px 0 0 color-mix(in srgb, var(--member-violet-ink) 70%, transparent);
+}
+
+.post[data-by="system"] {
+  --crew-ring-gap: var(--crew-well);
+  background: var(--crew-well);
+  box-shadow: none;
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  margin: 0;
+}
+
+.who {
+  flex: none;
+  max-width: 40%;
+  overflow: hidden;
+  color: var(--crew-text);
+  font: 600 12.5px / 18px var(--font-ui);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The task it came from: a quiet link that opens it beside 駕駛員. */
+.task {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  padding: 0 4px;
+  border: none;
+  border-radius: 5px;
+  outline: none;
+  background: transparent;
+  color: var(--crew-text-3);
+  font: 500 11.5px / 18px var(--font-ui);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: default;
+}
+
+.task[data-hovered] {
+  background: var(--crew-card-2);
+  color: var(--crew-live-ink);
+}
+
+.task[data-focus-visible] {
+  outline: 3px solid var(--color-focus);
+}
+
+/* Read from a member's last message rather than posted with the tool: said once, quietly. */
+.fromText {
+  flex: none;
+  margin-left: auto;
+  padding: 0 6px;
+  border-radius: 99px;
+  box-shadow: inset 0 0 0 1px var(--crew-line);
+  color: var(--crew-text-3);
+  font: 500 10.5px / 16px var(--font-ui);
+  white-space: nowrap;
+}
+
+.time {
+  flex: none;
+  margin-left: auto;
+  padding-left: 4px;
+  color: var(--crew-text-4);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.fromText + .time {
+  margin-left: 0;
+}
+
+.text {
+  margin: 0;
+  color: var(--crew-text);
+  font: 400 13px / 1.6 var(--font-ui);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  cursor: text;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.to {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  margin: 0;
+  padding: 0;
+  color: var(--crew-text-4);
+  font: 400 11px / 16px var(--font-ui);
+  list-style: none;
+}
+
+.reached {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.reached :global(.lucide) {
+  flex: none;
+  width: 11px;
+  height: 11px;
+  stroke-width: 2.2;
+}
+
+.reached[data-stage="read"] {
+  color: var(--crew-text-3);
+}
+
+.reached[data-stage="withdrawn"] {
+  text-decoration: line-through;
+}
+
+.stage {
+  margin-left: 4px;
+  opacity: 0.85;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .post {
+    animation: none;
+  }
+}

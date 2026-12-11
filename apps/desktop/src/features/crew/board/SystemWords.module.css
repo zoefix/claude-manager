@@ -1,0 +1,70 @@
+/* A system note: the app's sentence first, what came with it quieter, the English a press away. */
+.words {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 5px;
+  min-width: 0;
+}
+
+.said,
+.original {
+  margin: 0;
+  color: var(--crew-text);
+  font: 400 13px / 1.6 var(--font-ui);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  cursor: text;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.aside {
+  margin: 0;
+  color: var(--crew-text-3);
+  font-size: 12.5px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.part {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.label {
+  color: var(--crew-text-4);
+  font: 600 11px / 15px var(--font-ui);
+}
+
+.quote {
+  margin: 0;
+  color: var(--crew-text-2);
+  font-size: 12.5px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+/* A review's comments, one to a line. */
+.comments {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin: 0;
+  padding: 0 0 0 16px;
+  color: var(--crew-text-2);
+  font-size: 12.5px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.toggle {
+  display: inline-flex;
+}

@@ -4,131 +4,13 @@
 // the daemon says it, which the tests of every end hold to; a piece that reads otherwise is left
 // as it came.
 
-export type NewsLabel =
-  | 'question'
-  | 'options'
-  | 'command'
-  | 'why'
-  | 'conclusion'
-  | 'forLead'
-  | 'forBoss'
-  | 'report'
-  | 'detail'
-  | 'lastLines'
-  | 'watched'
-  | 'seen'
-  | 'note'
-  | 'step'
-  | 'files'
-  | 'reason'
-  | 'answer'
-  | 'summary'
-  | 'disks';
+import { BOARD_LINE, BOARD_READERS, POST_READERS, readBoardLine } from './boardReaders';
+import { at, ID, namedCount, READERS, REVIEW } from './newsReaders';
+import type { NewsEntry, NewsLabel, NewsLines, NewsPart, NewsSaid } from './newsTypes';
+import { VERIFY_READERS } from './verifyReaders';
 
-/** Words that came with a piece of news: a member's, a program's, the person's. */
-export interface NewsPart {
-  /** What they are; none where they are only as they came. */
-  label: NewsLabel | null;
-  text: string;
-}
-
-export type NewsDone = 'done' | 'unverified' | 'waiting_external' | 'needs_decision' | 'failed';
-export type NewsStop =
-  | 'quiet'
-  | 'exited'
-  | 'error'
-  | 'refused'
-  | 'cannot_start'
-  | 'by_you'
-  | 'update'
-  | 'other';
-
-/** Who is at a limit: an account and its members, or one model family of it. */
-export interface NewsRest {
-  worker: string;
-  members: string[];
-  /** The model family whose limit it is, when only its tasks rest. */
-  family?: string;
-  /** The account's cards on other model families, which keep working. */
-  others?: string[];
-  count: number;
-}
-
-export type NewsSaid =
-  | { kind: 'question' | 'approval'; member: string; title: string }
-  | {
-      kind: 'done';
-      how: NewsDone;
-      member: string;
-      title: string;
-      variant?: number;
-      of?: number;
-      verdict?: string;
-      comments?: number;
-    }
-  | { kind: 'stopped'; reason: NewsStop; member: string; title: string }
-  | { kind: 'stuckGone'; title: string; member: string }
-  | { kind: 'stuckDiscarded'; title: string; count: number }
-  | ({ kind: 'resting'; until: string } & NewsRest)
-  | ({ kind: 'restingUnknown' | 'unavailable' } & NewsRest)
-  | { kind: 'lineupApplied'; cards: string }
-  | {
-      kind:
-        | 'lineupDismissed'
-        | 'paused'
-        | 'resumed'
-        | 'jobStopped'
-        | 'jobUnknown'
-        | 'watchMet'
-        | 'watchCancelled'
-        | 'watchMissed'
-        | 'userAnswered'
-        | 'userDismissed'
-        | 'disksLow';
-    }
-  | { kind: 'movedIn'; title: string; count: number }
-  | { kind: 'jobExited'; code: number }
-  | { kind: 'handInMerged'; title: string; commit?: string }
-  | { kind: 'handInRejected' | 'handInWithdrawn' | 'handInWaits' | 'review'; title: string }
-  | { kind: 'silent'; member: string; title: string; minutes: number }
-  | {
-      kind: 'quota';
-      worker: string;
-      members: string[];
-      percent: number;
-      window: 'five_hour' | 'weekly';
-      resets?: string;
-      isHeld: boolean;
-    }
-  | {
-      kind: 'quotaRunsOut';
-      worker: string;
-      members: string[];
-      window: 'five_hour' | 'weekly';
-      /** The model family a window of its own is of. */
-      windowName?: string;
-      runsOutAt: string;
-      resets?: string;
-      /** The goal's cards that could take more now, once its line is read. */
-      room?: string[];
-    }
-  | { kind: 'variantsMerged' | 'variantsSettled'; title: string; count: number }
-  | { kind: 'outsideScope'; member: string; title: string }
-  | { kind: 'chatsBusy'; count: number };
-
-export interface NewsEntry {
-  /** What it says; null where the daemon's words are not known here. */
-  said: NewsSaid | null;
-  parts: NewsPart[];
-  /** As it came, for one not known here. */
-  original: string;
-}
-
-export interface NewsLines {
-  entries: NewsEntry[];
-  /** How many more come in a later message. */
-  more: number;
-}
+export { namedCount } from './newsReaders';
+export type * from './newsTypes';
 
 const HEAD = /^\s*\[Crew update\]\n/;
 const ABOUT = "News of this goal's tasks.";
@@ -136,29 +18,8 @@ const MORE = /^(\d+) more come after this\.$/;
 const DATA_OPEN = /^<data ([\da-f]+)>$/;
 const NEXT = 'Next: ';
 
-const ID = 't[a-z0-9]{4,5}';
-const TITLE = `“(.*)” \\(${ID}\\)`;
 /** A task's own id, which only tools name it by. */
 const TASK_ID = new RegExp(` \\(${ID}\\)`, 'g');
-
-const DONE: Record<string, NewsDone> = {
-  'reports done': 'done',
-  'reports done, not verified yet': 'unverified',
-  'reports that it waits for something outside it': 'waiting_external',
-  'reports that something must be decided first': 'needs_decision',
-  'reports that it could not do': 'failed',
-};
-
-const STOPS: Record<string, NewsStop> = {
-  'its turns ended without a report or a question': 'quiet',
-  'its program ended by itself': 'exited',
-  'the same error three times in a row': 'error',
-  'the provider refuses this conversation, and would again for this member': 'refused',
-  'it could not start, three times': 'cannot_start',
-  'the person stopped it': 'by_you',
-  'Claude Manager was updated': 'update',
-  'it was stopped': 'other',
-};
 
 /** What a line before a member's words says they are. */
 const LABELS: Record<string, NewsLabel> = {
@@ -171,6 +32,7 @@ const LABELS: Record<string, NewsLabel> = {
   'Its last step:': 'step',
   "Their answer, the person's own words:": 'answer',
   'Its summary, as the person reads it first:': 'summary',
+  'Paths:': 'paths',
 };
 
 /** Where a done task's report says what, inside its members' words. */
@@ -180,214 +42,6 @@ const SAID: readonly (readonly [string, NewsLabel])[] = [
   ['For the person: ', 'forBoss'],
   ['Report: ', 'report'],
 ];
-
-const exact = (text: string) => new RegExp(`^${text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`);
-
-type Reader = readonly [RegExp, (match: RegExpExecArray) => NewsSaid | null];
-
-const at = (match: RegExpExecArray, index: number) => match[index] ?? '';
-
-/** An account and the members on it: `Work (前端, 後端)`. */
-function whose(named: string): { worker: string; members: string[] } {
-  const found = /^(.+) \(([^()]*)\)$/.exec(named);
-  if (!found) return { worker: named, members: [] };
-  return { worker: at(found, 1), members: at(found, 2).split(', ').filter(Boolean) };
-}
-
-/**
- * Who is at a limit: `Work (前端, 後端)`, or a model family of it, with its cards that go on:
- * `Work on its Claude/GPT models (前端; its cards on other models keep working: 審查)`.
- */
-function resting(named: string): Omit<NewsRest, 'count'> {
-  const found = /^(.+) on its (.+) models \(([^()]*)\)$/.exec(named);
-  if (!found) return whose(named);
-  const [own = '', others] = at(found, 3).split('; its cards on other models keep working: ');
-  return {
-    worker: at(found, 1),
-    members: own.split(', ').filter(Boolean),
-    family: at(found, 2),
-    ...(others === undefined ? {} : { others: others.split(', ').filter(Boolean) }),
-  };
-}
-
-/** How many tasks a list of ids names: `t00001, t00002 and 3 more`. */
-export function namedCount(list: string): number {
-  const more = / and (\d+) more$/.exec(list);
-  const ids = (more ? list.slice(0, more.index) : list).split(', ').filter(Boolean);
-  return ids.length + Number(more?.[1] ?? 0);
-}
-
-const READERS: readonly Reader[] = [
-  [
-    new RegExp(`^(.+?) asks to run a command for ${TITLE}\\. Read it whole:$`),
-    (match) => ({ kind: 'approval', member: at(match, 1), title: at(match, 2) }),
-  ],
-  [
-    new RegExp(`^(.+?) asks about ${TITLE}:$`),
-    (match) => ({ kind: 'question', member: at(match, 1), title: at(match, 2) }),
-  ],
-  [
-    new RegExp(
-      `^(.+?) (${Object.keys(DONE).join('|')}): ${TITLE}(?: \\(variant (\\d+) of (\\d+)\\))?\\.$`,
-    ),
-    (match) => {
-      const how = DONE[at(match, 2)];
-      if (!how) return null;
-      const variant = match[4] ? { variant: Number(match[4]), of: Number(match[5]) } : {};
-      return { kind: 'done', how, member: at(match, 1), title: at(match, 3), ...variant };
-    },
-  ],
-  [
-    new RegExp(`^(.+?) stopped on ${TITLE}: (.+)\\.$`),
-    (match) => {
-      const reason = STOPS[at(match, 3)];
-      return reason ? { kind: 'stopped', reason, member: at(match, 1), title: at(match, 2) } : null;
-    },
-  ],
-  [
-    new RegExp(`^${TITLE} waits, and (.+), who was to do it, is not in the project any more\\.$`),
-    (match) => ({ kind: 'stuckGone', title: at(match, 1), member: at(match, 2) }),
-  ],
-  [
-    new RegExp(`^${TITLE} waits for work that was discarded: (.+)\\.$`),
-    (match) => ({ kind: 'stuckDiscarded', title: at(match, 1), count: namedCount(at(match, 2)) }),
-  ],
-  [
-    /^(.+) is at its usage limit until (\S+)\.$/,
-    (match) => ({ kind: 'resting', ...resting(at(match, 1)), until: at(match, 2), count: 0 }),
-  ],
-  [
-    /^(.+) is at its usage limit; when it resets is not known\.$/,
-    (match) => ({ kind: 'restingUnknown', ...resting(at(match, 1)), count: 0 }),
-  ],
-  [
-    /^(.+) cannot work now; the person was told\.$/,
-    (match) => ({ kind: 'unavailable', ...resting(at(match, 1)), count: 0 }),
-  ],
-  [
-    /^The person applied your lineup\. The cards it set: (.*)\. Call members for the project's members now\.$/,
-    (match) => ({ kind: 'lineupApplied', cards: at(match, 1) }),
-  ],
-  [
-    exact('The person dismissed your lineup. Go on with the members there are.'),
-    () => ({ kind: 'lineupDismissed' }),
-  ],
-  [
-    exact('The person paused all work: nothing starts, merges or lands until it is resumed.'),
-    () => ({ kind: 'paused' }),
-  ],
-  [
-    exact('The person resumed all work; what was paused goes on by itself.'),
-    () => ({ kind: 'resumed' }),
-  ],
-  [
-    // The pilot was called the lead, as news from before the rename says.
-    /^The (?:pilot|lead) of goal “(.*)” \(\S+\) moved these tasks to this goal: (.+)\. They are this goal's now\.$/,
-    (match) => ({ kind: 'movedIn', title: at(match, 1), count: namedCount(at(match, 2)) }),
-  ],
-  [
-    new RegExp(
-      `^Job \\S+(?: of task ${ID})? (was stopped|ended with exit code (-?\\d+)|ended, and how is not known):$`,
-    ),
-    (match) => {
-      if (match[2] !== undefined) return { kind: 'jobExited', code: Number(match[2]) };
-      return { kind: at(match, 1) === 'was stopped' ? 'jobStopped' : 'jobUnknown' };
-    },
-  ],
-  [
-    /^What you watch \(.+\) (happened|ended: the person cancelled it|did not happen in time)\.$/,
-    (match) => {
-      const how = at(match, 1);
-      if (how === 'happened') return { kind: 'watchMet' };
-      return { kind: how.startsWith('ended') ? 'watchCancelled' : 'watchMissed' };
-    },
-  ],
-  [
-    new RegExp(`^The project's queue merged ${TITLE}(?: as (.+))?\\.$`),
-    (match) => ({
-      kind: 'handInMerged',
-      title: at(match, 1),
-      ...(match[2] ? { commit: match[2] } : {}),
-    }),
-  ],
-  [
-    new RegExp(`^The project's queue rejected ${TITLE}\\.$`),
-    (match) => ({ kind: 'handInRejected', title: at(match, 1) }),
-  ],
-  [
-    new RegExp(`^The person withdrew ${TITLE} from the project's queue\\.$`),
-    (match) => ({ kind: 'handInWithdrawn', title: at(match, 1) }),
-  ],
-  [
-    new RegExp(
-      `^The project's queue says it merged ${TITLE}, but it cannot be taken in here yet\\.$`,
-    ),
-    (match) => ({ kind: 'handInWaits', title: at(match, 1) }),
-  ],
-  [
-    new RegExp(`^(.+?) has put nothing out for (\\d+) minutes on ${TITLE}\\.$`),
-    (match) => ({
-      kind: 'silent',
-      member: at(match, 1),
-      title: at(match, 3),
-      minutes: Number(match[2]),
-    }),
-  ],
-  [
-    /^(.+) has used (\d+)% of its (week|5-hour) limit(?:, resets (\S+))?\.$/,
-    (match) => ({
-      kind: 'quota',
-      ...whose(at(match, 1)),
-      percent: Number(match[2]),
-      window: match[3] === 'week' ? 'weekly' : 'five_hour',
-      ...(match[4] ? { resets: match[4] } : {}),
-      isHeld: false,
-    }),
-  ],
-  [
-    /^(.+) runs out of its (.+) usage at about (\S+) at this rate(?:, before it resets (\S+))?\.$/,
-    (match) => {
-      const window = /^(?:(.+) )?(5-hour|weekly)$/.exec(at(match, 2));
-      if (!window) return null;
-      return {
-        kind: 'quotaRunsOut',
-        ...whose(at(match, 1)),
-        window: window[2] === 'weekly' ? 'weekly' : 'five_hour',
-        ...(window[1] ? { windowName: window[1] } : {}),
-        runsOutAt: at(match, 3),
-        ...(match[4] ? { resets: match[4] } : {}),
-      };
-    },
-  ],
-  [
-    /^One variant of “(.*)” is merged; still open: (.+)\.$/,
-    (match) => ({ kind: 'variantsMerged', title: at(match, 1), count: namedCount(at(match, 2)) }),
-  ],
-  [
-    /^Every variant of “(.*)” is settled: (.+)\.$/,
-    (match) => ({ kind: 'variantsSettled', title: at(match, 1), count: namedCount(at(match, 2)) }),
-  ],
-  [
-    new RegExp(`^(.+?)'s changes to ${TITLE} go beyond its scope:$`),
-    (match) => ({ kind: 'outsideScope', member: at(match, 1), title: at(match, 2) }),
-  ],
-  [
-    /^Every conversation Claude Manager keeps for crews is in use, so these wait: (.+)\.$/,
-    (match) => ({ kind: 'chatsBusy', count: namedCount(at(match, 1)) }),
-  ],
-  [exact('The person answered your question:'), () => ({ kind: 'userAnswered' })],
-  [
-    exact('The person dismissed your question, so do as you think best:'),
-    () => ({ kind: 'userDismissed' }),
-  ],
-  [
-    exact('Nearly full, under 20 GB and a tenth free; nothing waits for it:'),
-    () => ({ kind: 'disksLow' }),
-  ],
-];
-
-/** Of a review, what Claude Manager says of it stays as it came. */
-const REVIEW = new RegExp(`^Review of ${TITLE}: (.*)$`);
 
 /** The words that come first without a line saying what they are. */
 function firstLabel(said: NewsSaid): NewsLabel | null {
@@ -414,6 +68,11 @@ function firstLabel(said: NewsSaid): NewsLabel | null {
       return 'files';
     case 'disksLow':
       return 'disks';
+    case 'boardQuestion':
+      return 'question';
+    case 'boardPost':
+    case 'boardAnswered':
+      return 'post';
     default:
       return null;
   }
@@ -443,6 +102,7 @@ function readLine(said: NewsSaid, line: string): boolean {
       line === 'New tasks on it wait for the reset.' || line === 'New tasks still start on it.'
     );
   }
+  if (said.kind === 'boardQuestion' || said.kind === 'boardPost') return readBoardLine(said, line);
   if (said.kind === 'quotaRunsOut') {
     const room = /^Cards with room now: (.+)\.$/.exec(line);
     if (room) said.room = at(room, 1).split(', ');
@@ -481,10 +141,20 @@ function entryOf(pieces: readonly Piece[]): NewsEntry {
     said = { kind: 'review', title: at(review, 1) };
     if (at(review, 2)) parts.push({ label: null, text: at(review, 2) });
   } else {
-    for (const [pattern, read] of READERS) {
+    for (const [pattern, read] of [
+      ...READERS,
+      ...POST_READERS,
+      ...VERIFY_READERS,
+      ...BOARD_READERS,
+    ]) {
       const match = pattern.exec(head.text);
       said = match ? read(match) : null;
       if (said) break;
+    }
+    const line = said ? null : BOARD_LINE.exec(head.text);
+    if (line) {
+      said = { kind: 'boardLine' };
+      if (at(line, 1)) parts.push({ label: null, text: at(line, 1) });
     }
   }
   if (!said) return unknown;
@@ -510,6 +180,17 @@ function entryOf(pieces: readonly Piece[]): NewsEntry {
   }
   if (answer.length > 0) parts.push({ label: 'answer', text: answer.join('\n') });
   return { said, parts, original };
+}
+
+/** One of Claude Manager's own board posts (`system`) as what it says; what is not known here
+ * stays as it came. */
+export function postLines(text: string): NewsEntry {
+  const pieces = text
+    .replace(/\r\n?/g, '\n')
+    .split('\n')
+    .filter((line) => line.trim() !== '')
+    .map((line) => ({ isData: false, text: line }));
+  return entryOf(pieces);
 }
 
 /** A `[Crew update]` message as its pieces of news; null for any other text. */

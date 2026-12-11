@@ -1,0 +1,87 @@
+/* What the box writes when it is not a plain reply: a line at the top of the box, with a way back. */
+.mode {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  margin: 6px 8px -2px;
+  padding: 3px 4px 3px 8px;
+  border-radius: var(--radius-item);
+  background: var(--crew-live-tint);
+  color: var(--crew-live-ink);
+  font: 600 12px / 18px var(--font-ui);
+  animation: var(--motion-drop-in);
+}
+
+.mode[data-mode="decide"] {
+  background: var(--member-violet-tint);
+  color: var(--member-violet-text);
+}
+
+.mode > :global(.lucide) {
+  flex: none;
+  width: 13px;
+  height: 13px;
+  stroke-width: 2.1;
+}
+
+.modeText {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.modeClose {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  outline: none;
+  background: transparent;
+  color: inherit;
+  cursor: default;
+}
+
+.modeClose[data-hovered] {
+  background: color-mix(in srgb, currentColor 14%, transparent);
+}
+
+.modeClose[data-focus-visible] {
+  outline: 3px solid var(--color-focus);
+}
+
+.modeClose :global(.lucide) {
+  width: 12px;
+  height: 12px;
+  stroke-width: 2.4;
+}
+
+/* Under the box, in line with its controls: where the words go. */
+.hint {
+  min-height: var(--leading-secondary);
+  margin: 0;
+  padding: 0 calc(var(--composer-inset) + 9px);
+  overflow: hidden;
+  color: var(--cc-text-muted);
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hint[data-tone="danger"] {
+  color: var(--cc-danger);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mode {
+    animation: none;
+  }
+}

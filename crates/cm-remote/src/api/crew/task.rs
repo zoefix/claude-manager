@@ -12,6 +12,7 @@ use super::inbox::CrewPassedOn;
 use super::review::CrewReportCard;
 use super::runs::CrewRunsWith;
 use super::task_notes::{CrewQuestionKind, CrewStopCause, CrewTaskNotes};
+use super::verify::{CrewTaskBoard, CrewVerification};
 use super::waits::{CrewCondition, CrewWatch};
 use super::words::{
     CrewActivityKind, CrewActor, CrewClosedHow, CrewHistoryKind, CrewNext, CrewOutcome,
@@ -140,6 +141,13 @@ pub struct CrewTask {
     /// `crew3`: what its work came to, once it is done.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub result: Option<CrewTaskResult>,
+    /// `crew4`: what waits on the board for it, or for its answer; absent when nothing does.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub board: Option<CrewTaskBoard>,
+    /// `crew4`: who verifies its work and how far that is; absent for a task nobody was to
+    /// verify.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub verification: Option<CrewVerification>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

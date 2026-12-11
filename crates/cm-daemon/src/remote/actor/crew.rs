@@ -59,6 +59,11 @@ impl Actor {
                     self.withdraw_crew(subject, now);
                 }
             }
+            News::Inbox(inbox) => {
+                for subject in self.pushes.crew.inbox(&inbox, now) {
+                    self.withdraw_crew(subject, now);
+                }
+            }
             News::Alert(alert) => self.pushes.crew.alert(alert, now),
             News::Answered(goal) => {
                 let goal = self
@@ -145,9 +150,10 @@ impl Actor {
             is_chat
                 || match subject {
                     Subject::Task(id) => shown.task.as_ref() == Some(id),
-                    Subject::Goal(id) | Subject::Reply(id) | Subject::Decision(id) => {
-                        shown.goal.as_ref() == Some(id)
-                    }
+                    Subject::Goal(id)
+                    | Subject::Reply(id)
+                    | Subject::Decision(id)
+                    | Subject::Thread(id) => shown.goal.as_ref() == Some(id),
                     Subject::Worker(_) | Subject::Alert(_) => false,
                 }
         })
@@ -165,7 +171,11 @@ impl Actor {
             Subject::Worker(worker) => !is_member(&view, worker),
             // What a turn came to waits for the person to look away; what needs them does not.
             Subject::Reply(_) => chat.as_ref().is_none_or(|chat| self.desk.is_watching(chat)),
-            Subject::Task(_) | Subject::Goal(_) | Subject::Decision(_) | Subject::Alert(_) => false,
+            Subject::Task(_)
+            | Subject::Goal(_)
+            | Subject::Decision(_)
+            | Subject::Thread(_)
+            | Subject::Alert(_) => false,
         };
         if is_held_back {
             return;

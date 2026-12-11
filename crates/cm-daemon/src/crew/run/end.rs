@@ -83,6 +83,10 @@ impl Crew {
                     message.stage = Stage::Held;
                 }
             }
+            // The board's digest of one that does not work waits until it goes on.
+            if !matches!(task.state, CrewTaskState::Working | CrewTaskState::Waiting) {
+                task.shelve_board();
+            }
             // A question it held open went with it: the answer says what it answers.
             task.live.is_held_open = false;
             if let Some((answer, framed)) = task.live.held_answer.take()
@@ -100,6 +104,7 @@ impl Crew {
         self.grants.revoke_task(id);
         self.flush_transcript(id).await;
         tracing::debug!(task = id, end = name(&end), "a run of the crew ended");
+        self.ended_agents(id);
         if self.is_closing() {
             // It goes on when the next daemon starts.
             self.keep(id).await;
@@ -124,6 +129,8 @@ impl Crew {
         if !self.commit_reported(id) {
             self.count_changes(id);
             self.record_paths(id).await;
+            // Its verifier takes its branch as it is (`review::verify`).
+            self.verify_later(id);
         }
         // One this run's end freed lets a task waiting for it start; not one that just was
         // refused one.
@@ -139,12 +146,16 @@ impl Crew {
         let is_done = |task: &Task| {
             task.state == CrewTaskState::Done && task.live.run.is_none() && !task.live.is_closing
         };
+        // A verifier changes nothing of what it verifies: its worktree is put at the author's
+        // work each round (`review::verify`), nothing of it committed.
+        let is_verifying = self.verified_by(id).is_some();
         let found = self.state().tasks.get(id).cloned();
         let Some(task) = found.filter(|task| {
             is_done(task)
                 && task.workspace == CrewWorkspace::Own
                 && task.branch.is_some()
                 && task.worktree.is_some()
+                && !is_verifying
         }) else {
             return false;
         };
@@ -174,6 +185,8 @@ impl Crew {
             }
             crew.count_changes(&task.id);
             crew.record_paths(&task.id).await;
+            // Its verifier takes what it committed (`review::verify`).
+            crew.verify_later(&task.id);
         });
         true
     }

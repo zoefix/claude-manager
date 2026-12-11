@@ -6,6 +6,9 @@ mod send_back;
 mod settled;
 #[cfg(test)]
 mod tests;
+mod verify;
+
+pub(super) use self::verify::{VERIFYING, Verify, VerifyArg};
 
 use cm_proto::{ApiError, CrewReportCard, CrewReview, CrewTaskState};
 
@@ -18,6 +21,8 @@ pub(super) struct Reviews {
     /// One step of a review at a time, so that comments sent back and fixes returned never
     /// cross.
     turn: tokio::sync::Mutex<()>,
+    /// Tries that failed of giving a task to its verifier, by task, while the daemon runs.
+    tries: std::sync::Mutex<std::collections::HashMap<String, u32>>,
 }
 
 /// What a `start` with `review_of` begins with.

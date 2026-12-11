@@ -726,6 +726,547 @@
           "text": "On this computer, T7: 12.4 GB free of 1.0 TB\nOn build-mac, Macintosh HD: 9.5 GB free of 494 GB"
         }
       ]
+    },
+    {
+      "name": "board_question",
+      "text": "前端 (t00002) asks you on the board:\n<data 0123456789ab>\n權杖過期時回 401 還是 403？\n</data 0123456789ab>\nPaths:\n<data 0123456789ab>\nsrc/auth/refresh.rs\n</data 0123456789ab>\nNext: answer it with board (op post, kind answer, thread h00001), or settle it with a decision.",
+      "said": {
+        "kind": "boardQuestion",
+        "member": "前端",
+        "why": "named"
+      },
+      "parts": [
+        {
+          "label": "question",
+          "text": "權杖過期時回 401 還是 403？"
+        },
+        {
+          "label": "paths",
+          "text": "src/auth/refresh.rs"
+        }
+      ]
+    },
+    {
+      "name": "board_question_cannot",
+      "text": "前端 (t00002) asks you on the board:\n<data 0123456789ab>\n帳號鎖住時的提示文案定了嗎？\n</data 0123456789ab>\nIt was for 文件 (t00005), which cannot answer now.\nNext: answer it with board (op post, kind answer, thread h00007), or settle it with a decision. To have t00005 answer it instead, send it a message.",
+      "said": {
+        "kind": "boardQuestion",
+        "member": "前端",
+        "why": "cannot_answer",
+        "meantFor": "文件"
+      },
+      "parts": [
+        {
+          "label": "question",
+          "text": "帳號鎖住時的提示文案定了嗎？"
+        }
+      ]
+    },
+    {
+      "name": "board_question_owner",
+      "text": "前端 (t00002) asks you on the board:\n<data 0123456789ab>\n帳號鎖住時的提示文案定了嗎？\n</data 0123456789ab>\nIt was for its owner, which cannot answer now.\nNext: answer it with board (op post, kind answer, thread h00007), or settle it with a decision.",
+      "said": {
+        "kind": "boardQuestion",
+        "member": "前端",
+        "why": "cannot_answer"
+      },
+      "parts": [
+        {
+          "label": "question",
+          "text": "帳號鎖住時的提示文案定了嗎？"
+        }
+      ]
+    },
+    {
+      "name": "board_question_unanswered",
+      "text": "後端 (t00004) asks you on the board:\n<data 0123456789ab>\nOAuth 回呼頁要放在哪個路由？\n</data 0123456789ab>\nPaths:\n<data 0123456789ab>\napps/desktop/src/features/auth/OAuthCallback.tsx\n</data 0123456789ab>\nIt was for 前端 (t00002), which did not answer in time.\nNext: answer it with board (op post, kind answer, thread h00003), or settle it with a decision.",
+      "said": {
+        "kind": "boardQuestion",
+        "member": "後端",
+        "why": "unanswered",
+        "meantFor": "前端"
+      },
+      "parts": [
+        {
+          "label": "question",
+          "text": "OAuth 回呼頁要放在哪個路由？"
+        },
+        {
+          "label": "paths",
+          "text": "apps/desktop/src/features/auth/OAuthCallback.tsx"
+        }
+      ]
+    },
+    {
+      "name": "board_question_withdrawn",
+      "text": "後端 (t00004) asks you on the board:\n<data 0123456789ab>\nOAuth 回呼頁要放在哪個路由？\n</data 0123456789ab>\nIt was for 前端 (t00002), which was moved, stopped or closed before it read it.\nNext: answer it with board (op post, kind answer, thread h00003), or settle it with a decision.",
+      "said": {
+        "kind": "boardQuestion",
+        "member": "後端",
+        "why": "withdrawn",
+        "meantFor": "前端"
+      },
+      "parts": [
+        {
+          "label": "question",
+          "text": "OAuth 回呼頁要放在哪個路由？"
+        }
+      ]
+    },
+    {
+      "name": "board_question_too_long",
+      "text": "後端 (t00003) asks you on the board:\n<data 0123456789ab>\n「記住我」要不要先隱藏？\n</data 0123456789ab>\nIts thread went past four posts of members.\nNext: answer it with board (op post, kind answer, thread h00012), or settle it with a decision.",
+      "said": {
+        "kind": "boardQuestion",
+        "member": "後端",
+        "why": "too_long"
+      },
+      "parts": [
+        {
+          "label": "question",
+          "text": "「記住我」要不要先隱藏？"
+        }
+      ]
+    },
+    {
+      "name": "board_question_lead_only",
+      "text": "後端 (t00003) asks you on the board:\n<data 0123456789ab>\n「記住我」要不要先隱藏？\n</data 0123456789ab>\nThe board reaches only you for now.\nNext: answer it with board (op post, kind answer, thread h00012), or settle it with a decision.",
+      "said": {
+        "kind": "boardQuestion",
+        "member": "後端",
+        "why": "lead_only"
+      },
+      "parts": [
+        {
+          "label": "question",
+          "text": "「記住我」要不要先隱藏？"
+        }
+      ]
+    },
+    {
+      "name": "board_question_by_you",
+      "text": "後端 (t00003) asks you on the board:\n<data 0123456789ab>\n「記住我」要不要先隱藏？\n</data 0123456789ab>\nThe person passed it to you.\nNext: answer it with board (op post, kind answer, thread h00012), or settle it with a decision.",
+      "said": {
+        "kind": "boardQuestion",
+        "member": "後端",
+        "why": "by_you"
+      },
+      "parts": [
+        {
+          "label": "question",
+          "text": "「記住我」要不要先隱藏？"
+        }
+      ]
+    },
+    {
+      "name": "board_post",
+      "text": "後端 (t00003) posts on the board for you:\n<data 0123456789ab>\n/auth/refresh 的回傳改成 {token, expiresAt}，舊的 expires_in 拿掉了。\n</data 0123456789ab>\nPaths:\n<data 0123456789ab>\nsrc/auth/refresh.rs\n</data 0123456789ab>\nNext: nothing, unless it needs you; a decision on the board reaches everyone it names.",
+      "said": {
+        "kind": "boardPost",
+        "member": "後端"
+      },
+      "parts": [
+        {
+          "label": "post",
+          "text": "/auth/refresh 的回傳改成 {token, expiresAt}，舊的 expires_in 拿掉了。"
+        },
+        {
+          "label": "paths",
+          "text": "src/auth/refresh.rs"
+        }
+      ]
+    },
+    {
+      "name": "board_post_left",
+      "text": "介面設計 (t00013) posts on the board for you:\n<data 0123456789ab>\n按鈕的圓角統一改成 8px。\n</data 0123456789ab>\nPaths:\n<data 0123456789ab>\napps/desktop/src/ui/\n</data 0123456789ab>\n3 more owners of its paths were not told: a post reaches six at most.\nNext: nothing, unless it needs you; a decision on the board reaches everyone it names.",
+      "said": {
+        "kind": "boardPost",
+        "member": "介面設計",
+        "left": 3
+      },
+      "parts": [
+        {
+          "label": "post",
+          "text": "按鈕的圓角統一改成 8px。"
+        },
+        {
+          "label": "paths",
+          "text": "apps/desktop/src/ui/"
+        }
+      ]
+    },
+    {
+      "name": "board_settled",
+      "text": "A board warning reached tasks that are done or stopped: 文件 (t00005), 後端 (t00006). They read it if they go on.\nNext: nothing, or send one a message if it must act on it now.",
+      "said": {
+        "kind": "boardSettled",
+        "names": ["文件", "後端"],
+        "count": 2
+      },
+      "parts": []
+    },
+    {
+      "name": "board_braked",
+      "text": "The board caused 20 turns this hour, its limit: members' posts reach only you until 2026-12-10T15:00:00Z.\nNext: answer what is passed up to you; members' posts come to you as news meanwhile.",
+      "said": {
+        "kind": "boardBraked",
+        "turns": 20,
+        "until": "2026-12-10T15:00:00Z"
+      },
+      "parts": []
+    },
+    {
+      "name": "board_line",
+      "text": "Board: “登入失敗次數限制” was merged into the goal's branch; 2 tasks that change its files were told.",
+      "said": {
+        "kind": "boardLine"
+      },
+      "parts": [
+        {
+          "label": null,
+          "text": "“登入失敗次數限制” was merged into the goal's branch; 2 tasks that change its files were told."
+        }
+      ]
+    },
+    {
+      "name": "board_answered",
+      "text": "後端 (t00003) answered your board question:\n<data 0123456789ab>\n過期回 401 並帶 expired: true；被撤銷才回 403。\n</data 0123456789ab>\nNext: go on with what you asked it for; board (op read, thread h00015) has the whole thread.",
+      "said": {
+        "kind": "boardAnswered",
+        "member": "後端"
+      },
+      "parts": [
+        {
+          "label": "post",
+          "text": "過期回 401 並帶 expired: true；被撤銷才回 403。"
+        }
+      ]
+    },
+    {
+      "name": "board_line_merged",
+      "text": "Board: Merging “登入失敗次數限制” (t00006) changed files that open tasks change too: “登入狀態與權杖更新” (t00003) (`src/auth/limits.rs`); “登入流程測試” (t00007) (`tests/auth/limits.rs`). Each was told to take the goal's branch in.",
+      "said": {
+        "kind": "boardMerged",
+        "title": "登入失敗次數限制",
+        "count": 2
+      },
+      "parts": []
+    },
+    {
+      "name": "board_line_landed",
+      "text": "Board: Goal “桌面版捲動卡頓” landed on main with files that tasks of this goal change too: “登入頁表單樣式” (t00002) (`apps/desktop/src/ui/Button.tsx`). Each was told to take main in.",
+      "said": {
+        "kind": "boardLanded",
+        "goal": "桌面版捲動卡頓",
+        "into": "main",
+        "count": 1
+      },
+      "parts": []
+    },
+    {
+      "name": "board_line_overlap",
+      "text": "Board: “登入頁表單樣式” (t00002) and “登入狀態與權杖更新” (t00003) both change `apps/desktop/src/features/auth/`, `src/auth/session.ts`: who does what is yours to decide.",
+      "said": {
+        "kind": "boardOverlap",
+        "one": "登入頁表單樣式",
+        "other": "登入狀態與權杖更新",
+        "files": ["apps/desktop/src/features/auth/", "src/auth/session.ts"]
+      },
+      "parts": []
+    },
+    {
+      "name": "board_question_person",
+      "text": "the person asks you on the board:\n<data 0123456789ab>\n帳號鎖住時的提示文案定了嗎？\n</data 0123456789ab>\nIt was for 文件 (t00005), which cannot answer now.\nNext: answer it with board (op post, kind answer, thread h00016), or settle it with a decision. To have t00005 answer it instead, send it a message.",
+      "said": {
+        "kind": "boardQuestion",
+        "member": "the person",
+        "role": "you",
+        "why": "cannot_answer",
+        "meantFor": "文件"
+      },
+      "parts": [
+        {
+          "label": "question",
+          "text": "帳號鎖住時的提示文案定了嗎？"
+        }
+      ]
+    },
+    {
+      "name": "board_post_system",
+      "text": "Claude Manager posts on the board for you:\n<data 0123456789ab>\n這串討論已經交給駕駛員。\n</data 0123456789ab>\nNext: nothing, unless it needs you; a decision on the board reaches everyone it names.",
+      "said": {
+        "kind": "boardPost",
+        "member": "Claude Manager",
+        "role": "system"
+      },
+      "parts": [
+        {
+          "label": "post",
+          "text": "這串討論已經交給駕駛員。"
+        }
+      ]
+    },
+    {
+      "name": "verify_started",
+      "text": "審查 is verifying “登入頁表單樣式” (t00002), round 1 of 3.\nNext: nothing; its verdict comes as news.",
+      "said": {
+        "kind": "verify",
+        "step": "started",
+        "verifier": "審查",
+        "title": "登入頁表單樣式",
+        "round": 1
+      },
+      "parts": []
+    },
+    {
+      "name": "verify_waiting",
+      "text": "“登入頁表單樣式” (t00002) waits until 審查 has a free seat to verify it; nobody else takes it.\nNext: nothing; it starts then.",
+      "said": {
+        "kind": "verify",
+        "step": "waiting",
+        "verifier": "審查",
+        "title": "登入頁表單樣式"
+      },
+      "parts": []
+    },
+    {
+      "name": "verify_passed",
+      "text": "審查 verified “登入頁表單樣式” (t00002): ready.\nNext: merge it.",
+      "said": {
+        "kind": "verify",
+        "step": "passed",
+        "verifier": "審查",
+        "title": "登入頁表單樣式"
+      },
+      "parts": []
+    },
+    {
+      "name": "verify_sent_back",
+      "text": "審查 sent “登入頁表單樣式” (t00002) back to 前端 with its comments, round 2 of 3.\nNext: nothing; the fix goes back to 審查.",
+      "said": {
+        "kind": "verify",
+        "step": "sent_back",
+        "verifier": "審查",
+        "title": "登入頁表單樣式",
+        "member": "前端",
+        "round": 2
+      },
+      "parts": []
+    },
+    {
+      "name": "verify_to_lead",
+      "text": "審查's verification of “登入頁表單樣式” (t00002) needs your judgment.\nNext: read it and its review, then merge it, send it more or close it.",
+      "said": {
+        "kind": "verify",
+        "step": "to_lead",
+        "verifier": "審查",
+        "title": "登入頁表單樣式"
+      },
+      "parts": []
+    },
+    {
+      "name": "no_progress",
+      "text": "後端 has gone 3 turns on “第三方登入” (t00004) without changing a file, committing or reporting.\nIts last step:\n<data 0123456789ab>\ncargo test -p auth\n</data 0123456789ab>\nNext: read it, send it what it needs, move it, or stop it.",
+      "said": {
+        "kind": "noProgress",
+        "member": "後端",
+        "title": "第三方登入",
+        "turns": 3
+      },
+      "parts": [
+        {
+          "label": "step",
+          "text": "cargo test -p auth"
+        }
+      ]
+    },
+    {
+      "name": "no_progress_quiet",
+      "text": "後端 has gone 4 turns on “第三方登入” (t00004) without changing a file, committing or reporting.\nNext: read it, send it what it needs, move it, or stop it.",
+      "said": {
+        "kind": "noProgress",
+        "member": "後端",
+        "title": "第三方登入",
+        "turns": 4
+      },
+      "parts": []
+    },
+    {
+      "name": "board_question_from_text",
+      "text": "前端 (t00002) asks you on the board:\n<data 0123456789ab>\n權杖過期時回 401 還是 403？\n</data 0123456789ab>\nRead from the member's text, not posted with the tool.\nNext: answer it with board (op post, kind answer, thread h00001), or settle it with a decision.",
+      "said": {
+        "kind": "boardQuestion",
+        "member": "前端",
+        "why": "named",
+        "fromText": true
+      },
+      "parts": [
+        {
+          "label": "question",
+          "text": "權杖過期時回 401 還是 403？"
+        }
+      ]
+    },
+    {
+      "name": "board_post_from_text",
+      "text": "後端 (t00003) posts on the board for you:\n<data 0123456789ab>\n/auth/refresh 的回傳改成 {token, expiresAt}，舊的 expires_in 拿掉了。\n</data 0123456789ab>\nRead from the member's text, not posted with the tool.\nNext: nothing, unless it needs you; a decision on the board reaches everyone it names.",
+      "said": {
+        "kind": "boardPost",
+        "member": "後端",
+        "fromText": true
+      },
+      "parts": [
+        {
+          "label": "post",
+          "text": "/auth/refresh 的回傳改成 {token, expiresAt}，舊的 expires_in 拿掉了。"
+        }
+      ]
+    }
+  ],
+  "posts": [
+    {
+      "name": "post_merged",
+      "text": "“登入失敗次數限制” (t00006) was merged into the goal's branch cm/goal/o1role, changing `src/auth/limits.rs`, `src/auth/mod.rs`, which you change too. Merge cm/goal/o1role into your branch before you report.",
+      "said": {
+        "kind": "postMerged",
+        "title": "登入失敗次數限制",
+        "branch": "cm/goal/o1role",
+        "files": ["src/auth/limits.rs", "src/auth/mod.rs"]
+      },
+      "parts": []
+    },
+    {
+      "name": "post_goal_merged",
+      "text": "The goal's worktree just changed: “登入失敗次數限制” (t00006) was merged into it.",
+      "said": {
+        "kind": "postGoalMerged",
+        "title": "登入失敗次數限制"
+      },
+      "parts": []
+    },
+    {
+      "name": "post_landed",
+      "text": "Goal “桌面版捲動卡頓” landed on main, changing `apps/desktop/src/ui/Button.tsx`, `apps/desktop/src/ui/List.tsx`, which you change too. Merge main into your branch before you report.",
+      "said": {
+        "kind": "postLanded",
+        "goal": "桌面版捲動卡頓",
+        "into": "main",
+        "files": ["apps/desktop/src/ui/Button.tsx", "apps/desktop/src/ui/List.tsx"]
+      },
+      "parts": []
+    },
+    {
+      "name": "post_overlap",
+      "text": "“登入頁表單樣式” (t00002) and “登入狀態與權杖更新” (t00003) both change `apps/desktop/src/features/auth/` (scope of t00002: `apps/desktop/src/features/auth/`; of t00003: none said). Who does what is the pilot's to decide.",
+      "said": {
+        "kind": "postOverlap",
+        "one": "登入頁表單樣式",
+        "other": "登入狀態與權杖更新",
+        "files": ["apps/desktop/src/features/auth/"]
+      },
+      "parts": []
+    },
+    {
+      "name": "post_handoff",
+      "text": "“登入失敗次數限制” (t00006), which this task waited for, is done: its conclusion, the files it changed and the warnings it posted are in this task's first message.",
+      "said": {
+        "kind": "postHandoff",
+        "title": "登入失敗次數限制"
+      },
+      "parts": []
+    },
+    {
+      "name": "review_verdict",
+      "text": "Review t00014 (審查) of “登入頁表單樣式” (t00002) reports fix_then_merge, round 1 of 3.",
+      "said": {
+        "kind": "reviewVerdict",
+        "reviewer": "審查",
+        "title": "登入頁表單樣式",
+        "verdict": "fix_then_merge",
+        "round": 1
+      },
+      "parts": []
+    },
+    {
+      "name": "review_no_verdict",
+      "text": "Review t00014 (審查) of “登入頁表單樣式” (t00002) reports no verdict, round 2 of 3.",
+      "said": {
+        "kind": "reviewVerdict",
+        "reviewer": "審查",
+        "title": "登入頁表單樣式",
+        "round": 2
+      },
+      "parts": []
+    },
+    {
+      "name": "review_sent_back",
+      "text": "“登入頁表單樣式” (t00002) went back to its author with 2 comments of review t00014 (審查), round 1 of 3:\n1. apps/desktop/src/features/auth/SignIn.tsx:42: 錯誤訊息沒有 aria-live。\n2. apps/desktop/src/features/auth/SignIn.module.css: 深色模式對比不足。",
+      "said": {
+        "kind": "reviewSentBack",
+        "title": "登入頁表單樣式",
+        "comments": 2,
+        "reviewer": "審查",
+        "round": 1
+      },
+      "parts": [
+        {
+          "label": null,
+          "text": "1. apps/desktop/src/features/auth/SignIn.tsx:42: 錯誤訊息沒有 aria-live。"
+        },
+        {
+          "label": null,
+          "text": "2. apps/desktop/src/features/auth/SignIn.module.css: 深色模式對比不足。"
+        }
+      ]
+    },
+    {
+      "name": "review_sent_back_one",
+      "text": "“登入頁表單樣式” (t00002) went back to its author with 1 comment of review t00014 (審查), round 2 of 3:\n1. apps/desktop/src/features/auth/SignIn.tsx: 按鈕少了 focus 樣式。",
+      "said": {
+        "kind": "reviewSentBack",
+        "title": "登入頁表單樣式",
+        "comments": 1,
+        "reviewer": "審查",
+        "round": 2
+      },
+      "parts": [
+        {
+          "label": null,
+          "text": "1. apps/desktop/src/features/auth/SignIn.tsx: 按鈕少了 focus 樣式。"
+        }
+      ]
+    },
+    {
+      "name": "review_note",
+      "text": "“登入頁表單樣式” (t00002) went back to its author with a note after review t00014 (審查), round 2 of 3.",
+      "said": {
+        "kind": "reviewNote",
+        "title": "登入頁表單樣式",
+        "reviewer": "審查",
+        "round": 2
+      },
+      "parts": []
+    },
+    {
+      "name": "review_fixed",
+      "text": "“登入頁表單樣式” (t00002) reported its fix; it went back to review t00014 (審查) for round 2 of 3.",
+      "said": {
+        "kind": "reviewFixed",
+        "title": "登入頁表單樣式",
+        "reviewer": "審查",
+        "round": 2
+      },
+      "parts": []
+    },
+    {
+      "name": "review_rounds_over",
+      "text": "“登入頁表單樣式” (t00002) reported its fix, but review t00014 (審查) has had its 3 rounds: the pilot reads the fix.",
+      "said": {
+        "kind": "reviewRoundsOver",
+        "title": "登入頁表單樣式",
+        "reviewer": "審查"
+      },
+      "parts": []
     }
   ]
 }

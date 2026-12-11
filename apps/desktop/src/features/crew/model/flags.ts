@@ -1,21 +1,25 @@
 // What a task's row marks beside its line (docs/crew.md): a version of one spec, a review's
-// verdict, how its report stands, where it was forked from, silence, a build in line, a
+// verdict, how far its verification went, how its report stands, where it was forked from, silence, a build in line, a
 // restricted sandbox and warnings about its scope.
 import type { TFunction } from 'i18next';
 import type { CrewReview, CrewTask } from '@/ipc/types';
 import { nestQuotes, wrapperIn } from '@/lib/quotes';
+import { answerWait } from '../board/boardModel';
+import { verifyStateWords } from '../verify/verifyWords';
 import { oneLine, type WordContext } from './taskWords';
 
 export type FlagKind =
   | 'variant'
   | 'review'
+  | 'verify'
   | 'standing'
   | 'fork'
   | 'quiet'
   | 'queue'
   | 'restricted'
   | 'overlap'
-  | 'outside';
+  | 'outside'
+  | 'board';
 
 export type FlagTone = 'plain' | 'warn' | 'ok';
 
@@ -104,6 +108,44 @@ function quietFlag(task: CrewTask, context: FlagContext, t: TFunction): TaskFlag
   };
 }
 
+/**
+ * The board in one mark (docs/crew-board.md〈介面〉): questions it owes, warnings it has not read,
+ * its own questions not answered yet (unless its line already says it waits for one).
+ */
+function boardFlag(task: CrewTask, t: TFunction): TaskFlag | null {
+  const board = task.board;
+  const owed = board?.owed ?? 0;
+  const warnings = board?.warnings ?? 0;
+  const asked = task.state === 'waiting' && answerWait(task.wait) ? 0 : (board?.asked ?? 0);
+  const parts = [
+    owed > 0
+      ? {
+          text: t('crew.board.mark.owed', { count: owed }),
+          detail: t('crew.board.mark.owedDetail', { count: owed }),
+        }
+      : null,
+    warnings > 0
+      ? {
+          text: t('crew.board.mark.warnings', { count: warnings }),
+          detail: t('crew.board.mark.warningsDetail', { count: warnings }),
+        }
+      : null,
+    asked > 0
+      ? {
+          text: t('crew.board.mark.asked', { count: asked }),
+          detail: t('crew.board.mark.askedDetail', { count: asked }),
+        }
+      : null,
+  ].filter((part) => part !== null);
+  if (parts.length === 0) return null;
+  return {
+    kind: 'board',
+    text: parts.map((part) => part.text).join(' · '),
+    detail: parts.map((part) => part.detail).join('\n'),
+    tone: owed > 0 || warnings > 0 ? 'warn' : 'plain',
+  };
+}
+
 /** Where it came from, how it went and what to watch for, in the order a row shows them. */
 export function flagsOf(task: CrewTask, context: FlagContext, t: TFunction): TaskFlag[] {
   if (task.state === 'closed') return [];
@@ -118,7 +160,13 @@ export function flagsOf(task: CrewTask, context: FlagContext, t: TFunction): Tas
     });
   }
   if (review) flags.push(reviewFlag(review, context, t));
+  const verified = task.verification ? verifyStateWords(task.verification, t) : null;
+  if (verified) {
+    const { text, detail, tone } = verified;
+    flags.push({ kind: 'verify', text, detail, tone });
+  }
   flags.push(standingFlag(task, t));
+  flags.push(boardFlag(task, t));
   if (forkedFrom !== undefined) {
     const from = titlesOf([forkedFrom], context, t);
     flags.push({

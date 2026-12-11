@@ -323,7 +323,10 @@
           "terminalClose": "ターミナルを閉じる",
           "terminalKeys": "ターミナルでキー入力",
           "terminalSend": "ターミナルにテキストを送信",
-          "terminalInterrupt": "ターミナルで実行を中断"
+          "terminalInterrupt": "ターミナルで実行を中断",
+          "crewBoardPost": "目標の掲示板に投稿",
+          "crewBoardSettle": "掲示板のスレッドを決定・クローズ・再開・引き継ぎ",
+          "crewBoardWake": "メンバーを起こして掲示板の質問に答えさせる"
         }
       },
       "remove": {

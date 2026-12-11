@@ -31,7 +31,7 @@ pub(super) async fn answer(
         ApiRequest::CrewDecisions(query) => {
             decisions(view, query).await.map(ApiResponse::CrewDecisions)
         }
-        _ => return None,
+        request => return super::fourth::answer(view, request).await,
     })
 }
 

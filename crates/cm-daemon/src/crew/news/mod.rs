@@ -2,11 +2,14 @@
 //! cannot work, a lineup decided, a pause. Kept until its conversation read it; what comes
 //! within three seconds comes as one; nothing 駕駛員 did itself comes back.
 
+mod board_lines;
+mod board_text;
 mod handover;
 mod kinds;
 mod open;
 mod tell;
 pub(super) mod text;
+mod verify_text;
 
 use std::collections::HashMap;
 use std::sync::{Mutex, PoisonError};
@@ -14,7 +17,7 @@ use std::time::Duration;
 
 use tokio::time::Instant;
 
-pub(in crate::crew) use self::kinds::News;
+pub(in crate::crew) use self::kinds::{News, VerifyStep};
 
 use super::Crew;
 use super::board::record::from_json;

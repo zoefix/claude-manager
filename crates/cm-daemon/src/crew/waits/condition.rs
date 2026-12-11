@@ -57,6 +57,10 @@ pub(super) struct Kept {
     pub(super) member: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) session: Option<String>,
+    /// An answer's wait while everything is paused: the milliseconds it had left then, its
+    /// deadline moved on by the pause when it ends.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) left_ms: Option<i64>,
 }
 
 /// What the subject was when asked; a file with no mark was not there.
@@ -281,6 +285,7 @@ pub(in crate::crew) fn words(condition: &CrewCondition) -> String {
         }
         CrewCondition::Process { pid } => format!("process {pid} to end"),
         CrewCondition::Job { job } => format!("job {} to end", job_name(job)),
+        CrewCondition::Answer { thread, .. } => format!("the answer in board thread {thread}"),
     }
 }
 

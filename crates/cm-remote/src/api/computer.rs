@@ -33,6 +33,12 @@ pub enum PhoneFeature {
     /// `crew2`: asking for it asks for that too. A phone without it gets each value as a phone
     /// with `crew2` alone reads it ([`ForCrew2Phone`](super::ForCrew2Phone)).
     Crew3,
+    /// 協作 as the computer shows it since its board (`docs/crew-board.md`): an inbox item of a
+    /// board thread that waits for the person, and a task waiting for an answer on the board.
+    /// It includes `crew3` and `crew2`: asking for it asks for those too. A phone without it
+    /// reads such an item, and such a wait, as one of a kind it does not know (`Unknown`), so
+    /// that its counts still match.
+    Crew4,
     /// A conversation's terminal (`chatTerminal.*`), and the switch for it in
     /// [`ComputerInfo::capabilities`]: a phone without it is never told of that switch.
     ChatTerminal,
@@ -46,16 +52,20 @@ impl PhoneFeature {
     pub const ALL: &[PhoneFeature] = &[
         PhoneFeature::Crew2,
         PhoneFeature::Crew3,
+        PhoneFeature::Crew4,
         PhoneFeature::ChatTerminal,
     ];
 
     /// What a computer that serves `served` gives a phone that asked for `asked`: those of
     /// both, in [`PhoneFeature::ALL`]'s order, never `Unknown`. Asking for `crew3` asks for
-    /// `crew2` too, and `crew3` is given only along with `crew2`.
+    /// `crew2` too, and `crew4` for both; each is given only along with those it includes.
     pub fn granted(asked: &[PhoneFeature], served: &[PhoneFeature]) -> Vec<PhoneFeature> {
         let is_asked = |feature: PhoneFeature| {
+            let crew4 = asked.contains(&PhoneFeature::Crew4);
             asked.contains(&feature)
-                || (feature == PhoneFeature::Crew2 && asked.contains(&PhoneFeature::Crew3))
+                || (feature == PhoneFeature::Crew3 && crew4)
+                || (feature == PhoneFeature::Crew2
+                    && (crew4 || asked.contains(&PhoneFeature::Crew3)))
         };
         let given: Vec<PhoneFeature> = Self::ALL
             .iter()
@@ -63,9 +73,14 @@ impl PhoneFeature {
             .filter(|feature| is_asked(*feature) && served.contains(feature))
             .collect();
         let has_crew2 = given.contains(&PhoneFeature::Crew2);
+        let has_crew3 = has_crew2 && given.contains(&PhoneFeature::Crew3);
         given
             .into_iter()
-            .filter(|feature| *feature != PhoneFeature::Crew3 || has_crew2)
+            .filter(|feature| match feature {
+                PhoneFeature::Crew3 => has_crew2,
+                PhoneFeature::Crew4 => has_crew3,
+                _ => true,
+            })
             .collect()
     }
 }
@@ -225,4 +240,31 @@ pub struct WatchComputer {}
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct StartAccount {
     pub account: InstanceId,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn crew4_comes_only_with_crew3_and_brings_both_along() {
+        let all = PhoneFeature::ALL;
+        assert_eq!(
+            PhoneFeature::granted(&[PhoneFeature::Crew4], all),
+            [
+                PhoneFeature::Crew2,
+                PhoneFeature::Crew3,
+                PhoneFeature::Crew4
+            ]
+        );
+        let without_crew3 = [PhoneFeature::Crew2, PhoneFeature::Crew4];
+        assert_eq!(
+            PhoneFeature::granted(&[PhoneFeature::Crew4], &without_crew3),
+            [PhoneFeature::Crew2]
+        );
+        assert_eq!(
+            PhoneFeature::granted(&[PhoneFeature::Crew3], all),
+            [PhoneFeature::Crew2, PhoneFeature::Crew3]
+        );
+    }
 }

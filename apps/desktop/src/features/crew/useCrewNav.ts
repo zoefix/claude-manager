@@ -10,7 +10,14 @@ export function nextCrewSearch(
   const shown = parseCrewSearch(previous);
   // Another task opens at the side unless it says otherwise.
   const at = 'task' in patch ? patch.at : shown.at;
-  return parseCrewSearch({ ...shown, ...patch, at });
+  // A task and a thread take the same place: opening one puts the other away.
+  const next = { ...shown, ...patch, at };
+  if (patch.task) next.thread = undefined;
+  if (patch.thread) {
+    next.task = undefined;
+    next.at = undefined;
+  }
+  return parseCrewSearch(next);
 }
 
 /** Moves within the 協作 page: what is given replaces what the address had. */

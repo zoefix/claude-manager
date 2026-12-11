@@ -40,6 +40,8 @@ pub(crate) const FEATURES: &[PhoneFeature] = &[
     PhoneFeature::Crew2,
     // 協作 of the third version (Q4): `Crew3`.
     PhoneFeature::Crew3,
+    // 協作's board (`docs/crew-board.md`): `Crew4`.
+    PhoneFeature::Crew4,
     // A conversation's terminal (Q1): `ChatTerminal`.
     PhoneFeature::ChatTerminal,
 ];
@@ -110,6 +112,16 @@ mod tests {
             Method::CrewFlow,
             Method::CrewDashboard,
             Method::CrewDecisions,
+        ] {
+            assert_eq!(serves(method), is_given, "{method:?}");
+        }
+        let is_given = FEATURES.contains(&PhoneFeature::Crew4);
+        for method in [
+            Method::CrewBoard,
+            Method::CrewThread,
+            Method::PostCrewBoard,
+            Method::SettleCrewThread,
+            Method::WakeCrewThread,
         ] {
             assert_eq!(serves(method), is_given, "{method:?}");
         }

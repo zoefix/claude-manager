@@ -51,6 +51,14 @@ pub enum CrewCondition {
         #[serde(default)]
         paths: Vec<String>,
     },
+    /// `crew4`: the answer to the task's own question on the board.
+    Answer {
+        #[serde(default)]
+        thread: String,
+        /// The task asked; absent: 駕駛員.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        from: Option<String>,
+    },
     /// A kind a newer computer added.
     #[default]
     #[serde(other)]

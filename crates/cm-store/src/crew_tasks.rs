@@ -63,6 +63,8 @@ pub struct CrewTaskRecord {
     pub standing: Option<String>,
     /// JSON the daemon writes.
     pub hand_in: Option<String>,
+    /// JSON the daemon writes: who verifies it and how far that got.
+    pub verification: Option<String>,
 }
 
 /// A task of before the rewrite: the ids made since have five characters after the `t`.
@@ -113,7 +115,7 @@ pub(crate) const COLUMNS: &str = "seq, id, goal_id, project_id, title, reference
     worker, worker_name, model, effort, tier, state, rank, question, stop, outcome, summary, \
     closed, changes, depends_on, uses, workspace, branch, base, worktree, session, \
     has_transcript, is_read_only, created_at, started_at, settled_at, since, scope, variant, \
-    forked_from, review, standing, hand_in";
+    forked_from, review, standing, hand_in, verification";
 
 impl Store {
     /// Every task that is not closed, oldest first.
@@ -327,10 +329,23 @@ impl Store {
         &mut self,
         tasks: &[(CrewTaskRecord, String)],
     ) -> Result<Vec<i64>, StoreError> {
+        self.add_crew_tasks_saving(tasks, None)
+    }
+
+    /// Like [`Self::add_crew_tasks`], with `saved` kept as [`Self::save_crew_task`] does in the
+    /// same step: a task that comes of another's change is there with that change or not at all.
+    pub fn add_crew_tasks_saving(
+        &mut self,
+        tasks: &[(CrewTaskRecord, String)],
+        saved: Option<&CrewTaskRecord>,
+    ) -> Result<Vec<i64>, StoreError> {
         let tx = self.conn.transaction()?;
         let mut seqs = Vec::with_capacity(tasks.len());
         for (task, spec) in tasks {
             seqs.push(insert_task(&tx, task, spec, None)?);
+        }
+        if let Some(saved) = saved {
+            save_task(&tx, saved)?;
         }
         tx.commit()?;
         Ok(seqs)
@@ -339,55 +354,62 @@ impl Store {
     /// Keeps what changes of a task; what a task never changes (its order and making) stays as
     /// it was added, and its goal changes only with [`Self::set_crew_task_goal`].
     pub fn save_crew_task(&mut self, task: &CrewTaskRecord) -> Result<(), StoreError> {
-        self.conn.execute(
-            "UPDATE crew_tasks SET title = ?2, reference = ?3, member_id = ?4, member_name = ?5, \
+        save_task(&self.conn, task)
+    }
+}
+
+fn save_task(conn: &rusqlite::Connection, task: &CrewTaskRecord) -> Result<(), StoreError> {
+    conn.execute(
+        "UPDATE crew_tasks SET title = ?2, reference = ?3, member_id = ?4, member_name = ?5, \
              worker = ?6, worker_name = ?7, model = ?8, effort = ?9, tier = ?10, state = ?11, \
              rank = ?12, question = ?13, stop = ?14, outcome = ?15, summary = ?16, \
              closed = ?17, changes = ?18, depends_on = ?19, uses = ?20, branch = ?21, \
              base = ?22, worktree = ?23, session = ?24, \
              has_transcript = ?25, started_at = ?26, settled_at = ?27, since = ?28, \
              scope = ?29, variant = ?30, forked_from = ?31, review = ?32, standing = ?33, \
-             hand_in = ?34 WHERE id = ?1",
-            params![
-                task.id,
-                task.title,
-                task.reference,
-                task.member,
-                task.member_name,
-                task.worker,
-                task.worker_name,
-                task.model,
-                task.effort,
-                task.tier,
-                task.state,
-                task.rank,
-                task.question,
-                task.stop,
-                task.outcome,
-                task.summary,
-                task.closed,
-                task.changes,
-                task.depends_on,
-                task.uses,
-                task.branch,
-                task.base,
-                task.worktree,
-                task.session,
-                task.has_transcript,
-                task.started_at.map(millis),
-                task.settled_at.map(millis),
-                millis(task.since),
-                task.scope,
-                task.variant,
-                task.forked_from,
-                task.review,
-                task.standing,
-                task.hand_in,
-            ],
-        )?;
-        Ok(())
-    }
+             hand_in = ?34, verification = ?35 WHERE id = ?1",
+        params![
+            task.id,
+            task.title,
+            task.reference,
+            task.member,
+            task.member_name,
+            task.worker,
+            task.worker_name,
+            task.model,
+            task.effort,
+            task.tier,
+            task.state,
+            task.rank,
+            task.question,
+            task.stop,
+            task.outcome,
+            task.summary,
+            task.closed,
+            task.changes,
+            task.depends_on,
+            task.uses,
+            task.branch,
+            task.base,
+            task.worktree,
+            task.session,
+            task.has_transcript,
+            task.started_at.map(millis),
+            task.settled_at.map(millis),
+            millis(task.since),
+            task.scope,
+            task.variant,
+            task.forked_from,
+            task.review,
+            task.standing,
+            task.hand_in,
+            task.verification,
+        ],
+    )?;
+    Ok(())
+}
 
+impl Store {
     /// Moves the task to another goal of its project, with its open asks, and adds `entry` to
     /// its history, all at once; whether it moved.
     pub fn set_crew_task_goal(
@@ -535,7 +557,7 @@ pub(crate) fn insert_task(
         &format!(
             "INSERT INTO crew_tasks ({COLUMNS}) VALUES (NULL, ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, \
              ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, \
-             ?26, ?27, ?28, ?29, ?30, ?31, ?32, ?33, ?34, ?35, ?36, ?37, ?38, ?39)"
+             ?26, ?27, ?28, ?29, ?30, ?31, ?32, ?33, ?34, ?35, ?36, ?37, ?38, ?39, ?40)"
         ),
         params![
             task.id,
@@ -577,6 +599,7 @@ pub(crate) fn insert_task(
             task.review,
             task.standing,
             task.hand_in,
+            task.verification,
         ],
     )?;
     let seq = tx.last_insert_rowid();
@@ -629,6 +652,7 @@ pub(crate) fn task_from_row(row: &Row<'_>) -> rusqlite::Result<CrewTaskRecord> {
         review: row.get("review")?,
         standing: row.get("standing")?,
         hand_in: row.get("hand_in")?,
+        verification: row.get("verification")?,
     })
 }
 

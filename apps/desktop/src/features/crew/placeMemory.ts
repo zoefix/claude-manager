@@ -11,6 +11,8 @@ export interface CrewPlace {
   scope?: 'all';
   /** The rail grouped tasks by member rather than by how they stand. */
   view?: 'member';
+  /** The right column showed the board rather than the tasks. */
+  panel?: 'board';
   /** The rail's groups the person folded or unfolded, by key: whether each is open. */
   groups?: Readonly<Record<string, boolean>>;
 }
@@ -38,12 +40,13 @@ function read(): Record<string, CrewPlace> {
   const places: Record<string, CrewPlace> = {};
   for (const [project, value] of Object.entries(parsed)) {
     if (typeof value !== 'object' || value === null) continue;
-    const { tab, goal, scope, view, groups } = value as Record<string, unknown>;
+    const { tab, goal, scope, view, panel, groups } = value as Record<string, unknown>;
     places[project] = {
       ...((CREW_TABS as readonly unknown[]).includes(tab) ? { tab: tab as CrewTab } : {}),
       ...(typeof goal === 'string' && GOAL.test(goal) ? { goal } : {}),
       ...(scope === 'all' ? { scope } : {}),
       ...(view === 'member' ? { view } : {}),
+      ...(panel === 'board' ? { panel } : {}),
       ...groupsOf(groups),
     };
   }

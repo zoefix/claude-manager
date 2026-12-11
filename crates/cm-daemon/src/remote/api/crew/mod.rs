@@ -10,6 +10,7 @@ mod diff_page;
 mod errors;
 mod feed;
 mod fit;
+mod fourth;
 mod images;
 mod kind;
 mod look;
@@ -104,6 +105,7 @@ pub(super) fn sight_of(given: &Given) -> Sight {
     Sight {
         crew2: given.has_feature(PhoneFeature::Crew2),
         crew3: given.has_feature(PhoneFeature::Crew3),
+        crew4: given.has_feature(PhoneFeature::Crew4),
     }
 }
 

@@ -15,6 +15,7 @@ use crate::crew::board::state::Event;
 use crate::crew::git::{Cleaned, Keeping, Merged, Ready, TaskGit};
 use crate::crew::handin::ASKS_FIRST;
 use crate::crew::persist::{refused, task_not_found};
+use crate::crew::review::VERIFYING;
 
 // The app and the phones read it (`mergeNotes.json`).
 const GOES_ON: &str = "a message came for it meanwhile: it goes on with that";
@@ -59,6 +60,9 @@ impl Crew {
         }
         if self.is_handed_in(id) {
             return self.merge_refused(id, HANDED_ALREADY.to_owned()).await;
+        }
+        if self.verification_holds(id) {
+            return self.merge_refused(id, VERIFYING.to_owned()).await;
         }
         // As 駕駛員's landing does, its hand-in waits for the person's yes; theirs goes at once.
         if self.asks_before_hand_in(id, by) {
@@ -259,6 +263,13 @@ impl Crew {
     ) -> Result<Ended, ApiError> {
         let id = claim.id;
         let is_variant = self.edit(id, |task| task.variant.is_some()) == Some(true);
+        let verifying = self
+            .edit(id, |task| {
+                task.verification
+                    .as_ref()
+                    .and_then(|verify| verify.review.clone())
+            })
+            .flatten();
         let mut closed = CrewClosed {
             how,
             commit: commit.clone(),
@@ -319,6 +330,9 @@ impl Crew {
             let text = kept.clone().or(commit);
             self.note(id, what, Some(by.speaker()), text).await;
         }
+        if how == CrewClosedHow::Merged {
+            self.notice_merged(id);
+        }
         if !is_gone {
             if let Some(kept) = kept {
                 self.note(id, CrewEventKind::Kept, None, Some(kept)).await;
@@ -334,6 +348,9 @@ impl Crew {
         for message in claim.known.iter().filter(|known| !later.contains(known)) {
             self.forget_message(message).await;
         }
+        // Questions it never answered go to the pilot (`threads`).
+        self.board_withdraw(id).await;
+        self.verify_closed(id, verifying).await;
         self.kick();
         Ok(Ended::Closed)
     }

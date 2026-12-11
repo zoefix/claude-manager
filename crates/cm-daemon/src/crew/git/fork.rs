@@ -10,9 +10,11 @@ use crate::crew::board::Task;
 
 const LIMIT: Duration = Duration::from_secs(60);
 
-/// What a fork's branch is still to be made at: until it is made, that is the fork's base.
+/// What a fork's branch is still to be made at: until it is made, that is the fork's base. A
+/// verifier's review starts the same way, at the author's latest commit.
 pub(super) fn unmade_from(task: &Task) -> Option<String> {
-    let is_unmade = task.forked_from.is_some() && task.branch.is_none() && task.worktree.is_none();
+    let is_started_elsewhere = task.forked_from.is_some() || task.review.is_some();
+    let is_unmade = is_started_elsewhere && task.branch.is_none() && task.worktree.is_none();
     task.base.clone().filter(|_| is_unmade)
 }
 

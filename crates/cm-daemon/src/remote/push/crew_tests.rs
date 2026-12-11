@@ -1,6 +1,7 @@
 use pretty_assertions::assert_eq;
 
 use super::*;
+use crate::remote::push::crew_alerts::Alert;
 use crate::remote::testing::crew as sample;
 
 const TASK: &str = "t1a2b3";
@@ -390,4 +391,37 @@ fn an_alert_is_told_after_five_seconds_and_never_settled() {
     assert_eq!(policy.due(now + NOW), std::slice::from_ref(&alert));
     assert_ne!(alert.id(), Subject::Alert(Alert::Crashed).id());
     assert_eq!(policy.missed(&[], &[], now + NOW), []);
+}
+
+#[test]
+fn a_thread_handed_to_the_person_is_told_once_and_taken_down_once_none_waits() {
+    let (mut policy, now) = (policy(), Instant::now());
+    let item = |key: &str, at: &str| -> cm_proto::CrewInboxItem {
+        serde_json::from_value(serde_json::json!({
+            "key": key, "kind": "thread", "goal": GOAL, "id": "h1", "text": "Which port?", "at": at,
+        }))
+        .expect("an item")
+    };
+    let inbox = |items| cm_proto::CrewInbox {
+        project: "g1a2b3".into(),
+        items,
+    };
+    let fresh = inbox(vec![item("thread:h1", "2026-12-01T00:00:00Z")]);
+    assert!(policy.inbox(&fresh, now).is_empty());
+    let later = now + NEEDS_YOU_AFTER;
+    assert_eq!(policy.due(later), [Subject::Thread(GOAL.into())]);
+    assert!(policy.still_holds(&Subject::Thread(GOAL.into())));
+    // The same thread again is no news.
+    assert!(policy.inbox(&fresh, later).is_empty());
+    assert!(policy.due(later + NEEDS_YOU_AFTER).is_empty());
+    // None waits any more: what went out is taken down.
+    assert_eq!(
+        policy.inbox(&inbox(Vec::new()), later),
+        [Subject::Thread(GOAL.into())]
+    );
+    assert!(!policy.still_holds(&Subject::Thread(GOAL.into())));
+    // One that waited before the daemon started is no news either.
+    let old = inbox(vec![item("thread:h2", "2026-10-01T00:00:00Z")]);
+    assert!(policy.inbox(&old, later).is_empty());
+    assert!(policy.due(later + NEEDS_YOU_AFTER * 2).is_empty());
 }

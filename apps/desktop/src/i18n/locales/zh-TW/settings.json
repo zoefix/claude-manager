@@ -323,7 +323,10 @@
           "terminalClose": "關閉終端機",
           "terminalKeys": "在終端機按鍵",
           "terminalSend": "送出文字到終端機",
-          "terminalInterrupt": "在終端機中斷執行"
+          "terminalInterrupt": "在終端機中斷執行",
+          "crewBoardPost": "在目標的討論板發文",
+          "crewBoardSettle": "決定、收起、重開或轉交討論串",
+          "crewBoardWake": "叫醒成員回答討論板的問題"
         }
       },
       "remove": {

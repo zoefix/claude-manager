@@ -131,6 +131,8 @@ impl Crew {
             let cost = room.cost_of(self, &id, &mut booted);
             self.memory.took(Instant::now(), cost);
             self.launch(&id).await;
+            // A verification that starts: its author says so (`review::verify`).
+            self.verify_follows(&id).await;
         }
         next
     }

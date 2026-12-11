@@ -54,7 +54,7 @@ impl Crew {
         self.check_waits_at(Timestamp::now()).await;
     }
 
-    pub(super) async fn check_waits_at(self: &Arc<Self>, now: Timestamp) {
+    pub(in crate::crew) async fn check_waits_at(self: &Arc<Self>, now: Timestamp) {
         let read = self.store.call(|store| store.pending_crew_watches()).await;
         let records = match read {
             Ok(records) => records,
@@ -65,6 +65,9 @@ impl Crew {
         };
         self.waits
             .read()
+            .retain(|watch, _| records.iter().any(|record| record.id == *watch));
+        self.waits
+            .answer_left()
             .retain(|watch, _| records.iter().any(|record| record.id == *watch));
         for record in records {
             if self.is_closing() {
@@ -85,6 +88,26 @@ impl Crew {
             && !self.still_waits(task, &record.id, &kept)
         {
             self.drop_wait(task, &record.id).await;
+            return;
+        }
+        if let CrewCondition::Answer { thread, .. } = &kept.condition {
+            // What it waits for is read from the board: an answer that came while the wait was
+            // being kept, or while the daemon was down, still ends it.
+            if let Some(task) = &record.task
+                && let Some(answer) = self.answer_in(task, thread).await
+            {
+                self.answer_came(task, &answer).await;
+                return;
+            }
+            if !self.answer_time_is_up(&record, &kept, now).await {
+                return;
+            }
+            let crew = Arc::clone(self);
+            self.finish(async move {
+                crew.end_and_tell(record, CrewWatchState::Expired, None)
+                    .await;
+            })
+            .await;
             return;
         }
         let roots = self
@@ -174,6 +197,8 @@ impl Crew {
                     None => Some("its record is gone".to_owned()),
                 }
             }
+            // The board delivers the answer itself (`crew::threads`).
+            CrewCondition::Answer { .. } => None,
         }
     }
 }

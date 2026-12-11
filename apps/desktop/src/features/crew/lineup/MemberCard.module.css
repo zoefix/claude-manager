@@ -82,7 +82,15 @@
   min-width: 0;
 }
 
+.nameRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
 .name {
+  min-width: 0;
   overflow: hidden;
   color: var(--crew-text);
   font-size: 14px;

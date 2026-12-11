@@ -49,6 +49,7 @@ impl Run<'_> {
             }
             RunnerEvent::DesktopChanged => {
                 self.usage().await;
+                self.agents().await;
                 None
             }
             RunnerEvent::Named { .. } | RunnerEvent::AppRequest(_) => None,

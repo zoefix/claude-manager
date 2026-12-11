@@ -1,11 +1,14 @@
 //! Each kind of news as the app reads it back (`newsLines.json`): what it knows there reads in the
 //! person's language, the rest as it came, so a change of words here is one there too.
 
+use cm_proto::CrewPassUp;
 use jiff::Timestamp;
 use pretty_assertions::assert_eq;
 use serde_json::Value;
 
 use super::*;
+use crate::crew::news::VerifyStep;
+use crate::crew::threads::BoardNews;
 
 const LINES: &str = include_str!("../../../../../cm-crew-news/newsLines.json");
 const BOUNDARY: &str = "0123456789ab";
@@ -397,7 +400,188 @@ fn samples() -> Vec<(&'static str, News)> {
                 ]),
             },
         ),
+        ("board_question", passed_up(CrewPassUp::Named, "t00002", "前端", None, Q1, &["src/auth/refresh.rs"], "h00001")),
+        ("board_question_cannot", passed_up(CrewPassUp::CannotAnswer, "t00002", "前端", Some(("t00005", "文件")), Q2, &[], "h00007")),
+        ("board_question_owner", passed_up(CrewPassUp::CannotAnswer, "t00002", "前端", None, Q2, &[], "h00007")),
+        ("board_question_unanswered", passed_up(CrewPassUp::Unanswered, "t00004", "後端", Some(("t00002", "前端")), Q3, &["apps/desktop/src/features/auth/OAuthCallback.tsx"], "h00003")),
+        ("board_question_withdrawn", passed_up(CrewPassUp::Withdrawn, "t00004", "後端", Some(("t00002", "前端")), Q3, &[], "h00003")),
+        ("board_question_too_long", passed_up(CrewPassUp::TooLong, "t00003", "後端", None, Q4, &[], "h00012")),
+        ("board_question_lead_only", passed_up(CrewPassUp::LeadOnly, "t00003", "後端", None, Q4, &[], "h00012")),
+        ("board_question_by_you", passed_up(CrewPassUp::ByYou, "t00003", "後端", None, Q4, &[], "h00012")),
+        ("board_post", warned("t00003", "後端", "/auth/refresh 的回傳改成 {token, expiresAt}，舊的 expires_in 拿掉了。", &["src/auth/refresh.rs"], 0)),
+        ("board_post_left", warned("t00013", "介面設計", "按鈕的圓角統一改成 8px。", &["apps/desktop/src/ui/"], 3)),
+        (
+            "board_settled",
+            News::Board {
+                board: BoardNews::WarnedSettled {
+                    thread: "h00002".into(),
+                    tasks: texts(&["t00005", "t00006"]),
+                    names: texts(&["文件", "後端"]),
+                },
+            },
+        ),
+        (
+            "board_braked",
+            News::Board {
+                board: BoardNews::Braked {
+                    turns: 20,
+                    until: at("2026-12-10T15:00:00Z"),
+                },
+            },
+        ),
+        (
+            "board_line",
+            News::Board {
+                board: BoardNews::Line {
+                    text: "“登入失敗次數限制” was merged into the goal's branch; 2 tasks that change its files were told.".into(),
+                },
+            },
+        ),
+        (
+            "board_answered",
+            News::Board {
+                board: BoardNews::Answered {
+                    thread: "h00015".into(),
+                    post: "p00031".into(),
+                    by: Some("t00003".into()),
+                    by_name: "後端".into(),
+                    text: "過期回 401 並帶 expired: true；被撤銷才回 403。".into(),
+                },
+            },
+        ),
+        ("board_line_merged", line("Merging “登入失敗次數限制” (t00006) changed files that open tasks change too: “登入狀態與權杖更新” (t00003) (`src/auth/limits.rs`); “登入流程測試” (t00007) (`tests/auth/limits.rs`). Each was told to take the goal's branch in.")),
+        ("board_line_landed", line("Goal “桌面版捲動卡頓” landed on main with files that tasks of this goal change too: “登入頁表單樣式” (t00002) (`apps/desktop/src/ui/Button.tsx`). Each was told to take main in.")),
+        ("board_line_overlap", line("“登入頁表單樣式” (t00002) and “登入狀態與權杖更新” (t00003) both change `apps/desktop/src/features/auth/`, `src/auth/session.ts`: who does what is yours to decide.")),
+        (
+            "board_question_person",
+            News::Board {
+                board: BoardNews::PassedUp {
+                    thread: "h00016".into(),
+                    post: "p00040".into(),
+                    why: CrewPassUp::CannotAnswer,
+                    from: None,
+                    from_name: "the person".into(),
+                    meant_for: Some("t00005".into()),
+                    meant_for_name: Some("文件".into()),
+                    text: Q2.into(),
+                    paths: Vec::new(),
+                    from_text: false,
+                },
+            },
+        ),
+        (
+            "board_post_system",
+            News::Board {
+                board: BoardNews::Warned {
+                    thread: "h00012".into(),
+                    post: "p00041".into(),
+                    from: None,
+                    from_name: "Claude Manager".into(),
+                    text: "這串討論已經交給駕駛員。".into(),
+                    paths: Vec::new(),
+                    from_text: false,
+                    owners_left: 0,
+                },
+            },
+        ),
+        ("verify_started", verify(VerifyStep::Started, 1)),
+        ("verify_waiting", verify(VerifyStep::Waiting, 0)),
+        ("verify_passed", verify(VerifyStep::Passed, 1)),
+        ("verify_sent_back", verify(VerifyStep::SentBack, 2)),
+        ("verify_to_lead", verify(VerifyStep::ToLead, 3)),
+        ("no_progress", no_progress(3, Some("cargo test -p auth"))),
+        ("no_progress_quiet", no_progress(4, None)),
+        ("board_question_from_text", from_text(passed_up(CrewPassUp::Named, "t00002", "前端", None, Q1, &[], "h00001"))),
+        ("board_post_from_text", from_text(warned("t00003", "後端", "/auth/refresh 的回傳改成 {token, expiresAt}，舊的 expires_in 拿掉了。", &[], 0))),
     ]
+}
+
+/// A line of Claude Manager's board posts for the pilot (`notices/words.rs`).
+fn line(text: &str) -> News {
+    News::Board {
+        board: BoardNews::Line { text: text.into() },
+    }
+}
+
+fn verify(step: VerifyStep, round: u32) -> News {
+    News::Verify {
+        task: "t00002".into(),
+        title: "登入頁表單樣式".into(),
+        member: "前端".into(),
+        verifier: "審查".into(),
+        step,
+        round,
+        review: Some("t00014".into()),
+    }
+}
+
+fn no_progress(turns: u32, last_tool: Option<&str>) -> News {
+    News::NoProgress {
+        task: "t00004".into(),
+        title: "第三方登入".into(),
+        member: "後端".into(),
+        turns,
+        last_tool: last_tool.map(str::to_owned),
+    }
+}
+
+/// The same news of a post read from a member's last words.
+fn from_text(news: News) -> News {
+    let News::Board { mut board } = news else {
+        return news;
+    };
+    match &mut board {
+        BoardNews::PassedUp { from_text, .. } | BoardNews::Warned { from_text, .. } => {
+            *from_text = true;
+        }
+        _ => {}
+    }
+    News::Board { board }
+}
+
+const Q1: &str = "權杖過期時回 401 還是 403？";
+const Q2: &str = "帳號鎖住時的提示文案定了嗎？";
+const Q3: &str = "OAuth 回呼頁要放在哪個路由？";
+const Q4: &str = "「記住我」要不要先隱藏？";
+
+fn passed_up(
+    why: CrewPassUp,
+    from: &str,
+    from_name: &str,
+    meant: Option<(&str, &str)>,
+    text: &str,
+    paths: &[&str],
+    thread: &str,
+) -> News {
+    News::Board {
+        board: BoardNews::PassedUp {
+            thread: thread.into(),
+            post: "p00001".into(),
+            why,
+            from: Some(from.into()),
+            from_name: from_name.into(),
+            meant_for: meant.map(|(task, _)| task.into()),
+            meant_for_name: meant.map(|(_, name)| name.into()),
+            text: text.into(),
+            paths: texts(paths),
+            from_text: false,
+        },
+    }
+}
+
+fn warned(from: &str, from_name: &str, text: &str, paths: &[&str], owners_left: usize) -> News {
+    News::Board {
+        board: BoardNews::Warned {
+            thread: "h00002".into(),
+            post: "p00002".into(),
+            from: Some(from.into()),
+            from_name: from_name.into(),
+            text: text.into(),
+            paths: texts(paths),
+            from_text: false,
+            owners_left,
+        },
+    }
 }
 
 fn lines() -> Value {

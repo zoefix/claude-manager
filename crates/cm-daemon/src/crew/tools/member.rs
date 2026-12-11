@@ -1,4 +1,4 @@
-//! A member's tools: `ask`, `report`, `wait`, `job`, `note`, `machines`.
+//! A member's tools: `ask`, `report`, `board`, `wait`, `job`, `note`, `machines`.
 
 use std::sync::Arc;
 
@@ -66,6 +66,11 @@ pub(super) async fn call(
             let report: card::Report =
                 serde_json::from_value(arguments).map_err(|error| invalid_arguments(&error))?;
             crew.take_tool_report(task, report).await
+        }
+        "board" => {
+            let board: super::board_words::BoardArgs =
+                serde_json::from_value(arguments).map_err(|error| invalid_arguments(&error))?;
+            super::member_board::call(crew, task, board).await
         }
         "wait" => {
             let wait: WaitArgs =
@@ -235,8 +240,10 @@ impl Crew {
     ) -> Result<Value, ApiError> {
         let mut read = card::read(report)?;
         self.check_report_files(id, &mut read).await?;
-        self.take_report(id, read.outcome, Some(read.summary), &read.text, read.card)
-            .await
+        let answer = self
+            .take_report(id, read.outcome, Some(read.summary), &read.text, read.card)
+            .await?;
+        Ok(super::report_board::with_board(self, id, answer).await)
     }
 
     /// The member reports; the task settles once nothing unread is left for it.

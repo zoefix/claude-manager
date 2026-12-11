@@ -3,6 +3,7 @@
 import type { TFunction } from 'i18next';
 import { spacedName, tightenPunctuation } from '@/lib/quotes';
 import type { ToolChild } from '../chatModel';
+import { boardCallOf } from './boardCall';
 import {
   answerWent,
   type CrewTool,
@@ -72,9 +73,36 @@ function stepTitle(item: ToolChild, isLive: boolean, t: TFunction, titleOf: Titl
     case 'ask_user':
     case 'machines':
       return t(`crew.call.${mood}.${tool}`);
+    case 'board':
+      return boardTitle(item, isLive, t);
     case 'unknown':
       return t(`crew.call.${mood}.unknown`);
   }
+}
+
+/** 駕駛員 on the board: 「看了討論板」, 「在討論板回覆了」, 「在討論板決定了」. */
+export function boardTitle(item: ToolChild, isLive: boolean, t: TFunction): string {
+  const call = boardCallOf(item);
+  const mood = isLive ? 'live' : 'done';
+  if (call.op === 'settle') {
+    const state = call.state ?? 'closed';
+    return t(`crew.board.call.${mood}.${state}`);
+  }
+  if (call.op !== 'post' || call.kind === null) return t(`crew.board.call.${mood}.read`);
+  // The same words within half an hour: the daemon posted nothing.
+  if (call.isRepeated && !isLive) return t('crew.board.call.repeated');
+  if (call.kind === 'warning' && !isLive) {
+    if (call.isToAll) return t('crew.board.call.warnedAll');
+    const count = call.reached.length || call.to.length;
+    if (count > 0) return t('crew.board.call.warnedCount', { count });
+  }
+  if (call.kind === 'question' && !isLive) {
+    const [name] = call.reached.length > 0 ? call.reached : call.to;
+    if (name) return t('crew.board.call.askedName', { name: spacedName(name) });
+    if (call.isToLead)
+      return t('crew.board.call.askedName', { name: spacedName(t('crew.lead.name')) });
+  }
+  return t(`crew.board.call.${mood}.${call.kind}`);
 }
 
 /** 駕駛員's answer: words, its say on a command or on several at once, or a command passed on. */
@@ -112,5 +140,6 @@ function answerTitle(item: ToolChild, isLive: boolean, task: string, t: TFunctio
 /** What did not happen, as a noun for 「沒有成功：…」. */
 function refused(item: ToolChild, tool: CrewTool | 'unknown', t: TFunction): string {
   if (tool === 'answer' && decisionsOf(item)) return t('crew.call.what.decide');
+  if (tool === 'board') return t('crew.board.call.what');
   return t(`crew.call.what.${tool}`);
 }

@@ -68,6 +68,8 @@ impl Task {
         }
         if matches!(next, State::Waiting | State::Working) {
             self.take_up_later();
+        } else {
+            self.shelve_board();
         }
         if next != self.state {
             self.state = next;
@@ -296,6 +298,7 @@ mod tests {
             text: "later".into(),
             has_images: false,
             stage: Stage::Later,
+            board: None,
         });
         assert!(!task.has_unread(), "it may be merged");
         assert!(task.blocks_settling(), "a report waits for the answer");

@@ -1,0 +1,200 @@
+/*
+ * A task's subagents under its row: as quiet as the row's second line, one line high, the list
+ * folding out under it. Narrower, the sentence gives way to short words, then to an icon and a
+ * number for each kind (measured, `stripForm.ts`); no count is ever cut.
+ */
+.agents {
+  position: relative;
+  container-type: inline-size;
+  /* Under the title: past the row's padding, the face and the gap. */
+  padding: 0 10px 6px 51px;
+}
+
+.agents[data-nested] {
+  padding-left: 63px;
+}
+
+/* In a task's details, under who does it, with its notes. */
+.agents[data-place="details"] {
+  padding: 0 18px 10px;
+}
+
+.strip {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  max-width: calc(100% + 6px);
+  min-width: 0;
+  height: 22px;
+  margin-left: -6px;
+  padding: 0 5px 0 6px;
+  border: none;
+  border-radius: 7px;
+  outline: none;
+  background: transparent;
+  color: var(--crew-text-3);
+  font: 500 11.5px / 22px var(--font-ui);
+  font-variant-numeric: tabular-nums;
+  text-align: start;
+  cursor: default;
+  transition: background-color var(--duration-micro) var(--ease);
+}
+
+.strip:hover {
+  background: color-mix(in srgb, var(--crew-pane) 70%, transparent);
+}
+
+.agents[data-place="details"] .strip:hover {
+  background: var(--crew-card-2);
+}
+
+.strip:focus-visible {
+  outline: 3px solid var(--color-focus);
+  outline-offset: -1px;
+}
+
+.dots {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 3px;
+}
+
+.dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 99px;
+}
+
+/* At work: the accent, breathing while the window is seen (the token waits while it is not). */
+.dot[data-state="running"] {
+  background: var(--crew-live);
+  animation: var(--motion-breathe);
+}
+
+.dot[data-state="done"] {
+  background: color-mix(in srgb, var(--crew-ok-ink) 42%, transparent);
+}
+
+.dot[data-state="failed"] {
+  background: color-mix(in srgb, var(--crew-danger-ink) 72%, transparent);
+}
+
+.more {
+  margin-left: 2px;
+  color: var(--crew-text-4);
+  font-size: 10.5px;
+  font-weight: 600;
+}
+
+.words {
+  flex: none;
+  white-space: nowrap;
+}
+
+/* Every form laid out unseen, to be measured against the room there is. */
+.measure {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  width: max-content;
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.measure .strip {
+  max-width: none;
+}
+
+/* Narrowest: an icon and a number for each kind, nothing left out. */
+.pairs {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+}
+
+.pair {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.pair :global(.lucide) {
+  width: 11px;
+  height: 11px;
+  stroke-width: 2.6;
+}
+
+.pair[data-state="running"] {
+  color: var(--crew-text-2);
+}
+
+.pair[data-state="done"] :global(.lucide) {
+  color: var(--crew-ok-ink);
+}
+
+.pair[data-state="failed"] {
+  color: var(--crew-danger-ink);
+}
+
+/* At work, as its dots are: an accent ring that breathes while the window is seen. */
+.ring {
+  width: 9px;
+  height: 9px;
+  border: 2px solid var(--crew-live);
+  border-radius: 99px;
+  animation: var(--motion-breathe);
+}
+
+.part[data-tone="live"] {
+  color: var(--crew-text-2);
+}
+
+.part[data-tone="danger"] {
+  color: var(--crew-danger-ink);
+}
+
+.separator {
+  color: var(--crew-text-4);
+}
+
+.chevron {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  margin-left: -2px;
+  color: var(--crew-text-4);
+  stroke-width: 2.2;
+  transition: transform var(--duration-short) var(--ease);
+}
+
+.chevron[data-open] {
+  transform: rotate(90deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dot[data-state="running"],
+  .ring {
+    animation: none;
+  }
+
+  .strip,
+  .chevron {
+    transition: none;
+  }
+}
+
+@media (prefers-contrast: more) {
+  .dot[data-state="done"],
+  .dot[data-state="failed"] {
+    box-shadow: inset 0 0 0 1px currentColor;
+  }
+}

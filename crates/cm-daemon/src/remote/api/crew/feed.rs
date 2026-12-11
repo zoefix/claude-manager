@@ -19,7 +19,7 @@ use super::fit;
 use crate::remote::api::session::Given;
 use crate::remote::api::work::Work;
 use crate::remote::crew::Crews;
-use crate::remote::crew::view::View;
+use crate::remote::crew::view::{Titles, View};
 use crate::remote::service::Wake;
 
 /// Things that wait to be said; past it the phone reads the overview again instead.
@@ -50,6 +50,10 @@ enum Key {
     Inbox(String),
     Watch(String),
     Job(String),
+    /// A thread of a goal's board.
+    Thread(String),
+    /// Only a goal's board budget.
+    Budget(String),
 }
 
 type Changes = BTreeMap<Key, CrewChange>;
@@ -204,6 +208,7 @@ impl State {
             | CrewChange::Inbox { project: of }
             | CrewChange::Watch { project: of }
             | CrewChange::Job { project: of } => of != project,
+            CrewChange::Board { board } => board.project != project,
             _ => true,
         };
         self.pending.retain(|_, change| is_other(change));
@@ -251,7 +256,7 @@ impl State {
     }
 
     /// Takes in what an event tells; whether something is to go out at once.
-    fn heard(&mut self, event: Event, view: &View) -> bool {
+    fn heard(&mut self, event: Event, view: &View, titles: &Titles) -> bool {
         if let Event::CrewTaskEvents(events) = &event {
             if !self.followed.contains(&events.job) {
                 return false;
@@ -348,6 +353,26 @@ impl State {
                     project: job.project,
                 },
             ),
+            // `crew4`: each thread that changed on its own, as `crew.thread` gives it.
+            Event::CrewBoard(change) if view.crew4 => {
+                for mut said in view.board_changes(&change, titles) {
+                    let key = match said.threads.pop() {
+                        Some(thread) => {
+                            let thread = super::fourth::fit_thread(thread);
+                            let key = Key::Thread(thread.id.clone());
+                            said.threads.push(thread);
+                            key
+                        }
+                        None => Key::Budget(said.goal.clone()),
+                    };
+                    self.hold(
+                        key,
+                        CrewChange::Board {
+                            board: Box::new(said),
+                        },
+                    );
+                }
+            }
             // Which sign-in an account works with may have changed.
             Event::InstanceChanged(_) | Event::InstanceStatus(_) if self.workers.is_some() => {
                 self.say_workers(view);
@@ -405,9 +430,16 @@ async fn follow(
                 if let Some(view) = &mut view {
                     view.see(super::sight_of(&given));
                 }
+                // The titles of the tasks a board change names, closed ones too, are read first.
+                let titles = match (&event, &view) {
+                    (Ok(Event::CrewBoard(change)), Some(view)) if view.crew4 => {
+                        view.titles(change.threads.iter().flat_map(|thread| &thread.posts)).await
+                    }
+                    _ => Titles::new(),
+                };
                 let mut state = locked(&state);
                 let is_due = match (event, &view) {
-                    (Ok(event), Some(view)) => state.heard(event, view),
+                    (Ok(event), Some(view)) => state.heard(event, view, &titles),
                     // All of it is read again once it can be.
                     (Ok(_), None) => false,
                     (Err(broadcast::error::RecvError::Lagged(_)), _) => {

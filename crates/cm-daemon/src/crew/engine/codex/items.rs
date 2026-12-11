@@ -121,10 +121,12 @@ fn helper(item: &Value, is_done: bool) -> Vec<TeamJobItem> {
         }];
     }
     let description = field(item, "prompt").unwrap_or_default();
+    // Which collab call it is: only a spawn starts a helper (`crew::run::agents`).
+    let tool = field(item, "tool");
     vec![TeamJobItem::Tool {
         id,
         name: "Agent".into(),
-        input: bound::value(&json!({ "description": description })),
+        input: bound::value(&json!({ "description": description, "tool": tool })),
         parent: None,
     }]
 }

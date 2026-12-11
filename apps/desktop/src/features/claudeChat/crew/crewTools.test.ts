@@ -54,13 +54,13 @@ describe('a crew call', () => {
       ],
     };
     expect(startedTasks(tool('start', { input, state: 'running' }))).toEqual([
-      { id: null, title: '登入頁', member: '前端', problem: null },
-      { id: null, title: '權杖', member: '後端', problem: null },
+      { id: null, title: '登入頁', member: '前端', problem: null, verify: null },
+      { id: null, title: '權杖', member: '後端', problem: null, verify: null },
     ]);
     const output = JSON.stringify({ tasks: [{ id: 't00001' }, { error: '沒有這位成員' }] });
     expect(startedTasks(tool('start', { input, output }))).toEqual([
-      { id: 't00001', title: '登入頁', member: '前端', problem: null },
-      { id: null, title: '權杖', member: '後端', problem: '沒有這位成員' },
+      { id: 't00001', title: '登入頁', member: '前端', problem: null, verify: null },
+      { id: null, title: '權杖', member: '後端', problem: '沒有這位成員', verify: null },
     ]);
   });
 

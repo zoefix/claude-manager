@@ -157,6 +157,7 @@ impl Crew {
             marks,
             member: asker.member.clone(),
             session: asker.session.clone(),
+            left_ms: None,
         };
         let already = self.look(watch, &roots, &kept, Timestamp::now()).await;
         Ok(Prepared { kept, already })

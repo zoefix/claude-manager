@@ -54,7 +54,7 @@ impl Data {
         Self(boundary())
     }
 
-    fn mark(&self, text: &str) -> String {
+    pub(super) fn mark(&self, text: &str) -> String {
         let Self(boundary) = self;
         // A boundary is random; one in the text is taken apart all the same.
         let text = text.replace(boundary.as_str(), "·");
@@ -345,6 +345,14 @@ pub(super) fn members(
         "The project has no member that does tasks: propose_lineup, or do small work yourself."
     };
     json!({"members": members, "capacities": capacities, "others": others, "next": next})
+}
+
+/// A row's warning for a task handed out without a scope: the board finds who owns a path only
+/// from scopes and what members claim (`docs/crew-board.md`〈成員知道的事〉).
+pub(super) fn scope_warning(task: &CrewTask) -> Option<&'static str> {
+    (task.scope.is_empty() && task.review.is_none()).then_some(
+        "no scope: the board finds who owns a path from scopes and claims only; its member is told to claim its paths",
+    )
 }
 
 /// `tasks`: those that were handed out.
@@ -651,12 +659,31 @@ mod tests {
     use crate::crew::board::view::About;
 
     #[test]
+    fn a_task_without_scope_is_warned_on_its_row() {
+        let about = About {
+            has_card: true,
+            is_live: true,
+            needs_person: false,
+            is_stuck: false,
+            board: None,
+        };
+        let mut view = crate::crew::board::record::tests::task("t00001").view(about);
+        view.scope.clear();
+        assert!(
+            scope_warning(&view).is_some_and(|warning| warning.starts_with("no scope: the board"))
+        );
+        view.scope = vec!["src/auth/".into()];
+        assert_eq!(scope_warning(&view), None);
+    }
+
+    #[test]
     fn a_row_shows_its_place_in_the_queue_and_overlapping_scopes() {
         let about = About {
             has_card: true,
             is_live: true,
             needs_person: false,
             is_stuck: false,
+            board: None,
         };
         let mut view = crate::crew::board::record::tests::task("t00001").view(about);
         view.wait = Some(cm_proto::CrewWait {
@@ -679,6 +706,7 @@ mod tests {
             is_live: true,
             needs_person: false,
             is_stuck: false,
+            board: None,
         };
         let mut view = crate::crew::board::record::tests::task("t00001").view(about);
         view.wait = Some(cm_proto::CrewWait {

@@ -16,6 +16,7 @@ use super::lead_args::{
     Tasks, Update, read,
 };
 use super::lead_more::{Target, of, target};
+use super::lead_verify as verify;
 use super::unknown_tool;
 use crate::crew::Crew;
 use crate::crew::actions::{Besides, By, Change, NewTask, Query};
@@ -135,6 +136,10 @@ pub(super) async fn call_as(
         }
         "notes" => {
             lead.notes(read(arguments).map_err(|error| error.message)?)
+                .await
+        }
+        "board" => {
+            lead.board(read(arguments).map_err(|error| error.message)?)
                 .await
         }
         _ => return Err(unknown_tool(name)),
@@ -279,6 +284,10 @@ impl Lead<'_> {
             }
         }
         self.crew.pass().await;
+        let has_verifiers = self
+            .crew
+            .project(&self.project()?)
+            .is_ok_and(|project| project.view.members.iter().any(|member| member.is_verifier));
         let mut rows = Vec::with_capacity(items.len());
         let mut tasks = Vec::with_capacity(items.len());
         for ((item, title), made) in items.into_iter().zip(titles).zip(&made) {
@@ -286,7 +295,19 @@ impl Lead<'_> {
                 Some(id) => {
                     let task = self.crew.task_view(id).await?;
                     let mut row = answers::row(&task);
-                    let warnings = self.crew.start_warnings(id);
+                    let mut warnings = self.crew.start_warnings(id);
+                    // Owners are found by scope only where members post to each other.
+                    if self.crew.goal_board(self.goal) == cm_proto::CrewBoardMode::On {
+                        warnings.extend(answers::scope_warning(&task).map(str::to_owned));
+                    }
+                    if let Some(verification) = &task.verification {
+                        if let Some(line) = verify::verify_line(verification, has_verifiers) {
+                            row["verify"] = json!(line);
+                        }
+                        // The app's card shows who verifies it from this.
+                        row["verification"] = json!(verification);
+                        warnings.extend(verify::same_family(verification));
+                    }
                     if !warnings.is_empty() {
                         row["warnings"] = json!(warnings);
                     }
@@ -600,12 +621,21 @@ impl Lead<'_> {
             ));
         }
         let mut rows = Vec::with_capacity(merge.tasks.len());
+        let mut unread = Vec::new();
         let mut worst = CrewMergeResult::Merged;
         let mut is_by_hand = false;
         for id in &merge.tasks {
+            // What it never read of the board, as it was before it was taken in.
+            let warnings = self.crew.unread_warnings(id).await;
             match self.merge_one(id).await {
                 Ok(merges) => {
                     for merge in merges {
+                        if merge.result == CrewMergeResult::Merged
+                            && let Some(told) =
+                                super::report_board::unread_warnings(&merge.task.id, &warnings)
+                        {
+                            unread.push(told);
+                        }
                         is_by_hand |= merge.result == CrewMergeResult::HandedIn
                             && merge
                                 .task
@@ -635,11 +665,16 @@ impl Lead<'_> {
             }
         }
         let goal = self.crew.goal_view(self.goal)?;
-        Ok(json!({
+        let mut answer = json!({
             "results": rows,
             "ahead": goal.landing.map(|landing| landing.ahead),
             "next": answers::after_merge(worst, is_by_hand),
-        }))
+        });
+        if !unread.is_empty() {
+            answer["about"] = json!(super::board_words::ABOUT_POSTS);
+            answer["unread_warnings"] = Value::Array(unread);
+        }
+        Ok(answer)
     }
 
     async fn merge_one(&self, task: &str) -> Result<Vec<CrewMerge>, ApiError> {

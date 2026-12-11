@@ -33,6 +33,14 @@ pub enum CrewCondition {
     Process { pid: u32 },
     /// A host job ends.
     Job { job: String },
+    /// `wait{answer}`: the answer to the task's own question on the board.
+    Answer {
+        thread: String,
+        /// The task asked; absent: 駕駛員.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(feature = "ts", ts(optional))]
+        from: Option<String>,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

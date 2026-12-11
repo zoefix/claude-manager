@@ -58,6 +58,11 @@ pub(crate) fn task(id: &str) -> Result<(), ApiError> {
     check(is_id(id, b't', &[5, 6]), "task")
 }
 
+/// A thread of a goal's board.
+pub(super) fn thread(id: &str) -> Result<(), ApiError> {
+    check(is_id(id, b'h', &[13]), "thread")
+}
+
 fn lineup(id: &str) -> Result<(), ApiError> {
     check(is_id(id, b'l', &[6]), "lineup")
 }

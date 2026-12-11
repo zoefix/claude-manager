@@ -104,7 +104,7 @@ impl CrewChange {
     pub fn is_crew2_only(&self) -> bool {
         matches!(
             self,
-            Self::Inbox { .. } | Self::Watch { .. } | Self::Job { .. }
+            Self::Inbox { .. } | Self::Watch { .. } | Self::Job { .. } | Self::Board { .. }
         )
     }
 }
@@ -268,6 +268,7 @@ impl ForOlderPhone for CrewChange {
             | Self::Inbox { .. }
             | Self::Watch { .. }
             | Self::Job { .. }
+            | Self::Board { .. }
             | Self::Reload
             | Self::Unknown => {}
         }

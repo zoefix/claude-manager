@@ -167,6 +167,11 @@ impl ApiRequest {
             | Self::CrewFlow(_)
             | Self::CrewDashboard(_)
             | Self::CrewDecisions(_)
+            | Self::CrewBoard(_)
+            | Self::CrewThread(_)
+            | Self::PostCrewBoard(_)
+            | Self::SettleCrewThread(_)
+            | Self::WakeCrewThread(_)
             // The mode is the conversation's, which only the computer knows: it checks it
             // with `resume_mode` and starts in `default` where this phone may not.
             | Self::ResumeChat(_) => ANYONE,

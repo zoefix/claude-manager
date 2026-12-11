@@ -5,6 +5,7 @@
 //! A task that waits has `Live::hold` set, and the scheduler holds it while it is; a transition
 //! out of `waiting` clears it.
 
+mod answer;
 mod check;
 mod condition;
 mod hold;
@@ -41,11 +42,19 @@ const CANCELLED_BY_LEAD: &str = "the pilot cancelled it";
 pub(super) struct Waits {
     /// How far each watched log was read, by watch.
     read: Mutex<HashMap<String, ReadTo>>,
+    /// Answers' waits: when each was last looked at, and the milliseconds it had left then.
+    answer_left: Mutex<HashMap<String, (jiff::Timestamp, i64)>>,
 }
 
 impl Waits {
     fn read(&self) -> MutexGuard<'_, HashMap<String, ReadTo>> {
         self.read.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn answer_left(&self) -> MutexGuard<'_, HashMap<String, (jiff::Timestamp, i64)>> {
+        self.answer_left
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
     }
 }
 
@@ -110,6 +119,10 @@ pub(super) struct WaitArgs {
     /// What it will do then.
     #[serde(default)]
     pub(super) note: Option<String>,
+    /// The answer to one of its own board questions: the question's post or thread id
+    /// (`docs/crew-board.md`〈等回覆〉). Alone, or with `hours` and `note`.
+    #[serde(default)]
+    pub(in crate::crew) answer: Option<String>,
 }
 
 impl Crew {

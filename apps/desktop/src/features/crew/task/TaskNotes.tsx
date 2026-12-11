@@ -6,6 +6,8 @@ import {
   MoonStar,
   ScanSearch,
   ShieldAlert,
+  ShieldCheck,
+  ShieldOff,
 } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -18,6 +20,8 @@ import { oneLine } from '../model/taskWords';
 import { TalkButton } from '../ui/TalkButton';
 import { useWhen } from '../useWhen';
 import { useWordContext } from '../useWordContext';
+import { VerifyNote } from '../verify/VerifyNote';
+import { skipWords } from '../verify/verifyWords';
 import styles from './TaskNotes.module.css';
 
 function Note({ icon, tone, children }: { icon: ReactNode; tone?: 'warn'; children: ReactNode }) {
@@ -52,7 +56,8 @@ function TaskLink({
 
 /**
  * What else to know of a task, under who does it: limits on what it may write, a long silence,
- * its place for a build, where it came from, who reviews it, and that Codex shows it too.
+ * its place for a build, where it came from, who reviews or verifies it, and that Codex shows it
+ * too.
  */
 export function TaskNotes({
   project,
@@ -79,9 +84,19 @@ export function TaskNotes({
   const step = oneLine(task.lastTool?.text);
   const isCodex =
     !isOver && task.startedAt !== undefined && context.workerOf(task)?.kind === 'codex';
-  const reviews = tasks.filter((each) => each.review?.of === task.id);
   const place = task.buildQueue ?? 0;
   const { forkedFrom, review } = task;
+  const verification = isOver ? undefined : task.verification;
+  const isSkipped = verification?.state === 'skipped';
+  // A review says what it reviews already; that it is not verified in turn goes without saying,
+  // as nobody's verifying does in a project with no verifier cards (as `start` says it too).
+  const hasVerifiers = project.members.some((member) => !member.isLead && member.isVerifier);
+  const isUnsaid = review !== undefined || (verification?.skip === 'no_verifier' && !hasVerifiers);
+  const skip = isSkipped && !isUnsaid ? verification : undefined;
+  const verify = isSkipped ? undefined : verification;
+  const isVerifyWarn = verify?.state === 'sent_back' || verify?.state === 'with_lead';
+  // The verifier's review is said with who verifies it, not again among the reviews.
+  const reviews = tasks.filter((each) => each.review?.of === task.id && each.id !== verify?.review);
 
   const hasNotes =
     (task.isRestricted && !isOver) ||
@@ -90,6 +105,8 @@ export function TaskNotes({
     forkedFrom !== undefined ||
     review !== undefined ||
     reviews.length > 0 ||
+    verify !== undefined ||
+    skip !== undefined ||
     isCodex;
   if (!hasNotes) return null;
 
@@ -150,6 +167,12 @@ export function TaskNotes({
           </TalkButton>
         </Note>
       ))}
+      {verify && (
+        <Note icon={<ShieldCheck />} tone={isVerifyWarn ? 'warn' : undefined}>
+          <VerifyNote task={task} verification={verify} onOpen={onOpen} />
+        </Note>
+      )}
+      {skip && <Note icon={<ShieldOff />}>{skipWords(skip.skip, t)}</Note>}
       {isCodex && <Note icon={<Info />}>{t('crewTask.notes.codex')}</Note>}
     </ul>
   );

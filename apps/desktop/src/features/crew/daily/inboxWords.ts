@@ -18,6 +18,7 @@ export function inboxWords(
   { kind, worker, folder }: Pick<CrewInboxItem, 'kind' | 'worker' | 'folder'>,
 ): string {
   const named = (name: string | undefined) => spacedName(name ?? t('crewPanels.inbox.aMember'));
+  if (kind === 'thread') return t('crew.board.inbox.waits');
   if (kind === 'folder') {
     const path = folder ? baseName(folder.path) : '';
     return tightenPunctuation(

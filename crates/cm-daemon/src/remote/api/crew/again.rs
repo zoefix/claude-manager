@@ -46,6 +46,8 @@ enum CameTo {
     Task(String),
     /// What became of each task: nothing in it changes.
     Batch(CrewBatchResult),
+    /// The board thread it posted in.
+    Thread(String),
 }
 
 /// What of `request` a repeat of it has too; `None` of one without a key.
@@ -68,6 +70,7 @@ pub(super) fn keyed(request: &ApiRequest) -> Option<Keyed> {
         ApiRequest::AddCrewMember(add) => &mut add.key,
         ApiRequest::ForkCrewTask(fork) => &mut fork.key,
         ApiRequest::CrewBatch(batch) => &mut batch.key,
+        ApiRequest::PostCrewBoard(post) => &mut post.key,
         _ => return None,
     };
     let key = std::mem::take(key);
@@ -150,6 +153,7 @@ fn came_to(response: &ApiResponse) -> Option<CameTo> {
         },
         ApiResponse::ForkCrewTask(task) => CameTo::Task(task.id.clone()),
         ApiResponse::CrewBatch(result) => CameTo::Batch(result.clone()),
+        ApiResponse::PostCrewBoard(thread) => CameTo::Thread(thread.id.clone()),
         _ => return None,
     })
 }
@@ -197,6 +201,12 @@ async fn answer(view: &View, method: Method, came_to: CameTo) -> Result<ApiRespo
             Ok(ApiResponse::ForkCrewTask(view.task(&task)))
         }
         CameTo::Batch(result) => Ok(ApiResponse::CrewBatch(result)),
+        CameTo::Thread(id) => {
+            let thread = view.crew.board_thread(&id).await;
+            let thread = thread.map_err(|error| to_phone(&error))?;
+            let shown = super::fourth::shown_thread(view, &thread).await;
+            Ok(ApiResponse::PostCrewBoard(shown))
+        }
     }
 }
 

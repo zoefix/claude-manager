@@ -223,7 +223,7 @@ class Walk {
         item.id !== undefined && item.from === 'user' ? { state: 'pending', reason: null } : null,
     };
     if (item.id !== undefined) this.messages.set(item.id, message);
-    // The helper writing to the main account is part of its turn, not a new prompt.
+    // A teammate's words from the board come within a turn, not as a new prompt.
     if (item.from === 'helper') {
       this.push(this.own(event, message));
       return;

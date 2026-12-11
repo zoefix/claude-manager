@@ -1,5 +1,6 @@
 //! A member's conversation while it runs: following it, pausing and stopping.
 
+mod agents;
 mod heard;
 mod messages;
 

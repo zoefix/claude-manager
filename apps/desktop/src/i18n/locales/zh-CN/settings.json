@@ -323,7 +323,10 @@
           "terminalClose": "关闭终端",
           "terminalKeys": "在终端按键",
           "terminalSend": "发送文字到终端",
-          "terminalInterrupt": "在终端中断运行"
+          "terminalInterrupt": "在终端中断运行",
+          "crewBoardPost": "在目标的讨论板发帖",
+          "crewBoardSettle": "决定、收起、重开或转交讨论串",
+          "crewBoardWake": "叫醒成员回答讨论板的问题"
         }
       },
       "remove": {

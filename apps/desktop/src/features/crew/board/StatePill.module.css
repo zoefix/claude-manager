@@ -1,0 +1,44 @@
+.pill {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  height: 18px;
+  padding: 0 7px;
+  border-radius: 99px;
+  background: var(--crew-well);
+  color: var(--crew-text-3);
+  font: 600 10.5px / 18px var(--font-ui);
+  white-space: nowrap;
+}
+
+/* Passed to the person: their move, in the color the page gives it everywhere. */
+.pill[data-state="you"] {
+  background: var(--crew-rest-tint);
+  color: var(--crew-rest-ink);
+}
+
+.pill[data-state="open"] {
+  background: var(--crew-live-tint);
+  color: var(--crew-live-ink);
+}
+
+.pill[data-state="answered"] {
+  background: var(--crew-ok-tint);
+  color: var(--crew-ok-ink);
+}
+
+.pill[data-state="decided"] {
+  background: var(--member-violet-tint);
+  color: var(--member-violet-text);
+}
+
+.pill[data-state="with_lead"] {
+  background: color-mix(in srgb, var(--crew-lead) 16%, transparent);
+  color: var(--crew-text-2);
+}
+
+@media (forced-colors: active) {
+  .pill {
+    border: 1px solid CanvasText;
+  }
+}

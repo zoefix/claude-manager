@@ -69,6 +69,8 @@ pub(super) struct Task {
     /// Where its latest report said the work stands.
     pub(super) standing: Option<CrewStanding>,
     pub(super) hand_in: Option<CrewHandIn>,
+    /// Who verifies it and how far that got; none for tasks of before.
+    pub(super) verification: Option<crate::crew::review::Verify>,
     pub(super) live: Live,
 }
 
@@ -133,6 +135,11 @@ pub(super) struct Live {
     pub(super) asked: Vec<(String, String)>,
     /// Commands approved for the rest of the task, trimmed, and by whom.
     pub(super) allowed: Vec<(String, CrewSpeaker)>,
+    /// What of the board its conversation was last told (`prompt::board_brief`): a resume
+    /// tells it again only once that changed.
+    pub(super) briefed: Option<u64>,
+    /// The subagents its program started, while the daemon lives.
+    pub(super) agents: super::run::Agents,
 }
 
 /// An external condition a task waits for (`waits`).
@@ -191,6 +198,70 @@ pub(super) struct Unread {
     pub(super) text: String,
     pub(super) has_images: bool,
     pub(super) stage: Stage,
+    /// A board digest's (`threads`): never more than one waits for a task, outside the cap on
+    /// messages and after them; its `text` is complete and framed.
+    pub(in crate::crew) board: Option<BoardMark>,
+}
+
+impl Unread {
+    /// Whether it must be read before its task's report settles or it is merged: a message, or
+    /// a digest with a question, answer or decision in it.
+    pub(super) fn blocks(&self) -> bool {
+        self.board.as_ref().is_none_or(|board| board.blocks)
+    }
+
+    /// A digest the board may still add to: not given to a run yet.
+    pub(in crate::crew) fn is_open_digest(&self) -> bool {
+        self.board.is_some() && matches!(self.stage, Stage::Held | Stage::Later | Stage::Deferred)
+    }
+}
+
+/// What a board digest holds.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(in crate::crew) struct BoardMark {
+    /// Its posts, oldest first, with their words as the digest gives them.
+    pub(in crate::crew) posts: Vec<DigestPost>,
+    /// Posts it had no room for: still on their way, in the next digest once this one is read.
+    pub(in crate::crew) more: Vec<DigestPost>,
+    /// One of them is a question, an answer or a decision.
+    pub(in crate::crew) blocks: bool,
+}
+
+/// One post of a digest.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(in crate::crew) struct DigestPost {
+    pub(in crate::crew) id: String,
+    /// Its block: its own boundary, who wrote it, its words.
+    pub(in crate::crew) text: String,
+    pub(in crate::crew) blocks: bool,
+}
+
+impl BoardMark {
+    /// Whether it holds the post, given or still to come.
+    pub(in crate::crew) fn has(&self, post: &str) -> bool {
+        self.posts
+            .iter()
+            .chain(&self.more)
+            .any(|found| found.id == post)
+    }
+
+    /// Takes the posts out; whether any was there. What it holds still decides whether it
+    /// blocks.
+    pub(in crate::crew) fn take(&mut self, posts: &[String]) -> bool {
+        let before = self.posts.len() + self.more.len();
+        self.posts.retain(|found| !posts.contains(&found.id));
+        self.more.retain(|found| !posts.contains(&found.id));
+        self.blocks = self
+            .posts
+            .iter()
+            .chain(&self.more)
+            .any(|found| found.blocks);
+        before != self.posts.len() + self.more.len()
+    }
+
+    pub(in crate::crew) fn is_empty(&self) -> bool {
+        self.posts.is_empty() && self.more.is_empty()
+    }
 }
 
 /// How far a message got.
@@ -283,21 +354,55 @@ impl Task {
         self.live.run.as_ref().filter(|run| !run.is_ending)
     }
 
-    /// Messages it is to read before it may be merged: not those kept for when it goes on.
+    /// Messages it is to read before it may be merged: not those kept for when it goes on, nor
+    /// board digests of warnings and Claude Manager's own posts.
     pub(super) fn has_unread(&self) -> bool {
         self.live
             .unread
             .iter()
-            .any(|message| message.stage != Stage::Later)
+            .any(|message| message.stage != Stage::Later && message.blocks())
     }
 
     /// Messages that come before it may settle: one that asks reads what was kept for after
-    /// its answer first.
+    /// its answer first. A board digest holds it up only with a question, answer or decision.
     pub(super) fn blocks_settling(&self) -> bool {
-        self.live.unread.iter().any(|message| match message.stage {
-            Stage::Deferred => false,
-            Stage::Later => self.state == CrewTaskState::Asking,
-            Stage::Held | Stage::InPrompt | Stage::Sent => true,
+        self.live.unread.iter().any(|message| {
+            message.blocks()
+                && match message.stage {
+                    Stage::Deferred => false,
+                    Stage::Later => self.state == CrewTaskState::Asking,
+                    Stage::Held | Stage::InPrompt | Stage::Sent => true,
+                }
         })
+    }
+
+    /// Adds a message of the person's, 駕駛員's or Claude Manager's own: before the board
+    /// digest that waits, which comes after them.
+    pub(super) fn push_message(&mut self, message: Unread) {
+        let at = self
+            .live
+            .unread
+            .iter()
+            .position(Unread::is_open_digest)
+            .unwrap_or(self.live.unread.len());
+        self.live.unread.insert(at, message);
+    }
+
+    /// The board digest that waits for it, while one does.
+    pub(in crate::crew) fn open_digest(&mut self) -> Option<&mut Unread> {
+        self.live
+            .unread
+            .iter_mut()
+            .find(|unread| unread.is_open_digest())
+    }
+
+    /// A task that stops, is done, asks or closes reads what the board sent it once it goes
+    /// on, and not before (〈送達〉).
+    pub(super) fn shelve_board(&mut self) {
+        for unread in &mut self.live.unread {
+            if unread.board.is_some() && matches!(unread.stage, Stage::Held | Stage::Deferred) {
+                unread.stage = Stage::Later;
+            }
+        }
     }
 }

@@ -3,6 +3,8 @@
 // out, so a call never breaks its row.
 import type { ToolChild } from '../chatModel';
 import { answerOf } from './answer';
+import { boardCallOf, boardCardKind } from './boardCall';
+import { type StartVerify, startVerify } from './startVerify';
 
 export const CREW_TOOLS = [
   'members',
@@ -23,6 +25,7 @@ export const CREW_TOOLS = [
   'goals',
   'watch',
   'ask_user',
+  'board',
   'machines',
 ] as const;
 
@@ -48,7 +51,12 @@ const CARDS: ReadonlySet<CrewTool | 'unknown'> = new Set<CrewTool>([
   'propose_lineup',
 ]);
 
-export function isCrewCard(tool: CrewTool | 'unknown' | null): boolean {
+/**
+ * Whether a call is drawn as a card: a `board` call when it decides, warns, asks or settles;
+ * reading the board and answering in it share the quiet line.
+ */
+export function isCrewCard(tool: CrewTool | 'unknown' | null, input?: unknown): boolean {
+  if (tool === 'board') return boardCardKind(boardCallOf({ input, output: '' })) !== null;
   return tool !== null && CARDS.has(tool);
 }
 
@@ -114,6 +122,8 @@ export interface StartedTask {
   member: string;
   /** Why this one was not started. */
   problem: string | null;
+  /** Who verifies it once it is done; null where the call does not say. */
+  verify: StartVerify | null;
 }
 
 /** The tasks a `start` call asked for, each with the one it became. */
@@ -132,6 +142,7 @@ export function startedTasks(item: ToolChild): StartedTask[] {
         title,
         member: text(fields?.member) || text(answer?.member),
         problem: problem || null,
+        verify: problem ? null : startVerify(fields, answer),
       },
     ];
   });

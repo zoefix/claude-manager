@@ -139,6 +139,8 @@ pub(crate) enum Output {
     },
     /// For the transcript of an agent on this computer; an account's is the chat engine's.
     Items(Vec<TeamJobItem>),
+    /// An account's conversation's subagents as its task panel has them now.
+    Agents(Vec<cm_proto::CrewAgent>),
     Activity {
         kind: CrewActivityKind,
         text: Option<String>,

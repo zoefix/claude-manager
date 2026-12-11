@@ -62,6 +62,7 @@ impl Crew {
                 engine: None,
                 spec_template: None,
                 handbook_sections: None,
+                is_verifier: None,
             };
             let member = ids::short(b'm', |id| taken.contains(id))?;
             members.push(validate::member(new, member, None, &[])?);
@@ -85,6 +86,9 @@ impl Crew {
                 dashboard_command: None,
                 leads_open_goals: true,
                 max_open_goals: DEFAULT_CREW_OPEN_GOALS,
+                board: cm_proto::CrewBoardMode::On,
+                board_ignored: Vec::new(),
+                default_verifier: None,
                 created_at: now,
                 updated_at: now,
             },
@@ -141,8 +145,7 @@ impl Crew {
             if let Some(ask) = params.ask_before_landing {
                 project.view.ask_before_landing = ask;
             }
-            changes.apply(&mut project.view);
-            Ok(())
+            changes.apply(&mut project.view)
         })
         .await
         .inspect(|changed| {
@@ -362,6 +365,16 @@ impl Crew {
         let _writing = self.writing.lock().await;
         let mut changed = self.project(project)?;
         edit(&mut changed)?;
+        // A default verifier is a verifier card of the project, or none.
+        let view = &mut changed.view;
+        let is_verifier = |id: &String| {
+            view.members
+                .iter()
+                .any(|member| member.id == *id && member.is_verifier && !member.is_lead)
+        };
+        if !view.default_verifier.as_ref().is_none_or(is_verifier) {
+            view.default_verifier = None;
+        }
         // Leads first; the order among them, and among the others, stays.
         changed.view.members.sort_by_key(|member| !member.is_lead);
         changed.view.updated_at = Timestamp::now();

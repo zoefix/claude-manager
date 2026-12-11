@@ -19,6 +19,8 @@ import { StatusRing } from '../people/StatusRing';
 import { WorkerFace } from '../people/WorkerFace';
 import { EngineFixButton } from '../ui/EngineFixButton';
 import { useWhen } from '../useWhen';
+import { isVerifier } from '../verify/fields';
+import { VerifierMark } from '../verify/VerifierMark';
 import { EngineMark } from './EngineMark';
 import styles from './MemberCard.module.css';
 import { type CardLook, canLead } from './model/cards';
@@ -134,6 +136,9 @@ export function MemberCard({
       .join(' · '),
   );
   const isCut = useIsCut(body, [member.name, member.workerName, line.text, ...resets].join('\n'));
+  // A card named for what it does says so already.
+  const marksVerifier =
+    isVerifier(member) && member.name.trim() !== t('crew.verify.card.mark').trim();
   return (
     <li
       className={styles.card}
@@ -167,6 +172,7 @@ export function MemberCard({
             type="button"
             className={styles.open}
             aria-label={cardSentence(t, member, look, line, [
+              ...(marksVerifier ? [t('crew.verify.card.mark')] : []),
               ...(speedName ? [t('crewLineup.speed.is', { tier: speedName })] : []),
               ...(engine ? [t('engine.crew.mark', { engine: t(`engine.name.${engine}`) })] : []),
               ...quota,
@@ -196,8 +202,11 @@ export function MemberCard({
             <MemberAvatar project={project} member={member} size={38} />
           </StatusRing>
           <div className={styles.names}>
-            <span className={styles.name} data-fits="" aria-hidden="true">
-              {member.name}
+            <span className={styles.nameRow}>
+              <span className={styles.name} data-fits="" aria-hidden="true">
+                {member.name}
+              </span>
+              {marksVerifier && <VerifierMark isLabelled />}
             </span>
             <span className={styles.who}>
               <WorkerFace worker={member.worker} name={member.workerName} size={14} />

@@ -1,7 +1,7 @@
 import lines from '@newsLines';
 import { describe, expect, it } from 'vitest';
 import { i18n } from '@/i18n';
-import { type NewsSaid, namedCount, newsLines } from './newsLines';
+import { type NewsSaid, namedCount, newsLines, postLines } from './newsLines';
 import { newsSentences } from './newsWords';
 
 const told = (...entries: string[]) => `${lines.head}\n${entries.join('\n\n')}\n`;
@@ -16,6 +16,45 @@ describe('news the daemon typed in', () => {
     const [only] = read?.entries ?? [];
     expect(only?.said).toEqual(entry.said);
     expect(only?.parts).toEqual(entry.parts);
+  });
+
+  it.each(lines.posts)('read Claude Manager’s board posts as it writes them: $name', (post) => {
+    const read = postLines(post.text);
+    expect(read.said).toEqual(post.said);
+    expect(read.parts).toEqual(post.parts);
+    expect(read.original).not.toMatch(/ \(t0000/);
+  });
+
+  it('read the tails of long lists in board posts', () => {
+    const landed = postLines(
+      'Goal “x” landed on main, changing `a.rs` and 3 more, which you change too. Merge main into your branch before you report.',
+    );
+    expect(landed.said).toEqual({
+      kind: 'postLanded',
+      goal: 'x',
+      into: 'main',
+      files: ['a.rs'],
+      moreFiles: 3,
+    });
+    const merged = newsLines(
+      told(
+        "Board: Merging “x” (t00001) changed files that open tasks change too: “a” (t00002) (`a.rs`); and 4 more. Each was told to take the goal's branch in.",
+      ),
+    );
+    expect(merged?.entries[0]?.said).toEqual({ kind: 'boardMerged', title: 'x', count: 5 });
+    const back = postLines(
+      '“x” (t00001) went back to its author with 9 comments of review t00002 (審查), round 1 of 3:\n1. a.rs: long…\n… and 8 more',
+    );
+    expect(back.said).toMatchObject({ kind: 'reviewSentBack', comments: 9 });
+    expect(back.parts.at(-1)).toEqual({ label: null, text: '… and 8 more' });
+  });
+
+  it('keep a board post they do not know as it came', () => {
+    expect(postLines('Something new on the board.')).toEqual({
+      said: null,
+      parts: [],
+      original: 'Something new on the board.',
+    });
   });
 
   it('read back news from before the pilot was renamed', () => {
@@ -166,10 +205,52 @@ describe('news in the person’s language', () => {
     expect(newsSentences(asked, t, clock)).toEqual(['Codex 對「改『登入』頁」有個問題']);
   });
 
+  it.each([
+    ['board_question_cannot', ['前端在討論板上問駕駛員', '原本問的是文件，但它現在沒辦法回答']],
+    [
+      'board_post_left',
+      [
+        '介面設計在討論板上發了一則只給駕駛員的貼文',
+        '還有 3 位相關路徑的負責人沒收到：一則貼文最多送給六位',
+      ],
+    ],
+    ['board_question_person', ['你在討論板上問駕駛員', '原本問的是文件，但它現在沒辦法回答']],
+    ['verify_sent_back', ['審查把「登入頁表單樣式」連同意見退回給前端（第 2 輪，最多 3 輪）']],
+    ['verify_waiting', ['「登入頁表單樣式」在等審查驗證，它目前沒有空位']],
+    ['verify_passed', ['審查驗證「登入頁表單樣式」通過']],
+    ['verify_to_lead', ['審查對「登入頁表單樣式」的驗證需要駕駛員判斷']],
+    ['no_progress', ['後端在「第三方登入」連續 3 輪沒有改檔、提交或回報']],
+    ['board_post_system', ['系統在討論板上發了一則只給駕駛員的貼文']],
+    ['board_question_from_text', ['前端在討論板上問駕駛員', '從文字讀出']],
+    ['board_post_from_text', ['後端在討論板上發了一則只給駕駛員的貼文', '從文字讀出']],
+    [
+      'board_braked',
+      ['這一小時討論板已引起 20 次回合，到了上限：[2026-12-10T15:00:00Z] 前成員的貼文只送給駕駛員'],
+    ],
+    [
+      'board_line_overlap',
+      [
+        '「登入頁表單樣式」和「登入狀態與權杖更新」都改到 apps/desktop/src/features/auth/、src/auth/session.ts，分工由駕駛員決定',
+      ],
+    ],
+  ])('board: %s', (name, sentences) => {
+    expect(newsSentences(said(name), t, clock)).toEqual(sentences);
+  });
+
+  it('word Claude Manager’s board posts', () => {
+    const post = (name: string) => lines.posts.find((each) => each.name === name)?.said as NewsSaid;
+    expect(newsSentences(post('post_landed'), t, clock)).toEqual([
+      '目標「桌面版捲動卡頓」已合入 main，改到這個任務也在改的 apps/desktop/src/ui/Button.tsx、apps/desktop/src/ui/List.tsx；交件前要先把 main 合進來',
+    ]);
+    expect(newsSentences(post('review_no_verdict'), t, clock)).toEqual([
+      '「登入頁表單樣式」的審查結論（審查）：沒有結論（第 2 輪，最多 3 輪）',
+    ]);
+  });
+
   it('has a sentence for every kind the daemon says', () => {
     for (const language of ['en', 'zh-TW', 'zh-CN', 'ja']) {
       const each = i18n.getFixedT(language);
-      for (const entry of lines.entries) {
+      for (const entry of [...lines.entries, ...lines.posts]) {
         for (const sentence of newsSentences(entry.said as NewsSaid, each, clock)) {
           expect(sentence, `${language} ${entry.name}`).not.toMatch(/crew\.news|\{|^$/);
         }

@@ -145,6 +145,7 @@ pub(crate) fn task(id: &str, goal: &str, state: &str) -> CrewTaskRecord {
         review: None,
         standing: None,
         hand_in: None,
+        verification: None,
     }
 }
 
@@ -269,6 +270,32 @@ fn a_page_lists_newest_first_and_filters_by_state_member_and_words() {
 }
 
 #[test]
+fn a_task_added_with_anothers_change_is_kept_with_it_or_not_at_all() {
+    let (_dir, mut store, _) = with_goal();
+    store
+        .add_crew_tasks(&[(task("taaaaa", "oaaaaa", "done"), "spec".into())])
+        .unwrap();
+    let mut author = store.crew_task("taaaaa").unwrap().unwrap();
+    author.verification = Some(r#"{"state":"waiting","review":"tbbbbb"}"#.into());
+    let review = (task("tbbbbb", "oaaaaa", "waiting"), "look".to_owned());
+    store
+        .add_crew_tasks_saving(std::slice::from_ref(&review), Some(&author))
+        .unwrap();
+    assert_eq!(store.crew_task("taaaaa").unwrap().unwrap(), author);
+    assert!(store.crew_task("tbbbbb").unwrap().is_some());
+
+    // The same review again fails: the change to the author goes with it.
+    let mut again = author.clone();
+    again.verification = Some(r#"{"state":"passed"}"#.into());
+    assert!(
+        store
+            .add_crew_tasks_saving(&[review], Some(&again))
+            .is_err()
+    );
+    assert_eq!(store.crew_task("taaaaa").unwrap().unwrap(), author);
+}
+
+#[test]
 fn a_tasks_changes_texts_and_history_are_kept() {
     let (_dir, mut store, _) = with_goal();
     store
@@ -278,6 +305,7 @@ fn a_tasks_changes_texts_and_history_are_kept() {
     changed.state = "done".into();
     changed.outcome = Some("succeeded".into());
     changed.started_at = Some(at(9));
+    changed.verification = Some(r#"{"state":"passed","member":"maaaab"}"#.into());
     store.save_crew_task(&changed).unwrap();
     assert_eq!(store.crew_task("taaaaa").unwrap().unwrap(), changed);
     store.set_crew_task_report("taaaaa", "report").unwrap();

@@ -1,0 +1,144 @@
+/*
+ * A teammate's words in a member's conversation: on the member's side, as a quiet card that names
+ * who wrote and how, its words as written. Never the person's accent bubble on the right.
+ */
+.peers {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  min-width: 0;
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: min(100%, 560px);
+  min-width: 0;
+  padding: 9px 12px 10px;
+  border-radius: var(--radius-tile);
+  background: var(--crew-pane, var(--cc-bg-card));
+  box-shadow: var(--crew-shadow-card, inset 0 0 0 1px var(--cc-border));
+  animation: var(--motion-row-in);
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  margin: 0;
+}
+
+.label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--crew-text-2);
+  font: 600 12px / 18px var(--font-ui);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.open {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  padding: 0 4px;
+  border: none;
+  border-radius: 5px;
+  outline: none;
+  background: none;
+  color: var(--crew-live-ink, var(--color-link));
+  font: 560 11.5px / 18px var(--font-ui);
+  cursor: default;
+}
+
+.open :global(.lucide) {
+  width: 12px;
+  height: 12px;
+  stroke-width: 2.2;
+}
+
+.open[data-hovered] {
+  background: var(--crew-card-2, var(--color-fill-hover));
+}
+
+.open[data-focus-visible] {
+  outline: 3px solid var(--color-focus);
+}
+
+.text {
+  margin: 0;
+  color: var(--crew-text, var(--cc-text));
+  font-size: var(--text-callout);
+  line-height: var(--leading-callout);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  cursor: text;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+/* The paths it names, as written: small and quiet, the whole one in a tooltip. */
+.paths {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.path {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  min-width: 0;
+  height: 20px;
+  padding: 0 7px 0 5px;
+  border-radius: 6px;
+  background: var(--crew-well, var(--color-fill));
+  color: var(--crew-text-2, var(--cc-text));
+  font: 500 11px / 20px var(--font-mono);
+  white-space: nowrap;
+}
+
+.path :global(.lucide) {
+  flex: none;
+  width: 11px;
+  height: 11px;
+  color: var(--crew-text-4, var(--cc-text-faint));
+}
+
+.pathName {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Claude Manager's word under the answer a member waited for: it goes on now. */
+.note {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin: 0;
+  padding: 0 2px;
+  color: var(--crew-text-3, var(--cc-text-muted));
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.noteWho {
+  color: var(--crew-text-4, var(--cc-text-faint));
+  font-weight: 600;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card {
+    animation: none;
+  }
+}

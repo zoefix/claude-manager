@@ -1,7 +1,7 @@
 //! Task scopes (`docs/crew.md`): the files each task changed, warnings when work overlaps or
 //! goes outside what was said, and what `start` tells the lead about a new task. They only warn.
 
-mod overlaps;
+pub(in crate::crew) mod overlaps;
 pub(in crate::crew) mod paths;
 
 use std::collections::{BTreeSet, HashMap};
@@ -64,6 +64,7 @@ impl Crew {
         if let Err(error) = saved {
             tracing::warn!(task = id, code = %error.code, "could not keep the files a task changed");
         }
+        self.notice_overlaps(id);
         let outside = paths::outside(&changed, &task.scope);
         self.show_outside(id, &outside);
         self.tell_outside(&task, outside).await;

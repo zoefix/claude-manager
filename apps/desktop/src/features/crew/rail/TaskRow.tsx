@@ -7,8 +7,10 @@ import {
   Hourglass,
   type LucideIcon,
   MessageCircleQuestion,
+  MessagesSquare,
   SearchCheck,
   ShieldAlert,
+  ShieldCheck,
   SquaresIntersect,
   TriangleAlert,
   Zap,
@@ -28,6 +30,7 @@ import type { TaskTime } from './useTaskTime';
 const FLAG_ICONS: Readonly<Record<FlagKind, LucideIcon>> = {
   variant: Copy,
   review: SearchCheck,
+  verify: ShieldCheck,
   standing: MessageCircleQuestion,
   fork: GitFork,
   quiet: Hourglass,
@@ -35,6 +38,7 @@ const FLAG_ICONS: Readonly<Record<FlagKind, LucideIcon>> = {
   restricted: ShieldAlert,
   overlap: SquaresIntersect,
   outside: TriangleAlert,
+  board: MessagesSquare,
 };
 
 /** Two bolts for this one, as on its card. */

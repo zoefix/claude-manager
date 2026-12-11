@@ -31,7 +31,8 @@ pub(super) fn message_id() -> String {
 
 /// A message the store kept for a task in `state`; its pictures are read when it is handed over.
 pub(super) fn unread(record: CrewMessageRecord, state: CrewTaskState) -> Unread {
-    let from = from_word(&record.speaker).unwrap_or(CrewSpeaker::Lead);
+    // A speaker it cannot read has the least say: a member's.
+    let from = from_word(&record.speaker).unwrap_or(CrewSpeaker::Member);
     // What 駕駛員 left for one that does not work waits for it to go on; a closed one keeps
     // nothing else.
     let is_later = match state {
@@ -46,6 +47,7 @@ pub(super) fn unread(record: CrewMessageRecord, state: CrewTaskState) -> Unread 
         // Whether it has any is known once it is read; until then it is handed over apart.
         has_images: true,
         stage: if is_later { Stage::Later } else { Stage::Held },
+        board: None,
     }
 }
 
@@ -301,6 +303,7 @@ impl Crew {
                 text: text.to_owned(),
                 has_images: !views.is_empty(),
                 stage: Stage::Held,
+                board: None,
             },
             is_live,
             interrupt,
@@ -394,7 +397,13 @@ impl Crew {
             if answers.is_some_and(|question| task.open_question(question).is_none()) {
                 return Err(answered_already());
             }
-            if task.live.unread.len() >= MAX_UNREAD {
+            // The board's digest is apart (`threads`).
+            let messages = task
+                .live
+                .unread
+                .iter()
+                .filter(|unread| unread.board.is_none());
+            if messages.count() >= MAX_UNREAD {
                 return Err(not_now(
                     "the task has too many messages it has not read; wait until it reads them",
                 ));
@@ -461,7 +470,7 @@ impl Crew {
             // An answer is read before what was kept for after it.
             match kept_before.filter(|_| answers.is_some()) {
                 Some(at) => task.live.unread.insert(at, message),
-                None => task.live.unread.push(message),
+                None => task.push_message(message),
             }
             Ok(reach)
         })
@@ -477,10 +486,14 @@ impl Crew {
             if !is_free && !is_live {
                 return Vec::new();
             }
-            task.live
-                .unread
-                .iter()
-                .filter(|message| message.stage == Stage::Held)
+            // 駕駛員's and the person's words before the board's digest.
+            let held = |is_board: bool| {
+                task.live.unread.iter().filter(move |message| {
+                    message.stage == Stage::Held && message.board.is_some() == is_board
+                })
+            };
+            held(false)
+                .chain(held(true))
                 // One that reads only between turns gets one a turn.
                 .take(if is_live { usize::MAX } else { 1 })
                 .map(|message| message.id.clone())
@@ -511,11 +524,18 @@ impl Crew {
             })
             .flatten();
         let Some((input, unread)) = found else { return };
-        let message = self.message_of(&unread).await;
+        let mut message = self.message_of(&unread).await;
+        // A member without the `board` tool is told to answer with lines.
+        if unread.board.is_some() && self.posts_with_lines(id) {
+            message.text = super::threads::digest_for_lines(&message.text);
+        }
         let is_given = input
             .send(Input::Message { message, interrupt })
             .await
             .is_ok();
+        if is_given && let Some(digest) = &unread.board {
+            self.digest_given(id, digest).await;
+        }
         if !is_given {
             self.edit(id, |task| {
                 if let Some(found) = task
@@ -556,9 +576,16 @@ impl Crew {
 
     /// The member read the message.
     pub(super) async fn was_read(&self, id: &str, run: u64, message: &str) {
+        let mut digest = None;
         let was_there = self.edit(id, |task| {
             let before = task.live.unread.len();
-            task.live.unread.retain(|unread| unread.id != message);
+            task.live.unread.retain(|unread| {
+                let is_it = unread.id == message;
+                if is_it && unread.board.is_some() {
+                    digest.clone_from(&unread.board);
+                }
+                !is_it
+            });
             if let Some(run) = task.live.run.as_mut().filter(|found| found.id == run) {
                 run.is_in_turn = true;
             }
@@ -573,7 +600,11 @@ impl Crew {
         if was_there != Some(true) {
             return;
         }
-        self.forget_message(message).await;
+        if let Some(digest) = digest {
+            self.digest_read(id, &digest).await;
+        } else {
+            self.forget_message(message).await;
+        }
         self.record_delivery(id, message, TeamDeliveryState::Delivered, None);
         self.publish_task(id);
     }
@@ -715,6 +746,7 @@ impl Crew {
             .is_some_and(|task| task.state == CrewTaskState::Closed && task.live.run.is_none());
         if is_idle {
             state.tasks.remove(id);
+            state.board.forget_task(id);
         }
     }
 }

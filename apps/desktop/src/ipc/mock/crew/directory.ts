@@ -95,6 +95,17 @@ export function directoryHandlers(crew: CrewState) {
         if (dashboardCommand.trim()) project.dashboardCommand = dashboardCommand.trim();
         else delete project.dashboardCommand;
       }
+      const { defaultVerifier } = more;
+      if (defaultVerifier !== undefined) {
+        const card = defaultVerifier.trim();
+        if (card === '') delete project.defaultVerifier;
+        else if (!project.members.some((member) => member.id === card)) {
+          throw refused('invalid_request', 'the project has no such member', {
+            field: 'defaultVerifier',
+            reason: 'unknown',
+          });
+        } else project.defaultVerifier = card;
+      }
       const { leadsOpenGoals, maxOpenGoals } = more;
       if (leadsOpenGoals !== undefined) project.leadsOpenGoals = leadsOpenGoals;
       if (maxOpenGoals !== undefined) {

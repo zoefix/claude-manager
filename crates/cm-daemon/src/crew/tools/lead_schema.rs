@@ -2,6 +2,12 @@
 
 use serde_json::{Value, json};
 
+/// What the definitions may weigh, compact. They go with every turn of 駕駛員, so each byte
+/// counts; the board (`docs/crew-board.md`) took them past 10 KiB even after the other
+/// descriptions were cut down.
+#[cfg(test)]
+const MAX_DEFINITION_BYTES: usize = 11 * 1024;
+
 /// What is empty is left out, as is what the tools enforce anyway (an unknown field is refused
 /// by name): the lead reads every byte of it.
 fn tool(name: &str, description: &str, properties: Value, required: &[&str]) -> Value {
@@ -18,6 +24,15 @@ fn tool(name: &str, description: &str, properties: Value, required: &[&str]) -> 
     json!({"name": name, "description": description, "inputSchema": schema})
 }
 
+/// The pilot's tools; without `has_board` (the project's board is off) there is no `board`.
+pub(super) fn definitions_for(has_board: bool) -> Value {
+    let mut tools = definitions();
+    if !has_board && let Value::Array(tools) = &mut tools {
+        tools.retain(|tool| tool["name"] != "board");
+    }
+    tools
+}
+
 pub(super) fn definitions() -> Value {
     let text = || json!({"type": "string"});
     let task = || json!({"type": "string"});
@@ -31,7 +46,7 @@ pub(super) fn definitions() -> Value {
         ),
         tool(
             "start",
-            "Hands out 1 to 20 tasks, each to the member named; no other ever takes it. Each gets its own branch and worktree from the goal's branch. spec is all the member knows: what to do, what not to touch, when it is done. One bad item stops no other.",
+            "Hands out 1 to 20 tasks, each to the member named; nobody else takes it. Each gets a branch and worktree from the goal's branch. spec is all the member knows: what to do, what not to touch, when it is done. One bad item stops no other.",
             json!({
                 "tasks": {
                     "type": "array",
@@ -44,17 +59,18 @@ pub(super) fn definitions() -> Value {
                             "spec": {"type": "string", "description": "At most 32 KiB."},
                             "member": {"type": "string", "description": "A member's name."},
                             "members": {"type": "array", "items": text(), "minItems": 2, "maxItems": 3, "description": "Instead of member: variants."},
-                            "scope": {"type": "array", "items": text(), "description": "Path prefixes it is to change."},
+                            "scope": {"type": "array", "items": text(), "description": "Path prefixes it is to change; the board routes by them."},
                             "sections": {"type": "array", "items": text(), "description": "Handbook ## headings to add."},
                             "review_of": {"type": "string", "description": "A done task to review."},
-                            "depends_on": {"type": "array", "items": text(), "description": "Tasks to be merged or closed first; #1 is this call's first."},
+                            "depends_on": {"type": "array", "items": text(), "description": "Tasks merged or closed first; #1 is this call's first."},
                             "uses": {"type": "array", "items": text(), "description": "Capacities it takes while it works."},
-                            "workspace": {"type": "string", "enum": ["own", "goal"], "description": "goal: in the goal's worktree, for work that changes nothing (research, review)."},
+                            "workspace": {"type": "string", "enum": ["own", "goal"], "description": "goal: in the goal's worktree, for work changing nothing (research, review)."},
                             "model": text(),
                             "effort": text(),
                             "tier": {"type": "string", "description": "A speed its model lists, or default; instead of the card's."},
                             "ref": {"type": "string", "description": "The project's own number for it, e.g. an issue."},
                             "first": {"type": "boolean", "description": "Ahead of everything that waits."},
+                            "verify": {"type": ["string", "boolean"], "description": "A verifier card to verify it once done, or false; default: the project's."},
                         },
                         "required": ["title", "spec"],
                         "additionalProperties": false,
@@ -84,7 +100,7 @@ pub(super) fn definitions() -> Value {
         ),
         tool(
             "send",
-            "A message to a task in any state: one at work reads it at its next step or turn; one stopped, done or closed goes on with it unless wake is false. The answer says when it is read. interrupt ends the turn under way.",
+            "A message to a task in any state: one at work reads it at its next step or turn; one stopped, done or closed goes on with it unless wake is false. The answer says when it is read. interrupt ends its turn.",
             json!({"task": task(), "tasks": tasks(), "text": text(), "interrupt": {"type": "boolean"}, "wake": {"type": "boolean"}, "from_review": {"type": "string", "description": "A review whose comments go to its author, with text."}}),
             &["text"],
         ),
@@ -132,7 +148,7 @@ pub(super) fn definitions() -> Value {
         ),
         tool(
             "update",
-            "Changes what a task that waits (or is stopped) waits for; what is left out stays. Or, alone, one step of a hand-in.",
+            "Changes what a waiting or stopped task waits for; what is left out stays. Or, alone, one step of a hand-in.",
             json!({
                 "task": task(),
                 "depends_on": {"type": "array", "items": text(), "description": "All of them; [] for none."},
@@ -152,7 +168,7 @@ pub(super) fn definitions() -> Value {
         ),
         tool(
             "propose_lineup",
-            "Shows the person a card with the members the goal needs; they apply, edit or dismiss it and you hear which. A card with a member's name changes that member.",
+            "Shows the person a card with the members the goal needs; they apply, edit or dismiss it and you hear which. A card with a member's name changes that member. One verifier per 2-4 working members.",
             json!({
                 "intro": {"type": "string", "description": "One or two sentences, in the person's language."},
                 "cards": {
@@ -171,6 +187,7 @@ pub(super) fn definitions() -> Value {
                             "tier": text(),
                             "seats": {"type": "integer", "minimum": 1, "maximum": 256},
                             "note": {"type": "string", "description": "What to know when handing it work."},
+                            "verifier": {"type": "boolean"},
                         },
                         "required": ["name", "worker", "reason"],
                         "additionalProperties": false,
@@ -224,6 +241,20 @@ pub(super) fn definitions() -> Value {
             &[],
         ),
         tool(
+            "board",
+            "The goal's board: members ask, answer and warn each other there; you get what is passed up to you. Do not answer every post. op: read (what was passed to you; or a thread; or text to find), post, settle (a thread: state decided, text being the decision, pinned; closed; open). to: task ids or member names; all, for a warning or decision.",
+            json!({
+                "op": {"type": "string", "enum": ["read", "post", "settle"]},
+                "kind": {"type": "string", "enum": ["question", "answer", "warning", "decision"]},
+                "to": {"type": "array", "items": text()},
+                "paths": {"type": "array", "items": text()},
+                "text": text(),
+                "thread": text(),
+                "state": {"type": "string", "enum": ["decided", "closed", "open"]},
+            }),
+            &["op"],
+        ),
+        tool(
             "machines",
             "Build slots, machines, disks: use and queue.",
             json!({}),
@@ -236,7 +267,7 @@ pub(super) fn definitions() -> Value {
 mod tests {
     use super::*;
 
-    const NAMES: [&str; 20] = [
+    const NAMES: [&str; 21] = [
         "members",
         "start",
         "tasks",
@@ -256,6 +287,7 @@ mod tests {
         "notes",
         "watch",
         "ask_user",
+        "board",
         "machines",
     ];
 
@@ -269,9 +301,23 @@ mod tests {
             .map(|tool| tool["name"].as_str().unwrap())
             .collect();
         assert_eq!(names, NAMES);
+        // Room is kept under each for what comes next.
+        let headroom = super::super::member_schema::DEFINITION_HEADROOM;
         let bytes = definitions.to_string().len();
-        assert!(bytes < 10 * 1024, "{bytes} bytes");
+        assert!(bytes + headroom <= MAX_DEFINITION_BYTES, "{bytes} bytes");
         let task = super::super::member_schema::definitions().to_string().len();
-        assert!(task < 4 * 1024, "{task} bytes");
+        assert!(
+            task + headroom <= super::super::member_schema::MAX_DEFINITION_BYTES,
+            "{task} bytes"
+        );
+        let off = definitions_for(false);
+        let names: Vec<&str> = off
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|tool| tool["name"].as_str().unwrap())
+            .collect();
+        assert!(!names.contains(&"board") && names.len() == NAMES.len() - 1);
+        assert_eq!(definitions_for(true), definitions);
     }
 }

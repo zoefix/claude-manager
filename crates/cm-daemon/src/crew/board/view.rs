@@ -5,7 +5,7 @@ use cm_proto::{CrewNext, CrewTask, CrewTaskState, CrewWait, CrewWaitReason, Team
 use super::{Live, Task};
 
 /// What a view needs besides the task.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 pub(in crate::crew) struct About {
     /// The card it was given to is still there.
     pub(in crate::crew) has_card: bool,
@@ -14,6 +14,8 @@ pub(in crate::crew) struct About {
     pub(in crate::crew) needs_person: bool,
     /// Something it waits for was discarded or stopped, or is gone.
     pub(in crate::crew) is_stuck: bool,
+    /// The board in one glance (`threads`).
+    pub(in crate::crew) board: Option<cm_proto::CrewTaskBoard>,
 }
 
 impl Task {
@@ -48,7 +50,7 @@ impl Task {
             effort: said.effort.clone().or_else(|| self.effort.clone()),
             tier: self.tier.clone(),
             state: self.state,
-            next: self.next(about),
+            next: self.next(about.clone()),
             activity: activity
                 .clone()
                 .filter(|_| self.state == CrewTaskState::Working),
@@ -72,7 +74,14 @@ impl Task {
                 is_live: about.is_live,
                 can_continue: !self.is_read_only,
             },
-            unread: u32::try_from(unread.len()).unwrap_or(u32::MAX),
+            // The board's digest shows in `board`, not here.
+            unread: u32::try_from(
+                unread
+                    .iter()
+                    .filter(|unread| unread.board.is_none())
+                    .count(),
+            )
+            .unwrap_or(u32::MAX),
             created_at: self.created_at,
             started_at: self.started_at,
             settled_at: self.settled_at,
@@ -90,6 +99,12 @@ impl Task {
             last_output_at: last_output_at.filter(|_| is_working),
             build_queue: *build_queue,
             is_restricted: *is_restricted,
+            board: about.board,
+            verification: self
+                .verification
+                .as_ref()
+                .map(crate::crew::review::Verify::view),
+            agents: self.live.agents.view(),
         }
     }
 
@@ -136,6 +151,7 @@ mod tests {
         is_live: true,
         needs_person: false,
         is_stuck: false,
+        board: None,
     };
 
     fn waits(reason: CrewWaitReason) -> Option<CrewWait> {
@@ -206,7 +222,10 @@ mod tests {
             has_card: false,
             ..FINE
         };
-        assert_eq!(next(Waiting, waits(Seat), None, no_card), CrewNext::Lead);
+        assert_eq!(
+            next(Waiting, waits(Seat), None, no_card.clone()),
+            CrewNext::Lead
+        );
         let mut task = task("taaaaa");
         task.live.wait = waits(Seat);
         assert_eq!(task.view(no_card).member, None);

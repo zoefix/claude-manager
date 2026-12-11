@@ -36,12 +36,20 @@ function Alert({ id, title, detail }: { id: string; title: string; detail?: stri
 }
 
 /** One of the transcript's own rows, in the chat's look; `name` is who does the task. */
-export function LiveRowView({ row, name }: { row: LiveRow; name: string }) {
+export function LiveRowView({
+  row,
+  name,
+  project,
+}: {
+  row: LiveRow;
+  name: string;
+  project: string;
+}) {
   const { t } = useTranslation();
   const { id, live } = row;
   switch (live.kind) {
     case 'message':
-      return <MessageRow id={id} message={live} name={name} />;
+      return <MessageRow id={id} message={live} name={name} project={project} />;
     case 'run':
       return <RunLine id={id} run={live} />;
     case 'output':

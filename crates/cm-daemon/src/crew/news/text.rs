@@ -506,6 +506,12 @@ fn entry(news: &News, boundary: &str) -> String {
                 data(&cut(question, MAX_WORDS_CHARS))
             ),
         },
+        News::Verify { .. } | News::NoProgress { .. } => {
+            super::verify_text::entry(news, &data, &|text| cut(text, MAX_LINE_CHARS))
+        }
+        News::Board { board } => {
+            super::board_text::entry(board, &data, &|text| cut(text, MAX_WORDS_CHARS))
+        }
         News::DisksLow { disks } => format!(
             "Nearly full, under 20 GB and a tenth free; nothing waits for it:\n{}\nNext: have space freed there or build elsewhere; machines tells how each stands.",
             data(&cut(&disks.join("\n"), MAX_WORDS_CHARS))

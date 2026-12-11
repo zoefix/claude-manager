@@ -1,0 +1,72 @@
+/* A verifier's command and its output: quiet until opened, then as the program printed it. */
+.evidence {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-left: -3px;
+  padding: 1px 4px 1px 2px;
+  border: none;
+  border-radius: 5px;
+  outline: none;
+  background: none;
+  color: var(--crew-text-3);
+  font: 500 11.5px / 16px var(--font-ui);
+  cursor: default;
+}
+
+.toggle:hover {
+  background: var(--crew-card-2, var(--color-fill-hover));
+}
+
+.toggle:focus-visible {
+  outline: 3px solid var(--color-focus);
+}
+
+.chevron {
+  width: 12px;
+  height: 12px;
+  transition: transform var(--duration-short) var(--ease);
+}
+
+.chevron[data-open] {
+  transform: rotate(90deg);
+}
+
+.scroller {
+  max-width: 100%;
+  max-height: 220px;
+  margin-top: 4px;
+  overflow: auto;
+  border-radius: 7px;
+  outline: none;
+}
+
+.scroller:focus-visible {
+  outline: 3px solid var(--color-focus);
+}
+
+.output {
+  margin: 0;
+  padding: 8px 10px;
+  background: var(--crew-well);
+  color: var(--crew-text-2);
+  font: 11.5px / 1.5 var(--font-mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chevron {
+    transition: none;
+  }
+}

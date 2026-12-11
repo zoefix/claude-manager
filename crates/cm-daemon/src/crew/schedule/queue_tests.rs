@@ -30,6 +30,7 @@ fn member(seats: u32, is_held: bool) -> CrewMember {
         is_held,
         spec_template: Vec::new(),
         handbook_sections: Vec::new(),
+        is_verifier: false,
     }
 }
 
@@ -58,6 +59,9 @@ fn state(seats: u32, working: usize, waiting: usize, since: Timestamp) -> State 
                 dashboard_command: None,
                 leads_open_goals: true,
                 max_open_goals: 12,
+                board: cm_proto::CrewBoardMode::On,
+                board_ignored: Vec::new(),
+                default_verifier: None,
                 created_at: Timestamp::UNIX_EPOCH,
                 updated_at: Timestamp::UNIX_EPOCH,
             },

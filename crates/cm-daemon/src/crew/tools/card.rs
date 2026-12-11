@@ -3,7 +3,7 @@
 
 use cm_proto::{
     ApiError, CrewOutcome, CrewReportCard, CrewReviewComment, CrewStanding, CrewVerdict,
-    MAX_CREW_COMMENT_CHARS, MAX_CREW_CONCLUSION_CHARS, MAX_CREW_EVIDENCE,
+    MAX_CREW_COMMENT_CHARS, MAX_CREW_CONCLUSION_CHARS, MAX_CREW_EVIDENCE, MAX_CREW_EVIDENCE_CHARS,
     MAX_CREW_REPORT_LINE_CHARS, MAX_CREW_REVIEW_COMMENTS,
 };
 use jiff::Timestamp;
@@ -232,11 +232,38 @@ fn comments(comments: Vec<CrewReviewComment>) -> Result<Vec<CrewReviewComment>, 
                     format!("each comment says what to fix, in at most {MAX_CREW_COMMENT_CHARS} characters"),
                 ));
             }
+            let evidence = comment
+                .evidence
+                .as_deref()
+                .map(|evidence| validate::text("comments", evidence, MAX_CREW_EVIDENCE_CHARS * 4))
+                .transpose()?
+                .filter(|evidence| !evidence.is_empty());
+            if evidence
+                .as_ref()
+                .is_some_and(|evidence| evidence.chars().count() > MAX_CREW_EVIDENCE_CHARS)
+            {
+                return Err(invalid(
+                    "comments",
+                    "invalid",
+                    format!("a comment's evidence is at most {MAX_CREW_EVIDENCE_CHARS} characters: keep the lines that show it"),
+                ));
+            }
+            // Evidence goes to the author's conversation, maybe another account's.
+            if let Some(evidence) = &evidence {
+                validate::no_secret("comments", evidence).map_err(|mut refused| {
+                    refused.message = "a comment's evidence has a line that looks like a key, \
+                        token or password: leave that line out and report again"
+                        .to_owned();
+                    refused
+                })?;
+            }
             Ok(CrewReviewComment {
                 file,
                 line: comment.line,
                 text,
                 test,
+                evidence,
+                is_unproven: comment.is_unproven,
             })
         })
         .collect()
@@ -302,5 +329,24 @@ mod tests {
             ..fields
         };
         assert!(read(Report::written(CrewOutcome::Succeeded, many)).is_err());
+    }
+
+    #[test]
+    fn a_comments_evidence_keeps_no_secret_and_says_which_line_to_leave_out() {
+        let Err(refused) = reading(json!({
+            "standing": "done", "conclusion": "Two problems.", "verdict": "fix_then_merge",
+            "comments": [{
+                "file": "src/a.rs", "text": "The token never expires.",
+                "evidence": "cargo test auth\nexport API_KEY=abc123KEY-SECRET\nFAILED",
+            }],
+        })) else {
+            panic!("a secret went into evidence");
+        };
+        assert_eq!(refused.param("reason"), Some("secret"));
+        assert!(
+            refused.message.starts_with("a comment's evidence"),
+            "{}",
+            refused.message
+        );
     }
 }

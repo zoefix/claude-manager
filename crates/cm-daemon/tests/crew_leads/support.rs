@@ -123,6 +123,7 @@ pub fn card(
         is_held: false,
         spec_template: Vec::new(),
         handbook_sections: Vec::new(),
+        is_verifier: false,
     }
 }
 

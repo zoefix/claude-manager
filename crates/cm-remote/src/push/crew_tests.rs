@@ -215,6 +215,8 @@ fn the_needs_of_the_third_version_keep_their_numbers() {
         PushCrewNeed::Card,
         PushCrewNeed::Report,
         PushCrewNeed::Lineup,
+        // `crew4`.
+        PushCrewNeed::Thread,
     ];
     for (need, code) in newer.into_iter().zip(15u8..) {
         let mut message = sound.clone();
@@ -226,7 +228,7 @@ fn the_needs_of_the_third_version_keep_their_numbers() {
         assert!(older.encode().is_err(), "{code} is {need:?}'s");
     }
     let mut next = sound;
-    next.crew.as_mut().unwrap().need = Some(PushCrewNeed::Other(21));
+    next.crew.as_mut().unwrap().need = Some(PushCrewNeed::Other(22));
     let read = PushMessage::decode(&next.encode().unwrap()).unwrap();
-    assert_eq!(read.crew.unwrap().need, Some(PushCrewNeed::Other(21)));
+    assert_eq!(read.crew.unwrap().need, Some(PushCrewNeed::Other(22)));
 }

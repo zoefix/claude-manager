@@ -1,10 +1,11 @@
 import type { CrewMember, CrewProject, NewCrewMember } from '@/ipc/types';
 import { isAccount } from '../../model/workers';
+import { isVerifier, withVerifier } from '../../verify/fields';
 
 /** What an edit changes of a card; `undefined` leaves a choice to the worker again. */
 export type MemberPatch = {
   [K in keyof Omit<CrewMember, 'id' | 'isHeld'>]?: CrewMember[K] | undefined;
-};
+} & { isVerifier?: boolean };
 
 /** Leads ahead of the others, each group in its own order. */
 export function inOrder(members: readonly CrewMember[]): CrewMember[] {
@@ -21,7 +22,8 @@ export function patched(member: CrewMember, patch: MemberPatch): CrewMember {
     delete next.isLead;
     delete next.engine;
   }
-  return next;
+  // A lead takes no tasks, so it verifies none.
+  return next.isLead && isVerifier(next) ? withVerifier(next, false) : next;
 }
 
 export function withMember(
@@ -51,7 +53,7 @@ export function withoutMember(project: CrewProject, id: string): CrewProject {
 export function toNewMember(member: CrewMember): NewCrewMember {
   const { name, worker, avatar, isLead, model, effort, tier, engine, seats, note } = member;
   const { specTemplate, handbookSections } = member;
-  return {
+  const card: NewCrewMember = {
     name: name.trim(),
     worker,
     seats,
@@ -66,4 +68,6 @@ export function toNewMember(member: CrewMember): NewCrewMember {
     ...(specTemplate ? { specTemplate } : {}),
     ...(handbookSections ? { handbookSections } : {}),
   };
+  // Absent, the daemon keeps what the card had: said only once the person changed it.
+  return 'isVerifier' in member ? withVerifier(card, isVerifier(member)) : card;
 }

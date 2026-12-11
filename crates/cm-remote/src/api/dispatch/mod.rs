@@ -447,7 +447,12 @@ impl Dispatcher {
             | ApiRequest::CrewHandover(_)
             | ApiRequest::CrewFlow(_)
             | ApiRequest::CrewDashboard(_)
-            | ApiRequest::CrewDecisions(_)) => {
+            | ApiRequest::CrewDecisions(_)
+            | ApiRequest::CrewBoard(_)
+            | ApiRequest::CrewThread(_)
+            | ApiRequest::PostCrewBoard(_)
+            | ApiRequest::SettleCrewThread(_)
+            | ApiRequest::WakeCrewThread(_)) => {
                 let method = request.method();
                 let response = computer.crew(request)?;
                 if response.method() != method {

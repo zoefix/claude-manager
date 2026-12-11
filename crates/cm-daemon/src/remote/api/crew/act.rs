@@ -59,6 +59,11 @@ pub(super) async fn carry_out(
             .unwrap_or_else(|| Err(unexpected())),
         // A read that has the command run sooner.
         ApiRequest::CrewDashboard(query) => super::third::dashboard(&view, query).await,
+        ApiRequest::PostCrewBoard(_)
+        | ApiRequest::SettleCrewThread(_)
+        | ApiRequest::WakeCrewThread(_) => super::fourth::carry_out(&view, request)
+            .await
+            .unwrap_or_else(|| Err(unexpected())),
         _ => project(crews, &view, request).await,
     }
 }
@@ -199,7 +204,7 @@ async fn member(view: &View, request: ApiRequest) -> Result<ApiResponse, ApiErro
     let crew = &view.crew;
     match request {
         ApiRequest::AddCrewMember(add) => {
-            let member = new_member(add.member).ok_or_else(unexpected)?;
+            let member = new_member(add.member, view.crew4).ok_or_else(unexpected)?;
             let add = local::AddCrewMember {
                 project: add.project,
                 member,
@@ -208,7 +213,7 @@ async fn member(view: &View, request: ApiRequest) -> Result<ApiResponse, ApiErro
             Ok(ApiResponse::AddCrewMember(view.project(&project)))
         }
         ApiRequest::UpdateCrewMember(update) => {
-            let mut member = new_member(update.member).ok_or_else(unexpected)?;
+            let mut member = new_member(update.member, view.crew4).ok_or_else(unexpected)?;
             let kept = note_of(view, &update.project, &update.id);
             member.note = member
                 .note
@@ -307,6 +312,10 @@ async fn project(
                     // Switches and a number, not commands: only a session given `crew3` sends them.
                     leads_open_goals: update.leads_open_goals,
                     max_open_goals: update.max_open_goals,
+                    // The board's settings are the computer's only (`docs/crew-board.md`).
+                    board: None,
+                    board_ignored: None,
+                    default_verifier: None,
                 })
                 .await
                 .map_err(local_error)?;
@@ -352,7 +361,7 @@ async fn project(
                 Some(cards) => Some(
                     cards
                         .into_iter()
-                        .map(|card| new_member(card).ok_or_else(unexpected))
+                        .map(|card| new_member(card, view.crew4).ok_or_else(unexpected))
                         .collect::<Result<Vec<_>, _>>()?,
                 ),
             };

@@ -76,6 +76,10 @@ impl State {
                 .is_some_and(|wait| wait.reason == reason)
         };
         About {
+            board: self
+                .board
+                .mark(&task.id)
+                .filter(|_| task.state != CrewTaskState::Closed),
             has_card: card.is_some(),
             is_live,
             needs_person: self
@@ -205,6 +209,8 @@ impl Crew {
         .ok_or_else(|| task_not_found(id))?
         .map_err(|error| refused(&error))?;
         self.keep(id).await;
+        // A verification's author says how far it is (`review::verify`).
+        self.verify_follows(id).await;
         self.publish_dependents(id);
         if self.edit(id, |task| task.variant.is_some()) == Some(true) {
             self.variant_changed(id);
@@ -330,6 +336,7 @@ impl Crew {
         }
         if !is_running {
             state.tasks.remove(id);
+            state.board.forget_task(id);
         }
         drop(state);
         if is_new {

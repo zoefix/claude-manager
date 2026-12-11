@@ -36,6 +36,9 @@ impl View {
             merged,
             notes,
             planned,
+            // The board is not on the phone yet (`docs/crew-board.md`, 第二期).
+            threads: _,
+            decisions: _,
         } = page;
         let places = match self.crew.goal_view(goal) {
             Ok(found) => self.places_of_goal(&found.project, &found.folder),

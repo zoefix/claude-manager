@@ -3,9 +3,8 @@
 use std::sync::Arc;
 
 use cm_proto::{
-    ApiError, CrewEventKind, CrewSpeaker, CrewTask, CrewTaskState, CrewWorkspace,
-    MAX_CREW_HANDBOOK_SECTIONS, MAX_CREW_SCOPE_CHARS, MAX_CREW_SECTION_BYTES, MAX_CREW_SPEC_BYTES,
-    MAX_CREW_TITLE_CHARS,
+    ApiError, CrewSpeaker, CrewTask, CrewTaskState, CrewWorkspace, MAX_CREW_HANDBOOK_SECTIONS,
+    MAX_CREW_SCOPE_CHARS, MAX_CREW_SECTION_BYTES, MAX_CREW_SPEC_BYTES, MAX_CREW_TITLE_CHARS,
 };
 use jiff::Timestamp;
 use serde::Deserialize;
@@ -15,6 +14,7 @@ use crate::crew::board::{Live, Task};
 use crate::crew::directory::sections::{missing_parts, sections};
 use crate::crew::directory::validate::{self, invalid};
 use crate::crew::ids;
+use crate::crew::review::VerifyArg;
 use crate::crew::{Crew, State};
 
 const MAX_PER_MINUTE: usize = 60;
@@ -60,15 +60,19 @@ pub(in crate::crew) struct NewTask {
     /// Ahead of everything that waits.
     #[serde(default)]
     pub(in crate::crew) first: bool,
+    /// Who verifies it once it is done: a verifier card, or `false` for nobody; the project's
+    /// default verifier when left out.
+    #[serde(default)]
+    pub(in crate::crew) verify: Option<VerifyArg>,
 }
 
 /// A task ready to be added.
-pub(super) struct Draft {
-    pub(super) task: Task,
+pub(in crate::crew) struct Draft {
+    pub(in crate::crew) task: Task,
     /// The spec it is handed with.
-    pub(super) spec: String,
+    pub(in crate::crew) spec: String,
     /// What `start` is to warn the lead of.
-    pub(super) warnings: Vec<String>,
+    pub(in crate::crew) warnings: Vec<String>,
 }
 
 impl Crew {
@@ -121,8 +125,10 @@ impl Crew {
         };
         let named = section_names(&new.sections)?;
         let has_tier = new.tier.is_some();
+        let verify = new.verify.clone();
         let id = self.new_task_id().await?;
         let mut task = self.new_task(goal, id, new)?;
+        task.verification = Some(self.verifier_for(&task, verify.as_ref(), review.is_some())?);
         let mut handed = spec.to_owned();
         let mut warnings = Vec::new();
         if let Some(review) = review {
@@ -152,42 +158,6 @@ impl Crew {
             spec: handed,
             warnings,
         })
-    }
-
-    /// Adds drafted tasks, all or none, and tells of them.
-    pub(super) async fn add(&self, drafts: Vec<Draft>, by: CrewSpeaker) -> Result<(), ApiError> {
-        let records: Vec<_> = drafts
-            .iter()
-            .map(|draft| (draft.task.record(), draft.spec.clone()))
-            .collect();
-        let seqs = self
-            .store
-            .call(move |store| store.add_crew_tasks(&records))
-            .await?;
-        let mut added = Vec::with_capacity(drafts.len());
-        for (draft, seq) in drafts.into_iter().zip(seqs) {
-            let Draft { task, warnings, .. } = draft;
-            added.push((task.id.clone(), task.project.clone()));
-            self.note_warnings(&task.id, warnings);
-            self.state()
-                .tasks
-                .insert(task.id.clone(), Task { seq, ..task });
-        }
-        // The tasks are there: ones that cannot be read now only wait a little longer.
-        if let Err(error) = self.recall_closed().await {
-            tracing::warn!(code = %error.code, "could not read how the tasks they wait for were closed");
-        }
-        for (id, _) in &added {
-            self.note(id, CrewEventKind::Created, Some(by), None).await;
-        }
-        if let Some((_, project)) = added.first() {
-            self.refresh_overlaps(project);
-        }
-        for (id, _) in &added {
-            self.publish_task(id);
-        }
-        self.kick();
-        Ok(())
     }
 
     /// The handbook sections the card and the item name, to go with the spec, and the names
@@ -341,11 +311,12 @@ impl Crew {
             review: None,
             standing: None,
             hand_in: None,
+            verification: None,
             live: Live::default(),
         })
     }
 
-    pub(super) async fn new_task_id(&self) -> Result<String, ApiError> {
+    pub(in crate::crew) async fn new_task_id(&self) -> Result<String, ApiError> {
         for _ in 0..8 {
             let id = ids::short(b't', |id| self.state().tasks.contains_key(id))?;
             let wanted = id.clone();
@@ -362,7 +333,7 @@ impl Crew {
 }
 
 /// Behind every task there is, or ahead of them all.
-pub(super) fn rank_of(state: &State, is_first: bool) -> i64 {
+pub(in crate::crew) fn rank_of(state: &State, is_first: bool) -> i64 {
     if is_first {
         return first_rank(state);
     }

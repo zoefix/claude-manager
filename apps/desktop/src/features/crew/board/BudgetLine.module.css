@@ -1,0 +1,82 @@
+/* One quiet line under the title: what the board cost this hour, and its reach when narrowed. */
+.line {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 0 16px 8px;
+  color: var(--crew-text-3);
+  font: 500 11.5px / 16px var(--font-ui);
+}
+
+.icon {
+  flex: none;
+  width: 13px;
+  height: 13px;
+  color: var(--crew-text-4);
+}
+
+.words {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.meter {
+  position: relative;
+  flex: none;
+  width: 34px;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 99px;
+  background: var(--crew-well);
+}
+
+.fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: inherit;
+  background: var(--crew-text-4);
+  transition: inline-size var(--duration-panel) var(--ease);
+}
+
+.line[data-level="near"] .fill {
+  background: var(--crew-rest);
+}
+
+.line[data-level="over"] .fill {
+  background: var(--color-danger-dot);
+}
+
+.mode {
+  flex: none;
+  max-width: 50%;
+  height: 18px;
+  overflow: hidden;
+  padding: 0 7px;
+  border-radius: 99px;
+  background: var(--crew-well);
+  color: var(--crew-text-2);
+  font: 600 10.5px / 18px var(--font-ui);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mode[data-mode="braked"] {
+  background: var(--crew-rest-tint);
+  color: var(--crew-rest-ink);
+}
+
+.info {
+  flex: none;
+  margin-left: auto;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fill {
+    transition: none;
+  }
+}

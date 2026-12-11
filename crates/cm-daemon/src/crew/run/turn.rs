@@ -8,11 +8,13 @@ use cm_proto::{
     CrewStopReason, CrewTaskState, TeamMemberRef,
 };
 
+use super::posts;
 use super::report::{self, Said};
 use crate::crew::Crew;
 use crate::crew::board::state::Event;
 use crate::crew::board::{Stage, Task};
 use crate::crew::engine::{Input, Message, cause_of};
+use crate::crew::notices::Turned;
 use crate::crew::prompt;
 
 /// Most of a turn's last words kept.
@@ -20,8 +22,11 @@ const MAX_WORDS_BYTES: usize = 8 * 1024;
 
 /// What the end of a turn leads to.
 enum Then {
-    /// Messages it has not read are its next turn.
-    Deliver,
+    /// Messages it has not read are its next turn; `is_board`: only the board's digest, which
+    /// costs a turn of the board's.
+    Deliver {
+        is_board: bool,
+    },
     /// The run has messages it reads next by itself.
     Nothing,
     Settle {
@@ -34,20 +39,39 @@ enum Then {
     Rest,
 }
 
-fn then(task: &Task) -> Then {
+/// `is_braked`: the goal's board used its turns for the hour, so a digest of warnings waits.
+fn then(task: &Task, is_braked: bool) -> Then {
     let has = |stage| {
         task.live
             .unread
             .iter()
             .any(|message| message.stage == stage)
     };
-    if has(Stage::Held) && task.state != CrewTaskState::Closed {
-        return Then::Deliver;
+    let is_working = task.state == CrewTaskState::Working;
+    // The board never makes a task that does not work go on (`threads`).
+    let held_board = |blocking: bool| {
+        is_working
+            && task.live.unread.iter().any(|message| {
+                message.stage == Stage::Held
+                    && message.board.is_some()
+                    && (!blocking || message.blocks())
+            })
+    };
+    let has_message = task
+        .live
+        .unread
+        .iter()
+        .any(|message| message.stage == Stage::Held && message.board.is_none());
+    if has_message && task.state != CrewTaskState::Closed {
+        return Then::Deliver { is_board: false };
+    }
+    if held_board(true) {
+        return Then::Deliver { is_board: true };
     }
     if has(Stage::Sent) || has(Stage::InPrompt) {
         return Then::Nothing;
     }
-    if task.state != CrewTaskState::Working {
+    if !is_working {
         return Then::Rest;
     }
     match task.live.reported {
@@ -55,8 +79,23 @@ fn then(task: &Task) -> Then {
             outcome: reported.outcome,
             is_news: reported.is_news,
         },
+        // What it cannot read while it works, it reads as this turn ends.
+        None if held_board(false) && !is_braked => Then::Deliver { is_board: true },
         None if task.live.is_nudged => Then::Quiet,
         None => Then::Nudge,
+    }
+}
+
+/// What the turn came to, for the count of turns that get nowhere; `None` when it does not
+/// go on working.
+fn progress_of(then: &Then, has_reported: bool) -> Option<Turned> {
+    match then {
+        Then::Settle { .. } => Some(Turned::Reported),
+        Then::Deliver { .. } | Then::Nothing | Then::Nudge if has_reported => {
+            Some(Turned::Reported)
+        }
+        Then::Deliver { .. } | Then::Nothing | Then::Nudge => Some(Turned::Went),
+        Then::Rest | Then::Quiet => None,
     }
 }
 
@@ -69,16 +108,40 @@ impl Crew {
             self.edit(id, |task| task.live.last_words = Some(words));
         }
         self.save_turn(id);
-        let said = text.as_deref().and_then(report::read);
+        // Board posts in its words come out before its report is read in them.
+        let written = text
+            .as_deref()
+            .filter(|_| self.posts_in_words(id))
+            .map(posts::read);
+        let words = written
+            .as_ref()
+            .map(|read| read.rest.as_str())
+            .or(text.as_deref());
+        let said = words.and_then(report::read);
+        if let Some(written) = &written {
+            let besides = match said {
+                Some(Said::Report(_)) => posts::Besides::Report,
+                Some(Said::Ask(_)) => posts::Besides::Ask,
+                _ => posts::Besides::Nothing,
+            };
+            self.post_written(id, written, besides).await;
+        }
         let is_unread = said == Some(Said::Unread);
         if let Some(said) = said {
             self.said_in_words(id, said).await;
         }
-        let Some(then) = self.edit(id, |task| then(task)) else {
+        let is_braked = self.is_board_braked_for(id);
+        let Some((then, has_reported)) = self.edit(id, |task| {
+            (then(task, is_braked), task.live.reported.is_some())
+        }) else {
             return;
         };
+        self.notice_turn(id, progress_of(&then, has_reported));
         match then {
-            Then::Deliver => {
+            Then::Deliver { is_board } => {
+                if is_board {
+                    self.board_turn_of(id).await;
+                }
                 self.go_on_with_messages(id).await;
             }
             Then::Nothing => {}
@@ -193,6 +256,7 @@ impl Crew {
         }
         self.edit(id, |task| task.live.reported = None);
         self.note(id, CrewEventKind::Stopped, None, detail).await;
+        self.board_withdraw(id).await;
         self.tell_stopped(id).await;
         self.kick();
     }

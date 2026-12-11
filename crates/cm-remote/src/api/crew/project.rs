@@ -201,6 +201,9 @@ pub struct CrewMemberDraft {
     pub note: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub engine: Option<EngineId>,
+    /// `crew4`: whether it verifies others' work; absent, what the card has (a new card: no).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub is_verifier: Option<bool>,
 }
 
 /// A member card as a phone writes it, read strictly. Build it from a [`CrewMemberDraft`] with
@@ -243,6 +246,10 @@ pub struct NewCrewMember {
     /// `crew.inbox`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub handbook_sections: Option<Vec<String>>,
+    /// `crew4`: whether it verifies others' work; absent, what the card had (a new card: no).
+    /// The computer leaves it aside from a session without `crew4`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub is_verifier: Option<bool>,
 }
 
 impl From<CrewMemberDraft> for NewCrewMember {
@@ -260,6 +267,7 @@ impl From<CrewMemberDraft> for NewCrewMember {
             engine: draft.engine.filter(|engine| *engine != EngineId::Unknown),
             spec_template: None,
             handbook_sections: None,
+            is_verifier: draft.is_verifier,
         }
     }
 }

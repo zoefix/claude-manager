@@ -115,7 +115,7 @@ same! {
     ask_kind: CrewAskKind => CrewAskKind { Question Report NewGoal }
     inbox_kind: CrewInboxKind => CrewInboxKind {
         Question Approval Ask Report Merge HandIn Lineup Folder SignIn Authorize OrgSettings
-        LeadMenu ChatCard NewGoal
+        LeadMenu ChatCard NewGoal Thread
     }
     job_state: CrewJobState => CrewJobState { Running Exited Lost }
     diff_status: CrewDiffStatus => CrewDiffStatus {
@@ -136,6 +136,20 @@ same! {
         NotRun TimedOut Exited NotJson Metric TooMany Status
     }
     metric_fault: CrewMetricFault => CrewMetricFault { NotObject Key Repeated Value Better }
+    post_kind: CrewPostKind => CrewPostKind { Question Answer Warning Claim Decision System }
+    thread_state: CrewThreadState => CrewThreadState { Open Answered WithLead Decided Closed }
+    pass_up: CrewPassUp => CrewPassUp {
+        Named CannotAnswer Unanswered TooLong Withdrawn LeadOnly ByYou
+    }
+    poster_kind: CrewPosterKind => CrewPosterKind { Task Lead You System }
+    post_stage: CrewPostStage => CrewPostStage { Pending Delivered Read Later Withdrawn }
+    board_fact: CrewBoardFact => CrewBoardFact { Merged GoalMerged Landed Overlap Handoff Review }
+    board_mode: CrewBoardMode => CrewBoardMode { On LeadOnly Off }
+    verify_state: CrewVerifyState => CrewVerifyState {
+        Pending Waiting Verifying Passed SentBack WithLead Skipped
+    }
+    verify_choice: CrewVerifyChoice => CrewVerifyChoice { Named Default }
+    verify_skip: CrewVerifySkip => CrewVerifySkip { Declined Review NoBranch NoVerifier }
 }
 
 /// What a phone writes; its reading refused what this version does not know.
@@ -162,6 +176,8 @@ back! {
     task_result_from: CrewTaskResult => CrewTaskResult { Landed Unlanded Unmerged }
     batch_from: CrewBatchAction => CrewBatchAction { Send Close Move Stop First Continue }
     day_from: CrewDay => CrewDay { Today Yesterday }
+    post_kind_from: CrewPostKind => CrewPostKind { Question Answer Warning Claim Decision System }
+    settle_from: CrewSettleTo => CrewSettleTo { Decided Closed Open Lead }
 }
 
 /// What the person does about a hand-in; 「不用等」 is the computer's `dont_wait`.

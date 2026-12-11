@@ -1,6 +1,8 @@
 import { useTranslation } from 'react-i18next';
 import type { CrewProject, CrewTask } from '@/ipc/types';
 import { Collapse } from '@/lib/motion/Collapse';
+import { agentsOf } from '../agents/fields';
+import { TaskAgents } from '../agents/TaskAgents';
 import { needsAuthorization } from '../model/engines';
 import { flagsOf } from '../model/flags';
 import { rowLine, type WordContext } from '../model/taskWords';
@@ -26,8 +28,8 @@ export interface RowSetting {
 
 /**
  * A task as the rail shows it: its row and marks, with the one thing the person does before its
- * account can take it; under a stopped one the ways on, under one held back for quota the way
- * to start it all the same.
+ * account can take it; under it its subagents at a glance; under a stopped one the ways on, under
+ * one held back for quota the way to start it all the same.
  */
 export function RailTaskRow({
   task,
@@ -52,6 +54,7 @@ export function RailTaskRow({
   const account = 'account' in task.worker ? task.worker.account : null;
   const needsSignIn =
     account !== null && task.state === 'waiting' && needsAuthorization(context.workerOf(task));
+  const agents = agentsOf(task);
   return (
     <>
       <TaskRow
@@ -74,6 +77,9 @@ export function RailTaskRow({
         }}
         onOpen={setting.onOpen}
       />
+      <Collapse isOpen={agents !== undefined}>
+        {agents && <TaskAgents task={task} agents={agents} place="rail" isNested={isNested} />}
+      </Collapse>
       {task.state === 'stopped' && (
         <Collapse isOpen={!selection.isOn}>
           <StoppedActions project={project} task={task} />

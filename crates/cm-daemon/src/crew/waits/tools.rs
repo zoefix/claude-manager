@@ -41,6 +41,9 @@ impl Crew {
         task: &str,
         args: WaitArgs,
     ) -> Result<Value, ApiError> {
+        if let Some(answer) = args.answer.clone() {
+            return self.wait_for_answer(task, &answer, &args).await;
+        }
         let now = Timestamp::now();
         let wanted = condition::wanted(&args.fields(), now)?;
         let deadline = condition::deadline(&wanted, args.hours, now)?;
@@ -162,7 +165,7 @@ impl Crew {
     }
 }
 
-fn record(
+pub(super) fn record(
     id: &str,
     asker: &Asker,
     kept: &Kept,

@@ -482,6 +482,10 @@ fn every_answer_goes_through_the_codec_and_back() {
         .iter()
         .filter(|method| api_support::crew3::body(**method).is_some())
         .map(|method| api_support::crew::answer(*method));
+    let crew4 = Method::ALL
+        .iter()
+        .filter(|method| api_support::crew4::body(**method).is_some())
+        .map(|method| api_support::crew::answer(*method));
     let terminal = [
         ApiResponse::OpenChatTerminal(cm_remote::api::TerminalOpened::of(
             api_support::terminal::opening(),
@@ -501,6 +505,7 @@ fn every_answer_goes_through_the_codec_and_back() {
         .chain(conversations)
         .chain(crew2)
         .chain(crew3)
+        .chain(crew4)
         .chain(terminal)
     {
         let body = response.encode().unwrap();
@@ -509,7 +514,7 @@ fn every_answer_goes_through_the_codec_and_back() {
             response
         );
     }
-    assert_eq!(Method::ALL.len(), 132);
+    assert_eq!(Method::ALL.len(), 137);
 }
 
 #[test]

@@ -56,7 +56,24 @@ pub struct CrewReviewComment {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub test: Option<String>,
+    /// A verifier's evidence: the command it ran and what that printed, at most
+    /// [`MAX_CREW_EVIDENCE_CHARS`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub evidence: Option<String>,
+    /// 未證實: a verifier found no evidence for it, so it does not go back to the author.
+    /// `unproven` reads as it too: the member tools' word.
+    #[serde(
+        default,
+        alias = "unproven",
+        skip_serializing_if = "std::ops::Not::not"
+    )]
+    #[cfg_attr(feature = "ts", ts(as = "Option<bool>", optional))]
+    pub is_unproven: bool,
 }
+
+/// Longest evidence of one review comment, in characters.
+pub const MAX_CREW_EVIDENCE_CHARS: usize = 2_000;
 
 /// The latest structured report of a task (`crew.taskDetail`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

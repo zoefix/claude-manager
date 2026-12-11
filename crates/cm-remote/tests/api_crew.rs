@@ -31,6 +31,7 @@ fn crew_methods() -> impl Iterator<Item = Method> {
         .copied()
         .filter(|method| method.name().starts_with("crew."))
         .filter(|method| api_support::crew3::body(*method).is_none())
+        .filter(|method| api_support::crew4::body(*method).is_none())
 }
 
 #[test]

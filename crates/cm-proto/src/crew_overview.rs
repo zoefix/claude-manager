@@ -89,6 +89,10 @@ pub enum CrewInboxKind {
     /// Another goal's lead opened a goal: `goal`, `id` (the ask), `text` (the title of the goal
     /// whose lead opened it).
     NewGoal,
+    /// A thread of the board waits for the person (`docs/crew-board.md`): `goal`, `id` (the
+    /// thread), `task` (who opened it, absent: 駕駛員 or Claude Manager), `title` (the goal's),
+    /// `text` (its opening post).
+    Thread,
 }
 
 /// One thing that waits for the person, as data; the app words it.

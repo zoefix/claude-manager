@@ -149,7 +149,7 @@ describe('a task’s live transcript', () => {
     expect(within(log).queryByText('等待送達')).toBeNull();
   });
 
-  it('draws the member writing to 駕駛員 on the member’s side, under its own name', async () => {
+  it('draws a teammate’s words from the board as whose they are, never as the person’s', async () => {
     const history = events([
       TASK,
       { kind: 'started', model: 'claude-sonnet' },
@@ -160,11 +160,14 @@ describe('a task’s live transcript', () => {
     renderWithProviders(<Harness initial={history} />);
     const log = await screen.findByRole('log', { name: '「登入頁」的對話' });
     const question = await within(log).findByText(/要不要順便補上密碼強度提示/);
-    const message = question.closest('[data-from]');
-    expect(message).toHaveAttribute('data-from', 'helper');
-    expect(message).toHaveTextContent(/Lucky.*駕駛員/);
-    // Nothing to follow: the member's own words are not "sent" or "delivered".
-    expect(within(message as HTMLElement).queryByText(/送/)).toBeNull();
+    expect(question.closest('[data-from]')).toBeNull();
+    const card = question.closest('section');
+    expect(card).toHaveAccessibleName('隊友在討論板留言');
+    expect(
+      within(card as HTMLElement).getByRole('button', { name: '看討論板' }),
+    ).toBeInTheDocument();
+    // Nothing to follow: a teammate’s words are not "sent" or "delivered".
+    expect(within(card as HTMLElement).queryByText(/送/)).toBeNull();
     const asked = within(log).getByText('Fix the login form.');
     expect(asked.closest('[data-from]')).toHaveAttribute('data-from', 'leader');
     expect(within(log).getByText('你').closest('[data-from]')).toHaveAttribute('data-from', 'user');

@@ -374,6 +374,7 @@ pub(super) fn card(name: &str, worker: TeamMemberRef, seats: u32) -> NewCrewMemb
         note: None,
         spec_template: None,
         handbook_sections: None,
+        is_verifier: None,
     }
 }
 

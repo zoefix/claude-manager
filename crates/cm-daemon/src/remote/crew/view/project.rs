@@ -31,6 +31,11 @@ impl View {
             dashboard_command,
             leads_open_goals,
             max_open_goals,
+            // The board's settings are the computer's only (`docs/crew-board.md`).
+            board: _,
+            board_ignored: _,
+            // The computer's only, like the board's settings.
+            default_verifier: _,
         } = project;
         let places = self.places();
         // What runs on this computer is shown verbatim, and set only there.
@@ -139,6 +144,8 @@ fn member(member: &cm_proto::CrewMember, places: &Places) -> phone::CrewMember {
         is_held,
         spec_template,
         handbook_sections,
+        // Read on a task's `verification`, not on its card (`docs/crew-board.md`〈驗證員〉).
+        is_verifier: _,
     } = member;
     phone::CrewMember {
         id: id.clone(),
@@ -184,8 +191,12 @@ pub(super) fn avatar(avatar: &TeamRoleAvatar) -> phone::CrewAvatar {
     }
 }
 
-/// A card as a phone wrote it; `None` where strict reading already refused it.
-pub(crate) fn new_member(card: phone::NewCrewMember) -> Option<cm_proto::NewCrewMember> {
+/// A card as a phone wrote it; `None` where strict reading already refused it. Whether it
+/// verifies is read only from a phone given `crew4`.
+pub(crate) fn new_member(
+    card: phone::NewCrewMember,
+    crew4: bool,
+) -> Option<cm_proto::NewCrewMember> {
     let phone::NewCrewMember {
         name,
         worker: who,
@@ -199,7 +210,9 @@ pub(crate) fn new_member(card: phone::NewCrewMember) -> Option<cm_proto::NewCrew
         engine,
         spec_template,
         handbook_sections,
+        is_verifier,
     } = card;
+    let is_verifier = is_verifier.filter(|_| crew4);
     let avatar = match avatar {
         None => None,
         Some(phone::CrewAvatar::Icon { icon, color }) => Some(TeamRoleAvatar::Icon {
@@ -231,11 +244,16 @@ pub(crate) fn new_member(card: phone::NewCrewMember) -> Option<cm_proto::NewCrew
         // Absent: the card keeps its own.
         spec_template,
         handbook_sections,
+        is_verifier,
     })
 }
 
-/// A card as a lineup says it.
-pub(super) fn draft(card: &cm_proto::NewCrewMember, places: &Places) -> phone::CrewMemberDraft {
+/// A card as a lineup says it; whether it verifies only to a phone given `crew4`.
+pub(super) fn draft(
+    card: &cm_proto::NewCrewMember,
+    places: &Places,
+    crew4: bool,
+) -> phone::CrewMemberDraft {
     let cm_proto::NewCrewMember {
         name,
         worker: who,
@@ -249,6 +267,7 @@ pub(super) fn draft(card: &cm_proto::NewCrewMember, places: &Places) -> phone::C
         engine,
         spec_template: _,
         handbook_sections: _,
+        is_verifier,
     } = card;
     phone::CrewMemberDraft {
         name: name_of(name),
@@ -261,5 +280,6 @@ pub(super) fn draft(card: &cm_proto::NewCrewMember, places: &Places) -> phone::C
         seats: *seats,
         note: note.as_deref().map(|note| places.words(note)),
         engine: engine.map(words::engine),
+        is_verifier: is_verifier.filter(|_| crew4),
     }
 }

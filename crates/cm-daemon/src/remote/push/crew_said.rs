@@ -55,7 +55,7 @@ pub(crate) fn is_member(view: &View, worker: &TeamMemberRef) -> bool {
 pub(crate) fn chat_of(view: &View, subject: &Subject) -> Option<ChatRef> {
     match subject {
         Subject::Task(id) => view.crew.open_view(id)?.chat,
-        Subject::Goal(id) | Subject::Reply(id) | Subject::Decision(id) => {
+        Subject::Goal(id) | Subject::Reply(id) | Subject::Decision(id) | Subject::Thread(id) => {
             view.crew.goal_view(id).ok()?.chat
         }
         Subject::Worker(_) | Subject::Alert(_) => None,
@@ -95,6 +95,26 @@ pub(crate) fn said_of(view: &View, subject: &Subject, line: Option<&str>) -> Opt
                     .filter(|_| need == PushCrewNeed::Question && !is_command)
                     .map(|question| question.text.text),
                 own: is_command.then_some(Own::Command),
+                alert: None,
+            })
+        }
+        // Only that a thread waits: nothing of what was posted goes out.
+        Subject::Thread(id) => {
+            let goal = view.crew.goal_view(id).ok()?;
+            if goal.is_archived {
+                return None;
+            }
+            let lead = goal.lead.as_ref().map(|lead| account_bytes(&lead.worker));
+            Some(Said {
+                title: view.goal(&goal).title,
+                account: lead.unwrap_or_default(),
+                project: goal.project,
+                goal: goal.id,
+                task: String::new(),
+                member: String::new(),
+                need: PushCrewNeed::Thread,
+                words: None,
+                own: Some(Own::Thread),
                 alert: None,
             })
         }
@@ -235,7 +255,7 @@ pub(crate) fn trigger_of<'a>(subject: &Subject, said: &'a Said) -> PushTrigger<'
             need: said.need,
             question: said.words.as_deref(),
         },
-        Subject::Goal(_) | Subject::Decision(_) => PushTrigger::CrewGoal {
+        Subject::Goal(_) | Subject::Decision(_) | Subject::Thread(_) => PushTrigger::CrewGoal {
             project: &said.project,
             goal: &said.goal,
             need: said.need,
@@ -273,6 +293,7 @@ fn decision_need(own: Own) -> PushCrewNeed {
         Own::NewGoal => PushCrewNeed::NewGoal,
         Own::Lineup => PushCrewNeed::Lineup,
         Own::Asked | Own::Command => PushCrewNeed::Question,
+        Own::Thread => PushCrewNeed::Thread,
     }
 }
 
@@ -314,6 +335,7 @@ mod tests {
             (Own::Report, PushCrewNeed::Report),
             (Own::NewGoal, PushCrewNeed::NewGoal),
             (Own::Lineup, PushCrewNeed::Lineup),
+            (Own::Thread, PushCrewNeed::Thread),
         ];
         for (own, need) in needs {
             assert_eq!(decision_need(own), need, "{own:?}");

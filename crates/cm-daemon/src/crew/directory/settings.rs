@@ -3,10 +3,10 @@
 //! card's spec template: as the store keeps them, and checked.
 
 use cm_proto::{
-    ApiError, CrewHandInCommands, CrewMember, CrewProject, DEFAULT_CREW_OPEN_GOALS,
-    MAX_CREW_COMMAND_CHARS, MAX_CREW_HANDBOOK_SECTIONS, MAX_CREW_MEMBER_COMMANDS,
-    MAX_CREW_OPEN_GOALS, MAX_CREW_SPARE_WORKTREES, MAX_CREW_TEMPLATE_CHARS,
-    MAX_CREW_TEMPLATE_PARTS, UpdateCrewProject,
+    ApiError, CrewBoardMode, CrewHandInCommands, CrewMember, CrewProject, DEFAULT_CREW_OPEN_GOALS,
+    MAX_CREW_BOARD_IGNORED, MAX_CREW_COMMAND_CHARS, MAX_CREW_HANDBOOK_SECTIONS,
+    MAX_CREW_MEMBER_COMMANDS, MAX_CREW_OPEN_GOALS, MAX_CREW_SPARE_WORKTREES,
+    MAX_CREW_TEMPLATE_CHARS, MAX_CREW_TEMPLATE_PARTS, UpdateCrewProject,
 };
 use serde::{Deserialize, Serialize};
 
@@ -14,6 +14,7 @@ use super::validate::{self, invalid};
 use crate::crew::board::record::{from_json, json};
 
 const MAX_SECTION_CHARS: usize = 80;
+const MAX_IGNORED_CHARS: usize = 200;
 
 #[derive(Debug, Default, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
@@ -35,6 +36,13 @@ struct Settings {
     leads_open_goals: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     max_open_goals: Option<u32>,
+    /// Kept only once the person changed it: `None` is on.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    board: Option<CrewBoardMode>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    board_ignored: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    default_verifier: Option<String>,
 }
 
 #[derive(Debug, Default, Serialize, Deserialize)]
@@ -44,6 +52,8 @@ struct Template {
     spec_template: Vec<String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     handbook_sections: Vec<String>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    is_verifier: bool,
 }
 
 pub(super) fn kept(view: &CrewProject) -> Option<String> {
@@ -58,6 +68,9 @@ pub(super) fn kept(view: &CrewProject) -> Option<String> {
         leads_open_goals: (!view.leads_open_goals).then_some(false),
         max_open_goals: (view.max_open_goals != DEFAULT_CREW_OPEN_GOALS)
             .then_some(view.max_open_goals),
+        board: (!view.board.is_on()).then_some(view.board),
+        board_ignored: view.board_ignored.clone(),
+        default_verifier: view.default_verifier.clone(),
     }))
 }
 
@@ -75,15 +88,20 @@ pub(super) fn restore(view: &mut CrewProject, kept: Option<&str>) {
         .max_open_goals
         .unwrap_or(DEFAULT_CREW_OPEN_GOALS)
         .clamp(1, MAX_CREW_OPEN_GOALS);
+    view.board = settings.board.unwrap_or_default();
+    view.board_ignored = settings.board_ignored;
+    view.default_verifier = settings.default_verifier;
 }
 
 pub(super) fn kept_template(member: &CrewMember) -> Option<String> {
-    if member.spec_template.is_empty() && member.handbook_sections.is_empty() {
+    if member.spec_template.is_empty() && member.handbook_sections.is_empty() && !member.is_verifier
+    {
         return None;
     }
     Some(json(&Template {
         spec_template: member.spec_template.clone(),
         handbook_sections: member.handbook_sections.clone(),
+        is_verifier: member.is_verifier,
     }))
 }
 
@@ -91,6 +109,7 @@ pub(super) fn restore_template(member: &mut CrewMember, kept: Option<&str>) {
     let template: Template = kept.and_then(from_json).unwrap_or_default();
     member.spec_template = template.spec_template;
     member.handbook_sections = template.handbook_sections;
+    member.is_verifier = template.is_verifier;
 }
 
 /// What an update changes of the settings, checked.
@@ -103,6 +122,10 @@ pub(super) struct Changes {
     dashboard_command: Option<Option<String>>,
     leads_open_goals: Option<bool>,
     max_open_goals: Option<u32>,
+    board: Option<CrewBoardMode>,
+    board_ignored: Option<Vec<String>>,
+    /// `Some(None)` takes the default verifier away.
+    default_verifier: Option<Option<String>>,
 }
 
 impl Changes {
@@ -161,10 +184,38 @@ impl Changes {
                 .transpose()?,
             leads_open_goals: update.leads_open_goals,
             max_open_goals: update.max_open_goals,
+            board: update.board,
+            board_ignored: update
+                .board_ignored
+                .as_deref()
+                .map(board_ignored)
+                .transpose()?,
+            default_verifier: update
+                .default_verifier
+                .as_deref()
+                .map(|card| (!card.trim().is_empty()).then(|| card.trim().to_owned())),
         })
     }
 
-    pub(super) fn apply(self, view: &mut CrewProject) {
+    /// Applied to the project as it is; refused as a whole when the default verifier is no card
+    /// of it.
+    pub(super) fn apply(self, view: &mut CrewProject) -> Result<(), ApiError> {
+        if let Some(Some(card)) = &self.default_verifier {
+            let Some(member) = view.members.iter().find(|member| member.id == *card) else {
+                return Err(invalid(
+                    "defaultVerifier",
+                    "unknown",
+                    "the default verifier is one of the project's member cards, by id",
+                ));
+            };
+            if member.is_lead || !member.is_verifier {
+                return Err(invalid(
+                    "defaultVerifier",
+                    "not_verifier",
+                    format!("{} is not marked as a verifier", member.name),
+                ));
+            }
+        }
         if let Some(hand_in) = self.hand_in {
             view.hand_in = hand_in;
         }
@@ -189,6 +240,16 @@ impl Changes {
         if let Some(most) = self.max_open_goals {
             view.max_open_goals = most;
         }
+        if let Some(mode) = self.board {
+            view.board = mode;
+        }
+        if let Some(ignored) = self.board_ignored {
+            view.board_ignored = ignored;
+        }
+        if let Some(card) = self.default_verifier {
+            view.default_verifier = card;
+        }
+        Ok(())
     }
 
     /// The dashboard command is set anew, or taken away.
@@ -221,6 +282,29 @@ fn member_commands(commands: &[String]) -> Result<Vec<String>, ApiError> {
     )?;
     for command in &kept {
         validate::no_secret("memberCommands", command)?;
+    }
+    Ok(kept)
+}
+
+/// Files that never count as a task's change on the board: names, or paths relative to the
+/// repository, never outside it.
+fn board_ignored(paths: &[String]) -> Result<Vec<String>, ApiError> {
+    let kept = list(
+        "boardIgnored",
+        paths,
+        MAX_CREW_BOARD_IGNORED,
+        MAX_IGNORED_CHARS,
+    )?;
+    for path in &kept {
+        let is_absolute = path.starts_with(['/', '\\', '~'])
+            || path.as_bytes().get(1).is_some_and(|byte| *byte == b':');
+        if is_absolute || path.split(['/', '\\']).any(|part| part == "..") {
+            return Err(invalid(
+                "boardIgnored",
+                "relative",
+                "a file of the list is relative to the repository, without ..",
+            ));
+        }
     }
     Ok(kept)
 }

@@ -46,6 +46,9 @@ use crate::crew::{
 use crate::crew_asks::{
     AnswerCrewAsk, ApproveCrewCommand, CrewAskTarget, CrewDecisionPage, CrewDecisionsQuery,
 };
+use crate::crew_board::{
+    CrewBoard, CrewBoardQuery, CrewThread, CrewThreadTarget, PostCrewBoard, SettleCrewThread,
+};
 use crate::crew_dashboard::{CrewDashboard, CrewDashboardQuery};
 use crate::crew_diff::{CrewTaskDiff, CrewTaskDiffQuery};
 use crate::crew_flow::CrewFlow;
@@ -554,6 +557,15 @@ methods! {
     "crew.digest" => CrewDigestGet(CrewDigestQuery) -> CrewDigest;
     /// How a goal's work flows into the work branch, at a glance.
     "crew.flow" => CrewFlowGet(CrewGoalTarget) -> CrewFlow;
+    /// A page of a goal's board (`docs/crew-board.md`); `crew.board` keeps it current.
+    "crew.board" => CrewBoardGet(CrewBoardQuery) -> CrewBoard;
+    "crew.thread" => CrewThreadGet(CrewThreadTarget) -> CrewThread;
+    /// The person posts on a goal's board.
+    "crew.boardPost" => CrewBoardPost(PostCrewBoard) -> CrewThread;
+    /// The person decides, closes, reopens or passes up a thread.
+    "crew.boardSettle" => CrewBoardSettle(SettleCrewThread) -> CrewThread;
+    /// The task asked in a thread is done or stopped: it goes on to answer.
+    "crew.boardWake" => CrewBoardWake(CrewThreadTarget) -> CrewThread;
     /// One action on several tasks; each answers for itself.
     "crew.batch" => CrewBatchRun(CrewBatch) -> Vec<CrewBatchOutcome>;
     /// A new task from this one's branch and spec, trying another way.

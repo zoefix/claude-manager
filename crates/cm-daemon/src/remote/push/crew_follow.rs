@@ -47,6 +47,7 @@ pub(crate) fn follow(
                     Ok(Event::CrewTask(task)) => News::Task(task),
                     Ok(Event::CrewGoal(goal)) => News::Goal(goal),
                     Ok(Event::CrewLineup(lineup)) => News::Lineup(lineup),
+                    Ok(Event::CrewInbox(inbox)) => News::Inbox(inbox),
                     Ok(Event::CrewWorkers(workers)) => News::Workers(workers),
                     Ok(Event::CrewProjectRemoved(removed)) => News::ProjectRemoved(removed.id),
                     Ok(other) => match Alert::of(&other) {

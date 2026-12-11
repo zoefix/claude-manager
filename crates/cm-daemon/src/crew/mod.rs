@@ -35,6 +35,7 @@ mod lineup;
 mod machines;
 mod messages;
 mod news;
+mod notices;
 mod pause;
 mod persist;
 pub(crate) mod person;
@@ -48,6 +49,7 @@ mod scope;
 mod stops;
 #[cfg(test)]
 pub(crate) mod tests;
+pub(crate) mod threads;
 mod tools;
 mod transcript;
 mod waits;
@@ -186,6 +188,8 @@ struct State {
     next_run: u64,
     /// What holds new starts besides the workers' own state.
     capacity: workers::Capacity,
+    /// What the goals' boards keep at hand (`threads`).
+    board: threads::Held,
 }
 
 impl State {
@@ -265,6 +269,8 @@ pub(crate) struct Crew {
     digests: digest::Digests,
     inboxes: inbox::Inboxes,
     scopes: scope::Scopes,
+    /// Turns in a row each task went on without getting anywhere.
+    stalls: notices::Stalls,
     /// Goals whose 駕駛員 finished a turn that read the person's words.
     answered: tokio::sync::broadcast::Sender<String>,
 }
@@ -332,6 +338,7 @@ impl Crew {
             digests: digest::Digests::default(),
             inboxes: inbox::Inboxes::default(),
             scopes: scope::Scopes::default(),
+            stalls: notices::Stalls::default(),
             answered: tokio::sync::broadcast::channel(64).0,
         })
     }
@@ -462,7 +469,10 @@ impl Crew {
         self.recall_waits().await?;
         self.recall_held_reports().await?;
         self.recall_hand_in_asks().await?;
+        self.load_board().await?;
         self.resume_after_restart().await;
+        // What its verifiers were to be given when it stopped (`review::verify`).
+        self.start_verifying();
         // Their leads were told when it happened.
         self.knows_stuck(None);
         Ok(())
@@ -522,6 +532,7 @@ impl Crew {
         self.start_spares(shutdown.child_token());
         self.start_disk_watch(shutdown.child_token());
         self.start_dashboards(shutdown.child_token());
+        self.start_board(shutdown.child_token());
         self.kick();
     }
 
@@ -581,6 +592,7 @@ impl Crew {
             state.workers.clear();
             state.closed.clear();
             state.paused = None;
+            state.board = threads::Held::default();
         }
         self.transcripts.forget_all();
         self.jobs_erased().await;

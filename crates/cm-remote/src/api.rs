@@ -136,6 +136,14 @@ pub use crew::{
     CrewMetricDay, CrewMetricFault, CrewPassedOn, CrewTaskResult, CrewUrgency, ForCrew2Phone,
     GetCrewFlow, GetCrewHandover,
 };
+// The board (`crew4`).
+pub use crew::{
+    CrewBoard, CrewBoardBudget, CrewBoardChange, CrewBoardFact, CrewBoardFilter, CrewBoardMode,
+    CrewBoardQuery, CrewPassUp, CrewPost, CrewPostFact, CrewPostKind, CrewPostStage, CrewPostTo,
+    CrewPoster, CrewPosterKind, CrewSettleTo, CrewTaskBoard, CrewThread, CrewThreadState,
+    CrewVerification, CrewVerifyChoice, CrewVerifySkip, CrewVerifyState, GetCrewThread,
+    PostCrewBoard, SettleCrewThread, WakeCrewThread,
+};
 pub use dispatch::{CapabilitiesApplied, Computer, Dispatcher};
 pub use error::{ApiError, BusyReason, Missing, OpenPlace};
 pub use event::{

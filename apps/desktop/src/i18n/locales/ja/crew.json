@@ -490,6 +490,7 @@
         "keptAsked": "閉じるときに残すよう指定されました",
         "locked": "作業フォルダが git worktree lock でロックされているため、残しています",
         "paused": "すべての作業が一時停止中のため、再開するまでマージしません",
+        "verifying": "検証担当がまだ結論を出していません。待つか、検証のレビューを閉じてからマージしてください",
         "closing": "Claude Manager が終了中のため、今はマージしません",
         "handedAlready": "すでにプロジェクトのキューに提出済みです。キューを待つか、提出を取り下げてください",
         "asksFirst": "このプロジェクトは提出の前に確認するため、あなたの提出を待っています"
@@ -837,6 +838,53 @@
       "userAnswered": "パイロットの質問に答えました",
       "userDismissed": "パイロットの質問を見送りました",
       "disksLow": "作業で使うディスクの空きが少なくなっています（20 GB 未満かつ容量の 1 割未満）。これで止まっている作業はありません",
+      "verify": {
+        "started": "{verifier}が「{title}」を検証しています（{round} 回目／最大 3 回）",
+        "waiting": "「{title}」は{verifier}の検証待ちです（空きがありません）",
+        "passed": "{verifier}が「{title}」の検証を通しました",
+        "sentBack": "{verifier}が「{title}」を指摘とともに{member}に戻しました（{round} 回目／最大 3 回）",
+        "toLead": "{verifier}による「{title}」の検証は、パイロットの判断が必要です"
+      },
+      "noProgress": "{member}は「{title}」で {turns} ターン続けて、ファイルの変更・コミット・報告をしていません",
+      "board": {
+        "question": "{member}が掲示板でパイロットに質問しています",
+        "owner": "担当のメンバー",
+        "why": {
+          "cannot_answer": "本来の宛先は{member}ですが、今は答えられません",
+          "unanswered": "本来の宛先は{member}ですが、時間内に答えませんでした",
+          "withdrawn": "本来の宛先は{member}ですが、読む前に移動・停止・クローズされました",
+          "too_long": "このスレッドのメンバーの投稿が 4 件を超えました",
+          "lead_only": "掲示板は今パイロットにだけ届きます",
+          "by_you": "あなたがパイロットに回しました"
+        },
+        "post": "{member}が掲示板にパイロット宛ての投稿をしました",
+        "fromText": "テキストから読み取り",
+        "left": "関係するパスの担当者があと {count} 人、受け取っていません（1 件の投稿は最大 6 人まで）",
+        "settled": "掲示板の警告が、完了または停止した {count} 件のタスクに届きました：{names}。再開したときに読みます",
+        "braked": "この 1 時間で掲示板が {turns} 回のターンを生み、上限に達しました：{time} までメンバーの投稿はパイロットにだけ届きます",
+        "line": "掲示板からのお知らせ",
+        "moreFiles": "{files} ほか {count} 件",
+        "noVerdict": "結論なし",
+        "merged": "「{title}」のマージで、進行中の {count} 件のタスクも変更しているファイルが変わりました。それぞれに目標ブランチを取り込むよう伝えました",
+        "landed": "目標「{goal}」が {into} に取り込まれ、この目標の {count} 件のタスクも変更しているファイルが変わりました。それぞれに {into} を取り込むよう伝えました",
+        "overlap": "「{one}」と「{other}」がどちらも {files} を変更しています。分担はパイロットが決めます",
+        "postOverlap": "「{one}」と「{other}」がどちらも {files} を変更しています。分担はパイロットが決めます",
+        "postMerged": "「{title}」が目標ブランチ {branch} にマージされ、このタスクも変更している {files} が変わりました。報告の前に {branch} を取り込んでください",
+        "postGoalMerged": "目標の worktree が変わりました：「{title}」がマージされました",
+        "postHandoff": "このタスクが待っていた「{title}」が完了しました。結論・変更したファイル・警告はこのタスクの最初のメッセージにあります",
+        "postLanded": "目標「{goal}」が {into} に取り込まれ、このタスクも変更している {files} が変わりました。報告の前に {into} を取り込んでください",
+        "reviewVerdict": "「{title}」のレビュー結論（{who}）：{verdict}（{round} 回目／最大 3 回）",
+        "reviewSentBack": "「{title}」はレビュー（{who}）の指摘 {count} 件とともに作成者に戻りました（{round} 回目／最大 3 回）",
+        "reviewNote": "レビュー（{who}）のあと、「{title}」はメモとともに作成者に戻りました（{round} 回目／最大 3 回）",
+        "reviewFixed": "「{title}」が修正を報告し、レビュー（{who}）に戻りました（{round} 回目／最大 3 回）",
+        "reviewRoundsOver": "「{title}」が修正を報告しましたが、レビュー（{who}）は 3 回を使い切ったため、修正はパイロットが確認します",
+        "answered": "{member}がパイロットの掲示板の質問に答えました",
+        "role": {
+          "you": "あなた",
+          "pilot": "パイロット",
+          "system": "システム"
+        }
+      },
       "label": {
         "question": "質問",
         "options": "選択肢",
@@ -856,8 +904,357 @@
         "reason": "理由",
         "answer": "あなたの回答",
         "summary": "メンバーによる説明",
-        "disks": "ディスク"
+        "disks": "ディスク",
+        "paths": "パス",
+        "post": "投稿"
       }
+    },
+    "board": {
+      "refused": {
+        "noQuestion": "このスレッドには答える質問がありません。質問するか、自分で決めてください",
+        "missingTo": "先に質問先を選んでください",
+        "missingThread": "回答は質問のスレッドに書きます",
+        "unknownTo": "そのタスクが見つかりません。片付けられた可能性があります",
+        "unknownThread": "このスレッドが見つかりません。削除された可能性があります",
+        "tooMany": "宛先が多すぎます。質問は一人、警告はタスク 4 件までです",
+        "noOwner": "そのファイルを変更しているタスクがありません。質問先を選んでください",
+        "ambiguous": "同じカードのタスクが複数あります。タスクを選んでください",
+        "all": "全員宛てにできるのはパイロットとあなただけです",
+        "tooLong": "長すぎます。最大 2000 文字です",
+        "empty": "まだ何も書かれていません"
+      },
+      "tab": "掲示板",
+      "tabs": "タスクと掲示板",
+      "label": "掲示板",
+      "forYou": "{count, plural, other {あなた宛て # 件}}",
+      "loading": "掲示板を読み込み中",
+      "loadFailed": "掲示板を読み込めません",
+      "threads": "スレッド",
+      "more": "以前のスレッドを読み込む",
+      "replies": "{count, plural, other {返信 # 件}}",
+      "empty": {
+        "title": "まだ書き込みはありません",
+        "filtered": "該当するスレッドはありません",
+        "clear": "すべて表示",
+        "on": "メンバー同士が質問や警告をすると、ここにスレッドとして並びます。",
+        "lead_only": "掲示板はパイロット宛てのみ：メンバーの書き込みはパイロットにだけ届きます。",
+        "off": "掲示板はオフです。メンバー同士は書き込みません。"
+      },
+      "budget": {
+        "line": "この 1 時間に掲示板が起こしたターン {count} 回",
+        "braked": "予算超過のため {time} までパイロット宛てのみ",
+        "label": "掲示板の予算",
+        "about": "掲示板のためにメンバーが追加で走ったり再開したりしたターンと、パイロットを起こした回数を数えます。1 時間に {limit} 回を超えると、このゴールの掲示板はその時間が終わるまでパイロット宛てのみになり、一度お知らせします。"
+      },
+      "mode": {
+        "on": "オン",
+        "lead_only": "パイロットのみ",
+        "off": "オフ",
+        "offShort": "掲示板はオフ"
+      },
+      "filters": {
+        "label": "スレッドを絞り込む",
+        "kinds": "種類",
+        "all": "すべて",
+        "question": "質問",
+        "warning": "警告",
+        "decision": "決定",
+        "member": "「{name}」に関係するもの"
+      },
+      "kinds": {
+        "question": "質問",
+        "answer": "回答",
+        "warning": "警告",
+        "claim": "担当宣言",
+        "decision": "決定",
+        "system": "システム"
+      },
+      "state": {
+        "you": "あなたへ",
+        "open": "返信待ち",
+        "answered": "回答済み",
+        "with_lead": "パイロットへ",
+        "decided": "決定済み",
+        "closed": "片付け済み"
+      },
+      "passedUp": {
+        "named": "パイロットへの質問",
+        "cannot_answer": "質問されたタスクは今は答えられません",
+        "unanswered": "期限内に誰も答えませんでした",
+        "too_long": "メンバー同士のやりとりが多すぎます",
+        "withdrawn": "質問されたタスクは移されたか止まりました",
+        "lead_only": "掲示板はパイロット宛てのみです",
+        "by_you": "あなたがパイロットに任せました"
+      },
+      "who": {
+        "member": "メンバー",
+        "teammate": "チームメイト",
+        "you": "あなた",
+        "system": "システム",
+        "all": "全員",
+        "join": "、",
+        "many": "{names} ほか（計 {count} 件）",
+        "fromTo": "{from}から{to}へ",
+        "toOnly": "{to}へ"
+      },
+      "pinned": {
+        "title": "ゴールの決定",
+        "more": "{count, plural, other {ほか # 件}}",
+        "less": "閉じる"
+      },
+      "paths": {
+        "open": "{path} を開く",
+        "more": "+{count}"
+      },
+      "post": {
+        "to": "宛先",
+        "toAll": "全員宛て",
+        "fromText": "テキストから読み取り",
+        "fromTextTip": "掲示板ツールがないため、最後のメッセージの文章から読み取った書き込みです"
+      },
+      "stage": {
+        "pending": "未送信",
+        "delivered": "届きました",
+        "read": "既読",
+        "later": "後で読む",
+        "withdrawn": "取り消し"
+      },
+      "thread": {
+        "panel": "スレッド：{text}",
+        "gone": "このスレッドを読み込めません",
+        "posts": "{count, plural, other {書き込み # 件}}",
+        "decided": "決定済み。決定はゴールの一番上に固定されています",
+        "closed": "このスレッドは片付け済みです"
+      },
+      "actions": {
+        "reply": "回答",
+        "ask": "メンバーかパイロットに質問",
+        "decide": "自分で決める",
+        "passUp": "パイロットに任せる",
+        "close": "片付ける",
+        "reopen": "再開",
+        "wake": "起こして答えさせる"
+      },
+      "wake": {
+        "label": "質問されたタスクを起こす",
+        "done": "{name}は完了しているため、この質問には今は誰も答えません。",
+        "stopped": "{name}は止まっているため、この質問には今は誰も答えません。",
+        "hint": "答えるためにもう 1 ターン走ります"
+      },
+      "compose": {
+        "replyPlaceholder": "このスレッドの質問に回答",
+        "askPlaceholder": "{name}に質問",
+        "decidePlaceholder": "決定を書く（ゴールの一番上に固定されます）",
+        "replyHint": "回答は{name}に届きます",
+        "replyHintBare": "回答は質問した側に届きます",
+        "askHint": "一度に一人だけ：{name}",
+        "decideHint": "この後に始まるタスクはすべてこの決定を受け取ります",
+        "asking": "{name}に質問",
+        "askWho": "質問先",
+        "backToReply": "通常の返信に戻す",
+        "tooLong": "{count} 文字を超えています",
+        "askWhoFirst": "@ で質問先を選んでください",
+        "askWhoHint": "答える質問はありません。誰かに質問するか、自分で決めてください",
+        "backToBase": "キャンセル"
+      },
+      "said": {
+        "posted": "掲示板に書き込みました",
+        "decided": "決定してゴールの一番上に固定しました",
+        "passedUp": "パイロットに任せました",
+        "closed": "スレッドを片付けました",
+        "reopened": "スレッドを再開しました",
+        "woken": "{name}を起こして答えさせました"
+      },
+      "setting": {
+        "title": "掲示板",
+        "about": "オン：メンバーはゴールの掲示板で互いに質問・警告し、誰でも見られます。パイロットのみ：メンバーの書き込みはパイロットにだけ届きます。オフ：メンバーは掲示板を使いません。1 時間に掲示板が起こすターンが多すぎると、その時間が終わるまで自動でパイロットのみになります。"
+      },
+      "ignored": {
+        "title": "変更に数えないファイル",
+        "about": "マージや重なりがこれらのファイルだけなら、掲示板は誰にも知らせません。リポジトリからの相対パスか、ファイル名だけを書きます。",
+        "add": "ファイルを追加",
+        "addButton": "追加",
+        "placeholder": "例：src/gen/api.ts",
+        "added": "プロジェクトで追加したファイル",
+        "empty": "プロジェクトで追加したファイルはありません",
+        "builtIn": "常に数えないロックファイル",
+        "remove": "{path} を削除",
+        "summary": "{count, plural, other {ロックファイルほか # 件}}",
+        "summaryBuiltIn": "ロックファイル",
+        "problem": {
+          "absolute": "リポジトリからの相対パスを書いてください",
+          "parent": ".. でリポジトリの外は指せません",
+          "taken": "すでにリストにあります",
+          "builtIn": "これはすでに常に数えません",
+          "full": "最大 {count} 件",
+          "tooLong": "最大 {count} 文字"
+        }
+      },
+      "inbox": {
+        "kind": "掲示板",
+        "look": "スレッドを見る",
+        "waits": "スレッドがあなたに任されています"
+      },
+      "mark": {
+        "owed": "{count, plural, other {回答待ち #}}",
+        "owedDetail": "{count, plural, other {このタスクの回答を待つ質問が # 件}}",
+        "warnings": "{count, plural, other {警告 #}}",
+        "warningsDetail": "{count, plural, other {未読の警告が # 件}}",
+        "asked": "{count, plural, other {返信待ち #}}",
+        "askedDetail": "{count, plural, other {このタスクの質問 # 件にまだ返信がありません}}"
+      },
+      "waitAnswer": "「{name}」の返信待ち",
+      "waitAnswerBare": "返信待ち",
+      "peer": {
+        "question": "{name}が掲示板であなたに質問しました",
+        "answer": "{name}が掲示板であなたに回答しました",
+        "warning": "{name}が掲示板であなたに警告しました",
+        "decision": "{name}が掲示板で決定しました",
+        "system": "掲示板からのお知らせ",
+        "plain": "{name}が掲示板に書き込みました",
+        "open": "スレッドを見る",
+        "openBoard": "掲示板を見る",
+        "announce": "{helper}にチームメイトから掲示板の書き込みが届きました",
+        "you": {
+          "question": "あなたが掲示板で質問しました",
+          "answer": "あなたが掲示板で回答しました",
+          "warning": "あなたが掲示板で警告しました",
+          "decision": "あなたが掲示板で決定しました",
+          "plain": "あなたの掲示板への書き込み"
+        },
+        "answerCame": "待っていた返信が届いたので続けます",
+        "paths": "関係するファイル",
+        "more": "掲示板にこのタスク宛ての書き込みがあと {count} 件あります"
+      },
+      "call": {
+        "what": "掲示板の操作",
+        "live": {
+          "read": "掲示板を読んでいます",
+          "question": "掲示板で質問しています",
+          "answer": "掲示板で返信しています",
+          "warning": "掲示板で警告しています",
+          "decision": "掲示板で決定しています",
+          "decided": "掲示板で決定しています",
+          "closed": "スレッドを片付けています",
+          "open": "スレッドを再開しています"
+        },
+        "done": {
+          "read": "掲示板を読みました",
+          "question": "掲示板で質問しました",
+          "answer": "掲示板で返信しました",
+          "warning": "掲示板で警告しました",
+          "decision": "掲示板で決定しました",
+          "decided": "掲示板で決定しました",
+          "closed": "スレッドを片付けました",
+          "open": "スレッドを再開しました"
+        },
+        "warnedAll": "掲示板で全員に警告しました",
+        "warnedCount": "{count, plural, other {掲示板でタスク # 件に警告しました}}",
+        "askedName": "掲示板で「{name}」に質問しました",
+        "repeated": "30 分以内に同じ内容を書き込んでいたため、送りませんでした"
+      },
+      "braked": {
+        "title": "「{goal}」の掲示板をパイロットのみにしました",
+        "titleBare": "掲示板をパイロットのみにしました",
+        "body": "この 1 時間のターン {limit} 回を使い切りました。{time} に戻ります。",
+        "view": "掲示板を見る"
+      }
+    },
+    "verify": {
+      "short": {
+        "waiting": "空き待ち",
+        "verifying": "検証中",
+        "passed": "検証済み",
+        "sentBack": "差し戻し：{round}／{max} 回目",
+        "pilot": "パイロットに任せました"
+      },
+      "comment": {
+        "evidence": "証拠",
+        "unproven": "未確認",
+        "unprovenTip": "検証担当が証拠を付けていないため、作成者には差し戻せません"
+      },
+      "sameFamily": "検証担当が作成者と同じモデルファミリーです。別のファミリーのほうが多くの問題に気づけます",
+      "someone": "検証担当",
+      "card": {
+        "switch": "検証担当",
+        "about": "パイロットが割り当てたタスクが終わると、このカードが専用の worktree でテストとビルドを実際に実行します。証拠のない問題は差し戻せません。",
+        "mark": "検証担当",
+        "markTip": "ほかのメンバーが終えたタスクを検証します"
+      },
+      "setting": {
+        "title": "既定の検証担当",
+        "none": "指定しない",
+        "about": "パイロットが検証担当を指名しなかったタスクは、このカードが検証します。「指定しない」では検証しません。",
+        "noCards": "メンバー一覧で検証担当に設定すると選べます"
+      },
+      "state": {
+        "waiting": "「{name}」の検証待ち",
+        "verifying": "「{name}」が検証中",
+        "passed": "検証済み",
+        "sentBack": "差し戻し：{round}／{max} 回目",
+        "pilot": "検証をパイロットに任せました"
+      },
+      "detail": {
+        "waiting": "完了しました。「{name}」の手が空きしだい検証します",
+        "verifying": "「{name}」が専用の worktree で最新のコミットを確認しています",
+        "passed": "「{name}」の検証を通りました。次はパイロットがマージします",
+        "sentBack": "「{name}」が指摘を差し戻しました。{max} 回で通らなければパイロットが判断します",
+        "pilot": "{max} 回差し戻しても通らなかったため、パイロットが判断します"
+      },
+      "by": "「{name}」が検証",
+      "byDefault": "「{name}」が検証（プロジェクトの既定）",
+      "after": "完了後に「{name}」が検証",
+      "afterDefault": "完了後に「{name}」が検証（プロジェクトの既定）",
+      "openReview": "検証タスクを見る",
+      "openThread": "スレッドを見る",
+      "none": {
+        "label": "検証なし",
+        "declined": "パイロットが検証しないと指定しました",
+        "review": "レビュータスクは検証しません",
+        "no_branch": "自分のブランチがありません",
+        "no_verifier": "指名も既定の検証担当もありません"
+      },
+      "noneLine": "検証なし：{reason}",
+      "call": {
+        "one": "検証：{name}",
+        "oneDefault": "検証：{name}（プロジェクトの既定）",
+        "each": "「{title}」は「{name}」が検証",
+        "eachNone": "「{title}」は検証なし：{reason}",
+        "noneBare": "検証なし",
+        "eachNoneBare": "「{title}」は検証なし"
+      },
+      "hint": {
+        "add": "検証担当を 1 人加えましょう：作業するメンバー 2〜4 人に 1 人が目安です",
+        "more": "検証担当が少なめです：作業するメンバー {working} 人なら {min} 人が目安です",
+        "fewer": "検証担当が多めです：作業するメンバー 2〜4 人に 1 人で足ります",
+        "addButton": "検証担当を追加"
+      }
+    },
+    "agents": {
+      "short": {
+        "running": "実行中 {count}",
+        "done": "完了 {count}",
+        "failed": "失敗 {count}"
+      },
+      "running": "サブエージェント {count} 件が実行中",
+      "done": "{count} 件完了",
+      "failed": "{count} 件失敗",
+      "allDone": "サブエージェント {count} 件が完了",
+      "allFailed": "サブエージェント {count} 件が失敗",
+      "listLabel": "「{title}」のサブエージェント",
+      "more": "すべて表示（{count}）",
+      "less": "閉じる",
+      "older": "以前に終わった {count} 件は表示していません",
+      "steps": "{count} ステップ",
+      "state": {
+        "running": "実行中",
+        "done": "完了",
+        "failed": "失敗"
+      },
+      "background": "バックグラウンド",
+      "backgroundTip": "バックグラウンドで実行中で、タスクはこれを待ちません",
+      "groupAside": "サブエージェント {count}",
+      "untitled": "サブエージェント"
     }
   }
 }

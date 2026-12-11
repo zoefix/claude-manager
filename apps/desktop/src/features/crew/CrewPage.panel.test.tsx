@@ -40,8 +40,16 @@ describe('the task list', () => {
     const heads = within(rail)
       .getAllByRole('heading', { level: 3 })
       .map((head) => head.textContent);
-    // A member’s question and 駕駛員’s lineup suggestion wait for the person.
-    expect(heads).toEqual(['等你決定2', '進行中3', '待驗收1', '停下了1', '等待中6', '已關閉23']);
+    // A member’s question and 駕駛員’s lineup suggestion wait for the person; the tasks at work
+    // run 4 subagents between them.
+    expect(heads).toEqual([
+      '等你決定2',
+      '進行中子代理 43',
+      '待驗收1',
+      '停下了1',
+      '等待中6',
+      '已關閉23',
+    ]);
     const working = rowOf(rail, 't00003') as HTMLElement;
     expect(working).toHaveTextContent('進行中');
     expect(within(working).getByTitle('執行 cargo test -p auth')).toBeInTheDocument();

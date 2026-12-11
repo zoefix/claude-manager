@@ -9,8 +9,10 @@ import { workerWords } from '../../model/words';
 import { isAccount } from '../../model/workers';
 import { MemberAvatar } from '../../people/MemberAvatar';
 import { WorkerFace } from '../../people/WorkerFace';
+import { InfoTip } from '../../ui/InfoTip';
 import { useWhen } from '../../useWhen';
 import { useEngineOf, useWorkers } from '../../useWorkers';
+import { isVerifier } from '../../verify/fields';
 import type { CrewEdits } from '../edits/useCrewEdits';
 import { canLead } from '../model/cards';
 import { QuotaLines } from '../quota/QuotaLines';
@@ -152,6 +154,19 @@ export function MainPanel({
             >
               {t('crewLineup.editor.lead')}
             </Switch>
+          </div>
+        )}
+        {/* A lead takes no tasks, so it verifies none. */}
+        {!member.isLead && (
+          <div className={styles.row}>
+            <Switch
+              isSelected={isVerifier(member)}
+              onChange={(isVerifier) => edits.patch(member.id, { isVerifier })}
+              className={styles.switch}
+            >
+              {t('crew.verify.card.switch')}
+            </Switch>
+            <InfoTip label={t('crew.verify.card.switch')}>{t('crew.verify.card.about')}</InfoTip>
           </div>
         )}
         <div className={styles.row}>

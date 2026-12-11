@@ -39,7 +39,7 @@ pub(in crate::crew) fn prefix(said: &str, roots: &[String]) -> Result<String, &'
 }
 
 /// Whether `path` is `prefix` or lies in it.
-fn is_within(path: &str, prefix: &str) -> bool {
+pub(in crate::crew) fn is_within(path: &str, prefix: &str) -> bool {
     path.strip_prefix(prefix)
         .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
 }
@@ -70,7 +70,7 @@ pub(super) fn outside<'a>(
 
 /// The paths one line of `git diff --numstat` names: both sides of a rename (`a => b`,
 /// `dir/{a => b}/file`), without git's quoting.
-pub(super) fn named(said: &str) -> Vec<String> {
+pub(in crate::crew) fn named(said: &str) -> Vec<String> {
     const ARROW: &str = " => ";
     let Some(arrow) = said.find(ARROW) else {
         return vec![unquoted(said)];

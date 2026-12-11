@@ -465,3 +465,45 @@ pub(crate) async fn send_back(
 ) -> Result<CrewTask, ApiError> {
     person::send_back(crew(daemon)?, params).await
 }
+
+/// A page of a goal's board (`docs/crew-board.md`).
+pub(crate) async fn board(
+    daemon: &Arc<Daemon>,
+    params: cm_proto::CrewBoardQuery,
+) -> Result<cm_proto::CrewBoard, ApiError> {
+    let filter = params.filter.unwrap_or_default();
+    crew(daemon)?
+        .board_page(&params.goal, filter, params.after.as_deref())
+        .await
+}
+
+pub(crate) async fn thread(
+    daemon: &Arc<Daemon>,
+    params: cm_proto::CrewThreadTarget,
+) -> Result<cm_proto::CrewThread, ApiError> {
+    crew(daemon)?.board_thread(&params.thread).await
+}
+
+pub(crate) async fn board_post(
+    daemon: &Arc<Daemon>,
+    params: cm_proto::PostCrewBoard,
+) -> Result<cm_proto::CrewThread, ApiError> {
+    crew(daemon)?.person_board_post(params).await
+}
+
+pub(crate) async fn board_settle(
+    daemon: &Arc<Daemon>,
+    params: cm_proto::SettleCrewThread,
+) -> Result<cm_proto::CrewThread, ApiError> {
+    let by = super::threads::Settler::Person;
+    crew(daemon)?
+        .board_settle(None, &params.thread, params.to, params.text, by)
+        .await
+}
+
+pub(crate) async fn board_wake(
+    daemon: &Arc<Daemon>,
+    params: cm_proto::CrewThreadTarget,
+) -> Result<cm_proto::CrewThread, ApiError> {
+    crew(daemon)?.board_wake(&params.thread).await
+}

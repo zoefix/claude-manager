@@ -1,0 +1,104 @@
+/* The board's reach and its files: one group of rows, as the other settings are. */
+.group {
+  overflow: hidden;
+  border-radius: var(--radius-list);
+  background: var(--color-sheet-group);
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  min-height: 46px;
+  padding: 7px 9px 7px 13px;
+}
+
+.name {
+  flex: 1 1 auto;
+  min-width: 0;
+  color: var(--color-text);
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+}
+
+.modes {
+  flex: none;
+}
+
+.modes > * {
+  min-height: 24px;
+  padding: 0 10px;
+  font-size: 12px;
+}
+
+.files {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  width: 100%;
+  min-height: 46px;
+  padding: 5px 9px 5px 13px;
+  border: 0;
+  border-top: 1px solid var(--color-separator);
+  outline: none;
+  background: transparent;
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--text-body);
+  text-align: start;
+  cursor: default;
+}
+
+.files[data-hovered] {
+  background: var(--color-fill);
+}
+
+.files[data-pressed] {
+  background: var(--color-fill-hover);
+}
+
+.files[data-focus-visible] {
+  outline: 3px solid var(--color-focus);
+  outline-offset: -3px;
+  border-radius: var(--radius-list);
+}
+
+.icon {
+  flex: none;
+  width: 17px;
+  height: 17px;
+  color: var(--color-text-tertiary);
+}
+
+.filesName {
+  flex: none;
+  max-width: 60%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.summary {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--color-text-tertiary);
+  font-size: var(--text-secondary);
+  text-align: end;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chevron {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  color: var(--color-text-tertiary);
+}
+
+@media (prefers-contrast: more) {
+  .group {
+    box-shadow: inset 0 0 0 1px var(--color-border);
+  }
+}

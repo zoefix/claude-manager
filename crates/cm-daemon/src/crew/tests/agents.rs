@@ -20,6 +20,7 @@ impl Fixture {
             home: PathBuf::from("/Users/me"),
             crew2: false,
             crew3: false,
+            crew4: false,
         }
     }
 }

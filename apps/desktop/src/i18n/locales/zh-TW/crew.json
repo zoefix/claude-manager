@@ -490,6 +490,7 @@
         "keptAsked": "關閉時要求保留",
         "locked": "工作資料夾被 git worktree lock 鎖住，所以留著",
         "paused": "所有工作都已暫停，恢復前不會合併",
+        "verifying": "驗證員還沒給出結論：等它，或收掉驗證的審查任務再合併",
         "closing": "Claude Manager 正在結束，現在不會合併",
         "handedAlready": "已經交給專案佇列了，等佇列處理，或撤回交件",
         "asksFirst": "這個專案交件前要先問你，等你來交件"
@@ -837,6 +838,53 @@
       "userAnswered": "你回答了駕駛員的問題",
       "userDismissed": "你略過了駕駛員的問題",
       "disksLow": "工作會用到的磁碟快滿了（剩不到 20 GB，也不到一成），還沒有工作因此停下",
+      "verify": {
+        "started": "{verifier}正在驗證「{title}」（第 {round} 輪，最多 3 輪）",
+        "waiting": "「{title}」在等{verifier}驗證，它目前沒有空位",
+        "passed": "{verifier}驗證「{title}」通過",
+        "sentBack": "{verifier}把「{title}」連同意見退回給{member}（第 {round} 輪，最多 3 輪）",
+        "toLead": "{verifier}對「{title}」的驗證需要駕駛員判斷"
+      },
+      "noProgress": "{member}在「{title}」連續 {turns} 輪沒有改檔、提交或回報",
+      "board": {
+        "question": "{member}在討論板上問駕駛員",
+        "owner": "負責的成員",
+        "why": {
+          "cannot_answer": "原本問的是{member}，但它現在沒辦法回答",
+          "unanswered": "原本問的是{member}，但它沒有及時回答",
+          "withdrawn": "原本問的是{member}，但它在讀到之前被移走、停下或收掉了",
+          "too_long": "這串討論的成員發文超過四則",
+          "lead_only": "討論板目前只送給駕駛員",
+          "by_you": "你把它交給了駕駛員"
+        },
+        "post": "{member}在討論板上發了一則只給駕駛員的貼文",
+        "fromText": "從文字讀出",
+        "left": "還有 {count} 位相關路徑的負責人沒收到：一則貼文最多送給六位",
+        "settled": "討論板的警示送到了 {count} 個已做完或停下的任務：{names}；它們接著做時才會讀到",
+        "braked": "這一小時討論板已引起 {turns} 次回合，到了上限：{time} 前成員的貼文只送給駕駛員",
+        "line": "討論板的消息",
+        "moreFiles": "{files}，另有 {count} 個",
+        "noVerdict": "沒有結論",
+        "merged": "併入「{title}」改到了 {count} 個進行中任務也在改的檔案，已各自提醒它們把目標分支合進來",
+        "landed": "目標「{goal}」已合入 {into}，改到了這個目標 {count} 個任務也在改的檔案，已各自提醒它們把 {into} 合進來",
+        "overlap": "「{one}」和「{other}」都改到 {files}，分工由駕駛員決定",
+        "postOverlap": "「{one}」和「{other}」都改到 {files}，分工由駕駛員決定",
+        "postMerged": "「{title}」已併進目標分支 {branch}，改到這個任務也在改的 {files}；交件前要先把 {branch} 合進來",
+        "postGoalMerged": "目標 worktree 剛有變動：「{title}」併了進來",
+        "postHandoff": "這個任務在等的「{title}」做完了，它的結論、改過的檔案與警示在這個任務的第一則訊息裡",
+        "postLanded": "目標「{goal}」已合入 {into}，改到這個任務也在改的 {files}；交件前要先把 {into} 合進來",
+        "reviewVerdict": "「{title}」的審查結論（{who}）：{verdict}（第 {round} 輪，最多 3 輪）",
+        "reviewSentBack": "「{title}」帶著審查（{who}）的 {count} 則意見退回作者（第 {round} 輪，最多 3 輪）",
+        "reviewNote": "審查（{who}）之後，「{title}」帶著一段說明退回作者（第 {round} 輪，最多 3 輪）",
+        "reviewFixed": "「{title}」回報修好了，交回審查（{who}）（第 {round} 輪，最多 3 輪）",
+        "reviewRoundsOver": "「{title}」回報修好了，但審查（{who}）已滿 3 輪，改由駕駛員看修正",
+        "answered": "{member}回答了駕駛員在討論板上的問題",
+        "role": {
+          "you": "你",
+          "pilot": "駕駛員",
+          "system": "系統"
+        }
+      },
       "label": {
         "question": "問題",
         "options": "選項",
@@ -856,8 +904,357 @@
         "reason": "原因",
         "answer": "你的回答",
         "summary": "成員的說明",
-        "disks": "磁碟"
+        "disks": "磁碟",
+        "paths": "路徑",
+        "post": "貼文"
       }
+    },
+    "board": {
+      "refused": {
+        "noQuestion": "這串沒有可以回答的問題：改用「問」或「我來決定」",
+        "missingTo": "先選要問誰",
+        "missingThread": "回答要寫在問題的那一串裡",
+        "unknownTo": "找不到這個任務，它可能已經收掉了",
+        "unknownThread": "找不到這串討論，可能已經被移除",
+        "tooMany": "收件人太多：問題一次只問一位，警示最多點名 4 個任務",
+        "noOwner": "沒有任務在改這些檔案，請選要問誰",
+        "ambiguous": "好幾個任務用同一張卡，請改選任務",
+        "all": "只有駕駛員和你能發給全體",
+        "tooLong": "太長了，最多 2000 字",
+        "empty": "還沒有寫內容"
+      },
+      "tab": "討論",
+      "tabs": "任務與討論",
+      "label": "討論板",
+      "forYou": "{count, plural, other {# 串交給你}}",
+      "loading": "正在讀取討論板",
+      "loadFailed": "讀不到討論板",
+      "threads": "討論串",
+      "more": "載入更早的討論",
+      "replies": "{count, plural, other {# 則回覆}}",
+      "empty": {
+        "title": "還沒有討論",
+        "filtered": "沒有符合的討論",
+        "clear": "顯示全部",
+        "on": "成員互相提問、提醒時，會一串串列在這裡。",
+        "lead_only": "討論板只給駕駛員：成員的話只送到駕駛員。",
+        "off": "討論板關著，成員之間不會留言。"
+      },
+      "budget": {
+        "line": "這一小時討論板引起 {count} 次回合",
+        "braked": "超過預算，{time} 前只給駕駛員",
+        "label": "討論板的預算",
+        "about": "算的是討論板讓成員多跑或接著跑的回合，加上因它叫醒駕駛員的次數。一小時超過 {limit} 次，這個目標改成只給駕駛員到這個小時結束，並告訴你一次。"
+      },
+      "mode": {
+        "on": "開",
+        "lead_only": "只給駕駛員",
+        "off": "關",
+        "offShort": "討論板已關"
+      },
+      "filters": {
+        "label": "篩選討論",
+        "kinds": "種類",
+        "all": "全部",
+        "question": "問",
+        "warning": "警示",
+        "decision": "決定",
+        "member": "跟「{name}」有關的"
+      },
+      "kinds": {
+        "question": "問",
+        "answer": "答",
+        "warning": "警示",
+        "claim": "認領",
+        "decision": "決定",
+        "system": "系統"
+      },
+      "state": {
+        "you": "交給你",
+        "open": "待回覆",
+        "answered": "已答",
+        "with_lead": "交給駕駛員",
+        "decided": "已決定",
+        "closed": "收起"
+      },
+      "passedUp": {
+        "named": "點名問駕駛員",
+        "cannot_answer": "被問的任務現在答不了",
+        "unanswered": "沒人在時限內回答",
+        "too_long": "成員來回太多次",
+        "withdrawn": "被問的任務已移走或停下",
+        "lead_only": "討論板只給駕駛員",
+        "by_you": "你交給駕駛員的"
+      },
+      "who": {
+        "member": "一位成員",
+        "teammate": "隊友",
+        "you": "你",
+        "system": "系統",
+        "all": "全體",
+        "join": "、",
+        "many": "{names} 等 {count} 位",
+        "fromTo": "{from}給{to}",
+        "toOnly": "給{to}"
+      },
+      "pinned": {
+        "title": "目標的決定",
+        "more": "{count, plural, other {還有 # 則}}",
+        "less": "收起"
+      },
+      "paths": {
+        "open": "打開 {path}",
+        "more": "+{count}"
+      },
+      "post": {
+        "to": "送給",
+        "toAll": "送給全體",
+        "fromText": "從文字讀出",
+        "fromTextTip": "它沒有討論板工具：這則是從它最後一則訊息的文字讀出來的"
+      },
+      "stage": {
+        "pending": "待送",
+        "delivered": "已送到",
+        "read": "已讀",
+        "later": "留到以後",
+        "withdrawn": "已撤回"
+      },
+      "thread": {
+        "panel": "討論：{text}",
+        "gone": "讀不到這串討論",
+        "posts": "{count, plural, other {# 則貼文}}",
+        "decided": "這串已決定，決定釘在目標最上面",
+        "closed": "這串已收起"
+      },
+      "actions": {
+        "reply": "回答",
+        "ask": "問成員或駕駛員",
+        "decide": "我來決定",
+        "passUp": "交給駕駛員",
+        "close": "收起",
+        "reopen": "重開",
+        "wake": "叫醒它回答"
+      },
+      "wake": {
+        "label": "叫醒被問的任務",
+        "done": "{name}已做完，這個問題現在沒人答。",
+        "stopped": "{name}停下了，這個問題現在沒人答。",
+        "hint": "它會多跑一輪來回答"
+      },
+      "compose": {
+        "replyPlaceholder": "回答這串的問題",
+        "askPlaceholder": "問{name}",
+        "decidePlaceholder": "寫下決定，會釘在目標最上面",
+        "replyHint": "回答會送給{name}",
+        "replyHintBare": "回答會送給發問的一方",
+        "askHint": "一次只問一位：{name}",
+        "decideHint": "之後派的任務都會帶著這個決定",
+        "asking": "問{name}",
+        "askWho": "問誰",
+        "backToReply": "改回一般回覆",
+        "tooLong": "超過 {count} 字",
+        "askWhoFirst": "先按 @ 選要問誰",
+        "askWhoHint": "這串沒有可回答的問題：問一位，或由你決定",
+        "backToBase": "取消"
+      },
+      "said": {
+        "posted": "已貼到討論板",
+        "decided": "已決定，釘在目標最上面",
+        "passedUp": "已交給駕駛員",
+        "closed": "已收起這串討論",
+        "reopened": "已重開這串討論",
+        "woken": "已叫醒{name}回答"
+      },
+      "setting": {
+        "title": "討論板",
+        "about": "開：成員在目標的討論板上互相提問、提醒，誰都看得到。只給駕駛員：成員的話只送到駕駛員。關：成員沒有討論板。一小時內討論板引起太多回合時，自動改成只給駕駛員到這個小時結束。"
+      },
+      "ignored": {
+        "title": "不算改動的檔案",
+        "about": "合併或重疊只動到這些檔案時，討論板不提醒任何人。寫相對於儲存庫的路徑，或只寫檔名。",
+        "add": "加入檔案",
+        "addButton": "加入",
+        "placeholder": "例如 src/gen/api.ts",
+        "added": "專案加的檔案",
+        "empty": "專案沒有另外加檔案",
+        "builtIn": "一律不算的鎖定檔",
+        "remove": "移除 {path}",
+        "summary": "{count, plural, other {鎖定檔，另加 # 個}}",
+        "summaryBuiltIn": "鎖定檔",
+        "problem": {
+          "absolute": "寫相對於儲存庫的路徑",
+          "parent": "不能用 .. 指到儲存庫外",
+          "taken": "已經在清單裡",
+          "builtIn": "這個已經一律不算",
+          "full": "最多 {count} 個",
+          "tooLong": "最多 {count} 個字"
+        }
+      },
+      "inbox": {
+        "kind": "討論",
+        "look": "看討論",
+        "waits": "有一串討論交給你決定"
+      },
+      "mark": {
+        "owed": "{count, plural, other {待答 #}}",
+        "owedDetail": "{count, plural, other {有 # 個問題等它回答}}",
+        "warnings": "{count, plural, other {警示 #}}",
+        "warningsDetail": "{count, plural, other {# 則警示還沒讀}}",
+        "asked": "{count, plural, other {等回覆 #}}",
+        "askedDetail": "{count, plural, other {它問的 # 個問題還沒有回覆}}"
+      },
+      "waitAnswer": "等「{name}」回覆",
+      "waitAnswerBare": "等回覆",
+      "peer": {
+        "question": "{name}在討論板問你",
+        "answer": "{name}在討論板回答你",
+        "warning": "{name}在討論板提醒你",
+        "decision": "{name}在討論板決定了",
+        "system": "討論板的系統提醒",
+        "plain": "{name}在討論板留言",
+        "open": "看討論",
+        "openBoard": "看討論板",
+        "announce": "{helper}收到隊友在討論板的話",
+        "you": {
+          "question": "你在討論板問它",
+          "answer": "你在討論板回答它",
+          "warning": "你在討論板提醒它",
+          "decision": "你在討論板決定了",
+          "plain": "你在討論板留的話"
+        },
+        "answerCame": "它等的回覆到了，接著做",
+        "paths": "相關檔案",
+        "more": "討論板上還有 {count} 則給它的貼文"
+      },
+      "call": {
+        "what": "討論板的操作",
+        "live": {
+          "read": "正在看討論板",
+          "question": "正在討論板發問",
+          "answer": "正在討論板回覆",
+          "warning": "正在討論板發警示",
+          "decision": "正在討論板決定",
+          "decided": "正在討論板決定",
+          "closed": "正在收起一串討論",
+          "open": "正在重開一串討論"
+        },
+        "done": {
+          "read": "看了討論板",
+          "question": "在討論板問了一個問題",
+          "answer": "在討論板回覆了",
+          "warning": "在討論板發了警示",
+          "decision": "在討論板決定了",
+          "decided": "在討論板決定了",
+          "closed": "收起了一串討論",
+          "open": "重開了一串討論"
+        },
+        "warnedAll": "在討論板提醒了全體",
+        "warnedCount": "{count, plural, other {在討論板提醒了 # 個任務}}",
+        "askedName": "在討論板問了「{name}」",
+        "repeated": "同樣的話 30 分鐘內貼過，沒有再送"
+      },
+      "braked": {
+        "title": "「{goal}」的討論板先改成只給駕駛員",
+        "titleBare": "討論板先改成只給駕駛員",
+        "body": "這一小時已用滿 {limit} 次回合，{time} 恢復。",
+        "view": "看討論"
+      }
+    },
+    "verify": {
+      "short": {
+        "waiting": "等它有空",
+        "verifying": "驗證中",
+        "passed": "驗證通過",
+        "sentBack": "退回修改，第 {round}／{max} 輪",
+        "pilot": "交給駕駛員"
+      },
+      "comment": {
+        "evidence": "證據",
+        "unproven": "未證實",
+        "unprovenTip": "驗證員沒有附證據，這則不能退回給作者"
+      },
+      "sameFamily": "驗證員和作者用同一個模型家族；換一個家族能抓到更多問題",
+      "someone": "驗證員",
+      "card": {
+        "switch": "驗證員",
+        "about": "駕駛員派的任務做完後，由它在獨立的 worktree 實際跑測試與建置；沒有證據的問題不能退回。",
+        "mark": "驗證員",
+        "markTip": "驗證其他成員做完的任務"
+      },
+      "setting": {
+        "title": "預設驗證員",
+        "none": "不指定",
+        "about": "駕駛員派工時沒有點名驗證員，就由這張卡驗證；選「不指定」時，沒點名的任務不驗證。",
+        "noCards": "在陣容把成員設成驗證員後就能選"
+      },
+      "state": {
+        "waiting": "等「{name}」驗證",
+        "verifying": "「{name}」驗證中",
+        "passed": "驗證通過",
+        "sentBack": "退回修改，第 {round}／{max} 輪",
+        "pilot": "驗證交給駕駛員"
+      },
+      "detail": {
+        "waiting": "做完了，「{name}」有空就開始驗證",
+        "verifying": "「{name}」在獨立的 worktree 檢查它最新的提交",
+        "passed": "「{name}」驗證通過，等駕駛員合併",
+        "sentBack": "「{name}」把意見退回給它修改；退回 {max} 輪還沒通過就交給駕駛員",
+        "pilot": "退回 {max} 輪還沒通過，交給駕駛員決定"
+      },
+      "by": "由「{name}」驗證",
+      "byDefault": "由「{name}」驗證（專案預設）",
+      "after": "做完後由「{name}」驗證",
+      "afterDefault": "做完後由「{name}」驗證（專案預設）",
+      "openReview": "看驗證任務",
+      "openThread": "看討論",
+      "none": {
+        "label": "不驗證",
+        "declined": "駕駛員指定不驗",
+        "review": "審查任務不再驗證",
+        "no_branch": "它沒有自己的分支",
+        "no_verifier": "沒有點名，也沒有預設驗證員"
+      },
+      "noneLine": "不驗證：{reason}",
+      "call": {
+        "one": "驗證：{name}",
+        "oneDefault": "驗證：{name}（專案預設）",
+        "each": "「{title}」由「{name}」驗證",
+        "eachNone": "「{title}」不驗證：{reason}",
+        "noneBare": "不驗證",
+        "eachNoneBare": "「{title}」不驗證"
+      },
+      "hint": {
+        "add": "建議配一位驗證員：每 2–4 位做事的成員配一位",
+        "more": "驗證員偏少：{working} 位做事的成員建議配 {min} 位",
+        "fewer": "驗證員偏多：每 2–4 位做事的成員配一位就夠",
+        "addButton": "加驗證員"
+      }
+    },
+    "agents": {
+      "short": {
+        "running": "執行 {count}",
+        "done": "完成 {count}",
+        "failed": "失敗 {count}"
+      },
+      "running": "{count, plural, other {# 個子代理執行中}}",
+      "done": "{count, plural, other {# 個完成}}",
+      "failed": "{count, plural, other {# 個失敗}}",
+      "allDone": "{count, plural, other {# 個子代理已完成}}",
+      "allFailed": "{count, plural, other {# 個子代理失敗}}",
+      "listLabel": "「{title}」的子代理",
+      "more": "顯示全部（{count}）",
+      "less": "收起",
+      "older": "{count, plural, other {還有 # 個較早結束的沒有列出}}",
+      "steps": "{count, plural, other {# 步}}",
+      "state": {
+        "running": "執行中",
+        "done": "完成",
+        "failed": "失敗"
+      },
+      "background": "背景",
+      "backgroundTip": "在背景執行，它的任務不必等它",
+      "groupAside": "子代理 {count}",
+      "untitled": "子代理"
     }
   }
 }
