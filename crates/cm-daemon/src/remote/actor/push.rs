@@ -56,6 +56,7 @@ impl Actor {
             }
             Err(broadcast::error::RecvError::Closed) => self.chat_changes = None,
         }
+        self.poke_live();
     }
 
     fn on_gone(&mut self, chat: &ChatRef, now: Instant) {
@@ -120,7 +121,7 @@ impl Actor {
             .collect()
     }
 
-    fn tag_of(&self, chat: &ChatRef) -> Option<String> {
+    pub(super) fn tag_of(&self, chat: &ChatRef) -> Option<String> {
         let pairings = self.pairings()?;
         let subject = subject_of(chat);
         Some(collapse::collapse_tag(
@@ -191,6 +192,7 @@ impl Actor {
         let phones: Vec<PhoneId> = self.rows.keys().copied().collect();
         for phone in phones {
             self.shared.notes.clear_notified(phone, chat);
+            self.live.cards.clear(phone, &tag);
             let has_push = self
                 .rows
                 .get(&phone)
@@ -369,6 +371,8 @@ impl Actor {
                 },
             );
         }
+        self.live.cards.record(phone, tag.clone(), message.clone());
+        self.poke_live();
         self.post_push(phone, tag, outgoing, message.kind);
     }
 
@@ -422,6 +426,10 @@ impl Actor {
         {
             phones.remove(&phone);
         }
+        if let Some(tag) = &alert {
+            self.live.cards.clear(phone, tag);
+            self.poke_live();
+        }
         tracing::info!(phone = %short_phone(phone), code = refusal.code(), "the server did not take a notification");
         *self.pushes.refused.entry(refusal.code()).or_default() += 1;
         if matches!(refusal, PushRefusal::NotRegistered | PushRefusal::Gone)
@@ -437,7 +445,7 @@ impl Actor {
 }
 
 /// The UUID a conversation's tag is keyed by: its session's, or its account's.
-fn subject_of(chat: &ChatRef) -> [u8; 16] {
+pub(super) fn subject_of(chat: &ChatRef) -> [u8; 16] {
     uuid::Uuid::parse_str(&chat.session)
         .map(uuid::Uuid::into_bytes)
         .unwrap_or_else(|_| chat.instance.as_uuid().into_bytes())

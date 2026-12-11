@@ -117,6 +117,7 @@ impl Actor {
             self.shared.notes.forget(*phone);
         }
         self.pushes = crate::remote::push::Pushes::default();
+        self.live.reset();
         self.raise_binding = None;
         self.rows.clear();
         self.unconfirmed.clear();
@@ -196,6 +197,15 @@ impl Actor {
         phone: PhoneId,
         why: Entry,
     ) -> Result<(), KeychainError> {
+        let device = self
+            .pairings()
+            .and_then(|pairings| pairings.phones.get(&phone))
+            .map(|keys| keys.device);
+        let platform = self
+            .rows
+            .get(&phone)
+            .map(|row| row.platform.clone())
+            .unwrap_or_default();
         if let Some(peer) = self.peers.get_mut(&phone) {
             peer.part(cm_remote::api::PartingReason::Removed);
         }
@@ -216,6 +226,9 @@ impl Actor {
         self.seen.remove(&phone);
         self.pushes.forget(phone);
         self.shared.notes.forget(phone);
+        if let Some(device) = device {
+            self.live_removed(phone, device, &platform);
+        }
         tracing::info!(phone = %short_phone(phone), ?why, "a phone was removed");
         self.audit(why, Some(phone), RemoteOutcome::Succeeded);
         self.reconcile_link();

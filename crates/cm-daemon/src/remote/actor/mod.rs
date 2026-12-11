@@ -11,6 +11,7 @@ mod crew;
 mod frames;
 mod inputs;
 mod link;
+mod live;
 mod notices;
 mod pairing;
 mod phones;
@@ -131,6 +132,14 @@ pub(super) enum Internal {
         device: cm_remote::DeviceId,
         outcome: Outcome,
     },
+    /// Where the conversations a Live Activity summary lists stand.
+    LiveRead {
+        inputs: Box<crate::remote::live::inputs::LiveInputs>,
+        states: Vec<Option<super::api::ChatState>>,
+        said: crate::remote::live::pace::Said,
+        always: bool,
+    },
+    LiveSent(Result<crate::remote::live::send::LiveAnswer, crate::remote::live::send::LiveRefusal>),
 }
 
 pub(super) struct Actor {
@@ -151,6 +160,7 @@ pub(super) struct Actor {
     /// Keeps what was told of goals.
     pub(super) crew_told: mpsc::UnboundedSender<super::push::crew::Told>,
     pub(super) pushes: Pushes,
+    pub(super) live: crate::remote::live::Live,
     pub(super) power: Box<dyn Power>,
     pub(super) internal: mpsc::UnboundedSender<Internal>,
     pub(super) wake: Arc<Notify>,
@@ -260,6 +270,7 @@ pub(crate) fn spawn(parts: Parts, commands: mpsc::Receiver<Command>) {
         crew_seen,
         crew_told,
         pushes: Pushes::default(),
+        live: crate::remote::live::Live::default(),
         power,
         internal,
         wake: Arc::new(Notify::new()),
@@ -386,6 +397,7 @@ impl Actor {
             self.power_events = self.power.watch(true);
         }
         self.reconcile_link();
+        self.poke_live();
         self.publish();
     }
 
@@ -423,6 +435,13 @@ impl Actor {
                 line,
             } => self.push_crew(phone, &pending, line.as_deref()),
             Internal::Removed { device, outcome } => self.on_removed(device, outcome).await,
+            Internal::LiveRead {
+                inputs,
+                states,
+                said,
+                always,
+            } => self.on_live_read(*inputs, &states, said, always),
+            Internal::LiveSent(result) => self.on_live_sent(result),
         }
     }
 
@@ -457,6 +476,7 @@ impl Actor {
             self.sleeping.as_ref().map(|(_, at, _)| *at),
             self.unconfirmed_deadline(),
             self.pushes.next_deadline(),
+            self.live_deadline(),
             self.removals_deadline(),
             socket,
             peers,
@@ -479,6 +499,7 @@ impl Actor {
         self.tick_flushes(now);
         self.tick_phones(now).await;
         self.tick_pushes(now);
+        self.tick_live(now);
         self.tick_removals(now).await;
     }
 

@@ -40,6 +40,7 @@ impl Actor {
         match signal {
             Some(PowerSignal::WillSleep(hold)) => {
                 tracing::info!("the computer is going to sleep");
+                self.say_live(cm_remote::live::LivePhase::Asleep);
                 self.part_all(PartingReason::Asleep, true);
                 match self.request_flush() {
                     Some(token) => {

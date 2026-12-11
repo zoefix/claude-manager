@@ -11,6 +11,7 @@ use tokio::sync::watch;
 use url::Url;
 use zeroize::Zeroizing;
 
+use crate::remote::live::send::{LiveAnswer, LiveRefusal, LiveSubmission};
 use crate::remote::push::send::{OutgoingPush, PushRefusal};
 use crate::remote::server::{MAX_LISTED_DEVICES, Member, MemberDevice, MemberServer, SignInCode};
 
@@ -36,6 +37,8 @@ struct State {
     is_removal_failing: bool,
     pushes: Vec<OutgoingPush>,
     push_refusals: VecDeque<PushRefusal>,
+    lives: Vec<LiveSubmission>,
+    live_refusals: VecDeque<LiveRefusal>,
 }
 
 pub(crate) struct FakeServer {
@@ -137,6 +140,15 @@ impl FakeServer {
 
     pub(crate) fn allow_removals(&self) {
         self.state().is_removal_failing = false;
+    }
+
+    /// Every Live Activity submission the server was sent, refused ones too, oldest first.
+    pub(crate) fn lives(&self) -> Vec<LiveSubmission> {
+        self.state().lives.clone()
+    }
+
+    pub(crate) fn refuse_next_live(&self, refusal: LiveRefusal) {
+        self.state().live_refusals.push_back(refusal);
     }
 }
 
@@ -240,5 +252,14 @@ impl MemberServer for FakeServer {
         }
         state.pushes.push(push.clone());
         Ok(())
+    }
+
+    async fn live(&self, submission: LiveSubmission) -> Result<LiveAnswer, LiveRefusal> {
+        let mut state = self.state();
+        state.lives.push(submission);
+        match state.live_refusals.pop_front() {
+            Some(refusal) => Err(refusal),
+            None => Ok(LiveAnswer::default()),
+        }
     }
 }

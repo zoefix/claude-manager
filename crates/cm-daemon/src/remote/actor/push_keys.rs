@@ -77,6 +77,7 @@ impl Actor {
         match saved {
             Ok(()) => {
                 tracing::info!(phone = %short_phone(phone), rotation = rotation.0, "a phone's push key was replaced");
+                self.force_live();
                 self.audit(Entry::PushKeyRotated, Some(phone), RemoteOutcome::Succeeded);
             }
             Err(error) => {

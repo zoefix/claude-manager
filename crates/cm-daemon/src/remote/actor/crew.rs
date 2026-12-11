@@ -73,6 +73,7 @@ impl Actor {
             News::Lagged => self.look_at_crew(now),
         }
         self.keep_crew_told();
+        self.poke_live();
     }
 
     fn keep_crew_told(&mut self) {
@@ -342,6 +343,8 @@ impl Actor {
         };
         let outgoing =
             OutgoingPush::new(keys.device, kind, message.collapse_id.clone(), sealed, ttl);
+        self.live.cards.record(phone, tag.clone(), message.clone());
+        self.poke_live();
         self.post_push(phone, tag, outgoing, message.kind);
     }
 }

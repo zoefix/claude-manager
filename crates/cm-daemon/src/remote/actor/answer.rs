@@ -139,6 +139,7 @@ impl Actor {
             return Err(error.to_api());
         }
         self.rows.insert(phone, row);
+        self.poke_live();
         self.forget_removal(device).await;
         // It asked through the relay just now, so the relay has reported it online already;
         // that report came before it was paired and counted for nothing then.

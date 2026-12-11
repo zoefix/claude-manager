@@ -13,6 +13,7 @@ use tokio::sync::watch;
 use url::Url;
 use zeroize::{Zeroize, Zeroizing};
 
+use super::live::send::{LiveAnswer, LiveRefusal, LiveSubmission};
 use super::push::send::{OutgoingPush, PushRefusal};
 use crate::auth::Auth;
 use crate::auth::client::Call;
@@ -97,6 +98,8 @@ pub(crate) trait MemberServer: Send + Sync {
     async fn remove_device(&self, device: DeviceId) -> Result<(), ApiError>;
     /// `POST /v1/push`: one sealed notification for one phone.
     async fn push(&self, push: &OutgoingPush) -> Result<(), PushRefusal>;
+    /// `POST /v1/live`: this computer's sealed Live Activity summary for each iPhone.
+    async fn live(&self, submission: LiveSubmission) -> Result<LiveAnswer, LiveRefusal>;
 }
 
 /// The daemon's own sign-in.
@@ -164,5 +167,17 @@ impl MemberServer for AuthServer {
             .await
             .map(drop)
             .map_err(|refusal| PushRefusal::of(refusal.code.as_deref()))
+    }
+
+    async fn live(&self, submission: LiveSubmission) -> Result<LiveAnswer, LiveRefusal> {
+        let bytes = self
+            .0
+            .authed_detailed(Call::post("/v1/live", &submission))
+            .await
+            .map_err(|refusal| {
+                LiveRefusal::of(refusal.code.as_deref(), refusal.param("retryAfter"))
+            })?;
+        // What it did with each phone is only counted: an answer not understood is no refusal.
+        Ok(serde_json::from_slice(&bytes).unwrap_or_default())
     }
 }

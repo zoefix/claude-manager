@@ -22,32 +22,43 @@ use crate::remote::testing::phone::{FakePhone, NAME};
 use crate::remote::testing::relay::RelayConn;
 use crate::remote::testing::{Harness, Options};
 
-pub(super) struct Api {
-    pub(super) harness: Harness,
-    pub(super) conn: RelayConn,
-    pub(super) phone: FakePhone,
-    pub(super) id: PhoneId,
-    pub(super) chats: Arc<FakeChats>,
-    pub(super) machine: Arc<FakeMachine>,
-    pub(super) notes: Arc<Notes>,
-    pub(super) lists: Arc<crate::remote::testing::lists::FakeLists>,
+pub(in crate::remote) struct Api {
+    pub(in crate::remote) harness: Harness,
+    pub(in crate::remote) conn: RelayConn,
+    pub(in crate::remote) phone: FakePhone,
+    pub(in crate::remote) id: PhoneId,
+    pub(in crate::remote) chats: Arc<FakeChats>,
+    pub(in crate::remote) machine: Arc<FakeMachine>,
+    pub(in crate::remote) notes: Arc<Notes>,
+    pub(in crate::remote) lists: Arc<crate::remote::testing::lists::FakeLists>,
 }
 
 /// A phone paired and connected to a computer whose remote methods run on fakes.
-pub(super) async fn connected() -> Api {
+pub(in crate::remote) async fn connected() -> Api {
     connected_with(Arc::new(crate::remote::accounts::NoAccounts::default())).await
 }
 
 /// As [`connected`], with the accounts' overview from `accounts`.
-pub(super) async fn connected_with(accounts: Arc<dyn crate::remote::accounts::Accounts>) -> Api {
+pub(in crate::remote) async fn connected_with(
+    accounts: Arc<dyn crate::remote::accounts::Accounts>,
+) -> Api {
     let crews = Arc::new(crate::remote::crew::NoCrews::default());
     connected_to(accounts, crews).await
 }
 
 /// As [`connected_with`], with 協作 from `crews`.
-pub(super) async fn connected_to(
+pub(in crate::remote) async fn connected_to(
     accounts: Arc<dyn crate::remote::accounts::Accounts>,
     crews: Arc<dyn crate::remote::crew::Crews>,
+) -> Api {
+    connected_at(accounts, crews, Arc::new(crate::remote::push::Away)).await
+}
+
+/// As [`connected_to`], with the person at the computer as `desk` says.
+pub(in crate::remote) async fn connected_at(
+    accounts: Arc<dyn crate::remote::accounts::Accounts>,
+    crews: Arc<dyn crate::remote::crew::Crews>,
+    desk: Arc<dyn crate::remote::push::Desk>,
 ) -> Api {
     let chats = Arc::new(FakeChats::default());
     let machine = Arc::new(FakeMachine::default());
@@ -68,6 +79,7 @@ pub(super) async fn connected_to(
     let mut harness = Harness::with(Options {
         services: Box::new(PhoneApi::new(Arc::clone(&shared))),
         shared,
+        desk,
         ..Options::default()
     })
     .await;
@@ -88,7 +100,11 @@ pub(super) async fn connected_to(
 }
 
 impl Api {
-    pub(super) async fn call(&mut self, method: &str, body: Value) -> Result<Value, ApiError> {
+    pub(in crate::remote) async fn call(
+        &mut self,
+        method: &str,
+        body: Value,
+    ) -> Result<Value, ApiError> {
         self.answer_pings().await;
         let response = tokio::time::timeout(
             std::time::Duration::from_secs(600),
@@ -104,14 +120,14 @@ impl Api {
     }
 
     /// Sends a request without waiting for its answer, which [`Self::answer`] reads.
-    pub(super) async fn send(&mut self, method: &str, body: Value) {
+    pub(in crate::remote) async fn send(&mut self, method: &str, body: Value) {
         self.answer_pings().await;
         let frame = self.phone.request(method, &body.to_string());
         self.conn.deliver(self.phone.device, &frame).await;
     }
 
     /// The next answer the phone gets; events before it are left.
-    pub(super) async fn answer(&mut self) -> Result<Value, ApiError> {
+    pub(in crate::remote) async fn answer(&mut self) -> Result<Value, ApiError> {
         let response = async {
             loop {
                 let (to, payload) = self.conn.next_data().await;
@@ -135,7 +151,7 @@ impl Api {
     }
 
     /// Sends what the phone's channel has queued, such as pongs, ahead of its next request.
-    pub(super) async fn answer_pings(&mut self) {
+    pub(in crate::remote) async fn answer_pings(&mut self) {
         for frame in self.phone.outgoing() {
             self.conn.deliver(self.phone.device, &frame).await;
         }
@@ -143,7 +159,7 @@ impl Api {
 
     /// Lets `wait` pass with the phone answering the computer's pings, as a phone in the
     /// foreground does.
-    pub(super) async fn idle(&mut self, wait: std::time::Duration) {
+    pub(in crate::remote) async fn idle(&mut self, wait: std::time::Duration) {
         let until = tokio::time::Instant::now() + wait;
         loop {
             let left = until.saturating_duration_since(tokio::time::Instant::now());
@@ -161,7 +177,7 @@ impl Api {
     }
 
     /// The next event the phone gets, as its subscription and body.
-    pub(super) async fn next_event(&mut self) -> (u64, Value) {
+    pub(in crate::remote) async fn next_event(&mut self) -> (u64, Value) {
         let event = async {
             loop {
                 let (_, payload) = self.conn.next_data().await;
@@ -177,7 +193,11 @@ impl Api {
             .expect("an event came")
     }
 
-    pub(super) async fn switches(&mut self, can_answer: bool, can_use_full_access: bool) {
+    pub(in crate::remote) async fn switches(
+        &mut self,
+        can_answer: bool,
+        can_use_full_access: bool,
+    ) {
         self.harness
             .remote
             .set_phone(UpdatePairedPhone {
@@ -198,7 +218,7 @@ impl Api {
     }
 
     /// Turns the switch to start and stop accounts on or off.
-    pub(super) async fn start_stop(&mut self, is_on: bool) {
+    pub(in crate::remote) async fn start_stop(&mut self, is_on: bool) {
         self.harness
             .remote
             .set_phone(UpdatePairedPhone {
@@ -217,7 +237,7 @@ impl Api {
         assert_eq!(body["kind"], "capabilitiesChanged");
     }
 
-    pub(super) async fn activity(&self) -> Vec<RemoteActivity> {
+    pub(in crate::remote) async fn activity(&self) -> Vec<RemoteActivity> {
         tokio::time::sleep(std::time::Duration::from_millis(50)).await;
         self.harness
             .remote
@@ -227,15 +247,15 @@ impl Api {
     }
 }
 
-pub(super) fn chat_json() -> Value {
+pub(in crate::remote) fn chat_json() -> Value {
     serde_json::to_value(chat()).unwrap()
 }
 
-pub(super) fn command(key: &str, action: Value) -> Value {
+pub(in crate::remote) fn command(key: &str, action: Value) -> Value {
     json!({"chat": chat_json(), "key": key, "action": action})
 }
 
-pub(super) fn permission(id: &str, detail: &str) -> WaitingCard {
+pub(in crate::remote) fn permission(id: &str, detail: &str) -> WaitingCard {
     WaitingCard {
         id: id.to_owned(),
         card: Card {
@@ -253,7 +273,7 @@ pub(super) fn permission(id: &str, detail: &str) -> WaitingCard {
     }
 }
 
-pub(super) fn forbidden(capability: PhoneCapability) -> Result<Value, ApiError> {
+pub(in crate::remote) fn forbidden(capability: PhoneCapability) -> Result<Value, ApiError> {
     Err(ApiError::NotAllowed { capability })
 }
 
@@ -630,7 +650,10 @@ async fn every_way_into_full_access_needs_the_switch() {
     assert!(shown.contains(&(RemoteAction::FullAccess, RemoteOutcome::Succeeded)));
 }
 
-pub(super) fn notified(card: &WaitingCard, shown: [u8; 16]) -> crate::remote::api::Notified {
+pub(in crate::remote) fn notified(
+    card: &WaitingCard,
+    shown: [u8; 16],
+) -> crate::remote::api::Notified {
     crate::remote::api::Notified {
         digest: crate::remote::api::gate::card_digest(&card.id, &card.card),
         shown: cm_remote::api::SeenDigest::from_bytes(shown),

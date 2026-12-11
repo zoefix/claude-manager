@@ -95,6 +95,7 @@ pub(crate) struct Options {
     pub(crate) server: Arc<FakeServer>,
     pub(crate) services: Box<dyn PhoneServices>,
     pub(crate) shared: Arc<Shared>,
+    pub(crate) desk: Arc<dyn super::push::Desk>,
 }
 
 impl Default for Options {
@@ -115,6 +116,7 @@ impl Default for Options {
                 answers: crate::remote::api::Answers::default(),
                 terminals: std::sync::Arc::default(),
             }),
+            desk: Arc::new(super::push::Away),
         }
     }
 }
@@ -152,7 +154,7 @@ impl Harness {
                 power: Box::new(power.clone()),
                 services: options.services,
                 shared: options.shared,
-                desk: Arc::new(super::push::Away),
+                desk: options.desk,
                 presence: Arc::new(presence.clone()),
                 shutdown: shutdown.clone(),
             },

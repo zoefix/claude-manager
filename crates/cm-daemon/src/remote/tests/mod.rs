@@ -1,7 +1,7 @@
 //! Phone remote control against a relay, a server and phones in memory, on a paused clock.
 
 mod accounts;
-mod api;
+pub(in crate::remote) mod api;
 mod checks;
 mod crew;
 mod crew2;

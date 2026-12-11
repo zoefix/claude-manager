@@ -14,6 +14,7 @@ pub(crate) mod handlers;
 mod limits;
 mod link;
 pub(crate) mod list;
+pub(crate) mod live;
 mod pace;
 mod pairing;
 mod peer;

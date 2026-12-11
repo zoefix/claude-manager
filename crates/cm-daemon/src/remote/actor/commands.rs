@@ -104,6 +104,7 @@ impl Actor {
         }
         tracing::info!(enabled, "phone remote control switched");
         if !enabled {
+            self.say_live(cm_remote::live::LivePhase::Off);
             self.part_all(PartingReason::RemoteOff, true);
             if self
                 .pairing
@@ -151,6 +152,7 @@ impl Actor {
         self.backoff.reset();
         self.retry = None;
         self.reconcile_link();
+        self.poke_live();
         Ok(())
     }
 
@@ -208,6 +210,7 @@ impl Actor {
             tracing::warn!(code = %error.code, "could not mirror a phone's switches in the database");
         }
         self.rows.insert(phone, row);
+        self.poke_live();
         if let Some(confirmed) = confirmed {
             self.audit(
                 confirmed.entry(),

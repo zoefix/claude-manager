@@ -92,6 +92,7 @@ impl Kept {
             store: self.store.clone(),
             services: Box::new(PhoneApi::new(Arc::clone(&shared))),
             shared,
+            desk: Arc::new(crate::remote::push::Away),
         })
         .await;
         let mut conn = harness.relay.connected(COMPUTER).await;

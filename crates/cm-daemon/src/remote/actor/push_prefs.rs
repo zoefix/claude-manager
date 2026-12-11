@@ -19,6 +19,8 @@ impl Actor {
             else {
                 continue;
             };
+            let is_said_otherwise = row.language.as_deref() != Some(prefs.language.as_str())
+                || row.notify_detailed != prefs.is_detailed;
             row.notify_needs_you = prefs.wants(NotificationKind::NeedsYou);
             row.notify_finished = prefs.wants(NotificationKind::Finished);
             row.notify_failed = prefs.wants(NotificationKind::Failed);
@@ -28,6 +30,9 @@ impl Actor {
             row.language = Some(prefs.language.clone());
             row.push_state = REGISTERED.to_owned();
             let row = row.clone();
+            if is_said_otherwise {
+                self.force_live();
+            }
             if let Err(error) = self.keep.save_phone(row).await {
                 tracing::warn!(code = %error.code, "could not save a phone's notification preferences");
             }
