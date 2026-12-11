@@ -250,7 +250,7 @@ pub(crate) fn trigger_of<'a>(subject: &Subject, said: &'a Said) -> PushTrigger<'
     }
 }
 
-fn task_need(task: &CrewTask) -> Option<PushCrewNeed> {
+pub(crate) fn task_need(task: &CrewTask) -> Option<PushCrewNeed> {
     if task.next != CrewNext::You {
         return None;
     }
@@ -276,7 +276,7 @@ fn decision_need(own: Own) -> PushCrewNeed {
     }
 }
 
-fn goal_need(need: CrewGoalNeed) -> PushCrewNeed {
+pub(crate) fn goal_need(need: CrewGoalNeed) -> PushCrewNeed {
     match need {
         CrewGoalNeed::AskFirst => PushCrewNeed::AskFirst,
         CrewGoalNeed::Menu => PushCrewNeed::Menu,

@@ -136,6 +136,20 @@ impl Crew {
         needing
     }
 
+    /// The goal's tasks at work, the latest to start first.
+    pub(crate) fn working_of(&self, goal: &str) -> Vec<CrewTask> {
+        let state = self.state();
+        let mut working: Vec<CrewTask> = state
+            .tasks
+            .values()
+            .filter(|task| task.goal == goal)
+            .map(|task| task.view(state.about(task, self.is_live(&task.worker))))
+            .filter(|task| task.state == CrewTaskState::Working)
+            .collect();
+        working.sort_by_key(|task| std::cmp::Reverse(task.since));
+        working
+    }
+
     pub(crate) fn open_view(&self, id: &str) -> Option<CrewTask> {
         let state = self.state();
         let task = state.tasks.get(id)?;
