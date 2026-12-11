@@ -163,6 +163,8 @@ impl ApiRequest {
             | Self::PressTerminalKeys(_)
             | Self::SendToTerminal(_)
             | Self::ResyncChatTerminal(_)
+            | Self::SizeChatTerminal(_)
+            | Self::ReleaseChatTerminal(_)
             | Self::CrewHandover(_)
             | Self::CrewFlow(_)
             | Self::CrewDashboard(_)
@@ -198,11 +200,35 @@ impl ApiRequest {
         }
     }
 
-    /// The keys this call presses, each of which counts against [`RateClass::TerminalKey`].
+    /// The keys this call presses but the wheel's, each of which counts against
+    /// [`RateClass::TerminalKey`].
     pub fn key_presses(&self) -> usize {
         match self {
-            Self::PressTerminalKeys(press) => press.keys.len(),
+            Self::PressTerminalKeys(press) => {
+                press.keys.iter().filter(|key| !key.is_wheel()).count()
+            }
             _ => 0,
+        }
+    }
+
+    /// The wheel steps this call sends, each of which counts against
+    /// [`RateClass::TerminalWheel`].
+    pub fn wheel_steps(&self) -> usize {
+        match self {
+            Self::PressTerminalKeys(press) => {
+                press.keys.iter().filter(|key| key.is_wheel()).count()
+            }
+            _ => 0,
+        }
+    }
+
+    /// Whether this call sends wheel steps and nothing else: it does not count as a request.
+    pub fn is_wheel_only(&self) -> bool {
+        match self {
+            Self::PressTerminalKeys(press) => {
+                !press.keys.is_empty() && press.keys.iter().all(|key| key.is_wheel())
+            }
+            _ => false,
         }
     }
 }

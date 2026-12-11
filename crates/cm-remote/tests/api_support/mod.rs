@@ -753,4 +753,19 @@ impl Computer for FakeComputer {
         self.terminal.push(ApiRequest::SendToTerminal(request));
         Ok(())
     }
+
+    fn size_terminal(&mut self, request: cm_remote::api::SizeChatTerminal) -> Result<(), ApiError> {
+        self.calls.push("sizeTerminal");
+        self.terminal.push(ApiRequest::SizeChatTerminal(request));
+        Ok(())
+    }
+
+    fn release_terminal(&mut self, terminal: &str) {
+        self.calls.push("releaseTerminal");
+        self.terminal.push(ApiRequest::ReleaseChatTerminal(
+            cm_remote::api::ReleaseChatTerminal {
+                terminal: terminal.to_owned(),
+            },
+        ));
+    }
 }

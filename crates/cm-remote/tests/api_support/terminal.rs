@@ -35,6 +35,8 @@ pub fn body(method: Method) -> Option<Value> {
             "terminal": TERMINAL, "generation": 1, "key": "k-paste",
             "text": "/rewind", "enter": true,
         }),
+        Method::SizeChatTerminal => json!({ "terminal": TERMINAL, "cols": 46, "rows": 20 }),
+        Method::ReleaseChatTerminal => json!({ "terminal": TERMINAL }),
         _ => return None,
     })
 }

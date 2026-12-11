@@ -24,6 +24,7 @@ pub mod model_dialog;
 mod screen;
 pub mod trust_prompt;
 pub mod ultracode;
+pub mod wheel;
 
 pub use screen::{
     CellColor, CellLook, CellRun, Cursor, MAX_SIDE, Screen, ScreenRow, SizeError, TrustedTail,

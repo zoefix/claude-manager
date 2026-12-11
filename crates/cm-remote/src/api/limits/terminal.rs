@@ -14,6 +14,9 @@ pub const MAX_COMPUTER_TERMINALS: usize = 6;
 pub const MAX_TERMINAL_KEYS: usize = 16;
 /// Keys one phone presses a minute ([`RateClass::TerminalKey`](crate::api::RateClass)).
 pub const TERMINAL_KEYS_PER_MINUTE: usize = 240;
+/// Wheel steps one phone sends a minute ([`RateClass::TerminalWheel`](crate::api::RateClass)):
+/// twenty a second.
+pub const TERMINAL_WHEEL_PER_MINUTE: usize = 1200;
 /// A terminal's id, as the computer gives one: a key of the chat contract's
 /// ([`is_valid_key`](cm_chat_proto::limits::is_valid_key)).
 pub const MAX_TERMINAL_ID_CHARS: usize = cm_chat_proto::limits::MAX_KEY_CHARS;
@@ -46,3 +49,16 @@ pub const TERMINAL_SCREEN_WAIT: Duration = Duration::from_secs(3);
 /// The answer to a `chatTerminal.send` is kept this long for its `key`, as a message's is.
 pub const TERMINAL_SEND_KEPT: Duration =
     Duration::from_secs(cm_chat_proto::limits::KEY_LIFETIME_SECONDS);
+
+/// The sizes a phone may give its terminal (`chatTerminal.open`'s `size`, `chatTerminal.size`):
+/// no narrower than Claude Code's own screens read, no larger than the computer keeps a
+/// terminal.
+pub const MIN_FIT_COLS: u16 = 30;
+pub const MAX_FIT_COLS: u16 = 400;
+pub const MIN_FIT_ROWS: u16 = 8;
+pub const MAX_FIT_ROWS: u16 = 200;
+/// A terminal takes a phone's size at most this often; the last one asked for goes.
+pub const TERMINAL_FIT_INTERVAL: Duration = Duration::from_millis(200);
+/// After it takes a phone's size, the computer waits for the program to stop redrawing, at most
+/// this long, before it sends the phone the first `screen`.
+pub const TERMINAL_FIT_SETTLE: Duration = Duration::from_millis(300);

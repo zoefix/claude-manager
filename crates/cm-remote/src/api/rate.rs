@@ -6,7 +6,7 @@ use cm_chat_proto::limits::{
 };
 
 use super::error::ApiError;
-use super::limits::TERMINAL_KEYS_PER_MINUTE;
+use super::limits::{TERMINAL_KEYS_PER_MINUTE, TERMINAL_WHEEL_PER_MINUTE};
 
 const WINDOW: Duration = Duration::from_secs(60);
 
@@ -20,8 +20,11 @@ pub enum RateClass {
     AddImage,
     StartChat,
     StartAccount,
-    /// Each key of a `chatTerminal.keys`.
+    /// Each key of a `chatTerminal.keys` but the wheel's.
     TerminalKey,
+    /// Each wheel step of a `chatTerminal.keys`. A request of wheel steps alone counts only
+    /// these, not as a [`RateClass::Request`]: a phone scrolls with several a second.
+    TerminalWheel,
 }
 
 impl RateClass {
@@ -33,6 +36,7 @@ impl RateClass {
             Self::StartChat => count(MAX_STARTS_PER_MINUTE),
             Self::StartAccount => 6,
             Self::TerminalKey => TERMINAL_KEYS_PER_MINUTE,
+            Self::TerminalWheel => TERMINAL_WHEEL_PER_MINUTE,
         }
     }
 }
@@ -57,6 +61,14 @@ impl RateLimits {
     /// it may.
     pub fn take(&mut self, class: RateClass, now: Instant) -> Result<(), ApiError> {
         self.take_many(class, 1, now)
+    }
+
+    /// Takes back the last request of `class` counted: one that turned out to count against
+    /// another class alone.
+    pub fn give_back(&mut self, class: RateClass) {
+        if let Some(taken) = self.taken.get_mut(&class) {
+            taken.pop_back();
+        }
     }
 
     /// Counts `count` of `class` at `now`, all of them or none: none when the last minute
@@ -126,6 +138,20 @@ mod tests {
         assert_eq!(RateClass::StartChat.per_minute(), 10);
         assert_eq!(RateClass::Request.per_minute(), 120);
         assert_eq!(RateClass::TerminalKey.per_minute(), 240);
+        assert_eq!(RateClass::TerminalWheel.per_minute(), 1200);
+    }
+
+    #[test]
+    fn a_request_given_back_leaves_room_for_another() {
+        let now = Instant::now();
+        let mut limits = RateLimits::new();
+        for _ in 0..RateClass::Request.per_minute() {
+            limits.take(RateClass::Request, now).unwrap();
+        }
+        assert!(limits.take(RateClass::Request, now).is_err());
+        limits.give_back(RateClass::Request);
+        assert_eq!(limits.take(RateClass::Request, now), Ok(()));
+        limits.give_back(RateClass::StartAccount);
     }
 
     #[test]

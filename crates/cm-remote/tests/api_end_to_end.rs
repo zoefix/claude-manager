@@ -130,10 +130,11 @@ fn a_phone_follows_and_drives_a_conversation_through_the_channel() {
         panic!("expected the description");
     };
     assert_eq!(info.name, "Studio");
+    // A method of a feature only to a phone given it: this one asked for none.
     assert!(
         Method::ALL
             .iter()
-            .all(|method| remote.client.serves(*method))
+            .all(|method| remote.client.serves(*method) == method.feature().is_none())
     );
     assert_eq!(
         remote.client.capabilities(),

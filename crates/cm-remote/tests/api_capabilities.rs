@@ -503,7 +503,9 @@ fn rows(method: Method) -> Vec<Row> {
         | Method::CloseChatTerminal
         | Method::ResyncChatTerminal
         | Method::PressTerminalKeys
-        | Method::SendToTerminal => terminal_rows(method),
+        | Method::SendToTerminal
+        | Method::SizeChatTerminal
+        | Method::ReleaseChatTerminal => terminal_rows(method),
         Method::RemoveWorktree => {
             let removes = Expect::Needs(SEND_ANSWER_FULL, Some("chat"));
             vec![
@@ -554,6 +556,24 @@ fn terminal_rows(method: Method) -> Vec<Row> {
                 "chatTerminal.open naming a host",
                 json!({ "chat": { "instance": INSTANCE, "session": api_support::SESSION, "host": "h1" } }),
                 invalid("chat"),
+            ),
+            reads(
+                "chatTerminal.open at the phone's size",
+                with(sound(method), json!({ "size": { "cols": 46, "rows": 20 } })),
+                Expect::Needs(TERMINAL, Some("openTerminal")),
+            ),
+            reads(
+                "chatTerminal.open narrower than Claude Code reads",
+                with(sound(method), json!({ "size": { "cols": 29, "rows": 20 } })),
+                invalid("size"),
+            ),
+            reads(
+                "chatTerminal.open taller than kept",
+                with(
+                    sound(method),
+                    json!({ "size": { "cols": 46, "rows": 201 } }),
+                ),
+                invalid("size"),
             ),
         ],
         // Closing ends nothing but the phone's own following: it needs no switch. Once a switch
@@ -625,6 +645,55 @@ fn terminal_rows(method: Method) -> Vec<Row> {
                 "chatTerminal.keys numbered 0",
                 with(sound(method), json!({ "n": 0 })),
                 invalid("n"),
+            ),
+            with_open(reads(
+                "chatTerminal.keys of the wheel",
+                with(sound(method), json!({ "keys": ["wheelUp", "wheelDown"] })),
+                Expect::Needs(TERMINAL, Some("keys")),
+            )),
+        ],
+        Method::SizeChatTerminal => vec![
+            with_open(reads(
+                "chatTerminal.size",
+                sound(method),
+                Expect::Needs(TERMINAL, Some("sizeTerminal")),
+            )),
+            reads(
+                "chatTerminal.size of one not open",
+                sound(method),
+                missing.clone(),
+            ),
+            reads(
+                "chatTerminal.size narrower than Claude Code reads",
+                with(sound(method), json!({ "cols": 29 })),
+                invalid("cols"),
+            ),
+            reads(
+                "chatTerminal.size wider than kept",
+                with(sound(method), json!({ "cols": 401 })),
+                invalid("cols"),
+            ),
+            reads(
+                "chatTerminal.size of a few rows",
+                with(sound(method), json!({ "rows": 7 })),
+                invalid("rows"),
+            ),
+        ],
+        Method::ReleaseChatTerminal => vec![
+            with_open(reads(
+                "chatTerminal.release",
+                sound(method),
+                Expect::Needs(TERMINAL, Some("releaseTerminal")),
+            )),
+            reads(
+                "chatTerminal.release of one not open",
+                sound(method),
+                Expect::Needs(TERMINAL, None),
+            ),
+            reads(
+                "chatTerminal.release by a path",
+                json!({ "terminal": "../t1" }),
+                invalid("terminal"),
             ),
         ],
         Method::SendToTerminal => vec![

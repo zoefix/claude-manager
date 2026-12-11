@@ -26,7 +26,9 @@ use crate::api::list::WatchList;
 use crate::api::method::{ApiRequest, ApiResponse, Method};
 use crate::api::notification::NotificationPrefs;
 use crate::api::options::{AccountOptions, AccountOptionsQuery};
-use crate::api::terminal::{OpenChatTerminal, PressTerminalKeys, SendToTerminal, TerminalOpening};
+use crate::api::terminal::{
+    OpenChatTerminal, PressTerminalKeys, SendToTerminal, SizeChatTerminal, TerminalOpening,
+};
 use crate::api::upload::{BeginImage, UploadedCrewImage, UploadedImage};
 
 /// What the daemon does for one phone. Each method answers at once; whatever takes longer
@@ -248,6 +250,19 @@ pub trait Computer {
     fn send_to_terminal(&mut self, request: SendToTerminal) -> Result<(), ApiError> {
         let _ = request;
         Err(ApiError::unsupported(NOT_YET))
+    }
+    /// `chatTerminal.size` of a terminal the session follows: the terminal takes the size, at
+    /// most a few times a second and the last one last, and it is this phone's until another
+    /// phone or the computer's pane takes it. Never refused for the screen being read: the size
+    /// waits for that instead.
+    fn size_terminal(&mut self, request: SizeChatTerminal) -> Result<(), ApiError> {
+        let _ = request;
+        Err(ApiError::unsupported(NOT_YET))
+    }
+    /// `chatTerminal.release` of a terminal the session follows: the phone no longer holds its
+    /// size. Closing it, its end and the session's end do the same.
+    fn release_terminal(&mut self, terminal: &str) {
+        let _ = terminal;
     }
 }
 

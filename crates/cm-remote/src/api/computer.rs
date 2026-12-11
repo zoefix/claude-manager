@@ -36,6 +36,11 @@ pub enum PhoneFeature {
     /// A conversation's terminal (`chatTerminal.*`), and the switch for it in
     /// [`ComputerInfo::capabilities`]: a phone without it is never told of that switch.
     ChatTerminal,
+    /// The terminal follows the phone's width while the phone uses it (`chatTerminal.open`'s
+    /// `size`, `chatTerminal.size` and `chatTerminal.release`, the wheel's keys and the `owner`
+    /// event). Given only along with `chatTerminal`. A phone without it reads the terminal at
+    /// the size the computer's pane gives it, as before.
+    ChatTerminalFit,
     /// One a newer phone or computer added.
     #[serde(other)]
     Unknown,
@@ -47,11 +52,13 @@ impl PhoneFeature {
         PhoneFeature::Crew2,
         PhoneFeature::Crew3,
         PhoneFeature::ChatTerminal,
+        PhoneFeature::ChatTerminalFit,
     ];
 
     /// What a computer that serves `served` gives a phone that asked for `asked`: those of
     /// both, in [`PhoneFeature::ALL`]'s order, never `Unknown`. Asking for `crew3` asks for
-    /// `crew2` too, and `crew3` is given only along with `crew2`.
+    /// `crew2` too, and `crew3` is given only along with `crew2`; `chatTerminalFit` only along
+    /// with `chatTerminal`.
     pub fn granted(asked: &[PhoneFeature], served: &[PhoneFeature]) -> Vec<PhoneFeature> {
         let is_asked = |feature: PhoneFeature| {
             asked.contains(&feature)
@@ -63,9 +70,11 @@ impl PhoneFeature {
             .filter(|feature| is_asked(*feature) && served.contains(feature))
             .collect();
         let has_crew2 = given.contains(&PhoneFeature::Crew2);
+        let has_terminal = given.contains(&PhoneFeature::ChatTerminal);
         given
             .into_iter()
             .filter(|feature| *feature != PhoneFeature::Crew3 || has_crew2)
+            .filter(|feature| *feature != PhoneFeature::ChatTerminalFit || has_terminal)
             .collect()
     }
 }

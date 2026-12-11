@@ -9,14 +9,19 @@
 //! all of the switches to view, send, answer, use full access and use the terminal
 //! ([`PhoneCapability::ChatTerminal`](super::PhoneCapability::ChatTerminal)): what one can type
 //! there is no less than what full access allows.
+//!
+//! A phone also given [`PhoneFeature::ChatTerminalFit`](super::PhoneFeature::ChatTerminalFit)
+//! has the terminal take its own size while it uses it (`size` in `chatTerminal.open`,
+//! `chatTerminal.size`), the last to take it wins, and the computer's pane takes it back when
+//! someone uses it there; the `owner` event says whose it is.
 
 mod event;
 mod request;
 mod validate;
 
-pub use event::{TerminalEndReason, TerminalEvent, TerminalOpened, TerminalOpening};
+pub use event::{TerminalEndReason, TerminalEvent, TerminalOpened, TerminalOpening, TerminalOwner};
 pub use request::{
-    CloseChatTerminal, OpenChatTerminal, PressTerminalKeys, ResyncChatTerminal, SendToTerminal,
-    TerminalKey,
+    CloseChatTerminal, OpenChatTerminal, PressTerminalKeys, ReleaseChatTerminal,
+    ResyncChatTerminal, SendToTerminal, SizeChatTerminal, TerminalKey, TerminalSize,
 };
-pub use validate::{CHAT_TERMINAL, NOT_HOSTED};
+pub use validate::{CHAT_TERMINAL, CHAT_TERMINAL_FIT, NOT_HOSTED};
