@@ -26,6 +26,7 @@
     "allow-terminal-image",
     "allow-terminal-clipboard-image",
     "allow-terminal-resize",
+    "allow-terminal-take-size",
     "allow-terminal-ack",
     "allow-terminal-close",
     "allow-ssh-terminal-open",

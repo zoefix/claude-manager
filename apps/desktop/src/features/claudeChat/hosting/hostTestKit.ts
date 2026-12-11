@@ -63,6 +63,7 @@ export function heldDaemon() {
       pasteImage: async () => {},
       captureClipboardImage: async () => null,
       resize() {},
+      takeSize() {},
       ack() {},
       close: () => {
         viewer.isGone = true;

@@ -1,7 +1,6 @@
 import { FitAddon } from '@xterm/addon-fit';
 import { SearchAddon } from '@xterm/addon-search';
 import { Unicode11Addon } from '@xterm/addon-unicode11';
-import { WebLinksAddon } from '@xterm/addon-web-links';
 import { type ITheme, Terminal } from '@xterm/xterm';
 import { forgetChat } from '@/features/claudeChat/chatTabs';
 import { isSubSessionTab } from '@/features/claudeChat/subSession/subSessionStore';
@@ -10,18 +9,17 @@ import { isDaemonTab } from '@/features/claudeChat/viewer/daemonTabs';
 import type { DaemonClient, HeldTerminalSession } from '@/ipc/client';
 import type { AttachParams, StreamEvent } from '@/ipc/types';
 import { chatHostOf, isHostUsable } from './chatHosts';
-import { attachWhenStarted, forgetDaemonTerminal, resizeSession } from './daemonTerminal';
+import { attachWhenStarted, forgetDaemonTerminal } from './daemonTerminal';
 import { FlowControl } from './flowControl';
 import { attachHeld, startHeldSession } from './heldTerminal';
-import { imagePaste } from './imagePaste';
-import { inputMethodText } from './inputMethodText';
-import { routeKey } from './keyboard';
+import { followPhoneFits, paneSizeOf, tellPaneSize } from './phoneFit';
 import { screenTail } from './screenTail';
 import { handleEvent, isChatTab, type TabPatch, updateAccountTab } from './sessionEvents';
 import { syncCells } from './terminalCells';
-import { followDrawing, revealTerminal } from './terminalCover';
+import { revealTerminal } from './terminalCover';
 import { type Entry, entries } from './terminalEntries';
 import { requestTerminalFocus } from './terminalFocus';
+import { wireInput } from './terminalInput';
 import { minimumContrast, terminalOptions } from './terminalOptions';
 import { syncRenderer } from './terminalRenderer';
 import { useTerminalStore } from './terminalStore';
@@ -59,7 +57,6 @@ export interface SessionTarget {
   updateTab?: (tabId: string, patch: TabPatch) => void;
 }
 
-const PROMPT_CONTROLS = ['\r', '\n', '\x03', '\x04'];
 /** How a terminal attached out of sight looks until a view shows it with the person's own. */
 const OFFSTAGE_CONFIG: TerminalConfig = {
   fontSize: FONT_SIZE.default,
@@ -96,70 +93,12 @@ function create(tabId: string, config: TerminalConfig): Entry {
     cells: null,
     isReplaying: false,
     held: null,
+    phoneSize: null,
+    isHostSizing: false,
   };
-  /** Input for the program; what the terminal answers to replayed output never reaches it. */
-  const send = (data: string | Uint8Array) => {
-    if (!entry.isReplaying) entry.session?.write(data);
-  };
-
-  const images = imagePaste({
-    element,
-    session: () => entry.session,
-    pasteText: (text) => terminal.paste(text),
-    enabled: () => {
-      const tab = useTerminalStore.getState().tabs[tabId];
-      return tab?.kind === 'claude' && tab.phase === 'ready';
-    },
-    onError: (error) => entry.target?.imageError?.(error),
-  });
-  entry.cancelImagePaste = images.invalidate;
-  const stopInputMethodText = inputMethodText(element, (text) => terminal.input(text));
-  terminal.attachCustomKeyEventHandler((event) => {
-    if (event.type === 'keydown' && event.key === 'Escape') entry.cancelImagePaste();
-    if (images.key(event)) return false;
-    const decision = routeKey(event, terminal.hasSelection());
-    if (decision === 'app') return false;
-    if (decision === 'terminal') return true;
-    event.preventDefault();
-    if (decision === 'copy') {
-      const text = terminal.getSelection();
-      terminal.clearSelection();
-      if (text) entry.target?.copyText(text);
-    } else {
-      send(decision.send);
-    }
-    return false;
-  });
-  const input = terminal.onData((data) => {
-    if (entry.isReplaying) return;
-    if (images.input(data)) return;
-    if (PROMPT_CONTROLS.some((control) => data.includes(control))) entry.cancelImagePaste();
-    send(data);
-  });
-  const binary = terminal.onBinary((data) => {
-    send(Uint8Array.from(data, (character) => character.charCodeAt(0)));
-  });
-  // Sizes a replay goes through were the program's long ago; it hears the one it ends at.
-  const resize = terminal.onResize(({ cols, rows }) => {
-    if (!entry.isReplaying) resizeSession(tabId, entry, cols, rows);
-  });
-  const drawing = followDrawing(terminal);
-  // One link handler for the terminal's lifetime, so reconnecting doesn't add another.
-  terminal.loadAddon(
-    new WebLinksAddon((event, url) => {
-      event.preventDefault();
-      entry.target?.openLink(url);
-    }),
-  );
-  entry.disposeInput = () => {
-    input.dispose();
-    binary.dispose();
-    resize.dispose();
-    drawing.dispose();
-    images.dispose();
-    stopInputMethodText();
-  };
+  entry.disposeInput = wireInput(tabId, entry);
   entries.set(tabId, entry);
+  followPhoneFits();
   return entry;
 }
 
@@ -182,6 +121,8 @@ function hasRealSize(entry: Entry): boolean {
 export function terminalSizeOf(tabId: string): { cols: number; rows: number } | null {
   const entry = entries.get(tabId);
   if (!entry || !hasRealSize(entry)) return null;
+  // A phone has its size: the pane's own is only told.
+  if (entry.phoneSize) return paneSizeOf(entry);
   try {
     entry.fit.fit();
   } catch {
@@ -240,10 +181,15 @@ export function fitTerminal(tabId: string): void {
   const entry = entries.get(tabId);
   // A replay sets the sizes it went through; the terminal fits once it is live.
   if (!entry?.opened || !entry.element.isConnected || entry.isReplaying) return;
-  try {
-    entry.fit.fit();
-  } catch {
-    // The element has no size yet; the next resize fits it.
+  if (entry.phoneSize) {
+    // A phone has its size: the terminal keeps it, and the daemon hears the pane's for later.
+    tellPaneSize(tabId, entry);
+  } else {
+    try {
+      entry.fit.fit();
+    } catch {
+      // The element has no size yet; the next resize fits it.
+    }
   }
   const pending = entry.pendingConnect;
   if (pending && hasRealSize(entry)) {

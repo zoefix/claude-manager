@@ -1,19 +1,22 @@
 //! What a phone types into a terminal, at the last moment before it goes: the switches as they
 //! are now and what the session was given, the opening still followed, the `claude` the phone's
 //! screen shows still the one there, and the computer not reading the screen itself. A key goes
-//! as the fixed bytes of its name, in the cursor key mode the terminal is in; text goes as one
-//! bracketed paste with control characters taken out, never while the program has bracketed
-//! paste off. Nothing else is ever written: no resize, no signal, no picture, no clipboard.
+//! as the fixed bytes of its name, in the cursor key mode the terminal is in, and the wheel as the
+//! mouse report the program asked for, or not at all; text goes as one bracketed paste with
+//! control characters taken out, never while the program has bracketed paste off. Nothing else
+//! is ever written: no signal, no picture, no clipboard. (The size a phone asks for is the
+//! host's to apply, `chat_host::fit`.)
 
 use std::sync::Arc;
 use std::time::Duration;
 
 use bytes::Bytes;
 use cm_chat_screen::input::{ENTER, bracketed_paste};
+use cm_chat_screen::wheel::{Wheel, wheel_bytes};
 use cm_remote::api::limits::TERMINAL_SCREEN_WAIT;
 use cm_remote::api::{
     ApiError, BusyReason, CHAT_TERMINAL, Method, Missing, PhoneFeature, PressTerminalKeys,
-    SendToTerminal,
+    SendToTerminal, TerminalKey,
 };
 use tokio::sync::mpsc;
 
@@ -106,7 +109,7 @@ impl Typist {
     }
 
     /// `chatTerminal.keys`; keys sent again with an `n` already taken are not pressed again.
-    /// Returns how many keys went in.
+    /// Returns how many keys went in, the wheel's left out.
     pub(crate) async fn press(&self, request: &PressTerminalKeys) -> Result<usize, ApiError> {
         self.check()?;
         if request.n <= self.opening.backlog().last_keys {
@@ -116,19 +119,20 @@ impl Typist {
         self.after_screen().await?;
         self.check()?;
         let (input, modes) = self.input(request.generation)?;
-        let bytes: Vec<u8> = request
-            .keys
-            .iter()
-            .flat_map(|key| key.bytes(modes.is_application_cursor))
-            .copied()
-            .collect();
-        Self::write(&input, bytes).await?;
+        let bytes = key_bytes(&request.keys, &modes);
+        if !bytes.is_empty() {
+            Self::write(&input, bytes).await?;
+        }
         {
             let mut backlog = self.opening.backlog();
             backlog.last_keys = backlog.last_keys.max(request.n);
         }
-        self.opening.seat.typed();
-        Ok(request.keys.len())
+        let pressed = request.keys.iter().filter(|key| !key.is_wheel()).count();
+        // Scrolling is not typing.
+        if pressed > 0 {
+            self.opening.seat.typed();
+        }
+        Ok(pressed)
     }
 
     /// `chatTerminal.send`: the text pasted whole, then Enter when asked.
@@ -153,6 +157,26 @@ impl Typist {
     }
 }
 
+/// The bytes of `keys` in the terminal's `modes`: the wheel over the middle of the screen as the
+/// program takes mouse reports, or nothing while it takes none.
+fn key_bytes(keys: &[TerminalKey], modes: &Modes) -> Vec<u8> {
+    let mut bytes = Vec::new();
+    for key in keys {
+        match key {
+            TerminalKey::WheelUp | TerminalKey::WheelDown => {
+                let wheel = if *key == TerminalKey::WheelUp {
+                    Wheel::Up
+                } else {
+                    Wheel::Down
+                };
+                bytes.extend(wheel_bytes(wheel, modes.mouse, (modes.cols, modes.rows)));
+            }
+            key => bytes.extend_from_slice(key.bytes(modes.is_application_cursor)),
+        }
+    }
+    bytes
+}
+
 /// The size class of a text sent, for the audit log: 1 up to 100 characters, 2 up to 1,000, 3
 /// up to 10,000, 4 beyond.
 pub(crate) fn size_class(text: &str) -> u64 {
@@ -167,6 +191,31 @@ pub(crate) fn size_class(text: &str) -> u64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_wheel_goes_as_the_program_takes_the_mouse_and_keys_as_ever() {
+        use cm_chat_screen::wheel::MouseReports;
+        let modes = |mouse| Modes {
+            cols: 46,
+            rows: 20,
+            mouse,
+            ..Modes::default()
+        };
+        let keys = [
+            TerminalKey::WheelUp,
+            TerminalKey::Enter,
+            TerminalKey::WheelDown,
+        ];
+        assert_eq!(
+            key_bytes(&keys, &modes(MouseReports::Sgr)),
+            b"\x1b[<64;23;10M\r\x1b[<65;23;10M"
+        );
+        assert_eq!(
+            key_bytes(&keys, &modes(MouseReports::X10)),
+            [&b"\x1b[M`7*"[..], b"\r", b"\x1b[Ma7*"].concat()
+        );
+        assert_eq!(key_bytes(&keys, &modes(MouseReports::Off)), b"\r");
+    }
 
     #[test]
     fn a_text_is_logged_by_its_size_alone() {

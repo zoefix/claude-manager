@@ -79,5 +79,7 @@ mod sub_sessions;
 mod support;
 #[path = "remote_chats/terminal.rs"]
 mod terminal;
+#[path = "remote_chats/terminal_fit.rs"]
+mod terminal_fit;
 #[path = "remote_chats/together.rs"]
 mod together;

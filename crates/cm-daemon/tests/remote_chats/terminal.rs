@@ -21,9 +21,9 @@ use crate::setup::{Computer, PhoneLink};
 use crate::support::{NEXT, SESSION, contains, event, file_until};
 
 const THIRD: &str = "2f4e2c1a-7b3d-4e5f-8a9b-1c2d3e4f5a6b";
-const DRAWN: &str = "? for shortcuts";
+pub(crate) const DRAWN: &str = "? for shortcuts";
 
-async fn set(
+pub(crate) async fn set(
     computer: &Computer,
     phone: &PhoneLink,
     full_access: Option<bool>,
@@ -69,7 +69,7 @@ async fn ready() -> (Computer, PhoneLink, String, Value) {
     (computer, phone, host, chat)
 }
 
-async fn started(computer: &Computer, session: &str, run: u32) -> (String, Value) {
+pub(crate) async fn started(computer: &Computer, session: &str, run: u32) -> (String, Value) {
     let resume = json!({"resume": {"session": session, "isFork": false}});
     let (host, started) = computer.served.start_chat(resume).await;
     computer.served.hello(&host, run, session).await;
@@ -77,11 +77,11 @@ async fn started(computer: &Computer, session: &str, run: u32) -> (String, Value
 }
 
 /// The phone's screen, made as the phone's core makes it from the stream.
-struct Seen {
-    subscription: u64,
-    terminal: String,
-    generation: u64,
-    screen: Option<Screen>,
+pub(crate) struct Seen {
+    pub(crate) subscription: u64,
+    pub(crate) terminal: String,
+    pub(crate) generation: u64,
+    pub(crate) screen: Option<Screen>,
     parts: Vec<u8>,
     next_at: Option<u64>,
     /// Every output's bytes, for what the program printed and drew over at once.
@@ -91,7 +91,7 @@ struct Seen {
 }
 
 impl Seen {
-    fn of(opened: &Value) -> Self {
+    pub(crate) fn of(opened: &Value) -> Self {
         Self {
             subscription: opened["subscription"].as_u64().unwrap(),
             terminal: opened["terminal"].as_str().unwrap().to_owned(),
@@ -104,7 +104,7 @@ impl Seen {
         }
     }
 
-    fn apply(&mut self, event: &Value) {
+    pub(crate) fn apply(&mut self, event: &Value) {
         let data = || STANDARD.decode(event["data"].as_str().unwrap()).unwrap();
         match event["kind"].as_str().unwrap() {
             "screen" => {
@@ -139,7 +139,7 @@ impl Seen {
         }
     }
 
-    fn text(&self) -> String {
+    pub(crate) fn text(&self) -> String {
         self.screen
             .as_ref()
             .map(|screen| screen.tail(100))
@@ -147,7 +147,7 @@ impl Seen {
     }
 
     /// Follows the stream until the screen shows `wanted`.
-    async fn until_shown(&mut self, phone: &mut PhoneLink, wanted: &str) {
+    pub(crate) async fn until_shown(&mut self, phone: &mut PhoneLink, wanted: &str) {
         let deadline = tokio::time::Instant::now() + WAIT;
         while !self.text().contains(wanted) {
             assert!(
@@ -177,7 +177,7 @@ impl Seen {
     }
 
     /// The stream's next event of `kind`, the ones before it applied.
-    async fn until_kind(&mut self, phone: &mut PhoneLink, kind: &str) -> Value {
+    pub(crate) async fn until_kind(&mut self, phone: &mut PhoneLink, kind: &str) -> Value {
         loop {
             let event = phone.next_event(self.subscription).await;
             self.apply(&event);
@@ -196,16 +196,16 @@ async fn open(phone: &mut PhoneLink, chat: &Value) -> Seen {
     Seen::of(&opened)
 }
 
-fn keys(seen: &Seen, n: u64, keys: &[&str]) -> Value {
+pub(crate) fn keys(seen: &Seen, n: u64, keys: &[&str]) -> Value {
     json!({"terminal": seen.terminal, "generation": seen.generation, "n": n, "keys": keys})
 }
 
-async fn typed_until(computer: &Computer, run: u32, wanted: &[u8]) -> Vec<u8> {
+pub(crate) async fn typed_until(computer: &Computer, run: u32, wanted: &[u8]) -> Vec<u8> {
     let input = computer.served.run.ctl_file(&format!("claude-{run}.input"));
     file_until(&input, |bytes| contains(bytes, wanted)).await
 }
 
-fn typed(computer: &Computer, run: u32) -> Vec<u8> {
+pub(crate) fn typed(computer: &Computer, run: u32) -> Vec<u8> {
     let input = computer.served.run.ctl_file(&format!("claude-{run}.input"));
     std::fs::read(input).unwrap_or_default()
 }
@@ -222,7 +222,7 @@ async fn activity(computer: &Computer, phone: &PhoneLink) -> Vec<cm_proto::Remot
         .unwrap()
 }
 
-async fn host_view(computer: &Computer, host: &str) -> cm_proto::ChatHost {
+pub(crate) async fn host_view(computer: &Computer, host: &str) -> cm_proto::ChatHost {
     computer
         .served
         .run

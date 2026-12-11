@@ -49,6 +49,18 @@ impl Dispatcher {
                 computer.send_to_terminal(request)?;
                 ApiResponse::SendToTerminal(Done {})
             }
+            ApiRequest::SizeChatTerminal(request) => {
+                self.require_open_terminal(&request.terminal)?;
+                computer.size_terminal(request)?;
+                ApiResponse::SizeChatTerminal(Done {})
+            }
+            // As closing, it holds for one already gone.
+            ApiRequest::ReleaseChatTerminal(request) => {
+                if self.streams.is_terminal_open(&request.terminal) {
+                    computer.release_terminal(&request.terminal);
+                }
+                ApiResponse::ReleaseChatTerminal(Done {})
+            }
             _ => return Err(ApiError::Internal),
         })
     }

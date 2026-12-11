@@ -1,17 +1,20 @@
 // Phones with a conversation's terminal open (docs/daemon-chat/remote.md, 第三期契約), as the app
 // sees them on chat hosts (`phoneTerminals`). `?phoneTerminal=watching` (with
 // `?phoneRemote=connected`) previews the phone in use looking at every running chat tab's
-// terminal, `=typing` has it type there every few seconds; tests use `scenarios.phoneAtTerminal`
-// and `scenarios.phoneTypes`. Turning its switch off, removing it or sending it away
-// (`remote.phoneTerminalEnd`) ends its look, as the daemon's would.
-import type { ChatHostPhone } from '../types';
+// terminal, `=typing` has it type there every few seconds, `=fit` has it open each at its own
+// size (`terminalFit`) until the window takes the size back; tests use
+// `scenarios.phoneAtTerminal` and `scenarios.phoneTypes`. Turning its switch off, removing it or
+// sending it away (`remote.phoneTerminalEnd`) ends its look, as the daemon's would.
+import type { ChatHostPhone, TtySize } from '../types';
 import type { MockChatHosts } from './chatHosts';
 import type { MockRemote, MockTerminalSide } from './remote';
 import type { MockRuntime } from './runtime';
 
-export type MockPhoneTerminal = 'off' | 'watching' | 'typing';
+export type MockPhoneTerminal = 'off' | 'watching' | 'typing' | 'fit';
 
-const SCENARIOS: readonly MockPhoneTerminal[] = ['off', 'watching', 'typing'];
+const SCENARIOS: readonly MockPhoneTerminal[] = ['off', 'watching', 'typing', 'fit'];
+/** The terminal of a phone held upright, in cells. */
+const PHONE_SIZE: TtySize = { cols: 46, rows: 32 };
 /** How often the phone types in the preview's `typing`. */
 const TYPES_EVERY_MS = 4_000;
 
@@ -84,6 +87,7 @@ export class MockPhoneTerminals implements MockTerminalSide {
   private leave(host: string, phone: string): void {
     const phones = this.hosts.phonesOf(host);
     if (!phones.some((entry) => entry.phone === phone)) return;
+    this.hosts.fitPhone(host, phone, null);
     this.hosts.setPhones(
       host,
       phones.filter((entry) => entry.phone !== phone),
@@ -99,6 +103,7 @@ export class MockPhoneTerminals implements MockTerminalSide {
       if (this.sentAway.has(id) || phones.some((entry) => entry.phone === phone.phone)) continue;
       const entry: ChatHostPhone = { phone: phone.phone, name: phone.name };
       this.hosts.setPhones(id, [...phones, entry]);
+      if (this.scenario === 'fit') this.hosts.fitPhone(id, phone.phone, PHONE_SIZE);
     }
   }
 

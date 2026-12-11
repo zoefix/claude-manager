@@ -240,6 +240,10 @@ pub enum StreamCommand {
     /// Leave a held session running; the daemon closes the stream. For a session no chat
     /// host holds, the same as `close`.
     Detach {},
+    /// The pane takes the terminal's size back from the phone that has it (`ChatHost`'s
+    /// `terminalFit`): the size its last `resize` asked for goes before any input after this.
+    /// Ignored for anything but a held chat's terminal.
+    TakeSize {},
 }
 
 impl std::fmt::Debug for StreamCommand {
@@ -255,6 +259,7 @@ impl std::fmt::Debug for StreamCommand {
             Self::Eof {} => formatter.write_str("Eof"),
             Self::Close {} => formatter.write_str("Close"),
             Self::Detach {} => formatter.write_str("Detach"),
+            Self::TakeSize {} => formatter.write_str("TakeSize"),
         }
     }
 }

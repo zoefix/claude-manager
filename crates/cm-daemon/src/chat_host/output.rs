@@ -159,6 +159,7 @@ impl Host {
         if let Some(viewer) = &filled.viewer {
             viewer.outbox.push(Item::Resize(clamped));
         }
+        self.size_applied(&state);
         Some(clamped)
     }
 

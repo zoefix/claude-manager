@@ -2,8 +2,8 @@
 import type { PhoneName } from "./PhoneName";
 
 /**
- * A phone looking at a chat host's terminal from afar (`chatTerminal.open`). It never changes
- * the terminal's size and is no viewer of it: the app's pane goes on as before.
+ * A phone looking at a chat host's terminal from afar (`chatTerminal.open`). It is no viewer of
+ * it; one that asks has the terminal take its size (`terminalFit`) until the pane takes it back.
  */
 export type ChatHostPhone = { 
 /**

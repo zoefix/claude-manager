@@ -18,6 +18,7 @@ import { actionsFor } from '@/features/errors/errorActions';
 import { useErrorToast } from '@/features/errors/useErrorToast';
 import { PhoneTerminalBar } from '@/features/phoneRemote/PhoneTerminalBar';
 import { useTabHost } from '@/features/phoneRemote/phonesAtTerminal';
+import { TerminalFitBanner } from '@/features/phoneRemote/TerminalFitBanner';
 import { BootChecklist } from '@/features/workspace/BootChecklist';
 import { SetupChecklist } from '@/features/workspace/SetupChecklist';
 import { useDaemon, useHost } from '@/ipc/DaemonProvider';
@@ -153,6 +154,19 @@ export function TabContent({ tab, view }: { tab: TerminalTab; view: InstanceView
   const isOverlaid = waiting !== null || isChatComing || isRelaunching;
   return (
     <div ref={area} className={styles.content}>
+      {tab.chat && !showsChat && tab.phase !== 'exited' && (
+        // Over the terminal, never taking room from it: a new size would redraw it. Read and
+        // reached before it, as it shows. The chat says which phones are at the terminal in the
+        // tab's bar instead (PhoneTerminalChip).
+        <div className={styles.bars}>
+          <TerminalFitBanner host={hostId} terminal={tab.id} />
+          <PhoneTerminalBar host={hostId} />
+          <TerminalChatBar
+            tabId={tab.id}
+            onReopen={() => void reopenAfterFailure(tab.id, targetOf())}
+          />
+        </div>
+      )}
       {/* Hidden, not removed: the terminal keeps its size and screen, one click away. */}
       <div
         className={styles.terminalLayer}
@@ -162,17 +176,6 @@ export function TabContent({ tab, view }: { tab: TerminalTab; view: InstanceView
         <TerminalView tab={tab} view={view} />
       </div>
       {showsChat && <ChatView tabId={tab.id} folder={tab.title} />}
-      {tab.chat && !showsChat && tab.phase !== 'exited' && (
-        // Over the terminal, never taking room from it: a new size would redraw it. The chat
-        // says which phones are at the terminal in the tab's bar instead (PhoneTerminalChip).
-        <div className={styles.bars}>
-          <PhoneTerminalBar host={hostId} />
-          <TerminalChatBar
-            tabId={tab.id}
-            onReopen={() => void reopenAfterFailure(tab.id, targetOf())}
-          />
-        </div>
-      )}
       {isChatComing && !waiting && (
         <div className={styles.overlay}>
           <div className={styles.connecting}>

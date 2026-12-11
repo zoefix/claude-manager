@@ -1,51 +1,34 @@
 import { useEffect, useSyncExternalStore } from 'react';
-import { create } from 'zustand';
 import { chatHostOf, onHeldHostChange } from '@/features/terminal/chatHosts';
 import { useDaemon } from '@/ipc/DaemonProvider';
-import type { ChatHost, ChatHostPhone, DaemonEvent } from '@/ipc/types';
+import type { ChatHost, ChatHostFit, ChatHostPhone, DaemonEvent } from '@/ipc/types';
+import {
+  forgetHost,
+  takeEveryHost,
+  takeHost,
+  usePhonesAtTerminals,
+  useTerminalFits,
+} from './phoneTerminalStore';
 
-type PhonesByHost = Readonly<Record<string, readonly ChatHostPhone[]>>;
+export { usePhonesAtTerminals } from './phoneTerminalStore';
 
 const NONE: readonly ChatHostPhone[] = [];
 
-/** The phones with each chat host's terminal open, by host; hosts without any are left out. */
-export const usePhonesAtTerminals = create<{ byHost: PhonesByHost }>(() => ({ byHost: {} }));
-
-function phonesOf(host: ChatHost): readonly ChatHostPhone[] {
-  return host.state.kind === 'live' ? (host.phoneTerminals ?? NONE) : NONE;
-}
-
-function setHost(id: string, phones: readonly ChatHostPhone[]): void {
-  usePhonesAtTerminals.setState(({ byHost }) => {
-    if (phones.length === 0) {
-      if (!(id in byHost)) return { byHost };
-      const { [id]: _gone, ...rest } = byHost;
-      return { byHost: rest };
-    }
-    return { byHost: { ...byHost, [id]: phones } };
-  });
-}
-
 /** Takes in what the background service says about one host. */
 export function applyPhoneTerminalEvent(event: DaemonEvent): void {
-  if (event.event === 'chatHost.changed') setHost(event.data.id, phonesOf(event.data));
-  else if (event.event === 'chatHost.removed') setHost(event.data.id, NONE);
+  if (event.event === 'chatHost.changed') takeHost(event.data);
+  else if (event.event === 'chatHost.removed') forgetHost(event.data.id);
 }
 
 /** Every host as `chatHost.list` has them, in place of what was known. */
 export function takeHosts(hosts: readonly ChatHost[]): void {
-  const byHost: Record<string, readonly ChatHostPhone[]> = {};
-  for (const host of hosts) {
-    const phones = phonesOf(host);
-    if (phones.length > 0) byHost[host.id] = phones;
-  }
-  usePhonesAtTerminals.setState({ byHost });
+  takeEveryHost(hosts);
 }
 
 /**
- * Keeps up with which phones have which terminals open: every host is listed on each
- * connection's snapshot, and `chatHost.changed` and `chatHost.removed` tell the rest. Mounted
- * once, in the main window, so the panes that show it read it at once.
+ * Keeps up with which phones have which terminals open, and at whose size: every host is listed
+ * on each connection's snapshot, and `chatHost.changed` and `chatHost.removed` tell the rest.
+ * Mounted once, in the main window, so the panes that show it read it at once.
  */
 export function useFollowPhoneTerminals(): void {
   const client = useDaemon();
@@ -76,6 +59,11 @@ export function useFollowPhoneTerminals(): void {
 /** The phones looking at this host's terminal now, in the order they opened it. */
 export function usePhonesAtTerminal(host: string | null | undefined): readonly ChatHostPhone[] {
   return usePhonesAtTerminals((state) => (host ? (state.byHost[host] ?? NONE) : NONE));
+}
+
+/** The phone whose size this host's terminal has now, and that size; null while none has it. */
+export function useTerminalFit(host: string | null | undefined): ChatHostFit | null {
+  return useTerminalFits((state) => (host ? (state.byHost[host] ?? null) : null));
 }
 
 /** The host a chat tab's programs run in, as last heard; `null` before it has one. */

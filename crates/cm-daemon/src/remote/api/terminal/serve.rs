@@ -11,14 +11,16 @@ use cm_proto::RemoteOutcome;
 use cm_remote::Message;
 use cm_remote::api::limits::{TERMINAL_BACKLOG_BYTES, TERMINAL_OPEN_LIMIT};
 use cm_remote::api::{
-    ApiError, ApiResponse, CHAT_TERMINAL, Done, Method, Missing, NOT_HOSTED, OpenChatTerminal,
-    PhoneFeature, PressTerminalKeys, SendToTerminal, Streams, TerminalKey, TerminalOpening,
+    ApiError, ApiResponse, CHAT_TERMINAL, CHAT_TERMINAL_FIT, Done, Method, Missing, NOT_HOSTED,
+    OpenChatTerminal, PhoneFeature, PressTerminalKeys, SendToTerminal, SizeChatTerminal, Streams,
+    TerminalKey, TerminalOpening,
 };
 use sha2::{Digest, Sha256};
 use tokio::task::AbortHandle;
 use tokio::time::Instant;
 
 use super::backlog::{Backlog, Modes};
+use super::fitting::{settle, tty};
 use super::follower::Follower;
 use super::input::{Typist, size_class};
 use super::opening::Opening;
@@ -49,6 +51,7 @@ impl Openings {
         if let Some(held) = self.held.remove(terminal) {
             held.follower.abort();
             held.opening.backlog().close();
+            held.opening.seat.release();
         }
     }
 }
@@ -88,6 +91,9 @@ impl Session {
             .values()
             .find(|held| held.opening.chat == request.chat);
         if let Some(held) = open {
+            if let Some(size) = request.size {
+                held.opening.seat.claim(tty(size));
+            }
             held.opening.resync();
             return Ok(opening_of(&held.opening));
         }
@@ -118,7 +124,23 @@ impl Session {
                         });
                     }
                 };
+                let is_fit = given_now(&given).has_feature(PhoneFeature::ChatTerminalFit);
+                if request.size.is_some() && !is_fit {
+                    return Err(ApiError::Unsupported {
+                        what: CHAT_TERMINAL_FIT.to_owned(),
+                    });
+                }
                 let seat = room.take(phone)?;
+                let on_host = host.phone_opened(
+                    NEXT_SEAT.fetch_add(1, Ordering::Relaxed),
+                    phone.to_string(),
+                    &name,
+                );
+                // The phone's size first: its first screen is drawn for it.
+                if let Some(size) = request.size {
+                    on_host.claim(tty(size));
+                    settle(&host, tty(size)).await;
+                }
                 let modes = {
                     let state = host.lock();
                     let terminal = state.terminal.as_ref();
@@ -131,11 +153,6 @@ impl Session {
                         ..Modes::default()
                     }
                 };
-                let on_host = host.phone_opened(
-                    NEXT_SEAT.fetch_add(1, Ordering::Relaxed),
-                    phone.to_string(),
-                    &name,
-                );
                 let opening = Arc::new(Opening::new(
                     uuid::Uuid::new_v4().simple().to_string(),
                     chat.clone(),
@@ -213,6 +230,34 @@ impl Session {
             })?;
         held.opening.resync();
         Ok(())
+    }
+
+    /// `chatTerminal.size`: the terminal takes the phone's size, at the host's pace.
+    pub(in crate::remote::api) fn serve_size_terminal(
+        &mut self,
+        request: &SizeChatTerminal,
+    ) -> Result<(), ApiError> {
+        let held = self
+            .terminals
+            .held
+            .get(&request.terminal)
+            .ok_or(ApiError::NotFound {
+                what: Missing::Terminal,
+            })?;
+        if held.opening.backlog().is_closed() {
+            return Err(ApiError::NotFound {
+                what: Missing::Terminal,
+            });
+        }
+        held.opening.seat.claim(tty(request.size()));
+        Ok(())
+    }
+
+    /// `chatTerminal.release`: the phone lets go of the terminal's size.
+    pub(in crate::remote::api) fn serve_release_terminal(&mut self, terminal: &str) {
+        if let Some(held) = self.terminals.held.get(terminal) {
+            held.opening.seat.release();
+        }
     }
 
     fn typist(&self, terminal: &str) -> Result<Typist, ApiError> {

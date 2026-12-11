@@ -49,6 +49,7 @@ impl HostState {
     pub(crate) fn hand_over(&mut self) {
         self.is_relaunching = false;
         if let Some(parked) = self.parked.take() {
+            self.window_will_return();
             parked
                 .viewer
                 .outbox

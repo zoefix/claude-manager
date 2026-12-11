@@ -17,6 +17,7 @@ use super::lifecycle::Outcome;
 use super::outbox::{Queued, TERMINAL_QUEUE_BYTES};
 use super::output::Full;
 use super::roles::BridgeFile;
+use super::tap::SizePace;
 use super::turns;
 use crate::instance::OpenedSession;
 use crate::runtime::{SessionInput, SessionIo, SessionOutput};
@@ -187,27 +188,38 @@ async fn forward(
     session: mpsc::Sender<SessionInput>,
     stop: CancellationToken,
 ) {
-    // A terminal the daemon reads resizes less (stage2.md, 畫面信任 2).
-    let mut pace =
-        (role == ChatHostRole::Terminal && host.tap.is_followed()).then(|| host.tap.resize_pace());
+    // A terminal the daemon reads resizes less (stage2.md, 畫面信任 2), and takes the size of
+    // the window or of the phone that has it (`fit.rs`).
+    let mut pace = (role == ChatHostRole::Terminal && host.tap.is_followed())
+        .then(|| host.size_pace(generation));
     loop {
+        if let Some(pace) = &mut pace {
+            pace.take_ask();
+        }
+        // The window took the size back: what it types next goes at that size.
+        let is_urgent = pace.as_ref().is_some_and(SizePace::is_urgent);
         let message = tokio::select! {
-            message = inputs.recv() => match (message, &mut pace) {
-                (Some(SessionInput::Resize(size)), Some(pace)) => {
-                    pace.ask(size);
+            biased;
+            () = stop.cancelled() => None,
+            size = paced(&mut pace) => Some(SessionInput::Resize(size)),
+            message = inputs.recv(), if !is_urgent => match (message, &pace) {
+                (Some(SessionInput::Resize(size)), Some(_)) => {
+                    host.window_resized(size);
                     continue;
                 }
                 (message, _) => message,
             },
-            () = stop.cancelled() => None,
-            size = paced(&mut pace) => Some(SessionInput::Resize(size)),
         };
         let Some(message) = message else {
             break;
         };
         let message = match message {
             SessionInput::Resize(size) if role == ChatHostRole::Terminal => {
-                match host.resize(generation, size) {
+                let resized = host.resize(generation, size);
+                if let Some(pace) = &mut pace {
+                    pace.applied(resized.unwrap_or(size));
+                }
+                match resized {
                     Some(size) => SessionInput::Resize(size),
                     None => continue,
                 }
@@ -220,7 +232,7 @@ async fn forward(
     }
 }
 
-async fn paced(pace: &mut Option<super::tap::ResizePace>) -> cm_proto::TtySize {
+async fn paced(pace: &mut Option<SizePace>) -> cm_proto::TtySize {
     match pace {
         Some(pace) => pace.due().await,
         None => std::future::pending().await,

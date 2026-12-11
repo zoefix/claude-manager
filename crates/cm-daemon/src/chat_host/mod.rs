@@ -12,6 +12,7 @@
 
 pub(crate) mod attach;
 mod engine;
+mod fit;
 pub(crate) mod handlers;
 mod handover;
 mod host;
@@ -29,6 +30,7 @@ mod registry;
 mod roles;
 mod screen;
 mod signals;
+mod sizes;
 mod store;
 mod supervisor;
 mod tap;
@@ -43,6 +45,7 @@ mod writer;
 mod test_sessions;
 
 pub(crate) use engine::{ChatViewerSeat, HostHold};
+pub(crate) use fit::{DEFAULT_SIZE, SizeOwner};
 pub(crate) use host::Host;
 pub(crate) use images::{Kind as ImageKind, StoredImage};
 pub(crate) use limits::clamp as clamp_size;
@@ -53,7 +56,7 @@ pub(crate) use roles::BridgeFile;
 pub(crate) use signals::HostSignal;
 #[cfg(test)]
 pub(crate) use tap::fixture;
-pub(crate) use tap::{TapRole, TapState, TerminalRead};
+pub(crate) use tap::{RESIZE_HOLD, TapRole, TapState, TerminalRead};
 pub(crate) use terminal_log::ReplayItem;
 
 /// What the daemon's runner of a conversation keeps in a host's folder beside its record.

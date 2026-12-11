@@ -81,11 +81,6 @@ impl Dispatcher {
         mut info: ComputerInfo,
         serves: impl Fn(Method) -> bool,
     ) -> ComputerInfo {
-        info.methods = Method::ALL
-            .iter()
-            .filter(|method| serves(**method))
-            .map(|method| method.name().to_owned())
-            .collect();
         if !self.capabilities.contains(PhoneCapability::View) {
             info.accounts.clear();
         }
@@ -105,6 +100,18 @@ impl Dispatcher {
             asked_features,
             &info.features,
         );
+        // A method of a feature is listed only to a phone given it, so that every other reads
+        // the list it read before.
+        info.methods = Method::ALL
+            .iter()
+            .filter(|method| serves(**method))
+            .filter(|method| {
+                method
+                    .feature()
+                    .is_none_or(|feature| self.granted.has_feature(feature))
+            })
+            .map(|method| method.name().to_owned())
+            .collect();
         self.granted.tell(&mut info);
         info.capabilities = self.told(&self.capabilities);
         info
@@ -156,10 +163,17 @@ impl Dispatcher {
         let decoded = ApiRequest::decode_granted(method, &request.body, &self.granted)
             .map_err(|error| error.to_api_error())?;
         self.require(&decoded.capabilities())?;
+        if decoded.is_wheel_only() {
+            // Wheel steps alone count only as such: a phone scrolls with several a second.
+            for class in method.rate_classes() {
+                limits.give_back(*class);
+            }
+        }
         for class in decoded.rate_classes() {
             limits.take(*class, now)?;
         }
         limits.take_many(RateClass::TerminalKey, decoded.key_presses(), now)?;
+        limits.take_many(RateClass::TerminalWheel, decoded.wheel_steps(), now)?;
         self.call(computer, decoded, now)
     }
 
@@ -345,7 +359,9 @@ impl Dispatcher {
             | ApiRequest::CloseChatTerminal(_)
             | ApiRequest::ResyncChatTerminal(_)
             | ApiRequest::PressTerminalKeys(_)
-            | ApiRequest::SendToTerminal(_)) => self.terminal(computer, request)?,
+            | ApiRequest::SendToTerminal(_)
+            | ApiRequest::SizeChatTerminal(_)
+            | ApiRequest::ReleaseChatTerminal(_)) => self.terminal(computer, request)?,
             request @ (ApiRequest::ToolDetail(_)
             | ApiRequest::ChatPanel(_)
             | ApiRequest::RefreshPanel(_)

@@ -278,7 +278,10 @@ fn the_description_lists_every_method_and_this_phones_switches() {
     let Ok(ApiResponse::GetComputer(info)) = result else {
         panic!("expected the description, got {result:?}");
     };
-    assert!(Method::ALL.iter().all(|method| info.serves(*method)));
+    // A method of a feature only to a phone given it.
+    assert!(Method::ALL.iter().all(|method| {
+        info.serves(*method) == method.feature().is_none_or(|feature| info.has(feature))
+    }));
     assert_eq!(info.capabilities, PhoneCapabilities::default());
 }
 

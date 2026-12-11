@@ -129,7 +129,8 @@ fn keep_early(
             Ok(StreamCommand::Close {} | StreamCommand::Detach {}) => {
                 return Err(Interrupted::ClientLeft);
             }
-            Ok(StreamCommand::Signal(_)) => {}
+            // Only a held chat's terminal has a size a phone could have taken.
+            Ok(StreamCommand::Signal(_) | StreamCommand::TakeSize {}) => {}
             Ok(StreamCommand::PasteImage { id, .. }) => {
                 if early.rejected_images.len() >= 8 {
                     return Err(Interrupted::ClientLeft);

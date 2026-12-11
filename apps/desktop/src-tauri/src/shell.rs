@@ -139,6 +139,7 @@ pub(crate) fn run() -> ExitCode {
             streams::terminal_image,
             streams::terminal_clipboard_image,
             streams::terminal_resize,
+            streams::terminal_take_size,
             streams::terminal_ack,
             streams::terminal_close,
             streams::ssh_terminal_open,

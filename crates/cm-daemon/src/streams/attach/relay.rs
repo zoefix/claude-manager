@@ -180,7 +180,8 @@ async fn read_client(
                 Ok(StreamCommand::Signal(signal)) if !is_tty && signal.is_forwardable() => {
                     SessionInput::Signal(signal)
                 }
-                Ok(StreamCommand::Signal(_)) => continue,
+                // Only a held chat's terminal has a size a phone could have taken.
+                Ok(StreamCommand::Signal(_) | StreamCommand::TakeSize {}) => continue,
                 // Nothing holds this session, so leaving ends it.
                 Ok(StreamCommand::Close {} | StreamCommand::Detach {}) => {
                     terminate.cancel();

@@ -10,6 +10,9 @@
 # While `claude-N.hold` exists the model dialog `/model` opens is drawn only once it is gone.
 # `claude-N.exit` ends it, and `claude-N.kill` makes it kill itself by its own pid. Started while
 # `claude-N.stubborn` exists, it ignores its terminal's hangup, as a program slow to end on it.
+# Its terminal's size goes to `claude-N.size` as `<cols> <rows>`, a line at the start and one on
+# every resize; on a resize it clears the screen and draws it again for the new width, as Claude
+# Code does, with a first line that names the size (`size 44x30`).
 use strict;
 use warnings;
 use IO::Handle;
@@ -35,6 +38,19 @@ rename("$dir/claude-$run.args.tmp", "$dir/claude-$run.args");
 mkdir "$dir/screen-$run";
 system('stty raw -echo 2>/dev/null');
 
+my ($cols, $rows) = (80, 24);
+my $is_resized = 0;
+$SIG{WINCH} = sub { $is_resized = 1 };
+
+sub measure {
+    my $size = `stty size 2>/dev/null` // '';
+    ($rows, $cols) = ($1, $2) if $size =~ /^(\d+) (\d+)/;
+    open(my $out, '>>', "$dir/claude-$run.size") or die;
+    print $out "$cols $rows\n";
+    close $out;
+}
+measure();
+
 my @cycle = ('default', 'acceptEdits', 'plan', 'auto');
 my %footer = (
     default => '? for shortcuts',
@@ -50,20 +66,38 @@ my $box = '';
 my $is_dialog = 0;
 my $is_dialog_held = 0;
 my $images = 0;
-my $rule = "\x{2500}" x 40;
 binmode STDOUT, ':utf8';
 
-sub draw {
-    print "\e[H\e[2J$rule\r\n\x{276f} $box\r\n$rule\r\n  $footer{$mode}";
+sub rule {
+    return "\x{2500}" x ($cols < 40 ? $cols : 40);
 }
 
-sub dialog {
-    print "\e[H\e[2J\x{276f} /model\r\n\r\n Select model\r\n"
+sub prompt {
+    my $rule = rule();
+    return "$rule\r\n\x{276f} $box\r\n$rule\r\n  $footer{$mode}";
+}
+
+sub draw {
+    print "\e[H\e[2J" . prompt();
+}
+
+sub dialog_text {
+    return "\x{276f} /model\r\n\r\n Select model\r\n"
       . " Switch between Claude models. Your pick becomes the default for new sessions.\r\n\r\n"
       . " \x{276f} 1. Default (recommended) \x{2714}  Use the default model (currently Opus 5.5)\r\n"
       . "   2. Opus                     Opus 5.5 \x{b7} Best for everyday, complex tasks\r\n"
       . "   3. Sonnet                   Sonnet 5.5 \x{b7} Efficient for routine tasks\r\n\r\n"
       . " Enter to set as default \x{b7} s to set this session only \x{b7} Esc to cancel";
+}
+
+sub dialog {
+    print "\e[H\e[2J" . dialog_text();
+}
+
+# Claude Code's answer to a resize: everything again, at the new width.
+sub redraw {
+    my $shown = $is_dialog && !$is_dialog_held ? dialog_text() : prompt();
+    print "\e[2J\e[Hsize ${cols}x${rows}\r\n$shown";
 }
 
 sub keep {
@@ -93,8 +127,15 @@ while (1) {
         my $code = do { open(my $in, '<', "$dir/claude-$run.exit"); local $/; <$in> } // 0;
         exit($code + 0);
     }
+    if ($is_resized) {
+        $is_resized = 0;
+        measure();
+        redraw();
+    }
     if ($select->can_read(0.02)) {
         my $read = sysread(STDIN, my $chunk, 65536);
+        # A resize may cut a read short; it is read again next time round.
+        next if !defined $read && $!{EINTR};
         exit 0 if !$read;
         keep($chunk);
         $typed .= $chunk;

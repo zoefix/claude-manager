@@ -86,5 +86,11 @@ export function hostView(host: MockHost): ChatHost {
     chat: host.chat,
     ...(host.recovery ? { recovery: host.recovery } : {}),
     ...(host.phones.length > 0 ? { phoneTerminals: host.phones } : {}),
+    ...terminalFit(host),
   });
+}
+
+function terminalFit(host: MockHost): Pick<ChatHost, 'terminalFit'> {
+  const fit = host.roles.terminal?.fit();
+  return fit ? { terminalFit: fit } : {};
 }

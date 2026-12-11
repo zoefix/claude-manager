@@ -152,6 +152,19 @@ pub(crate) async fn terminal_resize(
         .await
 }
 
+/// Takes a held chat's terminal size back from the phone that has it, before any input sent
+/// after this.
+#[tauri::command]
+pub(crate) async fn terminal_take_size(
+    webview: Webview,
+    terminals: State<'_, Terminals>,
+    handle: u32,
+) -> Result<(), ApiError> {
+    terminals
+        .send(webview.label(), handle, Input::TakeSize)
+        .await
+}
+
 /// The window rendered `bytes` more bytes of output.
 #[tauri::command]
 pub(crate) async fn terminal_ack(

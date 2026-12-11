@@ -1,10 +1,11 @@
 //! Follows a conversation's terminal for one phone the way the daemon's runner reads it for
-//! itself (stage2.md, 誰餵它): never one of the terminal's viewers, never a resize, never a hold
-//! on the screen. It watches the host's tap, reads what the terminal log gave out after where it
-//! stands into its own [`ScreenCopy`], and hands that to the opening's backlog; whatever it cannot
-//! follow (a new `claude`, a position the log no longer keeps, too much waiting) it sends as a
-//! fresh screen. It ends the opening when the conversation's `claude` ends for good, the account
-//! stops, the host goes, the phone may no longer use the terminal, or it was open
+//! itself (stage2.md, 誰餵它): never one of the terminal's viewers, never a hold on the screen.
+//! It watches the host's tap, reads what the terminal log gave out after where it stands into its
+//! own [`ScreenCopy`], and hands that to the opening's backlog; whatever it cannot follow (a new
+//! `claude`, a position the log no longer keeps, too much waiting) it sends as a fresh screen. To
+//! a phone given `chatTerminalFit` it says whose the terminal's size is after each fresh screen
+//! and as it changes. It ends the opening when the conversation's `claude` ends for good, the
+//! account stops, the host goes, the phone may no longer use the terminal, or it was open
 //! [`TERMINAL_OPEN_LIMIT`].
 
 use std::sync::Arc;
@@ -12,13 +13,14 @@ use std::time::Duration;
 
 use cm_proto::ChatHostEndedBy;
 use cm_remote::api::limits::{TERMINAL_OPEN_LIMIT, TERMINAL_OUTPUT_INTERVAL};
-use cm_remote::api::{Method, PhoneFeature, TerminalEndReason, TerminalEvent};
+use cm_remote::api::{Method, PhoneFeature, TerminalEndReason, TerminalEvent, TerminalOwner};
+use tokio::sync::watch;
 use tokio::time::Instant;
 
 use super::copy::ScreenCopy;
 use super::opening::Opening;
 use super::room;
-use crate::chat_host::{ReplayItem, TapState, TerminalRead};
+use crate::chat_host::{ReplayItem, SizeOwner, TapState, TerminalRead};
 use crate::remote::api::session::{Allowed, Given, allowed_now, given_now};
 use crate::remote::service::Wake;
 
@@ -39,6 +41,8 @@ pub(crate) struct Follower {
     copy: Option<ScreenCopy>,
     is_relaunch_told: bool,
     told_watching: bool,
+    owners: watch::Receiver<SizeOwner>,
+    told_owner: Option<TerminalOwner>,
 }
 
 enum Woke {
@@ -46,6 +50,7 @@ enum Woke {
     Gone,
     Resync,
     Look,
+    Owner,
     TimeUp,
     Stopped,
 }
@@ -58,6 +63,7 @@ impl Follower {
         seat: room::Seat,
     ) -> Self {
         let told_watching = opening.backlog().modes.is_desktop_watching;
+        let owners = opening.host().size_owners();
         Self {
             opening,
             wake,
@@ -68,6 +74,8 @@ impl Follower {
             copy: None,
             is_relaunch_told: false,
             told_watching,
+            owners,
+            told_owner: None,
         }
     }
 
@@ -90,11 +98,13 @@ impl Follower {
                 changed = tap.changed() => if changed.is_ok() { Woke::Tap } else { Woke::Gone },
                 () = self.opening.resync.notified() => Woke::Resync,
                 () = self.opening.stop.notified() => Woke::Stopped,
+                changed = self.owners.changed() => if changed.is_ok() { Woke::Owner } else { Woke::Gone },
                 () = tokio::time::sleep(look) => Woke::Look,
                 () = tokio::time::sleep_until(ends_at) => Woke::TimeUp,
             };
             match woke {
                 Woke::Tap | Woke::Look => {}
+                Woke::Owner => self.tell_owner(false),
                 Woke::Gone => break TerminalEndReason::HostGone,
                 // Ended from outside, with its own reason: nothing more to follow.
                 Woke::Stopped => break TerminalEndReason::ClosedOnComputer,
@@ -103,6 +113,7 @@ impl Follower {
                     self.send_screen().await;
                     let watching = self.opening.host().is_terminal_watched();
                     self.tell_watching(watching, true);
+                    self.tell_owner(true);
                 }
             }
         };
@@ -168,6 +179,28 @@ impl Follower {
             && given_now(&self.given).has_feature(PhoneFeature::ChatTerminal)
     }
 
+    /// Whose the size is, as this phone sees it; only to a phone given `chatTerminalFit`, and
+    /// only once it has a screen.
+    fn tell_owner(&mut self, is_anyway: bool) {
+        if self.copy.is_none() || !given_now(&self.given).has_feature(PhoneFeature::ChatTerminalFit)
+        {
+            return;
+        }
+        let owner = match *self.owners.borrow_and_update() {
+            SizeOwner::Nobody => TerminalOwner::Nobody,
+            SizeOwner::Window => TerminalOwner::Desktop,
+            SizeOwner::Phone { seat, .. } if seat == self.opening.seat.id() => {
+                TerminalOwner::ThisPhone
+            }
+            SizeOwner::Phone { .. } => TerminalOwner::OtherPhone,
+        };
+        if self.told_owner == Some(owner) && !is_anyway {
+            return;
+        }
+        self.told_owner = Some(owner);
+        self.opening.backlog().event(TerminalEvent::Owner { owner });
+    }
+
     fn tell_watching(&mut self, is_watched: bool, is_anyway: bool) {
         if is_watched == self.told_watching && !is_anyway {
             return;
@@ -195,6 +228,7 @@ impl Follower {
         };
         self.copy = Some(copy);
         self.send_screen().await;
+        self.tell_owner(true);
         true
     }
 

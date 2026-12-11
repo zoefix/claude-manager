@@ -6,6 +6,12 @@ import type { FlowControl } from './flowControl';
 import type { CellWatcher } from './seeThroughCells';
 import type { SessionTarget } from './terminalRegistry';
 
+/** A terminal's size in cells. */
+export interface GridSize {
+  cols: number;
+  rows: number;
+}
+
 /** A held session's output as this terminal has it: its host, and how many bytes came. */
 export interface HeldLink {
   host: string;
@@ -35,6 +41,13 @@ export interface Entry {
   isReplaying: boolean;
   /** The background service holds this session for a chat tab's host. */
   held: HeldLink | null;
+  /**
+   * A phone has the host's terminal at its own size (`ChatHost.terminalFit`): the terminal keeps
+   * that size, centred in its pane, and the pane only tells the daemon the size it would take.
+   */
+  phoneSize: GridSize | null;
+  /** Taking a size its host gave it: the program has that size already and is not told. */
+  isHostSizing: boolean;
 }
 
 /** Every tab's terminal, kept outside React so sessions outlive the views that show them. */

@@ -18,6 +18,8 @@ export class FakeTerminal {
   buffer = { active: { baseY: 0, getLine: () => undefined } };
   /** Everything written since the last reset, as text. */
   screen = '';
+  /** What the terminal asks before it handles a key itself. */
+  keyHandler: ((event: KeyboardEvent) => boolean) | null = null;
   private readonly onResizeListeners: ((size: { cols: number; rows: number }) => void)[] = [];
   private onDataListener: ((data: string) => void) | null = null;
   private readonly screenDecoder = new TextDecoder();
@@ -26,7 +28,9 @@ export class FakeTerminal {
     terminals.push(this);
   }
 
-  attachCustomKeyEventHandler() {}
+  attachCustomKeyEventHandler(handler: (event: KeyboardEvent) => boolean) {
+    this.keyHandler = handler;
+  }
   onData(listener: (data: string) => void) {
     this.onDataListener = listener;
     return { dispose() {} };
@@ -84,14 +88,20 @@ export class FakeTerminal {
   clearSelection() {}
 }
 
-/** Fits every terminal to 100×30, as a container of that size would. */
+/** The size a container gives every terminal; 100×30 unless a test changes it. */
+export const paneSize = { cols: 100, rows: 30 };
+
+/** Fits every terminal to `paneSize`, as a container of that size would. */
 export class FakeFit {
   private terminal: FakeTerminal | null = null;
   activate(terminal: FakeTerminal) {
     this.terminal = terminal;
   }
   fit() {
-    this.terminal?.resize(100, 30);
+    this.terminal?.resize(paneSize.cols, paneSize.rows);
+  }
+  proposeDimensions() {
+    return { ...paneSize };
   }
 }
 
@@ -100,6 +110,7 @@ export interface FakeSession extends HeldTerminalSession {
   resize: Mock<HeldTerminalSession['resize']>;
   close: Mock<() => void>;
   detach: Mock<() => void>;
+  takeSize: Mock<() => void>;
 }
 
 export interface Stream {
@@ -117,6 +128,7 @@ function fakeSession(): FakeSession {
     ack: vi.fn(),
     close: vi.fn<() => void>(),
     detach: vi.fn<() => void>(),
+    takeSize: vi.fn<() => void>(),
     pasteImage: vi.fn<HeldTerminalSession['pasteImage']>().mockResolvedValue(undefined),
     captureClipboardImage: vi
       .fn<HeldTerminalSession['captureClipboardImage']>()

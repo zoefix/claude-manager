@@ -40,6 +40,8 @@ pub(crate) enum Input {
         cols: u16,
         rows: u16,
     },
+    /// The size of the last `Resize` back from a phone that has a held chat's terminal.
+    TakeSize,
     /// The window rendered this many more bytes.
     Ack(u32),
 }
@@ -215,6 +217,7 @@ async fn pump(
                             let _ = checked.send(result);
                         }
                         Some(Input::Resize { cols, rows }) => { let _ = control.resize(cols, rows).await; }
+                        Some(Input::TakeSize) => { let _ = control.take_size().await; }
                         Some(Input::Ack(bytes)) => credit.acknowledged(bytes),
                         None => {
                             left = Some(departure.leave());

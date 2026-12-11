@@ -730,6 +730,14 @@ impl Computer for Session {
     ) -> Result<(), ApiError> {
         self.serve_send_to_terminal(request)
     }
+
+    fn size_terminal(&mut self, request: cm_remote::api::SizeChatTerminal) -> Result<(), ApiError> {
+        self.serve_size_terminal(&request)
+    }
+
+    fn release_terminal(&mut self, terminal: &str) {
+        self.serve_release_terminal(terminal);
+    }
 }
 
 impl Drop for Session {

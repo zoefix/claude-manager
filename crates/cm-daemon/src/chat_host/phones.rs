@@ -1,11 +1,12 @@
 //! The paired phones that follow a host's terminal (`ChatHost.phoneTerminals`), so that the
-//! computer's window shows who else sees it and who typed there lately. A phone only reads the
-//! terminal as the daemon does and types into it: it never resizes it or takes it from a window.
+//! computer's window shows who else sees it and who typed there lately. A phone reads the
+//! terminal as the daemon does and types into it; one that asks has the terminal take its size
+//! (`fit.rs`), and lets go of it as it goes.
 
 use std::sync::Arc;
 use std::time::Duration;
 
-use cm_proto::{ChatHostPhone, PhoneName};
+use cm_proto::{ChatHostPhone, PhoneName, TtySize};
 use jiff::Timestamp;
 
 use super::host::Host;
@@ -16,7 +17,7 @@ const TYPED_EVERY: Duration = Duration::from_secs(1);
 
 /// One opening of the terminal by a phone.
 pub(crate) struct PhoneOpening {
-    id: u64,
+    pub(crate) id: u64,
     pub(crate) terminal: ChatHostPhone,
 }
 
@@ -56,6 +57,21 @@ impl PhoneSeat {
         &self.host
     }
 
+    /// Tells this opening apart from every other phone's, as the terminal's size names it.
+    pub(crate) fn id(&self) -> u64 {
+        self.id
+    }
+
+    /// The terminal takes the phone's size, and it is this phone's until another takes it.
+    pub(crate) fn claim(&self, size: TtySize) {
+        self.host.phone_claims(self.id, size);
+    }
+
+    /// The phone no longer holds the terminal's size.
+    pub(crate) fn release(&self) {
+        self.host.phone_releases(self.id);
+    }
+
     /// The phone pressed a key or pasted text.
     pub(crate) fn typed(&self) {
         let now = Timestamp::now();
@@ -81,6 +97,7 @@ impl PhoneSeat {
 
 impl Drop for PhoneSeat {
     fn drop(&mut self) {
+        self.host.phone_releases(self.id);
         let mut state = self.host.lock();
         let before = state.phone_terminals.len();
         state

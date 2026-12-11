@@ -163,9 +163,10 @@ pub use rate::{RateClass, RateLimits};
 pub use seen::SeenDigest;
 pub use streams::{EndedTerminal, Streams};
 pub use terminal::{
-    CHAT_TERMINAL, CloseChatTerminal, NOT_HOSTED, OpenChatTerminal, PressTerminalKeys,
-    ResyncChatTerminal, SendToTerminal, TerminalEndReason, TerminalEvent, TerminalKey,
-    TerminalOpened, TerminalOpening,
+    CHAT_TERMINAL, CHAT_TERMINAL_FIT, CloseChatTerminal, NOT_HOSTED, OpenChatTerminal,
+    PressTerminalKeys, ReleaseChatTerminal, ResyncChatTerminal, SendToTerminal, SizeChatTerminal,
+    TerminalEndReason, TerminalEvent, TerminalKey, TerminalOpened, TerminalOpening, TerminalOwner,
+    TerminalSize,
 };
 pub use upload::{
     BeginImage, CancelImage, FinishImage, ImagePart, ImageParts, ImageUpload, OutgoingCrewImage,

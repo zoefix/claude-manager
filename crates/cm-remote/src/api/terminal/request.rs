@@ -18,6 +18,50 @@ use crate::redact::Length;
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct OpenChatTerminal {
     pub chat: ChatRef,
+    /// The phone's own size, from a phone given
+    /// [`PhoneFeature::ChatTerminalFit`](crate::api::PhoneFeature::ChatTerminalFit): the
+    /// terminal takes it before its first `screen`, and the size is this phone's until another
+    /// takes it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub size: Option<TerminalSize>,
+}
+
+/// A terminal's size in cells, as a phone fits it to its screen: within
+/// [`MIN_FIT_COLS`](crate::api::limits::MIN_FIT_COLS)–[`MAX_FIT_COLS`](crate::api::limits::MAX_FIT_COLS)
+/// by [`MIN_FIT_ROWS`](crate::api::limits::MIN_FIT_ROWS)–[`MAX_FIT_ROWS`](crate::api::limits::MAX_FIT_ROWS).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TerminalSize {
+    pub cols: u16,
+    pub rows: u16,
+}
+
+/// `chatTerminal.size`: the phone's screen changed (it turned, its keyboard came or went, its
+/// text grew): the terminal takes this size, and it is this phone's from now on. The computer
+/// applies at most a few a second, the last one last.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SizeChatTerminal {
+    pub terminal: String,
+    pub cols: u16,
+    pub rows: u16,
+}
+
+impl SizeChatTerminal {
+    pub fn size(&self) -> TerminalSize {
+        TerminalSize {
+            cols: self.cols,
+            rows: self.rows,
+        }
+    }
+}
+
+/// `chatTerminal.release`: the phone no longer holds the terminal's size; the computer's pane, or
+/// else its default, has it back. Closing the terminal does the same.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ReleaseChatTerminal {
+    pub terminal: String,
 }
 
 /// `chatTerminal.close`: stop following a terminal. The terminal itself goes on.
@@ -55,6 +99,13 @@ pub enum TerminalKey {
     Three,
     /// Control+C. A phone sends it only once its person held the key.
     Interrupt,
+    /// One step of the mouse wheel, from a phone given
+    /// [`PhoneFeature::ChatTerminalFit`](crate::api::PhoneFeature::ChatTerminalFit): the
+    /// computer sends it as the program asked for mouse reports, over the middle of the screen,
+    /// or not at all while it asked for none. It counts against
+    /// [`RateClass::TerminalWheel`](crate::api::RateClass::TerminalWheel), not as a key.
+    WheelUp,
+    WheelDown,
 }
 
 impl TerminalKey {
@@ -71,10 +122,17 @@ impl TerminalKey {
         TerminalKey::Two,
         TerminalKey::Three,
         TerminalKey::Interrupt,
+        TerminalKey::WheelUp,
+        TerminalKey::WheelDown,
     ];
 
+    pub fn is_wheel(self) -> bool {
+        matches!(self, Self::WheelUp | Self::WheelDown)
+    }
+
     /// The bytes the key sends to a terminal whose cursor keys are in application mode
-    /// (`DECCKM`, `ESC [ ? 1 h`) or not.
+    /// (`DECCKM`, `ESC [ ? 1 h`) or not. The wheel has none of its own: it depends on the mouse
+    /// reports the program asked for (`cm_chat_screen::wheel`).
     pub fn bytes(self, is_application_cursor: bool) -> &'static [u8] {
         let arrow = |normal: &'static [u8], application: &'static [u8]| {
             if is_application_cursor {
@@ -96,6 +154,7 @@ impl TerminalKey {
             Self::Two => b"2",
             Self::Three => b"3",
             Self::Interrupt => b"\x03",
+            Self::WheelUp | Self::WheelDown => b"",
         }
     }
 }
@@ -159,7 +218,8 @@ mod tests {
             if !matches!(
                 key,
                 TerminalKey::Up | TerminalKey::Down | TerminalKey::Left | TerminalKey::Right
-            ) {
+            ) && !key.is_wheel()
+            {
                 assert_eq!(key.bytes(true), key.bytes(false), "{key:?}");
             }
         }
@@ -174,6 +234,34 @@ mod tests {
             "backTab"
         );
         assert!(serde_json::from_str::<TerminalKey>("\"f1\"").is_err());
+    }
+
+    #[test]
+    fn the_wheel_is_spelled_as_the_contract_has_it_and_has_no_bytes_of_its_own() {
+        assert_eq!(
+            serde_json::to_value([TerminalKey::WheelUp, TerminalKey::WheelDown]).unwrap(),
+            serde_json::json!(["wheelUp", "wheelDown"])
+        );
+        assert!(TerminalKey::WheelUp.bytes(false).is_empty());
+        assert!(!TerminalKey::Up.is_wheel());
+    }
+
+    #[test]
+    fn an_opening_without_a_size_reads_and_writes_as_before() {
+        let open: OpenChatTerminal = serde_json::from_value(serde_json::json!({
+            "chat": { "instance": "0194e3a0-0000-7000-8000-000000000001", "session": "s1" },
+        }))
+        .unwrap();
+        assert_eq!(open.size, None);
+        assert!(serde_json::to_value(&open).unwrap().get("size").is_none());
+        let sized = OpenChatTerminal {
+            size: Some(TerminalSize { cols: 46, rows: 20 }),
+            ..open
+        };
+        assert_eq!(
+            serde_json::to_value(&sized).unwrap()["size"],
+            serde_json::json!({ "cols": 46, "rows": 20 })
+        );
     }
 
     #[test]

@@ -24,7 +24,15 @@ static NAMED_ROW: LazyLock<Regex> = LazyLock::new(|| {
 static ALIASED_ROW: LazyLock<Regex> = LazyLock::new(|| {
     js_text::regex(r"^([A-Za-z][A-Za-z0-9_-]*)([{S}]*\([^)]*\))?[{S}]*✔?[{S}]+([^{S}]{D}*)$")
 });
-static CONTINUATION: LazyLock<Regex> = LazyLock::new(|| js_text::regex(r"^[{S}]{8,}[^{S}]"));
+/// A row that goes on with the one above: 8 or more in, under the description's column, as at
+/// a computer's width; or, as at a phone's, 5 to 7 in, under the option's text, unless it is one
+/// of the dialog's own marked rows.
+static CONTINUATION: LazyLock<Regex> =
+    LazyLock::new(|| js_text::regex(r"^(?:[{S}]{8,}[^{S}]|[{S}]{5,7}[^{S}▸◉◐○●❯])"));
+/// An option with nothing but its alias, its description wrapped onto the rows under it, as at
+/// a phone's width.
+static BARE_ALIAS: LazyLock<Regex> =
+    LazyLock::new(|| js_text::regex(r"^[A-Za-z][A-Za-z0-9_-]*(?:[{S}]*\([^)]*\))?[{S}]*✔?[{S}]*$"));
 static MODEL_NAME: LazyLock<Regex> =
     LazyLock::new(|| js_text::regex(r"^[A-Z][A-Za-z]* [0-9]+(?:\.[0-9]+)?$"));
 
@@ -81,14 +89,40 @@ fn row_of(rest: &str) -> Option<Row> {
     }
     let aliased = ALIASED_ROW.captures(rest)?;
     let alias = aliased.get(1)?;
-    let mut parts = aliased.get(3).map_or("", |text| text.as_str()).split(" · ");
+    // Split at the dot alone: the row may end with it where the terminal wrapped after it.
+    let mut parts = aliased
+        .get(3)
+        .map_or("", |text| text.as_str())
+        .split('·')
+        .map(js_text::trim);
     let name = parts.next().unwrap_or_default();
     Some(Row {
         value: alias.as_str().to_lowercase(),
-        name: js_text::trim(name).to_owned(),
+        name: name.to_owned(),
         is_variant: aliased.get(2).is_some(),
-        text: parts.collect::<Vec<_>>().join(" · "),
+        text: parts
+            .filter(|part| !part.is_empty())
+            .collect::<Vec<_>>()
+            .join(" · "),
     })
+}
+
+/// `line` goes on with `row`: its version first, when the terminal wrapped the name before it.
+fn go_on(row: &mut Row, line: &str) {
+    if row.text.is_empty() && !MODEL_NAME.is_match(&row.name) {
+        let mut parts = line.split('·').map(js_text::trim);
+        let named = format!("{} {}", row.name, parts.next().unwrap_or_default());
+        if MODEL_NAME.is_match(&named) {
+            row.name = named;
+            row.text = parts
+                .filter(|part| !part.is_empty())
+                .collect::<Vec<_>>()
+                .join(" · ");
+            return;
+        }
+    }
+    row.text.push(' ');
+    row.text.push_str(line);
 }
 
 /// `parseModelDialog`: the plain model rows, as `Default` and the `(1M context)` variants are
@@ -102,17 +136,28 @@ pub fn parse_model_dialog(screen: &str) -> Vec<ModelChoice> {
     let mut rows: Vec<Row> = Vec::new();
     // The row a wrapped description continues, as an index into `rows`.
     let mut last: Option<usize> = None;
+    // An option's alias whose name and description the next row holds.
+    let mut bare: Option<&str> = None;
     for line in &lines[start + 1..] {
         if let Some(found) = ROW.captures(line) {
-            last = row_of(found.get(1).map_or("", |rest| rest.as_str())).map(|row| {
+            let rest = found.get(1).map_or("", |rest| rest.as_str());
+            last = row_of(rest).map(|row| {
+                rows.push(row);
+                rows.len() - 1
+            });
+            bare = (last.is_none() && BARE_ALIAS.is_match(rest)).then_some(rest);
+        } else if let Some(alias) = bare.take()
+            && CONTINUATION.is_match(line)
+        {
+            let joined = format!("{} {}", js_text::trim(alias), js_text::trim(line));
+            last = row_of(&joined).map(|row| {
                 rows.push(row);
                 rows.len() - 1
             });
         } else if let Some(row) = last.and_then(|index| rows.get_mut(index))
             && CONTINUATION.is_match(line)
         {
-            row.text.push(' ');
-            row.text.push_str(js_text::trim(line));
+            go_on(row, js_text::trim(line));
         } else {
             last = None;
         }
@@ -279,6 +324,40 @@ mod tests {
         assert_eq!(
             parse_model_dialog(&screen)[0].description.as_deref(),
             Some("Most capable for your hardest and longest-running tasks")
+        );
+    }
+
+    #[test]
+    fn reads_a_dialog_laid_out_at_a_phones_width() {
+        let narrow = " Select model
+ ❯ 1. Default (recommended) ✔
+      Use the default model
+      (currently Opus 5.5) ·
+      $4/$20 per Mtok
+   2. Opus
+      Opus 5.5 · Best for
+      everyday, complex tasks
+      · $4/$20 per Mtok
+   3. Fable                    Fable 5.1 ·
+      Most capable for your
+      hardest tasks
+   4. Sonnet                   Sonnet
+      5.5 · Efficient for routine tasks
+
+   ◉ xHigh effort ←/→ to
+   adjust
+ Esc to cancel";
+        assert_eq!(
+            parse_model_dialog(narrow),
+            [
+                choice("opus", "Opus 5.5", Some("Best for everyday, complex tasks")),
+                choice(
+                    "fable",
+                    "Fable 5.1",
+                    Some("Most capable for your hardest tasks")
+                ),
+                choice("sonnet", "Sonnet 5.5", Some("Efficient for routine tasks")),
+            ]
         );
     }
 

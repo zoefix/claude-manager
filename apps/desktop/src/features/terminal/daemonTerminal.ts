@@ -5,7 +5,7 @@
 import { useChatStore } from '@/features/claudeChat/chatStore';
 import { isDaemonTab } from '@/features/claudeChat/viewer/daemonTabs';
 import { chatHostOf, onHeldHostChange, watchChatHost } from './chatHosts';
-import type { Entry } from './terminalEntries';
+import type { Entry, GridSize } from './terminalEntries';
 import { entries } from './terminalEntries';
 import type { SessionTarget } from './terminalRegistry';
 import { useTerminalStore } from './terminalStore';
@@ -56,7 +56,13 @@ export function attachWhenStarted(
   });
 }
 
-const held = new Map<string, ReturnType<typeof setTimeout> | null>();
+/** A size on its way to a daemon tab's program: waiting to settle, or for the pane to show. */
+interface WaitingSize {
+  timer: ReturnType<typeof setTimeout> | null;
+  size: GridSize;
+}
+
+const held = new Map<string, WaitingSize>();
 let isFollowingPanes = false;
 
 /** A size held back while the chat showed goes once the terminal pane is on screen. */
@@ -75,42 +81,46 @@ function isTerminalShown(tabId: string): boolean {
   return useChatStore.getState().chats[tabId]?.pane !== 'chat';
 }
 
-/** Tells the tab's program its terminal's new size, as this tab's engine wants it told. */
+/** Tells the tab's program the size its pane wants, as this tab's engine wants it told. */
 export function resizeSession(tabId: string, entry: Entry, cols: number, rows: number): void {
   if (!isDaemonTab(tabId)) {
     entry.session?.resize(cols, rows);
     return;
   }
-  const was = held.get(tabId);
+  const was = held.get(tabId)?.timer;
   if (was) clearTimeout(was);
+  const size = { cols, rows };
   if (!isTerminalShown(tabId)) {
     // Held until the pane comes on screen.
-    held.set(tabId, null);
+    held.set(tabId, { timer: null, size });
     followPanes();
     return;
   }
-  held.set(
-    tabId,
-    setTimeout(() => {
-      held.delete(tabId);
-      const now = entries.get(tabId);
-      if (now === entry && !entry.isReplaying) {
-        entry.session?.resize(entry.terminal.cols, entry.terminal.rows);
-      }
-    }, RESIZE_SETTLE_MS),
-  );
+  const timer = setTimeout(() => {
+    held.delete(tabId);
+    if (entries.get(tabId) === entry && !entry.isReplaying) entry.session?.resize(cols, rows);
+  }, RESIZE_SETTLE_MS);
+  held.set(tabId, { timer, size });
+}
+
+/** Tells the program the size at once, in place of one still waiting to go. */
+export function resizeSessionNow(tabId: string, entry: Entry, cols: number, rows: number): void {
+  const was = held.get(tabId)?.timer;
+  if (was) clearTimeout(was);
+  held.delete(tabId);
+  entry.session?.resize(cols, rows);
 }
 
 /** The terminal pane came on screen: a size held back while the chat showed goes now. */
 export function releaseHeldSize(tabId: string): void {
-  if (!held.has(tabId)) return;
+  const waiting = held.get(tabId);
   const entry = entries.get(tabId);
-  if (entry) resizeSession(tabId, entry, entry.terminal.cols, entry.terminal.rows);
+  if (waiting && entry) resizeSession(tabId, entry, waiting.size.cols, waiting.size.rows);
 }
 
 export function forgetDaemonTerminal(tabId: string): void {
   waits.get(tabId)?.();
-  const timer = held.get(tabId);
+  const timer = held.get(tabId)?.timer;
   if (timer) clearTimeout(timer);
   held.delete(tabId);
 }

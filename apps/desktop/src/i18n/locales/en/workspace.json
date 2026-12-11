@@ -945,7 +945,9 @@
       "switchOffHint": "Turns off Use the terminal for this phone",
       "ended": "“{name}” left this terminal",
       "switchedOff": "“{name}” can no longer use the terminal",
-      "switchedOffHint": "To allow it again, turn on Use the terminal in Settings › Phones."
+      "switchedOffHint": "To allow it again, turn on Use the terminal in Settings › Phones.",
+      "fitWidth": "A phone is using this terminal, at the phone’s width",
+      "takeWidth": "Use this computer’s width"
     },
     "recovery": {
       "rebuilding": {

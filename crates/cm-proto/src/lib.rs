@@ -112,12 +112,12 @@ pub use chat_desktop::{
 };
 pub use chat_host::{
     AttachChatHost, AttachTerminal, ChatHost, ChatHostAttached, ChatHostDetachReason,
-    ChatHostEndedBy, ChatHostImage, ChatHostImageAdded, ChatHostImageTarget, ChatHostPhone,
-    ChatHostQuery, ChatHostRecovery, ChatHostReplay, ChatHostRole, ChatHostRoleState,
-    ChatHostRoleStatus, ChatHostSlot, ChatHostState, ChatHostTarget, ChatRecord, ChatRecoveryCause,
-    ChatRecoveryState, MAX_CHAT_HOST_IMAGE_BYTES, MAX_CHAT_HOST_IMAGES, MAX_CHAT_HOSTS,
-    MAX_CHAT_IMAGE_BYTES, MAX_CHAT_IMAGES_BYTES, MAX_CHAT_RECORD_BYTES, MAX_CHAT_RECORD_DEPTH,
-    NewChatHost, PutChatHostImage, UpdateChatHost,
+    ChatHostEndedBy, ChatHostFit, ChatHostImage, ChatHostImageAdded, ChatHostImageTarget,
+    ChatHostPhone, ChatHostQuery, ChatHostRecovery, ChatHostReplay, ChatHostRole,
+    ChatHostRoleState, ChatHostRoleStatus, ChatHostSlot, ChatHostState, ChatHostTarget, ChatRecord,
+    ChatRecoveryCause, ChatRecoveryState, MAX_CHAT_HOST_IMAGE_BYTES, MAX_CHAT_HOST_IMAGES,
+    MAX_CHAT_HOSTS, MAX_CHAT_IMAGE_BYTES, MAX_CHAT_IMAGES_BYTES, MAX_CHAT_RECORD_BYTES,
+    MAX_CHAT_RECORD_DEPTH, NewChatHost, PutChatHostImage, UpdateChatHost,
 };
 pub use chat_tasks::{ChatRunningTasks, RUNNING_TASKS_EVERY, RunningTasksQuery};
 pub use claude_choices::{CLAUDE_EFFORTS, CLAUDE_MODELS, is_claude_effort, is_claude_model};

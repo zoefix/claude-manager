@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useOpenWebLink } from '@/features/accounts/browser/webLinks';
+import { paneStyle } from '@/features/terminal/paneStyle';
 import terminalStyles from '@/features/terminal/TerminalView.module.css';
 import { entries } from '@/features/terminal/terminalEntries';
 import {
@@ -143,7 +144,7 @@ export function HostTerminal({
     <section
       ref={container}
       className={terminalStyles.terminal}
-      style={{ background: config.background }}
+      style={paneStyle(config)}
       aria-label={t('terminal.region')}
       onKeyDown={(event) => {
         if (event.key === 'Escape') event.stopPropagation();

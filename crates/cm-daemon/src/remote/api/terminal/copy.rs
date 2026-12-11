@@ -79,6 +79,7 @@ impl ScreenCopy {
             rows,
             is_bracketed_paste: self.screen.is_bracketed_paste(),
             is_application_cursor: self.screen.is_application_cursor(),
+            mouse: self.screen.mouse_reports(),
             is_desktop_watching,
         }
     }

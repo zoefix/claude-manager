@@ -113,6 +113,13 @@ pub enum TerminalEvent {
     Relaunching,
     /// Whether the computer's own terminal pane of the conversation is open.
     Desktop { is_watching: bool },
+    /// Whose size the terminal has, to a phone given
+    /// [`PhoneFeature::ChatTerminalFit`](crate::api::PhoneFeature::ChatTerminalFit): right after
+    /// the first `screen`, and whenever it changes. The size itself comes as `resize`.
+    Owner {
+        #[serde(default, deserialize_with = "crate::api::lenient::or_unknown")]
+        owner: TerminalOwner,
+    },
     /// The opening is over; the stream says nothing more.
     Ended {
         #[serde(default, deserialize_with = "crate::api::lenient::or_unknown")]
@@ -174,6 +181,10 @@ impl fmt::Debug for TerminalEvent {
                 .debug_struct("Desktop")
                 .field("is_watching", is_watching)
                 .finish(),
+            Self::Owner { owner } => formatter
+                .debug_struct("Owner")
+                .field("owner", owner)
+                .finish(),
             Self::Ended { reason } => formatter
                 .debug_struct("Ended")
                 .field("reason", reason)
@@ -181,6 +192,26 @@ impl fmt::Debug for TerminalEvent {
             Self::Unknown => formatter.write_str("Unknown"),
         }
     }
+}
+
+/// Who the terminal's size is for, as one phone is told.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+pub enum TerminalOwner {
+    /// This phone: the terminal has its size.
+    #[serde(rename = "self")]
+    ThisPhone,
+    /// The computer's terminal pane.
+    #[serde(rename = "desktop")]
+    Desktop,
+    /// Another phone, the last to take it.
+    #[serde(rename = "otherPhone")]
+    OtherPhone,
+    /// Nobody: the size stays as it was last.
+    #[serde(rename = "none")]
+    Nobody,
+    #[default]
+    #[serde(other, rename = "unknown")]
+    Unknown,
 }
 
 /// Why an opening of a terminal ended.
@@ -241,6 +272,32 @@ mod tests {
             closed,
             TerminalEvent::Ended {
                 reason: TerminalEndReason::ClosedOnComputer
+            }
+        );
+    }
+
+    #[test]
+    fn the_owner_reads_as_the_contract_spells_it() {
+        for (owner, word) in [
+            (TerminalOwner::ThisPhone, "self"),
+            (TerminalOwner::Desktop, "desktop"),
+            (TerminalOwner::OtherPhone, "otherPhone"),
+            (TerminalOwner::Nobody, "none"),
+        ] {
+            let event = TerminalEvent::Owner { owner };
+            let wire = json!({ "kind": "owner", "owner": word });
+            assert_eq!(serde_json::to_value(&event).unwrap(), wire);
+            assert_eq!(
+                serde_json::from_value::<TerminalEvent>(wire).unwrap(),
+                event
+            );
+        }
+        let newer: TerminalEvent =
+            serde_json::from_value(json!({ "kind": "owner", "owner": "watch" })).unwrap();
+        assert_eq!(
+            newer,
+            TerminalEvent::Owner {
+                owner: TerminalOwner::Unknown
             }
         );
     }

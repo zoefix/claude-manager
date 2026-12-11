@@ -2,6 +2,7 @@ import type { TerminalHandlers, TerminalSession } from '@/ipc/client';
 import type { AttachParams, ChatHostDetachReason, StreamEvent } from '@/ipc/types';
 import { chatHostOf } from './chatHosts';
 import { FlowControl } from './flowControl';
+import { applyHostSize, forgetToldSize, syncPhoneFit } from './phoneFit';
 import { handleEvent, updateAccountTab } from './sessionEvents';
 import { type Entry, entries, type HeldLink } from './terminalEntries';
 import type { SessionTarget } from './terminalRegistry';
@@ -22,10 +23,13 @@ function isOnScreen(entry: Entry): boolean {
 
 /**
  * Fits the terminal to its container and tells the program, which redraws for it. Out of sight
- * the terminal keeps the size the host has, until it comes on screen and fits as any does.
+ * the terminal keeps the size the host has, until it comes on screen and fits as any does. While
+ * a phone has the size, the terminal keeps the phone's, and the program only hears the pane's.
  */
-function settleSize(entry: Entry, session: TerminalSession): void {
-  if (!isOnScreen(entry)) return;
+function settleSize(tabId: string, entry: Entry, session: TerminalSession): void {
+  forgetToldSize(entry);
+  syncPhoneFit(tabId, entry);
+  if (entry.phoneSize || !isOnScreen(entry)) return;
   const { cols, rows } = entry.terminal;
   try {
     entry.fit.fit();
@@ -218,8 +222,9 @@ export function attachHeld(
     }
     if ('resize' in event) {
       const { cols, rows } = event.resize;
+      // The program's size, as the daemon gave it: never told back as the pane's own.
       if (isTerminalSize(cols) && isTerminalSize(rows)) {
-        flow.runAfter(() => entry.terminal.resize(cols, rows));
+        flow.runAfter(() => applyHostSize(entry, cols, rows));
       }
       return true;
     }
@@ -236,7 +241,7 @@ export function attachHeld(
           exitCode: null,
           endedByStop: false,
         });
-        settleSize(entry, session);
+        settleSize(tabId, entry, session);
         settle();
       });
       return true;

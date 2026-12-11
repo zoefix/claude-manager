@@ -345,7 +345,9 @@ async fn leaves_out_what_it_does_not_serve_yet_and_answers_not_yet() {
     );
     for method in cm_remote::api::Method::ALL {
         let is_served = crate::remote::api::served::serves(*method);
-        assert_eq!(methods.contains(&method.name()), is_served, "{method:?}");
+        // A method of a feature only to a phone given it: this one asked for `crew2` alone.
+        let is_listed = is_served && method.feature().is_none();
+        assert_eq!(methods.contains(&method.name()), is_listed, "{method:?}");
         if !is_served {
             assert_eq!(
                 api.call(method.name(), json!({ "anything": true })).await,

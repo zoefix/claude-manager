@@ -5,7 +5,7 @@ import { DaemonError } from '../errors';
 import type { AttachParams } from '../types';
 import { createTauriDaemon } from './daemon';
 import { tailLogs } from './logs';
-import { attachTerminal } from './terminal';
+import { attachChatHost, attachTerminal } from './terminal';
 
 interface TauriInternals {
   runCallback(id: number, data: unknown): void;
@@ -73,6 +73,32 @@ describe('the Tauri terminal', () => {
     firstWrite.resolve();
     await settle();
     expect(calls).toEqual(['write ab', 'resize 100x30', 'write cd']);
+  });
+
+  it('takes the size back in its place: after the size, before the key typed next', async () => {
+    const decoder = new TextDecoder();
+    const calls: string[] = [];
+    mockIPC((command, payload) => {
+      if (command === 'terminal_open') return 4;
+      if (command === 'terminal_write')
+        calls.push(`write ${decoder.decode(payload as Uint8Array)}`);
+      if (command === 'terminal_resize') {
+        const { cols, rows } = payload as { cols: number; rows: number };
+        calls.push(`resize ${cols}x${rows}`);
+      }
+      if (command === 'terminal_take_size') calls.push(`takeSize ${JSON.stringify(payload)}`);
+      return null;
+    });
+    const session = attachChatHost(
+      { host: 'h1', role: 'terminal' },
+      { onEvent: vi.fn(), onData: vi.fn() },
+    );
+    session.write('a');
+    session.resize(120, 40);
+    session.takeSize();
+    session.write('b');
+    await settle();
+    expect(calls).toEqual(['write a', 'resize 120x40', 'takeSize {"handle":4}', 'write b']);
   });
 
   it('passes output and control messages on, and reports a failed start as an error', async () => {

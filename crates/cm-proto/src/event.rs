@@ -433,6 +433,7 @@ mod tests {
             chat: None,
             recovery: None,
             phone_terminals: Vec::new(),
+            terminal_fit: None,
         };
         let changed = Event::ChatHostChanged(Box::new(host));
         assert_eq!(changed.instance(), Some(instance));

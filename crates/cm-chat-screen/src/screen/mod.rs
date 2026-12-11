@@ -14,6 +14,8 @@ use escape::EscapeState;
 use freshness::Freshness;
 pub use utf8::incomplete_tail as incomplete_utf8_tail;
 
+use crate::wheel::MouseReports;
+
 /// The most columns or rows a screen takes, as the daemon's terminal streams accept.
 pub const MAX_SIDE: u16 = 2000;
 
@@ -181,6 +183,22 @@ impl Screen {
     /// the arrows then send `ESC O A` and the like rather than `ESC [ A`.
     pub fn is_application_cursor(&self) -> bool {
         self.parser.screen().application_cursor()
+    }
+
+    /// How the program asked for mouse reports, for a phone's wheel ([`crate::wheel`]).
+    pub fn mouse_reports(&self) -> MouseReports {
+        let screen = self.parser.screen();
+        match (
+            screen.mouse_protocol_mode(),
+            screen.mouse_protocol_encoding(),
+        ) {
+            (vt100::MouseProtocolMode::None | vt100::MouseProtocolMode::Press, _) => {
+                MouseReports::Off
+            }
+            (_, vt100::MouseProtocolEncoding::Sgr) => MouseReports::Sgr,
+            (_, vt100::MouseProtocolEncoding::Utf8) => MouseReports::Utf8,
+            (_, vt100::MouseProtocolEncoding::Default) => MouseReports::X10,
+        }
     }
 
     /// Where `bytes` start the escape sequence they would leave this screen inside, when it
@@ -355,6 +373,24 @@ mod tests {
         assert!(copy.is_bracketed_paste() && copy.is_application_cursor());
         screen.feed(b"\x1b[?2004l\x1b[?1l");
         assert!(!screen.is_bracketed_paste() && !screen.is_application_cursor());
+    }
+
+    #[test]
+    fn tells_the_mouse_reports_the_program_asked_for_and_a_snapshot_keeps_them() {
+        let mut screen = screen(20, 2, b"a");
+        assert_eq!(screen.mouse_reports(), MouseReports::Off);
+        screen.feed(b"\x1b[?9h");
+        assert_eq!(screen.mouse_reports(), MouseReports::Off, "X10 clicks only");
+        screen.feed(b"\x1b[?1000h");
+        assert_eq!(screen.mouse_reports(), MouseReports::X10);
+        screen.feed(b"\x1b[?1005h");
+        assert_eq!(screen.mouse_reports(), MouseReports::Utf8);
+        screen.feed(b"\x1b[?1003h\x1b[?1006h");
+        assert_eq!(screen.mouse_reports(), MouseReports::Sgr);
+        let copy = self::screen(20, 2, &screen.snapshot());
+        assert_eq!(copy.mouse_reports(), MouseReports::Sgr);
+        screen.feed(b"\x1b[?1003l");
+        assert_eq!(screen.mouse_reports(), MouseReports::Off);
     }
 }
 

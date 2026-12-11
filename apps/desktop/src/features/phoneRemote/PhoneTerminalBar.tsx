@@ -31,9 +31,9 @@ function PhoneLine({ host, phone }: { host: string; phone: ChatHostPhone }) {
 
 /**
  * Over a conversation's terminal while phones have it open: one line each, saying it looks on,
- * or that it just typed, with a way to send it away now and one to stop it coming back. Phones
- * never resize the terminal, so the line floats and takes no room from it. The chat view says
- * the same in its bar instead (`PhoneTerminalChip`).
+ * or that it just typed, with a way to send it away now and one to stop it coming back. The
+ * line floats and takes no room from the terminal, which a new size would redraw. The chat view
+ * says the same in its bar instead (`PhoneTerminalChip`).
  */
 export function PhoneTerminalBar({
   host,

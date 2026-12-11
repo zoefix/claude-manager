@@ -112,6 +112,7 @@ fn following_client() -> PhoneClient<()> {
     ask(&mut client, request);
     let terminal = cm_remote::api::OpenChatTerminal {
         chat: api_support::chat(),
+        size: None,
     };
     let request = client.call(terminal, deadline, ());
     ask(&mut client, request);

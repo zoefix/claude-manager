@@ -321,7 +321,14 @@ fn the_client_follows_a_terminal_until_it_ends() {
     let (_, message) = client.call(hello, deadline, ()).unwrap();
     exchange(&mut session, &mut client, message);
     let (_, message) = client
-        .call(OpenChatTerminal { chat: chat() }, deadline, ())
+        .call(
+            OpenChatTerminal {
+                chat: chat(),
+                size: None,
+            },
+            deadline,
+            (),
+        )
         .unwrap();
     let reply = exchange(&mut session, &mut client, message);
     let Some(Reply::Answer {
