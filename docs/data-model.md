@@ -352,19 +352,19 @@ VM 原生開關的權威資料仍在來源 VM。assets v6 的 `cm-mcp-account` �
 
 #### 協作討論板（`0071_crew_board.sql`）
 
-接在 `0070` 之後（2026-12-11），`docs/crew.md`〈討論板〉。新表都跟著目標一起刪（`ON DELETE CASCADE`，所以刪專案與「移除所有資料」也一樣）。貼文只記在這些表，不寫任務歷程。
+接在 `0070` 之後（2026-12-11），`docs/crew.md`〈討論板〉。分支還沒發布，所以這個遷移檔是就地改的（沒有另開 `0072`）。新表都跟著目標一起刪（`ON DELETE CASCADE`，所以刪專案與「移除所有資料」也一樣）。貼文只記在這些表，不寫任務歷程。
 
 | 表 | 內容 |
 |---|---|
-| `crew_threads` | 一串：`goal_id`、`kind`（開串那則的種類）、`state`（`open`、`answered`、`with_lead`、`decided`、`closed`）、`passed_up`（交給駕駛員的原因）、`is_for_you`、`can_wake`（可以叫醒來回答的任務）、`member_posts`（開串或重開後成員的貼文數，超過 4 交給駕駛員）、建立與更新時間 |
-| `crew_posts` | 一則貼文，寫了不改：`seq`（順序）、`id`、`thread_id`、`goal_id`、`kind`、`author`（`task`、`lead`、`you`、`system`）與 `author_task`、`author_member`、`author_name`（發文時的卡名）、`is_to_all`、`paths`（相對於儲存庫的 JSON 陣列）、`text`（16 KiB 內）、`fact`（系統貼文的 `CrewPostFact` JSON）、`due_at`／`due_left`（成員問任務的問題：收件人做事中的 30 分鐘何時到，或它沒在做事、全部暫停時還剩幾毫秒）。每個目標留最新 2,000 則，沒剩貼文的串一起刪 |
+| `crew_threads` | 一串：`goal_id`、`kind`（開串那則的種類）、`state`（`open`、`answered`、`with_lead`、`decided`、`closed`）、`passed_up`（交給駕駛員的原因）、`is_for_you`、`can_wake`（可以叫醒來回答的任務）、`member_posts`（開串或重開後成員的貼文數，超過 4 交給駕駛員）、建立與更新時間。部分索引 `crew_threads_waiting`（`goal_id, updated_at`，只含 `with_lead` 或 `is_for_you` 的）給交接頁、待辦清單與收件匣找等人的串 |
+| `crew_posts` | 一則貼文，寫了不改：`seq`（順序）、`id`、`thread_id`、`goal_id`、`kind`、`author`（`task`、`lead`、`you`、`system`）與 `author_task`、`author_member`、`author_name`（發文時的卡名）、`is_to_all`、`paths`（相對於儲存庫的 JSON 陣列）、`text`（16 KiB 內）、`fact`（系統貼文的 `CrewPostFact` JSON）、`due_left`（成員問任務的問題：收件人的 30 分鐘還剩幾毫秒，只在收件人做事、daemon 在跑、沒有全部暫停時減少）；`due_at` 沒有用。部分索引 `crew_posts_timed`（`seq`，只含 `due_left` 不是空的問題）給每 15 秒的計時。每個目標留最新 2,000 則，但釘選中的決定與還開著（或交給駕駛員）的串裡的問題不刪；沒剩貼文的串一起刪 |
 | `crew_post_deliveries` | 每則貼文的每個收件人一列：`recipient`（任務 id、`:lead` 或 `:you`）、`recipient_name`（送出時的卡名）、`stage`（`pending`、`delivered`、`read`、`later`、`withdrawn`）與時間。daemon 啟動時從還在路上的（`pending`、`delivered`、`later`）重建每個任務的討論板摘要 |
-| `crew_board_once` | 系統提醒在目標裡說過的事（`key`，例如 `overlap:<任務>:<任務>`、`merged:<任務>:<時間>:<讀者>`）：每件只說一次 |
+| `crew_board_once` | 系統提醒在目標裡說過的事（`key`，例如 `overlap:<任務>:<任務>`、`merged:<任務>:<時間>:<讀者>`）：每件只說一次；和那則貼文在同一個交易裡寫，貼文沒存成就不算說過 |
 | `crew_board_hours` | 每個目標這個整點討論板引起的回合（`hour` 是整點的毫秒，`turns`）與煞車是否已告訴駕駛員（`is_told`）；過了這個整點就當成 0 |
 
 - `crew_task_paths` 改成依種類存（建新表、照搬、刪舊表再改名）：多 `kind`（`declared`、`claimed`、`changed`），主鍵 `(task_id, kind, path)`；既有的列照搬成 `changed`。每種最多 2,000 條、每條 4096 位元組內，寫入只換或加同一種，不再整組覆寫。目前寫入的是 `changed`（任務改過的檔案）與 `claimed`（討論板的認領，只加不刪）；派工範圍照舊在 `crew_tasks.scope`，沒有寫成 `declared`。
 - `crew_projects.settings` 多兩項，只在使用者改過時才寫：`board`（`lead_only` 或 `off`；沒寫是 `on`）、`boardIgnored`（專案加的不算改動的檔案，最多 32 個）。
-- `crew_watches` 不加欄位：成員的 `wait{answer}` 存在既有的 `condition` 欄的 JSON 裡（其中的 `condition` 是 `{"kind": "answer", "thread", "from"?}`，`from` 是被問的任務），全部暫停時另存 `leftMs`（剩下的毫秒，恢復後期限順延）。
+- `crew_watches` 不加欄位：成員的 `wait{answer}` 存在既有的 `condition` 欄的 JSON 裡（其中的 `condition` 是 `{"kind": "answer", "thread", "from"?}`，`from` 是被問的任務），另存 `leftMs`（剩下的毫秒：只在 daemon 在跑、沒有全部暫停時減少，每次檢查最多算 5 分鐘，大約每用掉 10 秒寫回一次，期限欄跟著順延）。
 
 ### `host_agents`（`0022_host_agents.sql`、`0023_host_agent_effort.sql`、`0025_antigravity_agents.sql`）
 
