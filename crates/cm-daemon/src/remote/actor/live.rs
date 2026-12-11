@@ -189,7 +189,9 @@ impl Actor {
     ) {
         complete(&mut inputs, states);
         if self.may_send_live() {
-            self.send_live(&inputs, said, always, Instant::now());
+            let now = Instant::now();
+            self.send_live(&inputs, said, always, now);
+            self.live.read_again(&inputs, now);
             self.live.last = Some(inputs);
         }
         self.live.read();

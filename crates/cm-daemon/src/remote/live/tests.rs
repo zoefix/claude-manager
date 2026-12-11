@@ -88,6 +88,15 @@ impl Api {
         self.tell(ConversationState::Replying, false);
     }
 
+    /// Claude Code says `line` in the reply: its list entry stays as it was.
+    fn says(&self, line: &str) {
+        let mut state = live(PermissionModeId::Default);
+        state.status.state = ConversationState::Replying;
+        state.status.turn_started_at = cm_chat_proto::Timestamp::from_second(TURN_STARTED).ok();
+        state.last_line = Some(line.to_owned());
+        self.chats.set(chat(), state);
+    }
+
     fn tell(&self, state: ConversationState, is_unseen: bool) {
         self.chats
             .tell(ChatChange::Listed(Box::new(entry(state, is_unseen))));
@@ -153,6 +162,26 @@ async fn work_goes_at_once_and_changes_fold_into_one_after_fifteen_seconds() {
         Some("Running them again")
     );
     assert!(summary.t > 0, "the time is the computer's");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_new_line_that_changes_no_list_entry_still_goes_after_fifteen_seconds() {
+    let mut api = detailed().await;
+    api.replies("Reading the tests");
+    api.idle(Duration::from_secs(2)).await;
+    assert_eq!(api.lives().len(), 1);
+    api.says("Running the tests");
+    api.idle(Duration::from_secs(10)).await;
+    assert_eq!(api.lives().len(), 1, "nothing before fifteen seconds");
+    api.idle(Duration::from_secs(6)).await;
+    assert_eq!(api.lives().len(), 2, "the line was read again");
+    let summary = api.last_summary();
+    assert_eq!(
+        summary.i[0].x.as_ref().unwrap().t.as_deref(),
+        Some("Running the tests")
+    );
+    api.idle(Duration::from_secs(60)).await;
+    assert_eq!(api.lives().len(), 2, "read again, unchanged, nothing sent");
 }
 
 #[tokio::test(start_paused = true)]

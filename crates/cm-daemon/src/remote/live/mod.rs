@@ -32,6 +32,9 @@ const LOOK_EVERY: Duration = Duration::from_secs(1);
 pub(crate) const UNSUPPORTED_FOR: Duration = Duration::from_secs(6 * 60 * 60);
 /// Nor once it says another computer sent with this computer's id.
 pub(crate) const TAKEN_FOR: Duration = Duration::from_secs(10 * 60);
+/// A conversation's new line changes nothing in the conversation list, so while one is in a
+/// summary its line is read again this often.
+const REREAD_EVERY: Duration = pace::COALESCE;
 
 #[derive(Default)]
 pub(crate) struct Live {
@@ -40,6 +43,8 @@ pub(crate) struct Live {
     pub(crate) stretch: Stretch,
     look_at: Option<Instant>,
     looked_at: Option<Instant>,
+    /// When the conversations in the last summary are read again.
+    reread_at: Option<Instant>,
     /// The listed conversations are being read; nothing else is looked at meanwhile.
     is_reading: bool,
     /// What changed while they were read, which that reading may have missed.
@@ -119,6 +124,7 @@ impl Live {
         }
         [
             self.look_at,
+            self.reread_at,
             self.pace.next_deadline(),
             self.stretch.next_deadline(),
         ]
@@ -134,6 +140,19 @@ impl Live {
     pub(crate) fn looked(&mut self, now: Instant) {
         self.look_at = None;
         self.looked_at = Some(now);
+        if self.reread_at.is_some_and(|at| at <= now) {
+            self.reread_at = None;
+            self.pace.changed();
+        }
+    }
+
+    /// What was read went into a summary: while it holds a conversation, read it again later.
+    pub(crate) fn read_again(&mut self, inputs: &LiveInputs, now: Instant) {
+        let has_chat = inputs
+            .items
+            .iter()
+            .any(|item| item.kind == cm_remote::live::LiveItemKind::Chat);
+        self.reread_at = has_chat.then(|| now + REREAD_EVERY);
     }
 
     /// The next submission's number: always above the last, and the time in milliseconds when
