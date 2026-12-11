@@ -24,9 +24,14 @@
   stroke-width: 1.85;
 }
 
-/* Grows to hold the count, so a glance at the toolbar says work is going on. */
+/*
+ * Grows to hold the count, so a glance at the toolbar says work is going on: a capsule of the
+ * same height as the bar's other counts and the switch's thumb.
+ */
 .button[data-running] {
-  padding: 0 7px;
+  height: var(--control-small);
+  padding: 0 9px;
+  border-radius: var(--radius-control);
   color: var(--color-text-secondary);
   background: var(--cc-segment-track);
   animation: arrive var(--duration-short) var(--ease);
