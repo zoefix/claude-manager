@@ -295,4 +295,37 @@ describe('a task’s live transcript', () => {
     expect(line).toHaveAttribute('aria-expanded', 'true');
     expect(screen.getByText('Write tests')).toBeVisible();
   });
+
+  it.each(['done', 'stopped', 'asking'] as const)(
+    'leaves the plan out once the task is %s with steps left',
+    async (ended) => {
+      let setState: (state: CrewTask['state']) => void = () => {};
+      function Switchable() {
+        const [state, set] = useState<CrewTask['state']>('working');
+        setState = set;
+        return (
+          <Harness
+            task={{ ...TASK_VIEW, state }}
+            initial={events([
+              {
+                kind: 'todos',
+                items: [
+                  { content: 'Read the form', status: 'in_progress' },
+                  { content: 'Write tests', status: 'pending' },
+                ],
+              },
+              { kind: 'text', text: 'Working on it.' },
+            ])}
+          />
+        );
+      }
+      const underWay = () => screen.queryAllByRole('img', { name: '進行中', hidden: true });
+      renderWithProviders(<Switchable />);
+      expect(await screen.findByRole('button', { name: /計畫 0\/2/ })).toBeVisible();
+      expect(underWay()).toHaveLength(1);
+      act(() => setState(ended));
+      expect(screen.queryByRole('region', { name: '計畫' })).toBeNull();
+      expect(underWay()).toEqual([]);
+    },
+  );
 });
