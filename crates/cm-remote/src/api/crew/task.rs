@@ -6,13 +6,13 @@ use std::fmt;
 use cm_chat_proto::{ChatRef, Timestamp};
 use serde::{Deserialize, Serialize};
 
-use super::board::{CrewTaskBoard, CrewVerification};
 use super::command::CrewCommandText;
 use super::goal::CrewWiderFolder;
 use super::inbox::CrewPassedOn;
 use super::review::CrewReportCard;
 use super::runs::CrewRunsWith;
 use super::task_notes::{CrewQuestionKind, CrewStopCause, CrewTaskNotes};
+use super::verify::{CrewTaskBoard, CrewVerification};
 use super::waits::{CrewCondition, CrewWatch};
 use super::words::{
     CrewActivityKind, CrewActor, CrewClosedHow, CrewHistoryKind, CrewNext, CrewOutcome,

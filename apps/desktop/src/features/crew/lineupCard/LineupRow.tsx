@@ -63,7 +63,8 @@ export function LineupRow({
         <div className={styles.text}>
           <span className={styles.name}>
             <span className={styles.nameText}>{member.name}</span>
-            {verifiesAfter(member, before) && <VerifierMark />}
+            {verifiesAfter(member, before) &&
+              member.name.trim() !== t('crew.verify.card.mark').trim() && <VerifierMark />}
             {before && <span className={styles.change}>{t('crewLineup.lineup.change')}</span>}
           </span>
           {card.reason && (

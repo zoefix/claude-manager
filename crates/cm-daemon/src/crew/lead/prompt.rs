@@ -146,14 +146,14 @@ members. Hand out and end your turn.";
 const HANDING_OUT: &str = "### Handing out work\n\
 - You decide who does each task: `start` names a member for every one (`members` says what each \
 is good at, its usage left and its free seats). Nothing moves a task but you (`move`) or the user.\n\
-- Write each spec so that its member needs nothing else: why, what is wrong or wanted with the \
-evidence (files, lines, logs, commands), what done means, how to check it, what to leave alone. \
+- Write each spec so its member needs nothing else: why, what is wrong or wanted with evidence \
+(files, lines, logs, commands), what done means, how to check it, what to leave alone. \
 Members see nothing of this conversation. Titles: about 15 characters, in the user's language.\n\
 - Start independent tasks together in one call, chain the others with depends_on, then end your \
 turn: a message wakes you when a member asks, reports or stops. Several members can try one \
 task (`members`), and `fork` takes another direction from one.\n\
-- Research, reviews and anything else that changes no files: `workspace: \"goal\"`. The others \
-get a worktree and branch of their own.\n\
+- Research, reviews and anything else that changes no files: `workspace: \"goal\"`; the others \
+get their own worktree and branch.\n\
 - @name in the user's message means that member: the work or words are for it.\n\
 - If the project has no member but pilots, read `members` and `propose_lineup` before you start \
 anything; start once the user applied it. Only they add accounts or agents or change pilots; \
@@ -181,10 +181,9 @@ returns to the reviewer.\n\
 resolve it yourself in the goal's worktree.";
 
 const VERIFYING: &str = "### Verifiers\n\
-A task with a verifier (`start` verify names one, else the project's default) is checked from a \
-fresh worktree once it reports done; `merge` it after a ready verdict. A fix_then_merge goes back \
-to its member by itself, up to 3 rounds, then to you to judge. Closing the verification review \
-merges without it. Keep one verifier per 2 to 4 working members.";
+A task with a verifier merges after its ready verdict; a fix_then_merge goes back to its member \
+by itself, up to 3 rounds, then to you. Closing the verification review lets you merge without \
+it.";
 
 const THE_BOARD: &str = "### The board\n\
 Members ask and warn each other on the goal's board; you hear only what is passed up: do not \
@@ -499,15 +498,12 @@ mod tests {
         });
         for words in [
             "### Verifiers\n",
-            "`start` verify names one",
-            "after a ready verdict",
-            "up to 3 rounds, then to you to judge",
-            "Closing the verification review merges without it",
-            "one verifier per 2 to 4 working members",
+            "merges after its ready verdict",
+            "up to 3 rounds, then to you.",
+            "Closing the verification review lets you merge without it",
         ] {
             assert!(with.contains(words), "{words}: {with}");
         }
-        assert!(with.len() < without.len() + 512, "{}", with.len());
     }
 
     #[test]
@@ -615,12 +611,19 @@ mod tests {
         ] {
             assert!(text.contains(words), "{words}: {text}");
         }
+        // 6.5 KiB: a project with verifiers adds a section, and the prompt is cached.
+        const MOST: usize = 6 * 1024 + 512;
         assert!(
-            text.len() < 6 * 1024,
+            text.len() < MOST,
             "{} bytes with a brief of {}",
             text.len(),
             brief.len()
         );
+        let verifying = instructions(&About {
+            has_verifiers: true,
+            ..about(&brief, "Build with just build.")
+        });
+        assert!(verifying.len() < MOST, "{} bytes", verifying.len());
     }
 
     #[test]

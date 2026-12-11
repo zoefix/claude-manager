@@ -170,3 +170,45 @@ async fn words_to_a_goal_with_pictures_are_the_same_words_sent_again() {
     let again = recalled(&crews, &say(json!(["i1"]))).await;
     assert!(matches!(again, Ok(ApiResponse::SendCrewGoal(_))));
 }
+
+#[tokio::test]
+async fn a_board_post_sent_again_is_made_once() {
+    let (fixture, crews) = crews().await;
+    let sight = Sight {
+        crew2: true,
+        crew3: true,
+        crew4: true,
+    };
+    let post = ApiRequest::PostCrewBoard(cm_remote::api::PostCrewBoard {
+        key: "k1".into(),
+        goal: fixture.goal.clone(),
+        thread: None,
+        kind: cm_remote::api::CrewPostKind::Question,
+        to: Vec::new(),
+        is_to_lead: true,
+        is_to_all: false,
+        paths: Vec::new(),
+        text: "Which port?".into(),
+    });
+    let keyed = keyed(&post).expect("a key");
+    let method = post.method();
+    assert!(keyed.recall(&crews, PHONE, method, sight).await.is_none());
+    let response = act::carry_out(&crews, post.clone(), sight)
+        .await
+        .expect("posted");
+    keyed.keep(&crews, PHONE, method, &response).await;
+    let ApiResponse::PostCrewBoard(posted) = response else {
+        panic!("a thread");
+    };
+    let again = keyed.recall(&crews, PHONE, method, sight).await;
+    let Some(Ok(ApiResponse::PostCrewBoard(again))) = again else {
+        panic!("the thread again");
+    };
+    assert_eq!((again.id, again.posts.len()), (posted.id, 1));
+    let page = fixture
+        .crew
+        .board_page(&fixture.goal, cm_proto::CrewBoardFilter::default(), None)
+        .await
+        .expect("a page");
+    assert_eq!(page.threads.len(), 1);
+}

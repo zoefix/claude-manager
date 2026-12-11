@@ -15,6 +15,7 @@ mod leftovers;
 mod mark;
 mod merge;
 mod moving;
+mod pin;
 mod place;
 mod plain;
 mod remove;
@@ -83,6 +84,8 @@ pub(super) struct TaskGit {
     pub(super) from: Option<String>,
     /// Closed or handed in: its work may be on the goal's or the work branch already.
     pub(super) is_finished: bool,
+    /// It reviews another's work: what it changes is counted from where it starts.
+    pub(super) is_review: bool,
 }
 
 impl TaskGit {
@@ -98,6 +101,7 @@ impl TaskGit {
             worktree: task.worktree.clone(),
             from,
             is_finished: task.state == CrewTaskState::Closed || super::handin::is_pending(task),
+            is_review: task.review.is_some(),
         }
     }
 }
@@ -242,6 +246,14 @@ pub(super) trait Repos: Trees + Send + Sync {
     /// A mark of where the task's worktree stands, its commit and what is not committed: another
     /// one means it changed. `None` without a worktree; no Linux is started for it.
     fn mark(&self, goal: GoalGit, task: TaskGit) -> BoxFuture<'_, Result<Option<String>, String>>;
+    /// Puts the task's worktree at `commit`, what it holds of its own dropped: a verifier's,
+    /// as a round starts. Nothing while it has none.
+    fn pin(
+        &self,
+        goal: GoalGit,
+        task: TaskGit,
+        commit: String,
+    ) -> BoxFuture<'_, Result<(), String>>;
     fn land(&self, goal: GoalGit) -> BoxFuture<'_, Result<Landed, String>>;
     /// Who commits in `worktree` as `worker`, when git there does not know: for its program.
     fn identity(

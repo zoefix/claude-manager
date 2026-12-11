@@ -28,15 +28,17 @@ impl Crew {
         let Some(author) = self.verified_by(review) else {
             return;
         };
-        let is_waited_for = self
+        // A verifier that comes back after 駕駛員 was left to judge still has its say.
+        let looked_at = self
             .state()
             .tasks
             .get(&author)
             .and_then(|task| task.verification.as_ref())
-            .is_some_and(super::Verify::holds_merge);
-        if !is_waited_for {
+            .filter(|verify| verify.holds_merge() || verify.state == CrewVerifyState::WithLead)
+            .map(|verify| verify.commit.clone());
+        let Some(looked_at) = looked_at else {
             return;
-        }
+        };
         let reported = {
             let state = self.state();
             state.tasks.get(review).map(|task| {
@@ -49,12 +51,50 @@ impl Crew {
         };
         let verdict = card.as_ref().and_then(|card| card.verdict);
         let comments = card.map(|card| card.comments).unwrap_or_default();
+        if verdict.is_some() && !self.is_still(&author, looked_at.as_deref()).await {
+            return;
+        }
         match verdict {
             Some(CrewVerdict::Ready) => self.verify_passed(&author, review).await,
             Some(CrewVerdict::FixThenMerge) => {
                 self.verify_sent_back(&author, review, &comments).await;
             }
             None => self.verify_to_lead(&author).await,
+        }
+    }
+
+    /// Whether the author's work is still the commit its verifier looked at. When it is not,
+    /// the verdict goes for nothing: the review looks again once the author is done, and 駕駛員
+    /// judges a work git cannot read.
+    async fn is_still(self: &Arc<Self>, author: &str, looked_at: Option<&str>) -> bool {
+        let Some(task) = self.state().tasks.get(author).cloned() else {
+            return false;
+        };
+        match self.tip_of(&task).await {
+            Ok(Some(tip)) if Some(tip.as_str()) == looked_at => true,
+            Ok(_) => {
+                let text =
+                    "its work changed after the commit its verifier looked at: it looks again";
+                self.note(
+                    author,
+                    cm_proto::CrewEventKind::Note,
+                    None,
+                    Some(text.to_owned()),
+                )
+                .await;
+                self.set_verify(author, |verify| verify.state = CrewVerifyState::Pending)
+                    .await;
+                self.verify_later(author);
+                false
+            }
+            Err(problem) => {
+                tracing::info!(task = author, "a verified task's work could not be read");
+                let text = format!("its work could not be read to take its verdict: {problem}");
+                self.note(author, cm_proto::CrewEventKind::Note, None, Some(text))
+                    .await;
+                self.verify_to_lead(author).await;
+                false
+            }
         }
     }
 
@@ -65,11 +105,11 @@ impl Crew {
         })
         .await;
         self.tell_verify(author, VerifyStep::Passed).await;
-        // Nothing comes back to it any more.
+        // Nothing comes back to it any more; its branch holds nothing of its own.
         let (crew, review) = (Arc::clone(self), review.to_owned());
         self.spawn(async move {
             let closed = crew
-                .close_task_by(&review, CrewClosedHow::Accepted, false, By::Lead)
+                .close_task_by(&review, CrewClosedHow::Discarded, false, By::Lead)
                 .await;
             if let Err(error) = closed {
                 tracing::info!(task = review, code = %error.code, "a passed verification stays open");
@@ -122,15 +162,6 @@ impl Crew {
         })
         .await;
         self.tell_verify(author, VerifyStep::SentBack).await;
-    }
-
-    pub(super) async fn verify_to_lead(&self, author: &str) {
-        self.set_verify(author, |verify| {
-            verify.state = CrewVerifyState::WithLead;
-            verify.since = Some(Timestamp::now());
-        })
-        .await;
-        self.tell_verify(author, VerifyStep::ToLead).await;
     }
 }
 

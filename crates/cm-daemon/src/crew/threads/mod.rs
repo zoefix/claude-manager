@@ -40,7 +40,7 @@ mod view;
 use std::sync::Arc;
 
 pub(in crate::crew) use self::held::Held;
-pub(in crate::crew) use self::text::DIGEST_HEADER;
+pub(in crate::crew) use self::text::{DIGEST_HEADER, for_lines as digest_for_lines};
 pub(crate) use self::types::*;
 
 use cm_proto::{ApiError, CrewBoard, CrewBoardFilter, CrewPost, CrewSettleTo, CrewThread};

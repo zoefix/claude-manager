@@ -541,6 +541,8 @@ mod tests {
             .map(|note| note["reason"].clone())
             .collect();
         reasons.push(notes["goesOn"].clone());
+        // A merge refused while its verifier has not given its verdict: phones word it by it.
+        reasons.push(notes["verifying"].clone());
         for reason in reasons {
             let reason = reason.as_str().unwrap();
             assert_eq!(places().plain(reason, 2048), reason);

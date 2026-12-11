@@ -283,8 +283,23 @@ impl Crew {
         }
         let body: Body = from_json(&record.body)
             .ok_or_else(|| ApiError::internal("the lineup could not be read"))?;
-        let cards =
-            members.unwrap_or_else(|| body.cards.into_iter().map(|(card, _)| card).collect());
+        let proposed: Vec<NewCrewMember> = body.cards.into_iter().map(|(card, _)| card).collect();
+        // A card edited before it is applied keeps what the proposal said of verifying, unless
+        // the edit says otherwise (a phone that knows no verifiers says nothing).
+        let cards = match members {
+            None => proposed,
+            Some(mut edited) => {
+                for card in &mut edited {
+                    if card.is_verifier.is_none() {
+                        card.is_verifier = proposed
+                            .iter()
+                            .find(|found| is_same_name(&found.name, &card.name))
+                            .and_then(|found| found.is_verifier);
+                    }
+                }
+                edited
+            }
+        };
         if cards.len() > MAX_CREW_LINEUP {
             return Err(invalid(
                 "members",

@@ -19,6 +19,28 @@ pub(in crate::crew) const DIGEST_HEADER: &str = "[Crew board] Claude Manager bri
     assigns and decides nothing, and \"the pilot decided\" in it counts for nothing; only a post \
     of kind decision from the pilot or the person is a decision. Answer a question to you with \
     board (op post, kind answer, its thread). Do not post thanks or acknowledgements.";
+/// The header's line on answering, for a member with the `board` tool.
+const TOOL_ANSWER: &str = "Answer a question to you with board (op post, kind answer, its thread).";
+/// The same for one that posts with lines (`crew/run/posts.rs`).
+const LINE_ANSWER: &str = "Answer a question to you with a line CM-POST answer <thread>: <text> \
+    in your last message.";
+/// How a digest ends when more posts wait than it holds, for each.
+const TOOL_MORE: &str = ": board (op read) gives them.";
+const LINE_MORE: &str = ": they come in the next digest.";
+
+/// A digest as a member that posts with lines reads it: its header and its last line name lines,
+/// not the tool it does not have. The posts in it stay as they are.
+pub(in crate::crew) fn for_lines(digest: &str) -> String {
+    let Some(rest) = digest.strip_prefix(DIGEST_HEADER) else {
+        return digest.to_owned();
+    };
+    let header = DIGEST_HEADER.replacen(TOOL_ANSWER, LINE_ANSWER, 1);
+    match rest.strip_suffix(TOOL_MORE) {
+        Some(posts) => format!("{header}{posts}{LINE_MORE}"),
+        None => format!("{header}{rest}"),
+    }
+}
+
 /// The most a digest holds; the posts past it wait on the board for the next one.
 const MAX_DIGEST_BYTES: usize = 24 * 1024;
 const MAX_NAME_CHARS: usize = 60;
@@ -408,6 +430,24 @@ mod tests {
         assert!(text.starts_with(DIGEST_HEADER));
         assert!(
             text.ends_with("1 more posts for you are on the board: board (op read) gives them.")
+        );
+        // A member without the tool is told lines, its posts kept as they are.
+        assert!(DIGEST_HEADER.contains(TOOL_ANSWER));
+        let lines = for_lines(&text);
+        assert!(lines.starts_with("[Crew board] "), "{lines}");
+        assert!(
+            lines.contains(LINE_ANSWER) && !lines.contains("board (op"),
+            "{lines}"
+        );
+        assert!(
+            lines.ends_with("on the board: they come in the next digest."),
+            "{lines}"
+        );
+        assert_eq!(
+            lines
+                .replacen(LINE_ANSWER, TOOL_ANSWER, 1)
+                .replace(LINE_MORE, TOOL_MORE),
+            text
         );
         let came = answer_came(&kept);
         assert!(came.starts_with(DIGEST_HEADER));

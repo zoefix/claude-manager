@@ -35,8 +35,9 @@ fn refused<T: PhoneRequest + std::fmt::Debug>(body: Value) -> ApiError {
 }
 
 fn post(extra: Value) -> Value {
-    let mut body =
-        json!({ "goal": GOAL, "kind": "question", "to": [TASK], "text": "誰在改 auth？" });
+    let mut body = json!({
+        "key": "k1", "goal": GOAL, "kind": "question", "to": [TASK], "text": "誰在改 auth？",
+    });
     body.as_object_mut()
         .unwrap()
         .extend(extra.as_object().unwrap().clone());
@@ -162,6 +163,10 @@ fn the_person_asks_answers_warns_and_decides_and_nothing_else() {
     assert_eq!(
         refused::<PostCrewBoard>(post(json!({ "to": named }))),
         invalid("to")
+    );
+    assert_eq!(
+        refused::<PostCrewBoard>(post(json!({ "key": "" }))),
+        invalid("key")
     );
     // No merge, approval or assignment rides along.
     assert!(read::<PostCrewBoard>(&post(json!({ "merge": true })), &granted).is_err());

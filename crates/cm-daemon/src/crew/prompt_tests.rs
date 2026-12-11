@@ -375,3 +375,71 @@ async fn a_resume_after_a_restart_says_nothing_where_the_board_has_nothing() {
     });
     assert_eq!(fixture.crew.board_brief(&task).await, None);
 }
+
+#[test]
+fn only_a_member_without_the_board_tool_is_taught_post_lines() {
+    let mut task = task("taaaaa");
+    let header = super::super::threads::DIGEST_HEADER;
+    task.live.unread.push(Unread {
+        id: "b1".into(),
+        from: CrewSpeaker::Member,
+        text: format!("{header}\n\n<<<post p1-x kind=warning>>>\nAPI changed\n<<<end p1-x>>>"),
+        has_images: false,
+        stage: Stage::InPrompt,
+        board: Some(super::super::board::BoardMark::default()),
+    });
+    let placed = placed(Some("cm/front-taaaaa"));
+    let about = |is_agent, program| About {
+        task: &task,
+        card: None,
+        placed: &placed,
+        is_agent,
+        program,
+        is_again: false,
+        member_commands: &[],
+        member_read_folders: &[],
+        language: Language::En,
+        board: CrewBoardMode::On,
+    };
+    let tool = instructions(&about(true, Some(HostAgentKind::Codex)));
+    assert!(
+        !tool.contains("CM-POST") && tool.contains("(the tool board)"),
+        "{tool}"
+    );
+    assert!(first(&about(true, Some(HostAgentKind::Codex)), "Do it.", None).contains(header));
+    for program in [
+        HostAgentKind::Gemini,
+        HostAgentKind::Antigravity,
+        HostAgentKind::Custom,
+        HostAgentKind::Cli,
+    ] {
+        let lines = instructions(&about(true, Some(program)));
+        for words in [
+            "You have no board tool: post with lines in your last message, at most 2 a turn",
+            "\nCM-POST warning src/api/users.rs @t00002: users.rs now takes",
+            "\nCM-POST answer h1a2b3c4: ",
+            "\nCM-POST question: Which port",
+            "thread= in a digest's post line",
+            "Who decides, first to last",
+        ] {
+            assert!(lines.contains(words), "{program:?} {words}: {lines}");
+        }
+        // No tool to post or claim with.
+        assert!(!lines.contains("the tool board") && !lines.contains("claim on the board"));
+        assert!(lines.len() <= tool.len() + 400, "{} bytes", lines.len());
+        let given = first(&about(true, Some(program)), "Do it.", None);
+        assert!(
+            given.contains("with a line CM-POST answer <thread>"),
+            "{given}"
+        );
+        assert!(given.contains("API changed") && !given.contains("with board (op post"));
+    }
+    // An account, or one whose program is not known yet, has the tool.
+    assert!(!instructions(&about(false, Some(HostAgentKind::Gemini))).contains("CM-POST"));
+    assert!(!instructions(&about(true, None)).contains("CM-POST"));
+    let off = instructions(&About {
+        board: CrewBoardMode::Off,
+        ..about(true, Some(HostAgentKind::Gemini))
+    });
+    assert!(!off.contains("CM-POST"), "{off}");
+}

@@ -41,9 +41,12 @@ it('shows a verifier’s evidence on request, and sends back only what it has ev
   expect(evidence).toHaveAttribute('aria-expanded', 'true');
   expect(within(view).getByText(/lockout_survives_a_clock_change \.\.\. FAILED/)).toBeVisible();
   const unproven = within(view).getByText('未證實');
-  expect(unproven).toHaveAttribute('title', '驗證員沒有附證據：不會自動退回給作者');
+  expect(unproven).toHaveAttribute('title', '驗證員沒有附證據，這則不能退回給作者');
   expect(within(view).getByRole('checkbox', { name: '選第 1 則意見' })).toBeChecked();
-  expect(within(view).getByRole('checkbox', { name: '選第 2 則意見' })).not.toBeChecked();
+  // The daemon sends back no comment without evidence: it cannot be picked.
+  const second = within(view).getByRole('checkbox', { name: '選第 2 則意見' });
+  expect(second).not.toBeChecked();
+  expect(second).toBeDisabled();
   await user.click(within(view).getByRole('button', { name: '退回給作者（1）' }));
   expect(call).toHaveBeenCalledWith('crew.sendBack', { task: 'th0012', comments: [0] });
   expect(await screen.findByText('已退回給後端')).toBeInTheDocument();

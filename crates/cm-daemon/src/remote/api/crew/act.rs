@@ -204,7 +204,7 @@ async fn member(view: &View, request: ApiRequest) -> Result<ApiResponse, ApiErro
     let crew = &view.crew;
     match request {
         ApiRequest::AddCrewMember(add) => {
-            let member = new_member(add.member).ok_or_else(unexpected)?;
+            let member = new_member(add.member, view.crew4).ok_or_else(unexpected)?;
             let add = local::AddCrewMember {
                 project: add.project,
                 member,
@@ -213,7 +213,7 @@ async fn member(view: &View, request: ApiRequest) -> Result<ApiResponse, ApiErro
             Ok(ApiResponse::AddCrewMember(view.project(&project)))
         }
         ApiRequest::UpdateCrewMember(update) => {
-            let mut member = new_member(update.member).ok_or_else(unexpected)?;
+            let mut member = new_member(update.member, view.crew4).ok_or_else(unexpected)?;
             let kept = note_of(view, &update.project, &update.id);
             member.note = member
                 .note
@@ -361,7 +361,7 @@ async fn project(
                 Some(cards) => Some(
                     cards
                         .into_iter()
-                        .map(|card| new_member(card).ok_or_else(unexpected))
+                        .map(|card| new_member(card, view.crew4).ok_or_else(unexpected))
                         .collect::<Result<Vec<_>, _>>()?,
                 ),
             };

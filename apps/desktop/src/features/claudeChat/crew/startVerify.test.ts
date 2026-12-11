@@ -22,11 +22,10 @@ function start(input: unknown, output?: unknown): ToolItem {
 }
 
 describe('who verifies a started task', () => {
-  it('is the card 駕駛員 named, for one task or the whole call, until the answer says', () => {
+  it('is the card 駕駛員 named for each task, until the answer says', () => {
     const asked = start({
-      verify: '測試',
       tasks: [
-        { title: '登入頁', member: '前端' },
+        { title: '登入頁', member: '前端', verify: '測試' },
         { title: '權杖', member: '後端', verify: false },
       ],
     });
@@ -71,11 +70,12 @@ describe('who verifies a started task', () => {
           { title: '權杖', verify: by },
         ],
         t,
+        true,
       ),
     ).toEqual(['驗證：測試']);
-    expect(startVerifyLines([{ title: '登入頁', verify: { ...by, isDefault: true } }], t)).toEqual([
-      '驗證：測試（專案預設）',
-    ]);
+    expect(
+      startVerifyLines([{ title: '登入頁', verify: { ...by, isDefault: true } }], t, true),
+    ).toEqual(['驗證：測試（專案預設）']);
     expect(
       startVerifyLines(
         [
@@ -84,11 +84,25 @@ describe('who verifies a started task', () => {
           { title: '文件', verify: null },
         ],
         t,
+        true,
       ),
     ).toEqual(['「登入頁」由「測試」驗證', '「『舊』程式」不驗證：它沒有自己的分支']);
     expect(
-      startVerifyLines([{ title: '登入頁', verify: { kind: 'none', reason: null } }], t),
+      startVerifyLines([{ title: '登入頁', verify: { kind: 'none', reason: null } }], t, true),
     ).toEqual(['不驗證']);
-    expect(startVerifyLines([{ title: '登入頁', verify: null }], t)).toEqual([]);
+    expect(startVerifyLines([{ title: '登入頁', verify: null }], t, true)).toEqual([]);
+  });
+
+  it('says nothing of nobody named where the project has no verifier cards', () => {
+    const unnamed = { kind: 'none', reason: 'no_verifier' } as const;
+    expect(startVerifyLines([{ title: '登入頁', verify: unnamed }], t, false)).toEqual([]);
+    expect(startVerifyLines([{ title: '登入頁', verify: unnamed }], t, true)).toEqual([
+      '不驗證：沒有點名，也沒有預設驗證員',
+    ]);
+    // 駕駛員 declining is said either way.
+    const declined = { kind: 'none', reason: 'declined' } as const;
+    expect(startVerifyLines([{ title: '登入頁', verify: declined }], t, false)).toEqual([
+      '不驗證：駕駛員指定不驗',
+    ]);
   });
 });

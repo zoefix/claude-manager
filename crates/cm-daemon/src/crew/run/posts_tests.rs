@@ -60,7 +60,7 @@ async fn noted(fixture: &Fixture, task: &str) -> Vec<String> {
     history
         .into_iter()
         .filter_map(|entry| entry.text)
-        .filter(|text| text.starts_with("CM-POST line not posted"))
+        .filter(|text| text.contains("not posted:"))
         .collect()
 }
 
@@ -186,4 +186,62 @@ async fn a_question_in_words_goes_to_the_pilot() {
     assert_eq!(question.text, "Which port does the API use?");
     assert_eq!(question.to, CrewQuestionTo::Lead);
     assert!(posts(&fixture).await.is_empty(), "no board post");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_question_held_back_leaves_room_for_two_warnings() {
+    let fixture = fixture().await;
+    let (task, run, other) = written(&fixture).await;
+    run.turn_ended(&format!(
+        "CM-POST question: Which port?\nCM-POST warning @{other}: one\n\
+         CM-POST warning @{other}: two\nCM-REPORT: succeeded\nDone."
+    ))
+    .await;
+    fixture.until(&task, CrewTaskState::Done).await;
+    let mut texts: Vec<String> = posts(&fixture)
+        .await
+        .into_iter()
+        .map(|post| post.text)
+        .collect();
+    texts.sort();
+    assert_eq!(texts, ["one", "two"]);
+    let notes = noted(&fixture, &task).await;
+    assert_eq!(notes.len(), 1, "{notes:?}");
+    assert!(
+        notes[0].starts_with("1 CM-POST line not posted: "),
+        "{notes:?}"
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_cm_ask_line_is_asked_before_a_question_post() {
+    let fixture = fixture().await;
+    let (task, run, _) = written(&fixture).await;
+    run.turn_ended("CM-POST question: Which port?\nCM-ASK: Which database?")
+        .await;
+    let view = fixture.until(&task, CrewTaskState::Asking).await;
+    assert_eq!(view.question.unwrap().text, "Which database?");
+    let notes = noted(&fixture, &task).await;
+    assert!(
+        notes.iter().any(|note| note.contains("CM-ASK")),
+        "{notes:?}"
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn lines_held_back_for_one_reason_are_noted_once() {
+    let fixture = fixture().await;
+    let (task, run, _) = written(&fixture).await;
+    run.turn_ended(
+        "CM-POST note: one\nCM-POST note: two\nCM-POST note: three\nCM-REPORT: succeeded\n\
+         Done.",
+    )
+    .await;
+    fixture.until(&task, CrewTaskState::Done).await;
+    let notes = noted(&fixture, &task).await;
+    assert_eq!(notes.len(), 1, "{notes:?}");
+    assert!(
+        notes[0].starts_with("3 CM-POST lines not posted: "),
+        "{notes:?}"
+    );
 }

@@ -6,8 +6,9 @@ use std::sync::Arc;
 
 use cm_proto as local;
 use cm_remote::api::limits::{
-    CREW_COMMENT_BYTES, CREW_LINE_BYTES, MAX_CREW_AGENTS, MAX_CREW_DIGEST_ENTRIES, MAX_CREW_INBOX,
-    MAX_CREW_JOBS, MAX_CREW_REVIEW_COMMENTS, MAX_CREW_WATCHES, MAX_CREW_WORKTREES,
+    CREW_COMMENT_BYTES, CREW_COMMENT_EVIDENCE_BYTES, CREW_LINE_BYTES, MAX_CREW_AGENTS,
+    MAX_CREW_DIGEST_ENTRIES, MAX_CREW_INBOX, MAX_CREW_JOBS, MAX_CREW_REVIEW_COMMENTS,
+    MAX_CREW_WATCHES, MAX_CREW_WORKTREES,
 };
 use cm_remote::api::{
     ApiError, ApiRequest, ApiResponse, CrewAgents, CrewDigest, CrewInbox, CrewJobs,
@@ -18,6 +19,7 @@ use serde::Serialize;
 use super::errors::to_phone;
 use super::fit;
 use crate::remote::crew::Crews;
+use crate::remote::crew::view::text::Places;
 use crate::remote::crew::view::{Sight, View, words};
 
 /// The answer to a read the second phone version added; `None` for any other request.
@@ -202,6 +204,33 @@ async fn digest(
     }))
 }
 
+/// One comment of a review; what `crew4` added only for a phone given it.
+fn shown_comment(
+    index: usize,
+    file: String,
+    comment: &local::CrewReviewComment,
+    places: &Places,
+    crew4: bool,
+) -> CrewReviewComment {
+    CrewReviewComment {
+        index: u32::try_from(index).unwrap_or(u32::MAX),
+        file,
+        line: comment.line,
+        text: places.text(&comment.text, CREW_COMMENT_BYTES),
+        test: comment
+            .test
+            .as_deref()
+            .map(|test| places.line(test, CREW_LINE_BYTES)),
+        // A command's output, as a tool's reads: no secret's line.
+        evidence: comment
+            .evidence
+            .as_deref()
+            .filter(|_| crew4)
+            .map(|evidence| places.said_text(evidence, CREW_COMMENT_EVIDENCE_BYTES)),
+        is_unproven: crew4 && comment.is_unproven,
+    }
+}
+
 #[derive(Clone)]
 enum Entry {
     Task(usize, Box<cm_remote::api::CrewDigestEntry>),
@@ -226,19 +255,13 @@ async fn comments(
         .flat_map(|card| card.comments.iter())
         .take(MAX_CREW_REVIEW_COMMENTS)
         .enumerate()
-        .map(|(index, comment)| CrewReviewComment {
-            index: u32::try_from(index).unwrap_or(u32::MAX),
-            file: view.relative(
+        .map(|(index, comment)| {
+            let file = view.relative(
                 &detail.task.project,
                 detail.task.worktree.as_deref(),
                 &comment.file,
-            ),
-            line: comment.line,
-            text: places.text(&comment.text, CREW_COMMENT_BYTES),
-            test: comment
-                .test
-                .as_deref()
-                .map(|test| places.line(test, CREW_LINE_BYTES)),
+            );
+            shown_comment(index, file, comment, &places, view.crew4)
         })
         .collect();
     let at = start(after, shown.len())?;
@@ -350,4 +373,26 @@ async fn agents(
         shown.agents.pop();
     }
     Ok(shown)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_a_crew4_phone_reads_a_comments_evidence_and_that_it_is_unproven() {
+        let comment: local::CrewReviewComment = serde_json::from_value(serde_json::json!({
+            "file": "src/a.rs", "line": 3, "text": "The token never expires",
+            "evidence": "cargo test auth\nexport API_KEY=abc123KEY-SECRET\nFAILED",
+            "isUnproven": true,
+        }))
+        .expect("a comment");
+        let places = Places::default();
+        let older = shown_comment(0, "src/a.rs".into(), &comment, &places, false);
+        assert_eq!((older.evidence, older.is_unproven), (None, false));
+        let shown = shown_comment(0, "src/a.rs".into(), &comment, &places, true);
+        assert!(shown.is_unproven);
+        let evidence = shown.evidence.expect("evidence").text;
+        assert_eq!(evidence, "cargo test auth\n…\nFAILED");
+    }
 }

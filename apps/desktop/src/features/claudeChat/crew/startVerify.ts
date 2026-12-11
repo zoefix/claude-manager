@@ -1,6 +1,6 @@
-// Who verifies a task 駕駛員 starts (docs/crew-board.md〈驗證員〉): the card it named in `verify`,
-// the project's default, or none and why, as `start` asked and answered. PROVISIONAL: the answer
-// is read as a task's `verification` (cm-proto's `CrewVerification`) until the daemon's is known.
+// Who verifies a task 駕駛員 starts (docs/crew-board.md〈驗證員〉): the card it named in its
+// `verify`, the project's default, or none and why, as `start` asked and as each task's row of
+// its answer says in `verification` (cm-proto `CrewVerification`).
 import type { TFunction } from 'i18next';
 import type { VerifySkip } from '@/features/crew/verify/fields';
 import { nestQuotes, wrapperIn } from '@/lib/quotes';
@@ -47,18 +47,12 @@ function answered(value: unknown): StartVerify | null {
 }
 
 /**
- * Who verifies one task of a `start` call: what its answer says, else what was asked of it or
- * of the whole call; null where neither says.
+ * Who verifies one task of a `start` call: what its row of the answer says, else what was asked
+ * of it in its own `verify`; null where neither says.
  */
-export function startVerify(
-  fields: Fields | null,
-  call: Fields | null,
-  answer: Fields | undefined,
-): StartVerify | null {
+export function startVerify(fields: Fields | null, answer: Fields | undefined): StartVerify | null {
   return (
-    answered(answer?.verification ?? record(answer?.task)?.verification) ??
-    asked(fields?.verify) ??
-    asked(call?.verify)
+    answered(answer?.verification ?? record(answer?.task)?.verification) ?? asked(fields?.verify)
   );
 }
 
@@ -76,9 +70,13 @@ const reasonWords = (skip: VerifySkip, t: TFunction) => t(`crew.verify.none.${sk
 export function startVerifyLines(
   tasks: readonly { title: string; verify: StartVerify | null }[],
   t: TFunction,
+  hasVerifiers: boolean,
 ): string[] {
-  const told = tasks.filter(
-    (task): task is { title: string; verify: StartVerify } => task.verify !== null,
+  // Where no card verifies, that nobody named one is no news.
+  const isSaid = (verify: StartVerify | null): verify is StartVerify =>
+    verify !== null && (hasVerifiers || verify.kind !== 'none' || verify.reason !== 'no_verifier');
+  const told = tasks.filter((task): task is { title: string; verify: StartVerify } =>
+    isSaid(task.verify),
   );
   const [first] = told;
   if (!first) return [];

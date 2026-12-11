@@ -191,8 +191,12 @@ pub(super) fn avatar(avatar: &TeamRoleAvatar) -> phone::CrewAvatar {
     }
 }
 
-/// A card as a phone wrote it; `None` where strict reading already refused it.
-pub(crate) fn new_member(card: phone::NewCrewMember) -> Option<cm_proto::NewCrewMember> {
+/// A card as a phone wrote it; `None` where strict reading already refused it. Whether it
+/// verifies is read only from a phone given `crew4`.
+pub(crate) fn new_member(
+    card: phone::NewCrewMember,
+    crew4: bool,
+) -> Option<cm_proto::NewCrewMember> {
     let phone::NewCrewMember {
         name,
         worker: who,
@@ -206,7 +210,9 @@ pub(crate) fn new_member(card: phone::NewCrewMember) -> Option<cm_proto::NewCrew
         engine,
         spec_template,
         handbook_sections,
+        is_verifier,
     } = card;
+    let is_verifier = is_verifier.filter(|_| crew4);
     let avatar = match avatar {
         None => None,
         Some(phone::CrewAvatar::Icon { icon, color }) => Some(TeamRoleAvatar::Icon {
@@ -238,12 +244,16 @@ pub(crate) fn new_member(card: phone::NewCrewMember) -> Option<cm_proto::NewCrew
         // Absent: the card keeps its own.
         spec_template,
         handbook_sections,
-        is_verifier: None,
+        is_verifier,
     })
 }
 
-/// A card as a lineup says it.
-pub(super) fn draft(card: &cm_proto::NewCrewMember, places: &Places) -> phone::CrewMemberDraft {
+/// A card as a lineup says it; whether it verifies only to a phone given `crew4`.
+pub(super) fn draft(
+    card: &cm_proto::NewCrewMember,
+    places: &Places,
+    crew4: bool,
+) -> phone::CrewMemberDraft {
     let cm_proto::NewCrewMember {
         name,
         worker: who,
@@ -257,7 +267,7 @@ pub(super) fn draft(card: &cm_proto::NewCrewMember, places: &Places) -> phone::C
         engine,
         spec_template: _,
         handbook_sections: _,
-        is_verifier: _,
+        is_verifier,
     } = card;
     phone::CrewMemberDraft {
         name: name_of(name),
@@ -270,5 +280,6 @@ pub(super) fn draft(card: &cm_proto::NewCrewMember, places: &Places) -> phone::C
         seats: *seats,
         note: note.as_deref().map(|note| places.words(note)),
         engine: engine.map(words::engine),
+        is_verifier: is_verifier.filter(|_| crew4),
     }
 }

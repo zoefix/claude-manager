@@ -6,6 +6,7 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 
 use super::{Live, Task};
+use crate::crew::review::Verify;
 
 /// A value's name on the wire (`"working"`), for a column of its own.
 pub(in crate::crew) fn word<T: Serialize>(value: &T) -> String {
@@ -37,6 +38,10 @@ pub(in crate::crew) fn worker_of(key: &str) -> Option<TeamMemberRef> {
 impl Task {
     /// `None` for a row this version cannot read.
     pub(in crate::crew) fn from_record(record: CrewTaskRecord) -> Option<Self> {
+        let verification = record
+            .verification
+            .as_deref()
+            .map(|text| Verify::read(&record.id, text));
         Some(Self {
             worker: worker_of(&record.worker)?,
             state: from_word(&record.state)?,
@@ -78,7 +83,7 @@ impl Task {
             review: record.review.as_deref().and_then(from_json),
             standing: record.standing.as_deref().and_then(from_word),
             hand_in: record.hand_in.as_deref().and_then(from_json),
-            verification: record.verification.as_deref().and_then(from_json),
+            verification,
             live: Live::default(),
         })
     }

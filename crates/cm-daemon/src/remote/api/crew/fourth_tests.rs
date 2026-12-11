@@ -26,6 +26,7 @@ async fn viewing(crew4: bool) -> (Fixture, View) {
 
 fn asked(goal: &str, text: &str) -> ApiRequest {
     ApiRequest::PostCrewBoard(PostCrewBoard {
+        key: "k1".to_owned(),
         goal: goal.to_owned(),
         thread: None,
         kind: CrewPostKind::Question,
@@ -45,6 +46,7 @@ fn post(id: usize, bytes: usize) -> CrewPost {
         by: CrewPoster {
             kind: CrewPosterKind::Lead,
             task: None,
+            title: None,
             member: None,
             name: None,
         },

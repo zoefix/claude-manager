@@ -13,11 +13,16 @@ export function agentsOf(task: CrewTask): CrewAgents | undefined {
   return agents && agents.running + agents.done + agents.failed > 0 ? agents : undefined;
 }
 
+/** A timestamp as a time, so fractions of a second compare too. */
+const timeOf = (at: string) => Date.parse(at) || 0;
+
 /** Running ones first, as they started; then the ended ones, latest first. */
 export function inShowOrder(items: readonly CrewAgent[]): CrewAgent[] {
-  const running = items.filter((item) => item.state === 'running');
+  const running = items
+    .filter((item) => item.state === 'running')
+    .toSorted((a, b) => timeOf(a.started) - timeOf(b.started));
   const ended = items
     .filter((item) => item.state !== 'running')
-    .toSorted((a, b) => (b.ended ?? b.started).localeCompare(a.ended ?? a.started));
+    .toSorted((a, b) => timeOf(b.ended ?? b.started) - timeOf(a.ended ?? a.started));
   return [...running, ...ended];
 }

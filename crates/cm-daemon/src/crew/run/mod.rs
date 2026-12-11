@@ -144,6 +144,8 @@ impl Crew {
         let is_again = task.worktree.is_some();
         self.notice_handoffs(id).await;
         let placed = self.place(&task).await?;
+        // Where its turns start from, now that its worktree is there.
+        self.notice_start(id);
         self.share_with(&task, &placed.repository).await?;
         let token = self.grants.grant_task(id, &task.worker).ok_or(
             "this computer gave Claude Manager no randomness to secure the task's tools with",

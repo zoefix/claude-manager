@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use cm_proto::{
     CrewEventKind, CrewOutcome, CrewReview, CrewSpeaker, CrewStanding, CrewTaskState,
-    MAX_CREW_REVIEW_ROUNDS,
+    CrewVerifyState, MAX_CREW_REVIEW_ROUNDS,
 };
 
 use crate::crew::Crew;
@@ -101,10 +101,14 @@ impl Crew {
                         (Some(base), Some(branch)) => format!("git diff {base}...{branch}"),
                         _ => "its work".to_owned(),
                     };
-                    // Its verifier's rounds go once its run ended (`verify`).
+                    // Its verifier's rounds go once its run ended (`verify`), while they last;
+                    // after that its comments sent back by hand come back as any review's.
                     let verifier = task
                         .verification
                         .as_ref()
+                        .filter(|verify| {
+                            verify.holds_merge() || verify.state == CrewVerifyState::Pending
+                        })
                         .and_then(|verify| verify.review.clone());
                     let reviewers: Vec<(String, CrewReview)> = state
                         .tasks

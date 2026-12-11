@@ -88,8 +88,11 @@ export function TaskNotes({
   const { forkedFrom, review } = task;
   const verification = isOver ? undefined : task.verification;
   const isSkipped = verification?.state === 'skipped';
-  // A review says what it reviews already; that it is not verified in turn goes without saying.
-  const skip = isSkipped && !review ? verification : undefined;
+  // A review says what it reviews already; that it is not verified in turn goes without saying,
+  // as nobody's verifying does in a project with no verifier cards (as `start` says it too).
+  const hasVerifiers = project.members.some((member) => !member.isLead && member.isVerifier);
+  const isUnsaid = review !== undefined || (verification?.skip === 'no_verifier' && !hasVerifiers);
+  const skip = isSkipped && !isUnsaid ? verification : undefined;
   const verify = isSkipped ? undefined : verification;
   const isVerifyWarn = verify?.state === 'sent_back' || verify?.state === 'with_lead';
   // The verifier's review is said with who verifies it, not again among the reviews.

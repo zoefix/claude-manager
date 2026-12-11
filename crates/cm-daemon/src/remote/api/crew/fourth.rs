@@ -83,7 +83,13 @@ async fn board(view: &View, query: CrewBoardQuery) -> Result<CrewBoard, ApiError
         .board_page(&goal, filter, after.as_deref())
         .await
         .map_err(|error| to_phone(&error))?;
-    Ok(fit_page(view.board(&page)))
+    let posts = page
+        .threads
+        .iter()
+        .flat_map(|thread| &thread.posts)
+        .chain(&page.decisions);
+    let titles = view.titles(posts).await;
+    Ok(fit_page(view.board(&page, &titles)))
 }
 
 /// What the person opens: what was on its way to them in it is read.
@@ -94,12 +100,13 @@ async fn thread(view: &View, thread: &str) -> Result<CrewThread, ApiError> {
         .board_thread(thread)
         .await
         .map_err(|error| to_phone(&error))?;
-    Ok(shown_thread(view, &thread))
+    Ok(shown_thread(view, &thread).await)
 }
 
 async fn post_on(view: &View, post: PostCrewBoard) -> Result<CrewThread, ApiError> {
     given_crew4(view)?;
     let PostCrewBoard {
+        key: _,
         goal,
         thread,
         kind,
@@ -124,7 +131,7 @@ async fn post_on(view: &View, post: PostCrewBoard) -> Result<CrewThread, ApiErro
         })
         .await
         .map_err(|error| to_phone(&error))?;
-    Ok(shown_thread(view, &posted))
+    Ok(shown_thread(view, &posted).await)
 }
 
 async fn settle_thread(view: &View, settle: SettleCrewThread) -> Result<CrewThread, ApiError> {
@@ -137,7 +144,7 @@ async fn settle_thread(view: &View, settle: SettleCrewThread) -> Result<CrewThre
         .board_settle(None, &thread, to, text, Settler::Person)
         .await
         .map_err(|error| to_phone(&error))?;
-    Ok(shown_thread(view, &settled))
+    Ok(shown_thread(view, &settled).await)
 }
 
 async fn wake_task(view: &View, thread: &str) -> Result<CrewThread, ApiError> {
@@ -147,12 +154,13 @@ async fn wake_task(view: &View, thread: &str) -> Result<CrewThread, ApiError> {
         .board_wake(thread)
         .await
         .map_err(|error| to_phone(&error))?;
-    Ok(shown_thread(view, &woken))
+    Ok(shown_thread(view, &woken).await)
 }
 
-/// A thread as one answer or one change of the crew stream holds it.
-pub(super) fn shown_thread(view: &View, thread: &local::CrewThread) -> CrewThread {
-    fit_thread(view.thread(thread))
+/// A thread as one answer holds it.
+pub(super) async fn shown_thread(view: &View, thread: &local::CrewThread) -> CrewThread {
+    let titles = view.titles(&thread.posts).await;
+    fit_thread(view.thread(thread, &titles))
 }
 
 /// The oldest posts after the first go until it fits; `more` counts them.

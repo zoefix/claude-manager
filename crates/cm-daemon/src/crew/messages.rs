@@ -524,7 +524,11 @@ impl Crew {
             })
             .flatten();
         let Some((input, unread)) = found else { return };
-        let message = self.message_of(&unread).await;
+        let mut message = self.message_of(&unread).await;
+        // A member without the `board` tool is told to answer with lines.
+        if unread.board.is_some() && self.posts_with_lines(id) {
+            message.text = super::threads::digest_for_lines(&message.text);
+        }
         let is_given = input
             .send(Input::Message { message, interrupt })
             .await

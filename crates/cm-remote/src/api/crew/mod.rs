@@ -48,6 +48,7 @@ mod task_act;
 mod task_notes;
 mod transcript;
 mod validate;
+mod verify;
 mod waits;
 mod words;
 mod words3;
@@ -83,6 +84,7 @@ pub use task::*;
 pub use task_act::*;
 pub use task_notes::*;
 pub use transcript::*;
+pub use verify::*;
 pub use waits::*;
 pub use words::{
     CrewActivityKind, CrewActor, CrewClosedHow, CrewColor, CrewDelivery, CrewDeliveryState,

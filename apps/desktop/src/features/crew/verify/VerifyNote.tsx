@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useCrewBoard } from '@/ipc/crewBoardQueries';
 import type { CrewTask, CrewThread } from '@/ipc/types';
@@ -34,15 +35,23 @@ export function VerifyNote({
   const { t } = useTranslation();
   const go = useCrewNav();
   const hasReview = verification.review !== undefined;
-  const { data: board } = useCrewBoard(task.goal, {}, hasReview);
-  const state = verifyStateWords(verification, t);
-  const { review } = verification;
+  // Reviews are said on the board by Claude Manager: its posts alone, older pages read on until
+  // the thread turns up.
+  const board = useCrewBoard(task.goal, { kind: 'system' }, hasReview);
   const thread = hasReview
     ? reviewThreadOf(
-        board?.pages.flatMap((page) => page.threads),
+        board.data?.pages.flatMap((page) => page.threads),
         task.id,
       )
     : undefined;
+  const { hasNextPage, isFetchingNextPage, fetchNextPage } = board;
+  useEffect(() => {
+    if (hasReview && thread === undefined && hasNextPage && !isFetchingNextPage) {
+      void fetchNextPage();
+    }
+  }, [hasReview, thread, hasNextPage, isFetchingNextPage, fetchNextPage]);
+  const state = verifyStateWords(verification, t);
+  const { review } = verification;
   return (
     <span className={styles.note}>
       <span title={state?.detail}>

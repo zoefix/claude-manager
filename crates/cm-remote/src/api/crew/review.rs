@@ -101,6 +101,13 @@ pub struct CrewReviewComment {
     /// A test that fails because of it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub test: Option<String>,
+    /// `crew4`: the command its reviewer ran and what it printed, its first
+    /// [`CREW_COMMENT_EVIDENCE_BYTES`](crate::api::limits::CREW_COMMENT_EVIDENCE_BYTES).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub evidence: Option<CrewText>,
+    /// `crew4`: shown without evidence, so `crew.sendBack` refuses it (`crew{unproven}`).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub is_unproven: bool,
 }
 
 /// `crew.reviewComments`: a review task's comments, in pages.

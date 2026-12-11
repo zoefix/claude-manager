@@ -2,8 +2,9 @@ import { Check, X } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { formatElapsed } from '@/features/claudeChat/format';
+import { useNow } from '@/features/claudeChat/useNow';
 import type { CrewTask } from '@/ipc/types';
-import { useNow } from '@/lib/useFormat';
+import { nestQuotes, wrapperIn } from '@/lib/quotes';
 import { Spinner } from '@/ui/Spinner';
 import styles from './AgentList.module.css';
 import { type CrewAgent, type CrewAgents, inShowOrder } from './fields';
@@ -68,18 +69,25 @@ export function AgentList({
   agents,
   isShown,
   isCapped = false,
+  isWalked = false,
 }: {
   task: CrewTask;
   agents: CrewAgents;
   isShown: boolean;
   /** Over a task's conversation: the list scrolls rather than push the conversation away. */
   isCapped?: boolean;
+  /** In the rail, whose arrow keys reach its button rather than Tab. */
+  isWalked?: boolean;
 }) {
   const { t } = useTranslation();
   const [isWhole, setIsWhole] = useState(false);
   const items = inShowOrder(agents.items);
   const isRunning = items.some((item) => item.state === 'running');
-  const now = useNow(1000, isShown && isRunning);
+  // Running ones' time goes on only while it shows and the window is in front.
+  const now = useNow(isShown && isRunning);
+  const listLabel = t('crew.agents.listLabel', {
+    title: nestQuotes(task.title, wrapperIn(t('crew.agents.listLabel', { title: '' }))),
+  });
   const shown = isWhole ? items : items.slice(0, FIRST);
   const unlisted = agents.running + agents.done + agents.failed - items.length;
   return (
@@ -87,7 +95,9 @@ export function AgentList({
       <ul
         className={styles.list}
         data-capped={isCapped || undefined}
-        aria-label={t('crew.agents.listLabel', { title: task.title })}
+        // Scrolling, it takes the keyboard as well (WebKit gives a scroller no focus of its own).
+        tabIndex={isCapped ? 0 : undefined}
+        aria-label={listLabel}
       >
         {shown.map((item) => (
           <AgentLine key={item.id} item={item} now={now} />
@@ -99,6 +109,8 @@ export function AgentList({
             <button
               type="button"
               className={styles.all}
+              data-agents-all=""
+              tabIndex={isWalked ? -1 : undefined}
               aria-expanded={isWhole}
               onClick={() => setIsWhole(!isWhole)}
             >

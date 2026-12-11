@@ -35,7 +35,7 @@ static READERS: LazyLock<Vec<(Regex, Read)>> = LazyLock::new(|| {
             concat!(
                 "^",
                 title!(),
-                r" waits for its verifier (.+), which has no free seat; nobody else takes it\.$"
+                r" waits until (.+) has a free seat to verify it; nobody else takes it\.$"
             ),
             |found| {
                 Some(Said::Verify {

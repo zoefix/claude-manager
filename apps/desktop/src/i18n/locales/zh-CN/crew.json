@@ -840,12 +840,12 @@
       "disksLow": "工作会用到的磁盘快满了（剩不到 20 GB，也不到一成），还没有工作因此停下",
       "verify": {
         "started": "{verifier}正在验证“{title}”（第 {round} 轮，最多 3 轮）",
-        "waiting": "“{title}”在等验证员{verifier}，它目前没有空位",
+        "waiting": "“{title}”在等{verifier}验证，它目前没有空位",
         "passed": "{verifier}验证“{title}”通过",
         "sentBack": "{verifier}把“{title}”连同意见退回给{member}（第 {round} 轮，最多 3 轮）",
         "toLead": "{verifier}对“{title}”的验证需要驾驶员判断"
       },
-      "noProgress": "“{member}”在“{title}”连续 {turns} 轮没有改文件、提交或汇报",
+      "noProgress": "{member}在“{title}”连续 {turns} 轮没有改文件、提交或汇报",
       "board": {
         "question": "{member}在讨论板上问驾驶员",
         "owner": "负责的成员",
@@ -858,6 +858,7 @@
           "by_you": "你把它交给了驾驶员"
         },
         "post": "{member}在讨论板上发了一条只给驾驶员的帖子",
+        "fromText": "从文字读出",
         "left": "还有 {count} 位相关路径的负责人没收到：一条帖子最多发给六位",
         "settled": "讨论板的警示发到了 {count} 个已做完或停下的任务：{names}；它们接着做时才会读到",
         "braked": "这一小时讨论板已引起 {turns} 次回合，达到上限：{time} 前成员的帖子只发给驾驶员",
@@ -1170,7 +1171,7 @@
       "comment": {
         "evidence": "证据",
         "unproven": "未证实",
-        "unprovenTip": "验证员没有附证据：不会自动退回给作者"
+        "unprovenTip": "验证员没有附证据，这条不能退回给作者"
       },
       "sameFamily": "验证员和作者用同一个模型家族；换一个家族能发现更多问题",
       "someone": "验证员",

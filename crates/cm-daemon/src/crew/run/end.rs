@@ -113,7 +113,6 @@ impl Crew {
         // Whoever goes on begins a new conversation, whatever became of the task.
         if matches!(end, End::Anew { .. }) {
             self.edit(id, |task| task.session = None);
-            self.agents_anew(id);
         }
         // What an end says of its worker holds whatever became of the task.
         match &end {
@@ -147,12 +146,16 @@ impl Crew {
         let is_done = |task: &Task| {
             task.state == CrewTaskState::Done && task.live.run.is_none() && !task.live.is_closing
         };
+        // A verifier changes nothing of what it verifies: its worktree is put at the author's
+        // work each round (`review::verify`), nothing of it committed.
+        let is_verifying = self.verified_by(id).is_some();
         let found = self.state().tasks.get(id).cloned();
         let Some(task) = found.filter(|task| {
             is_done(task)
                 && task.workspace == CrewWorkspace::Own
                 && task.branch.is_some()
                 && task.worktree.is_some()
+                && !is_verifying
         }) else {
             return false;
         };

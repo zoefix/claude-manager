@@ -68,10 +68,11 @@ words! {
         NotYours,
         /// `crew4`: the thread, or what it asked, is closed.
         Closed,
-        /// `crew4`: the task waits for its verifier's verdict: wait for it, or close the
-        /// verification review to merge without it.
+        /// Reserved: the task waits for its verifier's verdict. A merge says so as a `refused`
+        /// merge whose `reason` is the computer's line for it, not as this refusal.
         Verifying,
-        /// `crew4`: a comment marked unproven never goes back to its author.
+        /// `crew.sendBack`: a comment marked unproven never goes back to its author. Any phone
+        /// may meet it; one without `crew4` reads it as `unknown`.
         Unproven,
     }
 }

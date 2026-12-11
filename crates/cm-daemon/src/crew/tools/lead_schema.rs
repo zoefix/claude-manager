@@ -168,7 +168,7 @@ pub(super) fn definitions() -> Value {
         ),
         tool(
             "propose_lineup",
-            "Shows the person a card with the members the goal needs; they apply, edit or dismiss it and you hear which. A card with a member's name changes that member. Mark one verifier per 2 to 4 working members.",
+            "Shows the person a card with the members the goal needs; they apply, edit or dismiss it and you hear which. A card with a member's name changes that member. One verifier per 2-4 working members.",
             json!({
                 "intro": {"type": "string", "description": "One or two sentences, in the person's language."},
                 "cards": {
@@ -301,11 +301,13 @@ mod tests {
             .map(|tool| tool["name"].as_str().unwrap())
             .collect();
         assert_eq!(names, NAMES);
+        // Room is kept under each for what comes next.
+        let headroom = super::super::member_schema::DEFINITION_HEADROOM;
         let bytes = definitions.to_string().len();
-        assert!(bytes < MAX_DEFINITION_BYTES, "{bytes} bytes");
+        assert!(bytes + headroom <= MAX_DEFINITION_BYTES, "{bytes} bytes");
         let task = super::super::member_schema::definitions().to_string().len();
         assert!(
-            task < super::super::member_schema::MAX_DEFINITION_BYTES,
+            task + headroom <= super::super::member_schema::MAX_DEFINITION_BYTES,
             "{task} bytes"
         );
         let off = definitions_for(false);

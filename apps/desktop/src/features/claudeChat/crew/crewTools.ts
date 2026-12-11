@@ -128,8 +128,7 @@ export interface StartedTask {
 
 /** The tasks a `start` call asked for, each with the one it became. */
 export function startedTasks(item: ToolChild): StartedTask[] {
-  const call = record(item.input);
-  const tasks = call?.tasks;
+  const { tasks } = record(item.input) ?? {};
   const asked = (Array.isArray(tasks) ? tasks : [item.input]).map(record);
   const answers = entriesOf(item.output, ['tasks', 'started', 'results']);
   return asked.flatMap((fields, at) => {
@@ -143,7 +142,7 @@ export function startedTasks(item: ToolChild): StartedTask[] {
         title,
         member: text(fields?.member) || text(answer?.member),
         problem: problem || null,
-        verify: problem ? null : startVerify(fields, call, answer),
+        verify: problem ? null : startVerify(fields, answer),
       },
     ];
   });

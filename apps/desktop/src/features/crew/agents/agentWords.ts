@@ -6,7 +6,7 @@ import type { CrewAgentState, CrewAgents } from './fields';
 /** Dots past this are counted: 「+3」. */
 export const MAX_DOTS = 8;
 
-/** As many where the rail is narrow. */
+/** As many in the short form. */
 export const MAX_NARROW_DOTS = 5;
 
 export interface AgentPart {
@@ -66,7 +66,7 @@ export interface AgentDots {
   states: CrewAgentState[];
   /** Those past the dots. */
   more: number;
-  /** Those past the dots a narrow rail shows. */
+  /** Those past the dots the short form shows. */
   moreNarrow: number;
 }
 

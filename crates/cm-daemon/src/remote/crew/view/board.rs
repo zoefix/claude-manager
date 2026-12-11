@@ -3,6 +3,8 @@
 //! words: places as a phone reads them, each line that looks like it holds a key replaced with
 //! `…`, cut. Paths stay relative to the repository; one outside it keeps only its last name.
 
+use std::collections::HashMap;
+
 use cm_proto as local;
 use cm_remote::api as phone;
 use cm_remote::api::limits::{
@@ -13,8 +15,15 @@ use cm_remote::api::limits::{
 use super::text::Places;
 use super::{View, name_of, words};
 
+/// The titles of the tasks that wrote posts or were sent them, by id.
+pub(crate) type Titles = HashMap<String, String>;
+
 /// Those a post went to a phone is shown: named tasks, 駕駛員, the person and the computer's own.
 const MAX_RECIPIENTS: usize = 12;
+
+// A page of the computer's board holds no more threads than a phone's, so its `next` is the
+// phone's too.
+const _: () = assert!(cm_proto::MAX_CREW_BOARD_PAGE <= MAX_CREW_BOARD_THREADS);
 
 impl View {
     /// Places the words of a goal's board may name.
@@ -25,8 +34,29 @@ impl View {
         }
     }
 
+    /// The titles of the tasks `posts` name, closed ones too, as long as the computer keeps them.
+    pub(crate) async fn titles<'a>(
+        &self,
+        posts: impl IntoIterator<Item = &'a local::CrewPost>,
+    ) -> Titles {
+        let mut wanted: Vec<&str> = posts
+            .into_iter()
+            .flat_map(|post| std::iter::once(&post.by).chain(post.to.iter().map(|to| &to.who)))
+            .filter_map(|poster| poster.task.as_deref())
+            .collect();
+        wanted.sort_unstable();
+        wanted.dedup();
+        let mut titles = Titles::new();
+        for id in wanted {
+            if let Ok(task) = self.crew.task_view(id).await {
+                titles.insert(id.to_owned(), task.title);
+            }
+        }
+        titles
+    }
+
     /// A page of a goal's board: each thread with the post that opened it and its latest.
-    pub(crate) fn board(&self, board: &local::CrewBoard) -> phone::CrewBoard {
+    pub(crate) fn board(&self, board: &local::CrewBoard, titles: &Titles) -> phone::CrewBoard {
         let local::CrewBoard {
             project,
             goal,
@@ -42,12 +72,12 @@ impl View {
             threads: threads
                 .iter()
                 .take(MAX_CREW_BOARD_THREADS)
-                .map(|thread| self.thread_in(thread, &places, true))
+                .map(|thread| self.thread_in(thread, &places, titles, true))
                 .collect(),
             decisions: decisions
                 .iter()
                 .take(MAX_CREW_BOARD_DECISIONS)
-                .map(|post| self.post(post, project, &places, CREW_POST_PREVIEW_BYTES))
+                .map(|post| self.post(post, project, &places, titles, CREW_POST_PREVIEW_BYTES))
                 .collect(),
             budget: budget_of(budget),
             next: next.clone(),
@@ -55,9 +85,9 @@ impl View {
     }
 
     /// A thread whole, as `crew.thread` and the crew stream give it before it is fitted.
-    pub(crate) fn thread(&self, thread: &local::CrewThread) -> phone::CrewThread {
+    pub(crate) fn thread(&self, thread: &local::CrewThread, titles: &Titles) -> phone::CrewThread {
         let places = self.places_of_board(&thread.project, &thread.goal);
-        self.thread_in(thread, &places, false)
+        self.thread_in(thread, &places, titles, false)
     }
 
     /// The board changes the crew stream says: one for each thread that changed, whole, or
@@ -65,6 +95,7 @@ impl View {
     pub(crate) fn board_changes(
         &self,
         change: &local::CrewBoardChange,
+        titles: &Titles,
     ) -> Vec<phone::CrewBoardChange> {
         let one = |threads: Vec<phone::CrewThread>| phone::CrewBoardChange {
             project: change.project.clone(),
@@ -78,7 +109,7 @@ impl View {
         change
             .threads
             .iter()
-            .map(|thread| one(vec![self.thread(thread)]))
+            .map(|thread| one(vec![self.thread(thread, titles)]))
             .collect()
     }
 
@@ -86,6 +117,7 @@ impl View {
         &self,
         thread: &local::CrewThread,
         places: &Places,
+        titles: &Titles,
         is_preview: bool,
     ) -> phone::CrewThread {
         let local::CrewThread {
@@ -118,7 +150,7 @@ impl View {
             can_wake: can_wake.clone(),
             posts: shown
                 .into_iter()
-                .map(|post| self.post(post, project, places, most))
+                .map(|post| self.post(post, project, places, titles, most))
                 .collect(),
             more: (more > 0).then(|| u32::try_from(more).unwrap_or(u32::MAX)),
             at: *at,
@@ -131,6 +163,7 @@ impl View {
         post: &local::CrewPost,
         project: &str,
         places: &Places,
+        titles: &Titles,
         most: usize,
     ) -> phone::CrewPost {
         let local::CrewPost {
@@ -150,12 +183,12 @@ impl View {
             id: id.clone(),
             thread: thread.clone(),
             kind: words::post_kind(*kind),
-            by: poster(by),
+            by: poster(by, places, titles),
             to: to
                 .iter()
                 .take(MAX_RECIPIENTS)
                 .map(|to| phone::CrewPostTo {
-                    who: poster(&to.who),
+                    who: poster(&to.who, places, titles),
                     stage: words::post_stage(to.stage),
                 })
                 .collect(),
@@ -238,7 +271,8 @@ fn preview(posts: &[local::CrewPost]) -> Vec<&local::CrewPost> {
         .collect()
 }
 
-fn poster(poster: &local::CrewPoster) -> phone::CrewPoster {
+/// Who wrote a post or was sent it; a task's title as a task's is shown, on one line.
+fn poster(poster: &local::CrewPoster, places: &Places, titles: &Titles) -> phone::CrewPoster {
     let local::CrewPoster {
         kind,
         task,
@@ -248,9 +282,17 @@ fn poster(poster: &local::CrewPoster) -> phone::CrewPoster {
     phone::CrewPoster {
         kind: words::poster_kind(*kind),
         task: task.clone(),
+        title: task
+            .as_deref()
+            .and_then(|task| titles.get(task))
+            .map(|title| places.line(&one_line(title), CREW_LINE_BYTES)),
         member: member.clone(),
         name: name.as_deref().map(name_of),
     }
+}
+
+fn one_line(text: &str) -> String {
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 fn budget_of(budget: &local::CrewBoardBudget) -> phone::CrewBoardBudget {

@@ -100,7 +100,8 @@ async fn a_busy_burst_is_told_twice_a_second_with_exact_counts_at_its_end() {
             told += 1;
         }
     }
-    assert!((1..=3).contains(&told), "{told} updates for one burst");
+    // Thirty changes come to a few updates: the subagents' own, and others' that carry them.
+    assert!((1..=5).contains(&told), "{told} updates for one burst");
     let last = fixture.view(&task).await;
     assert_eq!(counts(&last), (0, 30, 0));
 }

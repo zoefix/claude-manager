@@ -4,7 +4,7 @@
 //! it checks itself.
 
 use super::checks::plain;
-use super::validate::{bytes, check, goal, member, task, thread};
+use super::validate::{bytes, check, goal, key, member, task, thread};
 use super::{
     CrewBoardQuery, CrewPostKind, CrewSettleTo, GetCrewThread, PostCrewBoard, SettleCrewThread,
     WakeCrewThread,
@@ -119,6 +119,7 @@ impl PhoneRequest for PostCrewBoard {
 
     fn parse_granted(body: &[u8], granted: &Granted) -> Result<Self, DecodeError> {
         let post: Self = parse(body)?;
+        key("key", &post.key)?;
         goal(&post.goal)?;
         post.thread.as_deref().map_or(Ok(()), thread)?;
         check(

@@ -119,8 +119,12 @@ impl Crew {
             .or(text.as_deref());
         let said = words.and_then(report::read);
         if let Some(written) = &written {
-            let has_report = matches!(said, Some(Said::Report(_)));
-            self.post_written(id, written, has_report).await;
+            let besides = match said {
+                Some(Said::Report(_)) => posts::Besides::Report,
+                Some(Said::Ask(_)) => posts::Besides::Ask,
+                _ => posts::Besides::Nothing,
+            };
+            self.post_written(id, written, besides).await;
         }
         let is_unread = said == Some(Said::Unread);
         if let Some(said) = said {

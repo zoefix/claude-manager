@@ -366,6 +366,19 @@ VM 原生開關的權威資料仍在來源 VM。assets v6 的 `cm-mcp-account` �
 - `crew_projects.settings` 多兩項，只在使用者改過時才寫：`board`（`lead_only` 或 `off`；沒寫是 `on`）、`boardIgnored`（專案加的不算改動的檔案，最多 32 個）。
 - `crew_watches` 不加欄位：成員的 `wait{answer}` 存在既有的 `condition` 欄的 JSON 裡（其中的 `condition` 是 `{"kind": "answer", "thread", "from"?}`，`from` 是被問的任務），另存 `leftMs`（剩下的毫秒：只在 daemon 在跑、沒有全部暫停時減少，每次檢查最多算 5 分鐘，大約每用掉 10 秒寫回一次，期限欄跟著順延）。
 
+#### 討論板第二期（`0072_crew_verify.sql`）
+
+接在 `0071` 之後（2026-12-11），`docs/crew.md`〈驗證員〉〈沒有 MCP 的成員（`CM-POST`）〉。只加欄位：
+
+| 加在哪裡 | 內容 |
+|---|---|
+| `crew_posts.from_text` | 0／1（預設 0）：沒有 MCP 的成員以 `CM-POST` 行寫的貼文，App 標「從文字讀出」 |
+| `crew_tasks.verification` | daemon 寫的 JSON（4 KiB 內）：驗證員卡與當時的卡名、怎麼選的（`named`／`default`）、狀態（`pending`…`skipped`）與不驗的原因、驗證任務、輪數、是否同模型家族、給驗證員的作者提交、退回或通過的時間。之前建的任務是 `NULL`，不驗；讀不懂的 JSON 當成還要驗卻沒有驗證員（預設拒絕：擋住合併，做完時改成不驗並告訴駕駛員） |
+
+- 卡的驗證員旗標不加欄位：存在 `crew_members.template` 的 JSON（`isVerifier`，只在是驗證員時寫）。
+- 專案的預設驗證員也不加欄位：存在 `crew_projects.settings` 的 JSON（`defaultVerifier`，卡的 id，只在設了時寫）。
+- 任務的子代理與沒進展的計數只在記憶體，不存。
+
 ### `host_agents`（`0022_host_agents.sql`、`0023_host_agent_effort.sql`、`0025_antigravity_agents.sql`）
 
 使用者登記的、這台電腦上的 agent（`docs/delegation.md`〈這台電腦上的 agent〉）。

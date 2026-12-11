@@ -51,10 +51,16 @@ impl LinuxRepos {
             .branch_commit(placed.branch.as_deref().unwrap_or_default())
             .await?
             .ok_or("the goal's branch is gone")?;
-        // A fork's branch starts with the original's work.
+        // A fork's branch starts with the original's work; a review's at the work it reviews,
+        // which it does not count as its own.
         let (start, base) = match &task.from {
             Some(commit) => self.fork_point(&site, commit, &head).await?,
             None => (head.clone(), head),
+        };
+        let base = if task.is_review && task.from.is_some() {
+            start.clone()
+        } else {
+            base
         };
         // Its first start takes a spare worktree, when there is one.
         let is_claimed =

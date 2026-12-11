@@ -101,7 +101,10 @@ fn of_verification(verify: &super::Verify) -> Option<String> {
     let name = verify.member_name.as_deref().unwrap_or("its verifier");
     let review = verify.review.as_deref().unwrap_or("its review");
     Some(match verify.state {
-        CrewVerifyState::Pending | CrewVerifyState::Waiting | CrewVerifyState::Verifying => {
+        CrewVerifyState::Pending => {
+            format!("Next: verifier {name} is to check it: wait for its verdict before you merge.")
+        }
+        CrewVerifyState::Waiting | CrewVerifyState::Verifying => {
             format!(
                 "Next: verifier {name} checks it ({review}): wait for its verdict before you merge."
             )

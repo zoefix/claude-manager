@@ -9,6 +9,7 @@ pub(crate) mod crew;
 pub(crate) mod crew_alerts;
 pub(crate) mod crew_decisions;
 pub(crate) mod crew_follow;
+pub(crate) mod crew_news;
 pub(crate) mod crew_said;
 pub(crate) mod crew_words;
 pub(crate) mod desk;

@@ -29,6 +29,8 @@ pub const MAX_CREW_MEMBER_COMMANDS: usize = 32;
 /// Comments of one review (`crew.reviewComments`), and one comment's text.
 pub const MAX_CREW_REVIEW_COMMENTS: usize = 50;
 pub const CREW_COMMENT_BYTES: usize = 8 * 1024;
+/// `crew4`: a comment's evidence, the command its reviewer ran and what it printed.
+pub const CREW_COMMENT_EVIDENCE_BYTES: usize = 2 * 1024;
 /// Links or paths that show a report, and its files.
 pub const MAX_CREW_EVIDENCE: usize = 10;
 pub const MAX_CREW_REPORT_FILES: usize = 50;

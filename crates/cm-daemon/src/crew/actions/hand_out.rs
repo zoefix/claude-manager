@@ -3,9 +3,8 @@
 use std::sync::Arc;
 
 use cm_proto::{
-    ApiError, CrewEventKind, CrewSpeaker, CrewTask, CrewTaskState, CrewWorkspace,
-    MAX_CREW_HANDBOOK_SECTIONS, MAX_CREW_SCOPE_CHARS, MAX_CREW_SECTION_BYTES, MAX_CREW_SPEC_BYTES,
-    MAX_CREW_TITLE_CHARS,
+    ApiError, CrewSpeaker, CrewTask, CrewTaskState, CrewWorkspace, MAX_CREW_HANDBOOK_SECTIONS,
+    MAX_CREW_SCOPE_CHARS, MAX_CREW_SECTION_BYTES, MAX_CREW_SPEC_BYTES, MAX_CREW_TITLE_CHARS,
 };
 use jiff::Timestamp;
 use serde::Deserialize;
@@ -159,46 +158,6 @@ impl Crew {
             spec: handed,
             warnings,
         })
-    }
-
-    /// Adds drafted tasks, all or none, and tells of them.
-    pub(in crate::crew) async fn add(
-        &self,
-        drafts: Vec<Draft>,
-        by: CrewSpeaker,
-    ) -> Result<(), ApiError> {
-        let records: Vec<_> = drafts
-            .iter()
-            .map(|draft| (draft.task.record(), draft.spec.clone()))
-            .collect();
-        let seqs = self
-            .store
-            .call(move |store| store.add_crew_tasks(&records))
-            .await?;
-        let mut added = Vec::with_capacity(drafts.len());
-        for (draft, seq) in drafts.into_iter().zip(seqs) {
-            let Draft { task, warnings, .. } = draft;
-            added.push((task.id.clone(), task.project.clone()));
-            self.note_warnings(&task.id, warnings);
-            self.state()
-                .tasks
-                .insert(task.id.clone(), Task { seq, ..task });
-        }
-        // The tasks are there: ones that cannot be read now only wait a little longer.
-        if let Err(error) = self.recall_closed().await {
-            tracing::warn!(code = %error.code, "could not read how the tasks they wait for were closed");
-        }
-        for (id, _) in &added {
-            self.note(id, CrewEventKind::Created, Some(by), None).await;
-        }
-        if let Some((_, project)) = added.first() {
-            self.refresh_overlaps(project);
-        }
-        for (id, _) in &added {
-            self.publish_task(id);
-        }
-        self.kick();
-        Ok(())
     }
 
     /// The handbook sections the card and the item name, to go with the spec, and the names

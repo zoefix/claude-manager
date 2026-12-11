@@ -70,11 +70,21 @@ pub(super) fn spec(work: &Work<'_>, boundary: &str) -> String {
     )
 }
 
-/// What a verifier is told besides the usual when the author's fix comes back.
-pub(super) fn fix_came(branch: &str) -> String {
+/// What a verifier is told besides the usual when the author's work comes back, its worktree
+/// put at it.
+pub(super) fn fix_pinned(commit: &str) -> String {
+    let short = commit.get(..12).unwrap_or(commit);
     format!(
-        "Your worktree is still at the commit you looked at: first bring it to the fix with `git \
-         merge --ff-only {branch}`, then build and test it again."
+        "Your worktree is at the author's latest commit {short} now, anything of yours in it \
+         gone: build and test it again."
+    )
+}
+
+/// The same, when its worktree could not be put at it.
+pub(super) fn fix_came(commit: &str) -> String {
+    format!(
+        "Your worktree is still at the commit you looked at: first put it at the author's latest \
+         with `git checkout --detach {commit}`, then build and test it again."
     )
 }
 

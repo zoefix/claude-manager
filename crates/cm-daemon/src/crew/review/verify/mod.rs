@@ -6,8 +6,10 @@
 
 mod choose;
 mod dispatch;
+mod draft;
 mod family;
 mod follow;
+mod rounds;
 #[cfg(test)]
 mod tests;
 mod verdict;
@@ -80,27 +82,25 @@ impl Verify {
         }
     }
 
-    /// A fork's, which is new work: verified by the same card from the start, or not at all.
-    pub(in crate::crew) fn anew(&self) -> Self {
-        match self.state {
-            CrewVerifyState::Skipped => self.clone(),
-            _ => Self {
-                state: CrewVerifyState::Pending,
-                review: None,
-                round: 0,
-                commit: None,
-                since: None,
-                ..self.clone()
-            },
-        }
-    }
-
     /// Its verifier has not given its last word yet: the task does not merge meanwhile.
     pub(in crate::crew) fn holds_merge(&self) -> bool {
         matches!(
             self.state,
             CrewVerifyState::Waiting | CrewVerifyState::Verifying | CrewVerifyState::SentBack
         )
+    }
+
+    /// As the store keeps it. One that cannot be read waits for a verifier there is none of:
+    /// the task does not merge unverified unnoticed, and 駕駛員 hears of it once it is done.
+    pub(in crate::crew) fn read(task: &str, text: &str) -> Self {
+        crate::crew::board::record::from_json(text).unwrap_or_else(|| {
+            tracing::warn!(task, "a task's verification could not be read");
+            Self {
+                state: CrewVerifyState::Pending,
+                skip: None,
+                ..Self::skipped(CrewVerifySkip::NoVerifier)
+            }
+        })
     }
 
     pub(in crate::crew) fn view(&self) -> CrewVerification {

@@ -14,7 +14,7 @@ import { useRefusal } from '../useRefusal';
 import { Evidence } from '../verify/Evidence';
 import styles from './ReviewFindings.module.css';
 
-/** The comments that go back unless unpicked: those with evidence; 未證實 ones are picked by hand. */
+/** The comments that go back unless unpicked: those with evidence. A 未證實 one never goes back. */
 const all = (comments: readonly CrewReviewComment[]) =>
   new Set(comments.flatMap((comment, index) => (comment.isUnproven ? [] : [index])));
 
@@ -114,7 +114,9 @@ export function ReviewFindings({
                   <Checkbox
                     className={styles.check}
                     aria-label={t('crewTask.review.pick', { number: index + 1 })}
-                    isSelected={picked.has(index)}
+                    // The daemon sends back no comment without evidence.
+                    isDisabled={comment.isUnproven === true}
+                    isSelected={!comment.isUnproven && picked.has(index)}
                     onChange={(isPicked) => pick(index, isPicked)}
                   />
                 )}

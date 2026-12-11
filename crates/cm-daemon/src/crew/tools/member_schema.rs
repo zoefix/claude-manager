@@ -9,6 +9,9 @@ pub(super) const MAX_OPTIONS: usize = 6;
 /// descriptions were cut down.
 #[cfg(test)]
 pub(super) const MAX_DEFINITION_BYTES: usize = 5 * 1024;
+/// Room kept under it for what comes next.
+#[cfg(test)]
+pub(super) const DEFINITION_HEADROOM: usize = 256;
 
 /// Leaves out an empty `required`, and `additionalProperties` of a tool without arguments, to keep
 /// the definitions small.
@@ -64,23 +67,23 @@ pub(super) fn definitions() -> Value {
                 "evidence": {"type": "array", "items": text(), "maxItems": 10, "description": "What you ran and what it said."},
                 "next_step": text(),
                 "for_lead": {"type": "string", "description": "What the pilot must know or do."},
-                "for_boss": {"type": "string", "description": "What only the person can decide or do."},
+                "for_boss": {"type": "string", "description": "What only the person decides or does."},
                 "report": {"type": "string", "description": "The full report, in Markdown."},
-                "files": {"type": "array", "items": text(), "description": "Files to open, in the project, not a worktree (copy into .claude/crew-files/<task>/); not code you changed."},
+                "files": {"type": "array", "items": text(), "description": "Files for the person, copied to .claude/crew-files/<task>/; not code you changed."},
                 "verdict": {"type": "string", "enum": ["ready", "fix_then_merge"], "description": "Of a review."},
-                "comments": {"type": "array", "maxItems": 50, "description": "Of a review: what to fix.", "items": {"type": "object", "properties": {"file": text(), "line": {"type": "integer"}, "text": text(), "test": {"type": "string", "description": "A test that fails for it."}, "evidence": {"type": "string", "description": "A command you ran and its output."}, "unproven": {"type": "boolean"}}, "required": ["file", "text"], "additionalProperties": false}},
+                "comments": {"type": "array", "maxItems": 50, "description": "Of a review: what to fix.", "items": {"type": "object", "properties": {"file": text(), "line": {"type": "integer"}, "text": text(), "test": text(), "evidence": {"type": "string", "description": "Command run and its output."}, "unproven": {"type": "boolean"}}, "required": ["file", "text"], "additionalProperties": false}},
             }),
             &["standing", "conclusion"],
         ),
         tool(
             "ask",
-            "Asks instead of guessing; then end your turn: the answer is your next message. to: lead (the pilot, default) or you (the person, for what only they can decide or give). For a command you may not run, give command and summary, and why in question; it is approved or refused.",
+            "Asks instead of guessing; then end your turn: the answer is your next message. to: lead (the pilot, default) or you (the person: what only they decide or give). A command you may not run: give command, summary, and why in question.",
             json!({
                 "question": text(),
                 "options": {"type": "array", "items": text(), "maxItems": MAX_OPTIONS},
                 "to": {"type": "string", "enum": ["lead", "you"]},
                 "command": {"type": "string", "description": "The exact command."},
-                "summary": {"type": "string", "description": "With command: what it reads, writes and risks, in the person's language, at most 400 characters."},
+                "summary": {"type": "string", "description": "What command reads, writes and risks, in the person's language; at most 400 characters."},
             }),
             &["question"],
         ),
@@ -91,25 +94,25 @@ pub(super) fn definitions() -> Value {
                 "op": {"type": "string", "enum": ["peers", "read", "post"]},
                 "kind": {"type": "string", "enum": ["question", "answer", "warning", "claim"]},
                 "to": {"type": "array", "items": text(), "description": "Task ids or member names."},
-                "paths": {"type": "array", "items": text(), "description": "Relative to the repository."},
-                "text": {"type": "string", "description": "In the person's language; file:line, not code."},
+                "paths": {"type": "array", "items": text(), "description": "Repository-relative."},
+                "text": {"type": "string", "description": "In the person's language; file:line, no code."},
                 "thread": text(),
             }),
             &["op"],
         ),
         tool(
             "wait",
-            "Waits without holding your seat; end your turn after it, and you go on when it happens or times out. Exactly one of: at, after_minutes, file, files (any of them), log with contains, pid, job, answer.",
+            "Waits without holding your seat; end your turn, and you go on when it happens or times out. Exactly one of: at, after_minutes, file, files (any of them), log with contains, pid, job, answer.",
             json!({
                 "at": {"type": "string", "description": "RFC 3339 time."},
                 "after_minutes": {"type": "integer", "minimum": 1},
-                "file": {"type": "string", "description": "A project file that appears or changes."},
+                "file": {"type": "string", "description": "A file that appears or changes."},
                 "files": texts(),
                 "log": {"type": "string", "description": "A file that comes to hold contains."},
                 "contains": text(),
                 "pid": {"type": "integer", "description": "A process of your detached host job that ends."},
                 "job": {"type": "string", "description": "A host job of yours that ends."},
-                "answer": {"type": "string", "description": "Your board question (post or thread) whose answer you need; hours is 1 by default then."},
+                "answer": {"type": "string", "description": "Your board question (post or thread) to await; hours defaults to 1."},
                 "hours": {"type": "integer", "minimum": 1, "maximum": 168, "description": "Given up after; 24 by default."},
                 "note": {"type": "string", "description": "What you do then."},
             }),
@@ -117,7 +120,7 @@ pub(super) fn definitions() -> Value {
         ),
         tool(
             "job",
-            "Runs a command in the background: it outlives your turn, the pilot sees it, its end wakes you. Your rules for commands hold. op: start (command; in your folder), list, stop (id).",
+            "Runs a command in the background: it outlives your turn, the pilot sees it, its end wakes you. Your command rules hold. op: start (command, in your folder), list, stop (id).",
             json!({
                 "op": {"type": "string", "enum": ["start", "list", "stop"]},
                 "command": text(),
@@ -127,13 +130,13 @@ pub(super) fn definitions() -> Value {
         ),
         tool(
             "note",
-            "One line on where you are, for the people watching. It wakes nobody.",
+            "One line on where you are, for those watching; it wakes nobody.",
             json!({"text": text()}),
             &["text"],
         ),
         tool(
             "machines",
-            "This computer's build slots and the project's machines: who holds them, who queues, disks.",
+            "Build slots here and the project's machines: who holds them, who queues, disks.",
             json!({}),
             &[],
         ),
@@ -161,7 +164,10 @@ mod tests {
             ["report", "ask", "board", "wait", "job", "note", "machines"]
         );
         let bytes = definitions.to_string().len();
-        assert!(bytes < MAX_DEFINITION_BYTES, "{bytes} bytes");
+        assert!(
+            bytes + DEFINITION_HEADROOM <= MAX_DEFINITION_BYTES,
+            "{bytes} bytes"
+        );
         let there = definitions_for(false, true);
         assert_eq!(
             names(&there),

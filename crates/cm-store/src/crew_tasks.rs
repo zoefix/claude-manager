@@ -329,10 +329,23 @@ impl Store {
         &mut self,
         tasks: &[(CrewTaskRecord, String)],
     ) -> Result<Vec<i64>, StoreError> {
+        self.add_crew_tasks_saving(tasks, None)
+    }
+
+    /// Like [`Self::add_crew_tasks`], with `saved` kept as [`Self::save_crew_task`] does in the
+    /// same step: a task that comes of another's change is there with that change or not at all.
+    pub fn add_crew_tasks_saving(
+        &mut self,
+        tasks: &[(CrewTaskRecord, String)],
+        saved: Option<&CrewTaskRecord>,
+    ) -> Result<Vec<i64>, StoreError> {
         let tx = self.conn.transaction()?;
         let mut seqs = Vec::with_capacity(tasks.len());
         for (task, spec) in tasks {
             seqs.push(insert_task(&tx, task, spec, None)?);
+        }
+        if let Some(saved) = saved {
+            save_task(&tx, saved)?;
         }
         tx.commit()?;
         Ok(seqs)
@@ -341,8 +354,13 @@ impl Store {
     /// Keeps what changes of a task; what a task never changes (its order and making) stays as
     /// it was added, and its goal changes only with [`Self::set_crew_task_goal`].
     pub fn save_crew_task(&mut self, task: &CrewTaskRecord) -> Result<(), StoreError> {
-        self.conn.execute(
-            "UPDATE crew_tasks SET title = ?2, reference = ?3, member_id = ?4, member_name = ?5, \
+        save_task(&self.conn, task)
+    }
+}
+
+fn save_task(conn: &rusqlite::Connection, task: &CrewTaskRecord) -> Result<(), StoreError> {
+    conn.execute(
+        "UPDATE crew_tasks SET title = ?2, reference = ?3, member_id = ?4, member_name = ?5, \
              worker = ?6, worker_name = ?7, model = ?8, effort = ?9, tier = ?10, state = ?11, \
              rank = ?12, question = ?13, stop = ?14, outcome = ?15, summary = ?16, \
              closed = ?17, changes = ?18, depends_on = ?19, uses = ?20, branch = ?21, \
@@ -350,47 +368,48 @@ impl Store {
              has_transcript = ?25, started_at = ?26, settled_at = ?27, since = ?28, \
              scope = ?29, variant = ?30, forked_from = ?31, review = ?32, standing = ?33, \
              hand_in = ?34, verification = ?35 WHERE id = ?1",
-            params![
-                task.id,
-                task.title,
-                task.reference,
-                task.member,
-                task.member_name,
-                task.worker,
-                task.worker_name,
-                task.model,
-                task.effort,
-                task.tier,
-                task.state,
-                task.rank,
-                task.question,
-                task.stop,
-                task.outcome,
-                task.summary,
-                task.closed,
-                task.changes,
-                task.depends_on,
-                task.uses,
-                task.branch,
-                task.base,
-                task.worktree,
-                task.session,
-                task.has_transcript,
-                task.started_at.map(millis),
-                task.settled_at.map(millis),
-                millis(task.since),
-                task.scope,
-                task.variant,
-                task.forked_from,
-                task.review,
-                task.standing,
-                task.hand_in,
-                task.verification,
-            ],
-        )?;
-        Ok(())
-    }
+        params![
+            task.id,
+            task.title,
+            task.reference,
+            task.member,
+            task.member_name,
+            task.worker,
+            task.worker_name,
+            task.model,
+            task.effort,
+            task.tier,
+            task.state,
+            task.rank,
+            task.question,
+            task.stop,
+            task.outcome,
+            task.summary,
+            task.closed,
+            task.changes,
+            task.depends_on,
+            task.uses,
+            task.branch,
+            task.base,
+            task.worktree,
+            task.session,
+            task.has_transcript,
+            task.started_at.map(millis),
+            task.settled_at.map(millis),
+            millis(task.since),
+            task.scope,
+            task.variant,
+            task.forked_from,
+            task.review,
+            task.standing,
+            task.hand_in,
+            task.verification,
+        ],
+    )?;
+    Ok(())
+}
 
+impl Store {
     /// Moves the task to another goal of its project, with its open asks, and adds `entry` to
     /// its history, all at once; whether it moved.
     pub fn set_crew_task_goal(

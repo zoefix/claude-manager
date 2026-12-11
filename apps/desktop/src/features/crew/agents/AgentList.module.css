@@ -19,6 +19,12 @@
   max-height: min(36vh, 300px);
   overflow-y: auto;
   overscroll-behavior: contain;
+  border-radius: 6px;
+  outline: none;
+}
+
+.list[data-capped]:focus-visible {
+  outline: 3px solid var(--color-focus);
 }
 
 .item {

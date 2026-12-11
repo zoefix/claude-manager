@@ -188,7 +188,8 @@ describe('a lineup’s verifiers', () => {
     expect(within(box).getByText('建議配一位驗證員：每 2–4 位做事的成員配一位')).toBeVisible();
     await view.user.click(within(box).getByRole('button', { name: '加驗證員' }));
     const added = row(box, '驗證員');
-    expect(within(added).getAllByText('驗證員')).toHaveLength(2);
+    // Named for what it does, it is not marked again.
+    expect(within(added).getAllByText('驗證員')).toHaveLength(1);
     expect(within(box).getByText(/^驗證員偏少：\d+ 位做事的成員建議配 2 位$/)).toBeVisible();
     view.unmount();
   });

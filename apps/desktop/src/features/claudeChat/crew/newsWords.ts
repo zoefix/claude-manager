@@ -183,12 +183,14 @@ export function newsSentences(
           ...(said.why === 'named'
             ? []
             : [t(`crew.news.board.why.${said.why}`, named({ member: meant }))]),
+          ...(said.fromText ? [t('crew.news.board.fromText')] : []),
         ];
       }
       case 'boardPost':
         return [
           t('crew.news.board.post', named({ member: writer(said) })),
           ...(said.left ? [t('crew.news.board.left', { count: said.left })] : []),
+          ...(said.fromText ? [t('crew.news.board.fromText')] : []),
         ];
       case 'verify': {
         const values = named({

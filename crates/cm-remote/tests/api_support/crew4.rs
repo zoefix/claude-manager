@@ -14,7 +14,7 @@ pub const THREAD: &str = "h0123456789ab";
 pub fn post_json() -> Value {
     json!({
         "id": "p0123456789ab", "thread": THREAD, "kind": "question",
-        "by": { "kind": "task", "task": TASK, "member": "m1a2b3", "name": "前端" },
+        "by": { "kind": "task", "task": TASK, "title": "登入頁", "member": "m1a2b3", "name": "前端" },
         "to": [{ "who": { "kind": "task", "task": "ta7k2", "name": "後端" }, "stage": "read" }],
         "paths": ["src/auth/login.rs"],
         "text": { "text": "token 放哪？", "total": 4096 },
@@ -67,7 +67,7 @@ pub fn body(method: Method) -> Option<Value> {
         }),
         Method::CrewThread | Method::WakeCrewThread => json!({ "thread": THREAD }),
         Method::PostCrewBoard => json!({
-            "goal": GOAL, "thread": THREAD, "kind": "answer", "to": [TASK],
+            "key": "k-post-1", "goal": GOAL, "thread": THREAD, "kind": "answer", "to": [TASK],
             "paths": ["src/auth"], "text": "放在 cookie",
         }),
         Method::SettleCrewThread => json!({ "thread": THREAD, "to": "decided", "text": "用 JWT" }),

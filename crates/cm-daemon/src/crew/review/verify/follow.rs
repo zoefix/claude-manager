@@ -1,26 +1,32 @@
 //! A task's verification follows its review: waiting for the verifier's seat or under way as the
-//! review is, given up when 駕駛員 or the person closes the review first, and ended with the
-//! author.
+//! review is, 駕駛員's to judge once the review stopped, given up when 駕駛員 or the person
+//! closes the review first, and ended with the author. Merging waits for it.
 
 use std::sync::Arc;
 
 use cm_proto::{CrewClosedHow, CrewTaskState, CrewVerifySkip, CrewVerifyState};
 
+use super::dispatch::wanted;
 use crate::crew::Crew;
 use crate::crew::actions::By;
 use crate::crew::news::VerifyStep;
 
 impl Crew {
-    /// Its verifier has not given its last word: merging and handing in wait.
+    /// Its verifier has not given its last word, or is about to be given the task: merging and
+    /// handing in wait.
     pub(in crate::crew) fn verification_holds(&self, id: &str) -> bool {
-        self.state()
-            .tasks
-            .get(id)
-            .and_then(|task| task.verification.as_ref())
-            .is_some_and(super::Verify::holds_merge)
+        let state = self.state();
+        let Some(task) = state.tasks.get(id) else {
+            return false;
+        };
+        let is_open = task
+            .verification
+            .as_ref()
+            .is_some_and(super::Verify::holds_merge);
+        is_open || wanted(task).is_some()
     }
 
-    /// A task moved on: when it is a verification under way, its author says how far it is.
+    /// A task moved on: when it is a verification, its author says how far it is.
     pub(in crate::crew) async fn verify_follows(&self, review: &str) {
         let Some(author) = self.verified_by(review) else {
             return;
@@ -33,27 +39,48 @@ impl Crew {
                 .get(&author)
                 .and_then(|task| task.verification.as_ref());
             match (verify, review_state) {
-                (Some(verify), Some(review_state))
-                    if matches!(
-                        verify.state,
-                        CrewVerifyState::Waiting | CrewVerifyState::Verifying
-                    ) =>
-                {
-                    let now = match review_state {
-                        CrewTaskState::Waiting => CrewVerifyState::Waiting,
-                        _ => CrewVerifyState::Verifying,
+                (Some(verify), Some(review_state)) => {
+                    let now = match (verify.state, review_state) {
+                        (
+                            CrewVerifyState::Waiting | CrewVerifyState::Verifying,
+                            CrewTaskState::Stopped,
+                        ) => Some(CrewVerifyState::WithLead),
+                        (
+                            CrewVerifyState::Waiting
+                            | CrewVerifyState::Verifying
+                            | CrewVerifyState::WithLead,
+                            CrewTaskState::Waiting,
+                        ) => Some(CrewVerifyState::Waiting),
+                        (
+                            CrewVerifyState::Waiting
+                            | CrewVerifyState::Verifying
+                            | CrewVerifyState::WithLead,
+                            CrewTaskState::Working | CrewTaskState::Asking,
+                        ) => Some(CrewVerifyState::Verifying),
+                        _ => None,
                     };
-                    (now != verify.state).then_some((now, verify.round))
+                    now.filter(|now| *now != verify.state)
+                        .map(|now| (now, verify.state, verify.round))
                 }
                 _ => None,
             }
         };
-        let Some((now, round)) = change else {
+        let Some((now, was, round)) = change else {
             return;
         };
         self.set_verify(&author, |verify| verify.state = now).await;
-        if now == CrewVerifyState::Verifying && round <= 1 {
-            self.tell_verify(&author, VerifyStep::Started).await;
+        match now {
+            CrewVerifyState::Verifying if was == CrewVerifyState::Waiting && round <= 1 => {
+                self.tell_verify(&author, VerifyStep::Started).await;
+            }
+            // Its verifier stopped before its verdict: 駕駛員 goes on with it or closes it.
+            CrewVerifyState::WithLead => {
+                let text = format!("its verification review {review} stopped before its verdict");
+                self.note(&author, cm_proto::CrewEventKind::Note, None, Some(text))
+                    .await;
+                self.tell_verify(&author, VerifyStep::ToLead).await;
+            }
+            _ => {}
         }
     }
 
@@ -67,7 +94,9 @@ impl Crew {
                 .values()
                 .find(|task| {
                     task.verification.as_ref().is_some_and(|verify| {
-                        verify.holds_merge() && verify.review.as_deref() == Some(id)
+                        let is_awaited =
+                            verify.holds_merge() || verify.state == CrewVerifyState::Pending;
+                        is_awaited && verify.review.as_deref() == Some(id)
                     })
                 })
                 .map(|task| task.id.clone())
@@ -90,7 +119,8 @@ impl Crew {
         }
     }
 
-    /// The author is closed: its verification review goes too, stopped first when it works.
+    /// The author is closed: its verification review goes too, stopped first when it works, and
+    /// with its branch, which holds nothing of its own.
     fn end_verification_of(self: &Arc<Self>, review: String) {
         let crew = Arc::clone(self);
         self.spawn(async move {
@@ -99,11 +129,10 @@ impl Crew {
             if matches!(state, CrewTaskState::Working | CrewTaskState::Asking) {
                 let _ = crew.stop_task_by(&review, By::Lead).await;
             }
-            let how = match state {
-                CrewTaskState::Done => CrewClosedHow::Accepted,
-                _ => CrewClosedHow::Discarded,
-            };
-            if let Err(error) = crew.close_task_by(&review, how, false, By::Lead).await {
+            let closed = crew
+                .close_task_by(&review, CrewClosedHow::Discarded, false, By::Lead)
+                .await;
+            if let Err(error) = closed {
                 tracing::info!(task = review, code = %error.code, "a verification outlived its author");
             }
         });

@@ -840,12 +840,12 @@
       "disksLow": "工作會用到的磁碟快滿了（剩不到 20 GB，也不到一成），還沒有工作因此停下",
       "verify": {
         "started": "{verifier}正在驗證「{title}」（第 {round} 輪，最多 3 輪）",
-        "waiting": "「{title}」在等驗證員{verifier}，它目前沒有空位",
+        "waiting": "「{title}」在等{verifier}驗證，它目前沒有空位",
         "passed": "{verifier}驗證「{title}」通過",
         "sentBack": "{verifier}把「{title}」連同意見退回給{member}（第 {round} 輪，最多 3 輪）",
         "toLead": "{verifier}對「{title}」的驗證需要駕駛員判斷"
       },
-      "noProgress": "「{member}」在「{title}」連續 {turns} 輪沒有改檔、提交或回報",
+      "noProgress": "{member}在「{title}」連續 {turns} 輪沒有改檔、提交或回報",
       "board": {
         "question": "{member}在討論板上問駕駛員",
         "owner": "負責的成員",
@@ -858,6 +858,7 @@
           "by_you": "你把它交給了駕駛員"
         },
         "post": "{member}在討論板上發了一則只給駕駛員的貼文",
+        "fromText": "從文字讀出",
         "left": "還有 {count} 位相關路徑的負責人沒收到：一則貼文最多送給六位",
         "settled": "討論板的警示送到了 {count} 個已做完或停下的任務：{names}；它們接著做時才會讀到",
         "braked": "這一小時討論板已引起 {turns} 次回合，到了上限：{time} 前成員的貼文只送給駕駛員",
@@ -1170,7 +1171,7 @@
       "comment": {
         "evidence": "證據",
         "unproven": "未證實",
-        "unprovenTip": "驗證員沒有附證據：不會自動退回給作者"
+        "unprovenTip": "驗證員沒有附證據，這則不能退回給作者"
       },
       "sameFamily": "驗證員和作者用同一個模型家族；換一個家族能抓到更多問題",
       "someone": "驗證員",

@@ -12,9 +12,15 @@ afterEach(() => {
   dispose = null;
 });
 
-function notes(patch: Record<string, unknown>) {
+function notes(patch: Record<string, unknown>, { hasVerifier = false } = {}) {
   const { connection, crew } = crewMock();
   dispose = connection.dispose;
+  if (hasVerifier) {
+    const card = crew.projects
+      .find((one) => one.id === 'g1cmdv')
+      ?.members.find((one) => one.id === 'm6test');
+    if (card) card.isVerifier = true;
+  }
   // The sample board, whose review thread is 「登入頁表單樣式」's.
   crew.showBoard();
   const handlers = crew.handlers();
@@ -59,4 +65,15 @@ it('says how far its verification went, and opens the verifier’s task and thei
 it('says why a task is not verified, but not for a review', async () => {
   notes({ verification: { state: 'skipped', skip: 'no_branch' } });
   expect(await screen.findByText('不驗證：它沒有自己的分支')).toBeInTheDocument();
+});
+
+it('says nothing of nobody named where no card verifies, as 駕駛員 hears it', async () => {
+  const unnamed = { verification: { state: 'skipped', skip: 'no_verifier' } };
+  const view = notes(unnamed);
+  await screen.findByTestId('tab');
+  expect(screen.queryByText(/不驗證/)).toBeNull();
+  view.unmount();
+  dispose?.();
+  notes(unnamed, { hasVerifier: true });
+  expect(await screen.findByText('不驗證：沒有點名，也沒有預設驗證員')).toBeInTheDocument();
 });

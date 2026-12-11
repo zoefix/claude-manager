@@ -1,30 +1,31 @@
 //! A task reported done and its run ended, its leftovers committed: its verifier gets a review of
-//! it, which waits for the verifier card's seat and never goes to another card; or the author's
-//! fix goes back to the review it answers.
+//! it, which waits for the verifier card's seat and never goes to another card. A review that
+//! could not be given is tried again a few times, then left to 駕駛員.
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use cm_proto::{
-    CrewEventKind, CrewOutcome, CrewReview, CrewSpeaker, CrewStanding, CrewTaskState,
-    CrewVerifySkip, CrewVerifyState, CrewWorkspace, MAX_CREW_REVIEW_ROUNDS,
+    CrewEventKind, CrewOutcome, CrewSpeaker, CrewStanding, CrewTaskState, CrewVerifySkip,
+    CrewVerifyState,
 };
-use jiff::Timestamp;
 
 use super::Verify;
-use super::words::{self, Work};
-use crate::crew::actions::{Draft, rank_of};
-use crate::crew::board::{Live, Task};
+use crate::crew::board::Task;
 use crate::crew::git::TaskGit;
-use crate::crew::news::text::boundary;
 use crate::crew::news::{News, VerifyStep};
 use crate::crew::{Crew, State};
 
-/// What is due for a done task's verification.
-enum Due {
-    /// Its verifier is to review it.
+/// Tries of giving a task to its verifier before 駕駛員 is left to judge it.
+const MAX_TRIES: u32 = 3;
+const TRY_AGAIN_AFTER: Duration = Duration::from_secs(60);
+
+/// What a done task's verification waits for.
+pub(super) enum Due {
+    /// A new review of it.
     Review,
-    /// Its fix is to go back to the review that sent comments.
-    FixBack { review: String },
+    /// Its review looks again, at its work as it is now.
+    Again { review: String },
 }
 
 impl Crew {
@@ -35,19 +36,56 @@ impl Crew {
         crew.spawn(async move { work.verify_due(&task).await });
     }
 
-    /// After a restart: what was due when the daemon stopped.
+    /// As the daemon starts: what was due when it stopped, and verdicts it did not get to.
     pub(in crate::crew) fn start_verifying(&self) {
-        let due: Vec<String> = {
+        let (due, verdicts, gone) = {
             let state = self.state();
-            state
-                .tasks
-                .values()
-                .filter(|task| due_of(task).is_some())
-                .map(|task| task.id.clone())
-                .collect()
+            let mut due = Vec::new();
+            let mut verdicts = Vec::new();
+            let mut gone = Vec::new();
+            for task in state.tasks.values() {
+                if due_of(task).is_some() {
+                    due.push(task.id.clone());
+                }
+                let Some(verify) = &task.verification else {
+                    continue;
+                };
+                if !matches!(
+                    verify.state,
+                    CrewVerifyState::Waiting | CrewVerifyState::Verifying
+                ) {
+                    continue;
+                }
+                match verify.review.as_deref().map(|id| state.tasks.get(id)) {
+                    Some(Some(review)) if review.state == CrewTaskState::Done => {
+                        verdicts.push(review.id.clone());
+                    }
+                    Some(Some(_)) => {}
+                    _ => gone.push(task.id.clone()),
+                }
+            }
+            (due, verdicts, gone)
         };
         for task in due {
             self.verify_later(&task);
+        }
+        let Some(crew) = self.arc() else { return };
+        for review in verdicts {
+            let work = Arc::clone(&crew);
+            crew.spawn(async move {
+                let _turn = work.reviews.turn.lock().await;
+                work.verify_verdict(&review).await;
+            });
+        }
+        for author in gone {
+            let work = Arc::clone(&crew);
+            crew.spawn(async move {
+                work.set_verify(&author, |verify| {
+                    verify.state = CrewVerifyState::Skipped;
+                    verify.skip = Some(CrewVerifySkip::Declined);
+                })
+                .await;
+            });
         }
     }
 
@@ -56,239 +94,126 @@ impl Crew {
         let due = self.state().tasks.get(id).and_then(due_of);
         match due {
             Some(Due::Review) => self.dispatch_review(id).await,
-            Some(Due::FixBack { review }) => self.verify_fix(id, &review).await,
+            Some(Due::Again { review }) => self.verify_again(id, &review).await,
             None => {}
         }
     }
 
-    async fn dispatch_review(self: &Arc<Self>, id: &str) {
-        let Some(author) = self.state().tasks.get(id).cloned() else {
-            return;
+    pub(super) async fn dispatch_review(self: &Arc<Self>, id: &str) {
+        let found = {
+            let state = self.state();
+            state.tasks.get(id).cloned().filter(|task| {
+                state
+                    .goals
+                    .get(&task.goal)
+                    .is_some_and(|goal| !goal.is_archived)
+            })
         };
+        let Some(author) = found else { return };
         let Some(verify) = author.verification.clone() else {
             return;
         };
-        let card = {
-            let state = self.state();
-            verifier_card(&state, &author, &verify)
-        };
+        let card = verifier_card(&self.state(), &author, &verify);
         let Some(card) = card else {
-            self.set_verify(id, |verify| {
-                *verify = Verify::skipped(CrewVerifySkip::NoVerifier)
-            })
-            .await;
-            self.note(
+            self.not_verified(
                 id,
-                CrewEventKind::Note,
-                None,
-                Some("not verified: its verifier card is no verifier any more".to_owned()),
+                CrewVerifySkip::NoVerifier,
+                "its verifier card is no verifier any more",
             )
             .await;
             return;
         };
-        let commit = match self.goal_git(&author.goal) {
-            Ok(goal) => self.repos.work_to_fork(goal, TaskGit::of(&author)).await,
-            Err(error) => Err(error.message),
-        };
-        let commit = match commit {
+        let commit = match self.tip_of(&author).await {
             Ok(Some(commit)) => commit,
             Ok(None) => {
-                self.set_verify(id, |verify| {
-                    *verify = Verify::skipped(CrewVerifySkip::NoBranch)
-                })
-                .await;
-                self.note(
+                self.not_verified(
                     id,
-                    CrewEventKind::Note,
-                    None,
-                    Some("not verified: it committed nothing of its own".to_owned()),
+                    CrewVerifySkip::NoBranch,
+                    "it committed nothing of its own",
                 )
                 .await;
                 return;
             }
             Err(problem) => {
-                // It stays pending: the next report, or the next start, tries again.
-                tracing::info!(
-                    task = id,
-                    "a done task's work could not be read for its verifier"
-                );
-                let text = format!("its verifier could not be given its work: {problem}");
-                self.note(id, CrewEventKind::Note, None, Some(text)).await;
+                self.dispatch_failed(id, &problem).await;
                 return;
             }
         };
+        // Merged, closed or at work again meanwhile: nothing to give.
+        let is_due = matches!(
+            self.state().tasks.get(id).and_then(due_of),
+            Some(Due::Review)
+        );
+        if !is_due {
+            return;
+        }
         let review = match self.review_draft(&author, &card, &commit).await {
             Ok(draft) => draft,
             Err(error) => {
-                tracing::warn!(task = id, code = %error.code, "could not draft a verification");
+                self.dispatch_failed(id, &error.message).await;
                 return;
             }
         };
         let review_id = review.task.id.clone();
-        if let Err(error) = self.add(vec![review], CrewSpeaker::Lead).await {
-            tracing::warn!(task = id, code = %error.code, "could not add a verification");
+        let given = Verify {
+            state: CrewVerifyState::Waiting,
+            review: Some(review_id.clone()),
+            round: 1,
+            commit: Some(commit),
+            since: None,
+            ..verify
+        };
+        let saving = Some((id.to_owned(), given));
+        if let Err(error) = self
+            .add_saving(vec![review], CrewSpeaker::Lead, saving)
+            .await
+        {
+            self.dispatch_failed(id, &error.message).await;
             return;
         }
-        self.set_verify(id, |verify| {
-            verify.state = CrewVerifyState::Waiting;
-            verify.review = Some(review_id.clone());
-            verify.round = 1;
-            verify.commit = Some(commit.clone());
-            verify.since = None;
-        })
-        .await;
+        self.reviews.forget_tries(id);
         let text = format!("its verifier {} reviews it: {review_id}", card.name);
         self.note(id, CrewEventKind::Note, None, Some(text)).await;
-        let has_seat = self.state().has_free_seat(&card);
-        if !has_seat {
+        if !self.state().has_free_seat(&card) {
             self.tell_verify(id, VerifyStep::Waiting).await;
         }
         // It may have started at once, before its author said it waits.
         self.verify_follows(&review_id).await;
     }
 
-    /// The review task of `author` for `card`, at `commit`, nothing kept yet.
-    async fn review_draft(
-        &self,
-        author: &Task,
-        card: &cm_proto::CrewMember,
-        commit: &str,
-    ) -> Result<Draft, cm_proto::ApiError> {
-        let id = self.new_task_id().await?;
-        let wanted = author.id.clone();
-        let spec = self
-            .store
-            .call(move |store| store.crew_task_texts(&wanted))
-            .await?
-            .map(|(spec, _)| spec)
-            .unwrap_or_default();
-        let branch = author.branch.clone().unwrap_or_default();
-        let base = author.base.clone().unwrap_or_default();
-        let work = Work {
-            id: &author.id,
-            title: &author.title,
-            member: &author.member_name,
-            branch: &branch,
-            base: &base,
-            commit,
-            worktree: author.worktree.as_deref(),
-            spec: &spec,
-        };
-        let spec = words::spec(&work, &boundary());
-        let title = words::title(self.persons_language(), &author.title);
-        let now = Timestamp::now();
-        let rank = rank_of(&self.state(), false);
-        let task = Task {
-            seq: 0,
-            id,
-            goal: author.goal.clone(),
-            project: author.project.clone(),
-            title,
-            reference: author.reference.clone(),
-            member: Some(card.id.clone()),
-            member_name: card.name.clone(),
-            worker: card.worker.clone(),
-            worker_name: card.worker_name.clone(),
-            model: card.model.clone(),
-            effort: card.effort.clone(),
-            tier: card.tier.clone(),
-            state: CrewTaskState::Waiting,
-            rank,
-            question: None,
-            stop: None,
-            outcome: None,
-            summary: None,
-            closed: None,
-            changes: None,
-            depends_on: Vec::new(),
-            // Its builds take the slots the author's took.
-            uses: author.uses.clone(),
-            workspace: CrewWorkspace::Own,
-            branch: None,
-            // Its branch is made at the author's commit (`git::fork`).
-            base: Some(commit.to_owned()),
-            worktree: None,
-            session: None,
-            has_transcript: false,
-            is_read_only: false,
-            created_at: now,
-            started_at: None,
-            settled_at: None,
-            since: now,
-            scope: Vec::new(),
-            variant: None,
-            forked_from: None,
-            review: Some(CrewReview {
-                of: author.id.clone(),
-                round: 1,
-                verdict: None,
-                is_sent_back: false,
-            }),
-            standing: None,
-            hand_in: None,
-            verification: Some(Verify::skipped(CrewVerifySkip::Review)),
-            live: Live::default(),
-        };
-        Ok(Draft {
-            task,
-            spec,
-            warnings: Vec::new(),
-        })
+    /// The tip of what the task committed that the goal's branch lacks.
+    pub(super) async fn tip_of(&self, task: &Task) -> Result<Option<String>, String> {
+        let goal = self.goal_git(&task.goal).map_err(|error| error.message)?;
+        self.repos.work_to_fork(goal, TaskGit::of(task)).await
     }
 
-    /// The author's fix goes back to its verifier for one more round; past the last, 駕駛員
-    /// judges it.
-    async fn verify_fix(self: &Arc<Self>, id: &str, review: &str) {
-        let found = {
-            let state = self.state();
-            state
-                .tasks
-                .get(review)
-                .filter(|task| task.state != CrewTaskState::Closed)
-                .and_then(|task| task.review.clone())
-                .filter(|review| review.is_sent_back)
-        };
-        let Some(sent) = found else {
-            // Its review went: nothing comes back to it.
-            self.set_verify(id, |verify| verify.state = CrewVerifyState::WithLead)
-                .await;
-            self.tell_verify(id, VerifyStep::ToLead).await;
-            return;
-        };
-        let Some(fix) = self.fix_of(id) else { return };
-        if sent.round >= MAX_CREW_REVIEW_ROUNDS {
-            self.edit(review, |task| {
-                if let Some(found) = &mut task.review {
-                    found.is_sent_back = false;
-                }
-            });
-            self.keep(review).await;
-            self.mirror_review(review, crate::crew::notices::ReviewStep::RoundsUsed)
-                .await;
-            self.set_verify(id, |verify| {
-                verify.state = CrewVerifyState::WithLead;
-                verify.since = Some(Timestamp::now());
-            })
-            .await;
-            self.tell_verify(id, VerifyStep::ToLead).await;
-            return;
-        }
-        let branch = self
-            .state()
-            .tasks
-            .get(id)
-            .and_then(|task| task.branch.clone())
-            .unwrap_or_default();
-        let round = sent.round + 1;
+    /// Nobody verifies it after all: 駕駛員 judges it.
+    async fn not_verified(&self, id: &str, skip: CrewVerifySkip, why: &str) {
         self.set_verify(id, |verify| {
-            verify.state = CrewVerifyState::Waiting;
-            verify.round = round;
+            verify.state = CrewVerifyState::Skipped;
+            verify.skip = Some(skip);
         })
         .await;
-        let extra = words::fix_came(&branch);
-        self.ask_again(&fix, review, sent, Some(extra.as_str()))
-            .await;
-        self.verify_follows(review).await;
+        let text = format!("not verified: {why}");
+        self.note(id, CrewEventKind::Note, None, Some(text)).await;
+        self.tell_verify(id, VerifyStep::ToLead).await;
+    }
+
+    /// Tried again in a while, a few times; then 駕駛員 judges it.
+    pub(super) async fn dispatch_failed(self: &Arc<Self>, id: &str, problem: &str) {
+        tracing::info!(task = id, "a task could not be given to its verifier");
+        let text = format!("its verifier could not be given it: {problem}");
+        self.note(id, CrewEventKind::Note, None, Some(text)).await;
+        if self.reviews.tried(id) < MAX_TRIES {
+            let (crew, id) = (Arc::clone(self), id.to_owned());
+            self.spawn(async move {
+                tokio::time::sleep(TRY_AGAIN_AFTER).await;
+                crew.verify_later(&id);
+            });
+            return;
+        }
+        self.reviews.forget_tries(id);
+        self.verify_to_lead(id).await;
     }
 
     /// Changes the task's verification, keeps it and tells of it.
@@ -332,35 +257,68 @@ impl Crew {
     }
 }
 
-/// What is due for the task now, if anything: it reported done (or done unverified), its run
-/// ended, and its verification waits for that.
-fn due_of(task: &Task) -> Option<Due> {
-    let is_done = task.state == CrewTaskState::Done
+impl super::super::Reviews {
+    /// One more failed try; how many there were.
+    fn tried(&self, id: &str) -> u32 {
+        let mut tries = self
+            .tries
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let count = tries.entry(id.to_owned()).or_default();
+        *count += 1;
+        *count
+    }
+
+    fn forget_tries(&self, id: &str) {
+        self.tries
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .remove(id);
+    }
+}
+
+/// It reported done (or done unverified): its work is there to verify, though its run may
+/// still be ending.
+fn is_reported(task: &Task) -> bool {
+    task.state == CrewTaskState::Done
         && task.outcome == Some(CrewOutcome::Succeeded)
         && matches!(
             task.standing,
             None | Some(CrewStanding::Done | CrewStanding::Unverified)
         )
-        && task.live.run.is_none()
-        && !task.live.is_closing;
-    if !is_done || task.review.is_some() {
+        && task.review.is_none()
+}
+
+/// What its verification waits for, now that it reported; none while it did not.
+pub(super) fn wanted(task: &Task) -> Option<Due> {
+    if !is_reported(task) {
         return None;
     }
     let verify = task.verification.as_ref()?;
-    let is_new = |since: Option<Timestamp>| {
-        since.is_none_or(|since| task.settled_at.is_some_and(|settled| settled > since))
-    };
+    let is_new = verify
+        .since
+        .is_none_or(|since| task.settled_at.is_some_and(|settled| settled > since));
     match verify.state {
-        CrewVerifyState::Pending => Some(Due::Review),
+        CrewVerifyState::Pending => Some(match verify.review.clone() {
+            // Its verdict was on work it changed since: the same review looks again.
+            Some(review) => Due::Again { review },
+            None => Due::Review,
+        }),
         // More work after it passed is verified again.
-        CrewVerifyState::Passed if is_new(verify.since) && verify.since.is_some() => {
-            Some(Due::Review)
-        }
-        CrewVerifyState::SentBack if is_new(verify.since) => Some(Due::FixBack {
+        CrewVerifyState::Passed if is_new && verify.since.is_some() => Some(Due::Review),
+        CrewVerifyState::SentBack if is_new => Some(Due::Again {
             review: verify.review.clone()?,
         }),
         _ => None,
     }
+}
+
+/// Due now: its run ended and what it left is committed.
+fn due_of(task: &Task) -> Option<Due> {
+    if task.live.run.is_some() || task.live.is_closing {
+        return None;
+    }
+    wanted(task)
 }
 
 /// The task's verifier card, while it is one.

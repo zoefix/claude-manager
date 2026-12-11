@@ -112,7 +112,10 @@ fn body(method: Method) -> Option<Value> {
         Method::CrewBoard => json!({ "goal": GOAL }),
         Method::CrewThread | Method::WakeCrewThread => json!({ "thread": "h0123456789ab" }),
         Method::PostCrewBoard => {
-            json!({ "goal": GOAL, "kind": "question", "isToLead": true, "text": "Who owns auth?" })
+            json!({
+                "key": "k8", "goal": GOAL, "kind": "question", "isToLead": true,
+                "text": "Who owns auth?",
+            })
         }
         Method::SettleCrewThread => json!({ "thread": "h0123456789ab", "to": "closed" }),
         _ => return None,

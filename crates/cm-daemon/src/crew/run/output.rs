@@ -65,7 +65,7 @@ impl Crew {
         // Told to end, it says what it still did, and nothing of where the task stands: that is
         // decided. What another member's conversation read, and its id, are not the task's.
         let is_heard = match said {
-            Output::Items(_) => true,
+            Output::Items(_) | Output::Agents(_) => true,
             Output::Session(_) | Output::Delivered { .. } => !is_replaced,
             _ => !is_ending,
         };

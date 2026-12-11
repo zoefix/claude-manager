@@ -31,7 +31,7 @@ impl View {
             cards: cards
                 .iter()
                 .map(|card| phone::CrewLineupCard {
-                    member: draft(&card.member, &notes),
+                    member: draft(&card.member, &notes, self.crew4),
                     worker_name: workers
                         .iter()
                         .find(|worker| worker.worker == card.member.worker)
@@ -45,9 +45,12 @@ impl View {
             created_at: *created_at,
             decided_at: *decided_at,
             decided_by: decided_by.map(words::actor),
-            applied: applied
-                .as_ref()
-                .map(|cards| cards.iter().map(|card| draft(card, &notes)).collect()),
+            applied: applied.as_ref().map(|cards| {
+                cards
+                    .iter()
+                    .map(|card| draft(card, &notes, self.crew4))
+                    .collect()
+            }),
         }
     }
 }

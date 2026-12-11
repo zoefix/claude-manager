@@ -27,7 +27,15 @@ export function Evidence({ text }: { text: string }) {
       </button>
       <div id={panel}>
         <Collapse isOpen={isOpen}>
-          <pre className={styles.output}>{text}</pre>
+          {/* It scrolls, so it is a region the keyboard reaches and scrolls too. */}
+          <section
+            className={styles.scroller}
+            // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling region takes focus to scroll by keyboard.
+            tabIndex={0}
+            aria-label={t('crew.verify.comment.evidence')}
+          >
+            <pre className={styles.output}>{text}</pre>
+          </section>
         </Collapse>
       </div>
     </div>

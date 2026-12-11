@@ -37,7 +37,7 @@ pub(super) fn entry(
                     "{verifier} is verifying {title} ({task}), round {round} of {ROUNDS}.\nNext: nothing; its verdict comes as news."
                 ),
                 VerifyStep::Waiting => format!(
-                    "{title} ({task}) waits for its verifier {verifier}, which has no free seat; nobody else takes it.\nNext: nothing; it starts once {verifier} has a seat."
+                    "{title} ({task}) waits until {verifier} has a free seat to verify it; nobody else takes it.\nNext: nothing; it starts then."
                 ),
                 VerifyStep::Passed => {
                     format!("{verifier} verified {title} ({task}): ready.\nNext: merge it.")

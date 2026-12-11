@@ -1020,7 +1020,7 @@
     },
     {
       "name": "verify_waiting",
-      "text": "“登入頁表單樣式” (t00002) waits for its verifier 審查, which has no free seat; nobody else takes it.\nNext: nothing; it starts once 審查 has a seat.",
+      "text": "“登入頁表單樣式” (t00002) waits until 審查 has a free seat to verify it; nobody else takes it.\nNext: nothing; it starts then.",
       "said": {
         "kind": "verify",
         "step": "waiting",

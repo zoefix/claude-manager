@@ -36,7 +36,9 @@ export const DIGEST_HEAD = '[Crew board]';
 const ANSWER_CAME =
   /^The answer you waited for came, in board thread [a-z][0-9a-z]*: go on with your task\.$/;
 /** Claude Manager's line, after the posts, when more wait than one digest holds. */
-const MORE = /^(\d+) more posts? for you (?:are|is) on the board: board \(op read\) gives them\.$/;
+// A member without the `board` tool is told they come in the next digest.
+const MORE =
+  /^(\d+) more posts? for you (?:are|is) on the board: (?:board \(op read\) gives them|they come in the next digest)\.$/;
 
 /** `<<<post p1a2b3c4d5e6-0f1e2d3c4b5a kind=… from="…" …>>>` on a line of its own. */
 const OPENING =

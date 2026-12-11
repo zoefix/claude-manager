@@ -4,6 +4,7 @@
 
 mod behind;
 mod fork;
+mod mark;
 mod starts;
 mod sweep;
 mod trees;
@@ -128,6 +129,7 @@ fn task(id: &str, placed: Option<&Placed>) -> TaskGit {
         worktree: placed.map(|placed| placed.worktree.display().to_string()),
         from: None,
         is_finished: false,
+        is_review: false,
     }
 }
 

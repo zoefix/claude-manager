@@ -840,7 +840,7 @@
       "disksLow": "Disks the work lands on are nearly full (under 20 GB and a tenth free); no work waits for them",
       "verify": {
         "started": "{verifier} is verifying “{title}” (round {round} of 3)",
-        "waiting": "“{title}” waits for its verifier {verifier}, which has no free seat",
+        "waiting": "“{title}” waits until {verifier} has a free seat to verify it",
         "passed": "{verifier} verified “{title}”: ready",
         "sentBack": "{verifier} sent “{title}” back to {member} with comments (round {round} of 3)",
         "toLead": "{verifier}’s verification of “{title}” needs the pilot’s judgment"
@@ -858,6 +858,7 @@
           "by_you": "You passed it to the pilot"
         },
         "post": "On the board, {member} posted for the pilot",
+        "fromText": "Read from its text",
         "left": "{count, plural, one {# more owner of its paths wasn’t told: a post reaches six at most} other {# more owners of its paths weren’t told: a post reaches six at most}}",
         "settled": "{count, plural, one {A board warning reached a task that is done or stopped: {names}; it reads it if it goes on} other {A board warning reached # tasks that are done or stopped: {names}; they read it if they go on}}",
         "braked": "The board caused {turns} turns this hour, its limit: members’ posts reach only the pilot until {time}",
@@ -1170,7 +1171,7 @@
       "comment": {
         "evidence": "Evidence",
         "unproven": "Unproven",
-        "unprovenTip": "The verifier gave no evidence: it isn’t sent back to the author by itself"
+        "unprovenTip": "The verifier gave no evidence, so this one can’t go back to the author"
       },
       "sameFamily": "The verifier uses the same model family as the author; another family catches more",
       "someone": "the verifier",

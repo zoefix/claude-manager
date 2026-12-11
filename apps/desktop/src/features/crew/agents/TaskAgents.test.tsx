@@ -39,10 +39,8 @@ it('says under a task’s row how its subagents go, beside the row rather than i
   expect(row.contains(strip)).toBe(false);
   expect(row.querySelector('button')).toBeNull();
   expect(stripOf(rail, /^1 個子代理執行中，2 個完成$/)).toBeInTheDocument();
-  // Every width says every kind: the sentence, the short words and the icon-and-number pairs.
+  // Not laid out to measure, it says the sentence (`stripForm.test.tsx` has the narrower forms).
   expect(strip).toHaveTextContent('3 個子代理執行中 · 9 個完成 · 1 個失敗');
-  expect(strip).toHaveTextContent('執行 3 · 完成 9 · 失敗 1');
-  expect(strip).toHaveTextContent('391');
   // A task without subagents has no strip.
   expect(within(rail).queryByRole('button', { name: /第三方登入.*子代理/ })).toBeNull();
 });
@@ -91,4 +89,19 @@ it('counts the subagents running under a group in its heading', async () => {
   expect(head).toHaveTextContent('子代理 4');
   // A group with none running says nothing of them.
   expect(within(rail).getByRole('button', { name: /^待驗收，/ })).not.toHaveTextContent('子代理');
+});
+
+it('is walked to with the arrow keys from its row, and → opens it', async () => {
+  const { rail, user } = await atWork();
+  const row = rowOf(rail, 't00002') as HTMLElement;
+  row.focus();
+  await user.keyboard('{ArrowDown}');
+  const strip = stripOf(rail, /^1 個子代理執行中/);
+  expect(strip).toHaveFocus();
+  await user.keyboard('{ArrowRight}');
+  expect(strip).toHaveAttribute('aria-expanded', 'true');
+  await user.keyboard('{ArrowLeft}');
+  expect(strip).toHaveAttribute('aria-expanded', 'false');
+  await user.keyboard('{ArrowLeft}');
+  expect(row).toHaveFocus();
 });

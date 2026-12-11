@@ -14,9 +14,7 @@ export const VERIFY_READERS: readonly Reader[] = [
     }),
   ],
   [
-    new RegExp(
-      `^${TITLE} waits for its verifier (.+), which has no free seat; nobody else takes it\\.$`,
-    ),
+    new RegExp(`^${TITLE} waits until (.+) has a free seat to verify it; nobody else takes it\\.$`),
     (match) => ({ kind: 'verify', step: 'waiting', verifier: at(match, 2), title: at(match, 1) }),
   ],
   [

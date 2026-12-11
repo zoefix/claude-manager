@@ -8,7 +8,7 @@ import { AnswerCard } from './AnswerCard';
 import { BoardCallCard } from './BoardCallCard';
 import { Card, Chips, TaskChip } from './CallParts';
 import styles from './CrewCallCard.module.css';
-import { useTaskTitles } from './crewCalls';
+import { useCrewCalls, useTaskTitles } from './crewCalls';
 import {
   crewToolOf,
   landedAs,
@@ -40,6 +40,9 @@ function Refused({ tool, reason }: { tool: ToolItem; reason: string }) {
 
 function StartCard({ tool }: { tool: ToolItem }) {
   const { t } = useTranslation();
+  // Where no card verifies, nobody's verifying is no news (as `start` says it to 駕駛員).
+  const hasVerifiers =
+    useCrewCalls()?.project.members.some((member) => !member.isLead && member.isVerifier) ?? false;
   const isRunning = tool.state === 'running';
   const tasks = startedTasks(tool);
   const problems = tasks.filter((task) => task.problem !== null).length;
@@ -60,8 +63,10 @@ function StartCard({ tool }: { tool: ToolItem }) {
       {startVerifyLines(
         tasks.filter((task) => task.problem === null),
         t,
-      ).map((line) => (
-        <p key={line} className={styles.note} data-verify="">
+        hasVerifiers,
+      ).map((line, at) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: a call's lines never change places.
+        <p key={at} className={styles.note} data-verify="">
           {line}
         </p>
       ))}

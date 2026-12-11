@@ -133,6 +133,10 @@ fn a_thread_that_changed_goes_on_the_crew_stream() {
     };
     assert_eq!(board.threads[0].id, THREAD);
     assert_eq!(board.threads[0].posts[0].by.task.as_deref(), Some(TASK));
+    assert_eq!(
+        board.threads[0].posts[0].by.title.as_deref(),
+        Some("登入頁")
+    );
     assert!(board.threads[0].posts[0].is_from_text);
     let event = ApiEvent::Crew(change);
     let body = event.encode().unwrap();

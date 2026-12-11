@@ -427,3 +427,47 @@ async fn the_person_reading_a_thread_reads_what_was_theirs_and_the_filter_finds_
         .unwrap();
     assert_eq!(page.threads.len(), 1, "the warning sent to Front's task");
 }
+
+/// The next goal its events tell of, with what waits for the person in it.
+async fn goal_told(events: &mut tokio::sync::broadcast::Receiver<cm_proto::Event>) -> u32 {
+    let told = tokio::time::timeout(std::time::Duration::from_secs(30), async {
+        loop {
+            if let Ok(cm_proto::Event::CrewGoal(goal)) = events.recv().await {
+                return goal.counts.needs_you;
+            }
+        }
+    });
+    told.await.expect("the goal is told of")
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_thread_handed_to_the_person_and_settled_is_told_with_its_goal() {
+    let fixture = fixture().await;
+    let mut events = fixture.events.subscribe();
+    let asked = fixture
+        .crew
+        .lead_board_post(
+            &fixture.goal,
+            post(CrewPostKind::Question, "Ship it?", &["you"]),
+        )
+        .await
+        .unwrap();
+    let mut needs_you = goal_told(&mut events).await;
+    while needs_you != 1 {
+        needs_you = goal_told(&mut events).await;
+    }
+    fixture
+        .crew
+        .board_settle(
+            None,
+            &asked.thread.id,
+            CrewSettleTo::Closed,
+            None,
+            Settler::Person,
+        )
+        .await
+        .unwrap();
+    while needs_you != 0 {
+        needs_you = goal_told(&mut events).await;
+    }
+}

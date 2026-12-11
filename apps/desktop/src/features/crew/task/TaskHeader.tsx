@@ -6,6 +6,7 @@ import { PaneSwitch } from '@/features/claudeChat/ChatPaneSwitch';
 import type { ChatPane } from '@/features/claudeChat/chatModel';
 import { useCrewTask } from '@/ipc/crewQueries';
 import type { CrewProject, CrewTask } from '@/ipc/types';
+import { Collapse } from '@/lib/motion/Collapse';
 import { IconButton } from '@/ui/IconButton';
 import { agentsOf } from '../agents/fields';
 import { TaskAgents } from '../agents/TaskAgents';
@@ -150,7 +151,9 @@ export function TaskHeader({
       </div>
       {/* Reviewing the lines, the room goes to them; the notes are one step back. */}
       {!changes?.isShown && <TaskNotes project={project} task={task} onOpen={onOpen} />}
-      {!changes?.isShown && agents && <TaskAgents task={task} agents={agents} place="details" />}
+      <Collapse isOpen={!changes?.isShown && agents !== undefined}>
+        {agents && <TaskAgents task={task} agents={agents} place="details" />}
+      </Collapse>
       <ActionRow project={project} task={task} actions={actions} onOpen={onOpen} />
     </header>
   );

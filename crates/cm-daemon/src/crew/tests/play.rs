@@ -188,6 +188,8 @@ pub(in crate::crew) struct Places {
     pub(in crate::crew) unlanded: Mutex<Vec<String>>,
     /// Each task placed, with the commit its branch was to be made at, if any.
     pub(in crate::crew) placed: Mutex<Vec<(String, Option<String>)>>,
+    /// Each worktree put at a commit.
+    pub(in crate::crew) pinned: Mutex<Vec<(String, String)>>,
 }
 
 impl Places {
@@ -331,9 +333,25 @@ impl Repos for Places {
         Box::pin(async move { Ok(behind) })
     }
 
+    fn pin(
+        &self,
+        _goal: GoalGit,
+        task: TaskGit,
+        commit: String,
+    ) -> BoxFuture<'_, Result<(), String>> {
+        self.pinned.lock().unwrap().push((task.id, commit));
+        Box::pin(async { Ok(()) })
+    }
+
     fn mark(&self, _goal: GoalGit, task: TaskGit) -> BoxFuture<'_, Result<Option<String>, String>> {
         let mark = self.marks.lock().unwrap().get(&task.id).cloned();
-        Box::pin(async move { Ok(Some(mark.unwrap_or_default())) })
+        // A mark starting `!` says git could not read the worktree.
+        Box::pin(async move {
+            match mark {
+                Some(mark) if mark.starts_with('!') => Err(mark),
+                mark => Ok(Some(mark.unwrap_or_default())),
+            }
+        })
     }
 
     fn standing(&self, _goal: GoalGit) -> BoxFuture<'_, Result<Option<Standing>, String>> {

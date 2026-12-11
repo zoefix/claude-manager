@@ -1,9 +1,10 @@
 /*
  * A task's subagents under its row: as quiet as the row's second line, one line high, the list
  * folding out under it. Narrower, the sentence gives way to short words, then to an icon and a
- * number for each kind; no kind is ever left out.
+ * number for each kind (measured, `stripForm.ts`); no count is ever cut.
  */
 .agents {
+  position: relative;
   container-type: inline-size;
   /* Under the title: past the row's padding, the face and the gap. */
   padding: 0 10px 6px 51px;
@@ -87,26 +88,33 @@
   font-weight: 600;
 }
 
-.more[data-narrow] {
-  display: none;
-}
-
-.words,
-.short {
-  flex: 0 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
+.words {
+  flex: none;
   white-space: nowrap;
 }
 
-.short,
-.pairs {
-  display: none;
+/* Every form laid out unseen, to be measured against the room there is. */
+.measure {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  width: max-content;
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.measure .strip {
+  max-width: none;
 }
 
 /* Narrowest: an icon and a number for each kind, nothing left out. */
 .pairs {
+  display: inline-flex;
   flex: none;
   align-items: center;
   gap: 8px;
@@ -170,35 +178,6 @@
 
 .chevron[data-open] {
   transform: rotate(90deg);
-}
-
-/* Medium: five dots, and the counts in short words. */
-@container (max-width: 360px) {
-  .dot:nth-child(n + 6),
-  .more:not([data-narrow]),
-  .words {
-    display: none;
-  }
-
-  .more[data-narrow] {
-    display: inline;
-  }
-
-  .short {
-    display: inline;
-  }
-}
-
-/* Narrowest: the dots give their room to an icon and a number for each kind. */
-@container (max-width: 240px) {
-  .dots,
-  .short {
-    display: none;
-  }
-
-  .pairs {
-    display: inline-flex;
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {
