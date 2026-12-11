@@ -39,6 +39,15 @@ impl Crew {
         }
     }
 
+    /// Whether the goal's lead is in a turn now.
+    pub(crate) fn is_leading(&self, goal: &str) -> bool {
+        self.asks
+            .on_turn
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .contains(goal)
+    }
+
     /// Whether a member works, a lead is in a turn, or a lead's job runs that started recently
     /// enough to keep this computer awake.
     pub(crate) fn is_busy(&self) -> bool {

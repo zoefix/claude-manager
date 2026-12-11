@@ -161,3 +161,106 @@ fn offer(said: &mut LiveNeed, need: &NeedInput, message: &PushMessage, view: &Ph
         s: may_allow.then(|| SeenDigest::of(message).to_hex()),
     });
 }
+
+#[cfg(test)]
+mod tests {
+    use cm_remote::live::{LiveItemKind, LivePhase, LiveStepKind};
+
+    use super::*;
+    use crate::remote::live::stretch::Titled;
+
+    fn goal(is_you: bool) -> LiveInput {
+        LiveInput {
+            kind: LiveItemKind::Goal,
+            is_you,
+            since: 1_765_399_000,
+            title: Titled::Plain("整理推播設定".to_owned()),
+            account: None,
+            counts: Some([0, 2, 1, 0, 3]),
+            step: Some(LiveStep {
+                k: LiveStepKind::Command,
+                t: Some("cargo test".to_owned()),
+                m: Some("後端".to_owned()),
+            }),
+            route: Some("g/p1/g1".to_owned()),
+            need: is_you.then(|| NeedInput {
+                kind: LiveNeedKind::Crew,
+                crew: Some(1),
+                tag: Some("tag".to_owned()),
+                chat: None,
+                card: None,
+            }),
+        }
+    }
+
+    fn view(is_detailed: bool) -> PhoneView {
+        PhoneView {
+            language: Language::Traditional,
+            is_detailed,
+            capabilities: PhoneCapabilities::default(),
+            cards: HashMap::new(),
+        }
+    }
+
+    fn inputs() -> LiveInputs {
+        LiveInputs {
+            phase: LivePhase::Run,
+            name: "MacBook Pro".to_owned(),
+            items: vec![goal(true), goal(false), goal(false), goal(false)],
+            others: 2,
+            done: 4,
+            finished: Some(Titled::ByLanguage(vec![
+                (Language::English, "Fix login".to_owned()),
+                (Language::Traditional, "修好登入".to_owned()),
+            ])),
+        }
+    }
+
+    #[test]
+    fn a_phone_that_shows_detail_reads_the_words_in_its_language() {
+        let summary = summarize(&inputs(), &view(true));
+        assert_eq!(summary.i.len(), 3, "three at most");
+        assert_eq!((summary.o, summary.d), (2, 4));
+        assert_eq!(summary.f.as_deref(), Some("修好登入"));
+        let first = &summary.i[0];
+        assert_eq!(first.h.as_deref(), Some("整理推播設定"));
+        assert_eq!(first.g, Some([0, 2, 1, 0, 3]));
+        let step = first.x.as_ref().unwrap();
+        assert_eq!(
+            (step.t.as_deref(), step.m.as_deref()),
+            (Some("cargo test"), Some("後端"))
+        );
+        let need = summary.y.unwrap();
+        assert_eq!((need.i, need.k, need.c), (0, LiveNeedKind::Crew, Some(1)));
+        assert_eq!(
+            (need.w, need.q, need.act),
+            (None, None, 0),
+            "no notification went"
+        );
+    }
+
+    #[test]
+    fn a_phone_without_detail_reads_no_words() {
+        let summary = summarize(&inputs(), &view(false));
+        assert_eq!(summary.f, None);
+        for item in &summary.i {
+            assert_eq!(item.h, None);
+            let step = item.x.as_ref().unwrap();
+            assert_eq!(
+                (step.k, step.t.as_ref(), step.m.as_ref()),
+                (LiveStepKind::Command, None, None)
+            );
+            assert_eq!(item.g, Some([0, 2, 1, 0, 3]));
+        }
+    }
+
+    #[test]
+    fn only_the_first_item_and_what_needs_the_person_say_where_they_lead() {
+        let mut inputs = inputs();
+        inputs.items = vec![goal(false), goal(false), goal(true)];
+        let summary = summarize(&inputs, &view(true));
+        let routes: Vec<bool> = summary.i.iter().map(|item| item.r.is_some()).collect();
+        assert_eq!(routes, [true, false, true]);
+        assert_eq!(summary.y.unwrap().i, 2);
+    }
+}

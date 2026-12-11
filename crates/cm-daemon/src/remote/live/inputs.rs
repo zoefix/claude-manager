@@ -154,8 +154,7 @@ fn goals(view: &View) -> Vec<Found> {
             }
             let needs =
                 goal.counts.needs_you > 0 || need_of(&goal).is_some() || goal.menu_since.is_some();
-            let works = matches!(goal.state, CrewGoalState::Starting | CrewGoalState::Running)
-                || goal.counts.working > 0;
+            let works = is_led(view, &goal) || goal.counts.working > 0;
             if !needs && !works {
                 continue;
             }
@@ -288,7 +287,7 @@ fn goal_item(
                 m: Some(task.member_name.clone()),
             });
         }
-        matches!(goal.state, CrewGoalState::Starting | CrewGoalState::Running).then(|| LiveStep {
+        is_led(view, goal).then(|| LiveStep {
             k: LiveStepKind::Lead,
             ..LiveStep::default()
         })
@@ -322,6 +321,16 @@ fn goal_item(
         step,
         route: Some(format!("g/{}/{}", goal.project, goal.id)),
         need,
+    }
+}
+
+/// 駕駛員 starts, or is in a turn. A goal whose 駕駛員 merely keeps its conversation open is
+/// `Running` for up to half an hour after its last turn: that is no work.
+fn is_led(view: &View, goal: &CrewGoal) -> bool {
+    match goal.state {
+        CrewGoalState::Starting => true,
+        CrewGoalState::Running => view.crew.is_leading(&goal.id),
+        CrewGoalState::Idle | CrewGoalState::Waiting => false,
     }
 }
 
