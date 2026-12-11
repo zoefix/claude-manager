@@ -295,4 +295,66 @@ describe('a task’s live transcript', () => {
     expect(line).toHaveAttribute('aria-expanded', 'true');
     expect(screen.getByText('Write tests')).toBeVisible();
   });
+
+  it.each(['done', 'stopped', 'asking'] as const)(
+    'leaves the plan out once the task is %s with steps left',
+    async (ended) => {
+      let setState: (state: CrewTask['state']) => void = () => {};
+      function Switchable() {
+        const [state, set] = useState<CrewTask['state']>('working');
+        setState = set;
+        return (
+          <Harness
+            task={{ ...TASK_VIEW, state }}
+            initial={events([
+              {
+                kind: 'todos',
+                items: [
+                  { content: 'Read the form', status: 'in_progress' },
+                  { content: 'Write tests', status: 'pending' },
+                ],
+              },
+              { kind: 'text', text: 'Working on it.' },
+            ])}
+          />
+        );
+      }
+      const underWay = () => screen.queryAllByRole('img', { name: '進行中', hidden: true });
+      renderWithProviders(<Switchable />);
+      expect(await screen.findByRole('button', { name: /計畫 0\/2/ })).toBeVisible();
+      expect(underWay()).toHaveLength(1);
+      act(() => setState(ended));
+      expect(screen.queryByRole('region', { name: '計畫' })).toBeNull();
+      expect(underWay()).toEqual([]);
+    },
+  );
+
+  it('leaves an earlier turn’s plan out of the next turn until that turn writes one', async () => {
+    const todos: TeamJobItem = {
+      kind: 'todos',
+      items: [
+        { content: 'Read the form', status: 'in_progress' },
+        { content: 'Write tests', status: 'pending' },
+      ],
+    };
+    const first = events([{ kind: 'started' }, todos, { kind: 'text', text: 'Reading.' }]);
+    renderWithProviders(<Harness initial={first} />);
+    expect(await screen.findByRole('button', { name: /計畫 0\/2/ })).toBeVisible();
+    const ended = [
+      ...first,
+      ...events(
+        [
+          { kind: 'finished', isError: false, text: 'Which form first?' },
+          { kind: 'message', from: 'leader', text: 'The login form.', images: [] },
+          { kind: 'started' },
+          { kind: 'text', text: 'On it.' },
+        ],
+        4,
+      ),
+    ];
+    act(() => show(ended));
+    expect(screen.queryByRole('region', { name: '計畫' })).toBeNull();
+    act(() => show([...ended, ...events([todos], 8)]));
+    expect(screen.getByRole('button', { name: /計畫 0\/2/ })).toBeVisible();
+  });
 });

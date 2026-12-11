@@ -59,12 +59,12 @@
   animation: var(--motion-spin);
 }
 
-.progress[data-paused] {
-  animation: none;
-}
-
-/* Nobody can see it (kit/stillWhenUnseen): it waits where it is. */
-.progress[data-still] {
+/*
+ * Nobody can see it (kit/stillWhenUnseen), or its turn ended and the list folds away (PlanFold,
+ * inert while it goes): it waits where it is.
+ */
+.progress[data-still],
+.fold[inert] .progress {
   animation-play-state: paused;
 }
 

@@ -343,6 +343,23 @@ describe('the task list', () => {
     expect(todos.map((todo) => todo.status)).toEqual(['completed', 'in_progress']);
     expect(rows).toEqual([]);
   });
+
+  it('belongs to the turn that wrote it: the next one has none until it writes its own', () => {
+    const unfinished: TeamJobItem = {
+      kind: 'todos',
+      items: [
+        { content: 'One', status: 'in_progress' },
+        { content: 'Two', status: 'pending' },
+      ],
+    };
+    const finished: TeamJobItem = { kind: 'finished', isError: false, text: 'Paused.' };
+    expect(read([{ kind: 'started' }, unfinished, finished]).todos).toEqual([]);
+    expect(read([{ kind: 'started' }, unfinished, finished, { kind: 'started' }]).todos).toEqual(
+      [],
+    );
+    // Codex starts its thread once: a turn after another begins where that one finished.
+    expect(read([{ kind: 'started' }, unfinished, finished, unfinished]).todos).toHaveLength(2);
+  });
 });
 
 describe('reading again', () => {
