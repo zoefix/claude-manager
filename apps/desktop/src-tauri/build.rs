@@ -14,6 +14,7 @@ const COMMANDS: &[&str] = &[
     "terminal_image",
     "terminal_clipboard_image",
     "terminal_resize",
+    "terminal_take_size",
     "terminal_ack",
     "terminal_close",
     "ssh_terminal_open",

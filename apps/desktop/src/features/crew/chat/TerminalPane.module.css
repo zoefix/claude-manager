@@ -47,6 +47,13 @@
   right: 12px;
   left: 12px;
   z-index: 1;
+  display: grid;
+  gap: 6px;
+  pointer-events: none;
+}
+
+.phones:empty {
+  display: none;
 }
 
 /* What the card says instead of a live terminal, in the terminal's own ink. */

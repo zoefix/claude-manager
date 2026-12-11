@@ -106,6 +106,36 @@ describe('the mock’s phones at terminals', () => {
     expect((await phones())[0]).toMatchObject({ canUseFullAccess: false, canUseTerminal: false });
   });
 
+  it('gives a terminal the phone’s size until the window takes it back', async () => {
+    const host = await call('chatHost.create', { instance: ids.work, cwd: CWD, record: { v: 1 } });
+    const sizes: string[] = [];
+    const window = connection.client.startHeldTerminal(
+      PARAMS,
+      { id: host.id, role: 'terminal' },
+      {
+        onEvent: (event) => {
+          if ('resize' in event) sizes.push(`${event.resize.cols}x${event.resize.rows}`);
+        },
+        onData: () => {},
+      },
+    );
+    await vi.advanceTimersByTimeAsync(100);
+    const fitOf = async () => {
+      await vi.advanceTimersByTimeAsync(10);
+      const hosts = await call('chatHost.list', {});
+      return hosts.find((entry) => entry.id === host.id)?.terminalFit;
+    };
+    connection.scenarios.phoneAtTerminal('fit');
+    const [zoe] = await phones();
+    expect(await fitOf()).toEqual({ phone: zoe?.id, cols: 46, rows: 32 });
+    // The window's own size waits while the phone has the terminal's.
+    window.resize(120, 40);
+    expect(await fitOf()).toEqual({ phone: zoe?.id, cols: 46, rows: 32 });
+    window.takeSize();
+    expect(await fitOf()).toBeUndefined();
+    expect(sizes).toEqual(['46x32', '120x40']);
+  });
+
   it('turns the terminal on only over full access, for an app that asked for it', async () => {
     const [zoe, android] = await phones();
     expect(

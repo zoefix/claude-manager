@@ -1,0 +1,42 @@
+/*
+ * The same floating glass as the phones' lines (PhoneTerminalBar), over the terminal's top: the
+ * container decides where it floats, and it never takes room from the terminal.
+ */
+.banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  justify-self: center;
+  width: min(100%, 620px);
+  min-height: 40px;
+  padding: 4px 6px 4px 14px;
+  border-radius: var(--radius-list);
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+  color: var(--color-text);
+  background: var(--color-floating-thick);
+  -webkit-backdrop-filter: var(--blur-floating);
+  backdrop-filter: var(--blur-floating);
+  box-shadow: var(--floating-edge), var(--shadow-popover);
+  pointer-events: auto;
+  animation: var(--motion-drop-in);
+}
+
+.glyph {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: var(--color-text-secondary);
+}
+
+.text {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* A text button in the link's color, hovered or not: what it does is the words. */
+.banner .take[data-variant],
+.banner .take[data-variant][data-hovered] {
+  color: var(--color-link);
+}

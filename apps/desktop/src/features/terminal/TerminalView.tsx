@@ -5,6 +5,7 @@ import { useErrorToast } from '@/features/errors/useErrorToast';
 import { useDaemon, useHost } from '@/ipc/DaemonProvider';
 import type { InstanceView } from '@/ipc/types';
 import { startChatTab } from './chatTabStart';
+import { paneStyle } from './paneStyle';
 import styles from './TerminalView.module.css';
 import { subscribeTerminalFocus } from './terminalFocus';
 import {
@@ -125,7 +126,7 @@ export function TerminalView({ tab, view }: { tab: TerminalTab; view: InstanceVi
     <section
       ref={container}
       className={styles.terminal}
-      style={{ background: config.background }}
+      style={paneStyle(config)}
       aria-label={t('terminal.region')}
       data-focus-managed
     />

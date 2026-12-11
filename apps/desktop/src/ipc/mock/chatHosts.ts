@@ -314,6 +314,13 @@ export class MockChatHosts {
     this.changed(host);
   }
 
+  /** A phone takes a host's terminal at its own size, or lets the size go (`size` null). */
+  fitPhone(id: string, phone: string, size: TtySize | null): void {
+    const role = this.hosts.get(id)?.roles.terminal;
+    if (size) role?.phoneTakesSize(phone, size);
+    else role?.sizeBack(phone);
+  }
+
   phonesOf(id: string): readonly ChatHostPhone[] {
     return this.hosts.get(id)?.phones ?? [];
   }
@@ -380,6 +387,7 @@ export class MockChatHosts {
       pasteImage: () => Promise.reject(apiError('not_found', 'no session')),
       captureClipboardImage: () => Promise.resolve(null),
       resize: () => {},
+      takeSize: () => {},
       ack: () => {},
       close: leave,
       detach: leave,

@@ -945,7 +945,9 @@
       "switchOffHint": "關掉這支手機的「使用終端機」",
       "ended": "「{name}」已離開這個終端機",
       "switchedOff": "已關掉「{name}」的終端機",
-      "switchedOffHint": "要再讓它使用，到「設定 › 手機」打開「使用終端機」。"
+      "switchedOffHint": "要再讓它使用，到「設定 › 手機」打開「使用終端機」。",
+      "fitWidth": "手機正在使用這個終端機，寬度跟著手機",
+      "takeWidth": "改回電腦寬度"
     },
     "recovery": {
       "rebuilding": {

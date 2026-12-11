@@ -945,7 +945,9 @@
       "switchOffHint": "关闭这部手机的“使用终端”",
       "ended": "“{name}”已离开这个终端",
       "switchedOff": "已关闭“{name}”的终端",
-      "switchedOffHint": "要再让它使用，到“设置 › 手机”打开“使用终端”。"
+      "switchedOffHint": "要再让它使用，到“设置 › 手机”打开“使用终端”。",
+      "fitWidth": "手机正在使用这个终端，宽度跟着手机",
+      "takeWidth": "改回电脑宽度"
     },
     "recovery": {
       "rebuilding": {

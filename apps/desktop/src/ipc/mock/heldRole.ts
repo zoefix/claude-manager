@@ -2,6 +2,7 @@ import type { HeldTerminalSession, TerminalHandlers, TerminalSession } from '../
 import { apiError } from '../errors';
 import type {
   ChatHostDetachReason,
+  ChatHostFit,
   ChatHostRole,
   ChatHostRoleState,
   ChatHostRoleStatus,
@@ -49,6 +50,10 @@ export class HeldRole {
   private heldEnd: StreamEvent | null = null;
   private readonly terminalLog: TerminalLog;
   private readonly program: TerminalSession;
+  /** The size the window last asked for, kept while a phone has the terminal's. */
+  private windowSize: TtySize | null = null;
+  /** The phone whose size the terminal has, as `chatTerminal.open` with a `size` gives it. */
+  private sizeOwner: string | null = null;
 
   constructor(
     readonly role: ChatHostRole,
@@ -101,6 +106,27 @@ export class HeldRole {
     this.changed();
     this.clock.later(this.clock.latency(), () => this.replay(viewer, after));
     return this.handleFor(viewer);
+  }
+
+  /** A phone takes the terminal at its own size; the last one to ask has it. */
+  phoneTakesSize(phone: string, size: TtySize): void {
+    this.sizeOwner = phone;
+    this.applySize(size);
+    this.changed();
+  }
+
+  /** The phone lets go of the size (any phone, without `phone`): the window's size again. */
+  sizeBack(phone?: string): void {
+    if (this.sizeOwner === null || (phone !== undefined && phone !== this.sizeOwner)) return;
+    this.sizeOwner = null;
+    if (this.windowSize) this.applySize(this.windowSize);
+    this.changed();
+  }
+
+  /** The phone whose size the terminal has, and that size; null while none has it. */
+  fit(): ChatHostFit | null {
+    const { cols, rows } = this.terminalLog.size;
+    return this.sizeOwner === null ? null : { phone: this.sizeOwner, cols, rows };
   }
 
   /** Ends the program, as `close` and `chatHost.end` do. */
@@ -191,6 +217,13 @@ export class HeldRole {
         error: apiError('disconnected', 'the connection to the daemon was lost'),
       });
     }
+  }
+
+  /** The program takes a size the window did not ask for: the window hears it. */
+  private applySize(size: TtySize): void {
+    this.terminalLog.resize(size);
+    this.program.resize(size.cols, size.rows);
+    this.toViewer({ event: { resize: { ...size } } });
   }
 
   private takeOver(): void {
@@ -289,8 +322,14 @@ export class HeldRole {
       captureClipboardImage: () => this.program.captureClipboardImage(),
       resize: (cols, rows) => {
         if (!isCurrent()) return;
+        this.windowSize = { cols, rows };
+        // A phone has the size: the window's waits for the window to take it back.
+        if (this.sizeOwner !== null) return;
         this.terminalLog.resize({ cols, rows });
         this.program.resize(cols, rows);
+      },
+      takeSize: () => {
+        if (isCurrent()) this.sizeBack();
       },
       ack: () => {
         // The mock never produces enough output to need flow control.

@@ -61,6 +61,12 @@ export interface TerminalSession {
 export interface HeldTerminalSession extends TerminalSession {
   /** Lets go on purpose; the program goes on and `attachChatHost` finds it again. */
   detach(): void;
+  /**
+   * Takes the terminal's size back from a phone that has it (`ChatHost.terminalFit`): the size
+   * of the last `resize` comes before any input sent after this. Nothing changes while the
+   * window has it.
+   */
+  takeSize(): void;
 }
 
 export interface LogTail {

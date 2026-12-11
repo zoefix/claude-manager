@@ -77,6 +77,8 @@ export const shell = {
 
   terminalResize: (handle: number, cols: number, rows: number) =>
     command<void>('terminal_resize', { handle, cols, rows }),
+  /** A held session's size back from the phone that has it, before any input sent after. */
+  terminalTakeSize: (handle: number) => command<void>('terminal_take_size', { handle }),
   terminalAck: (handle: number, bytes: number) => command<void>('terminal_ack', { handle, bytes }),
   terminalClose: (handle: number) => command<void>('terminal_close', { handle }),
   /** Leaves a held session running; any other session ends as with `terminalClose`. */

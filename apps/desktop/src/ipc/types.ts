@@ -57,6 +57,7 @@ export type {
   ChatHostAttached,
   ChatHostDetachReason,
   ChatHostEndedBy,
+  ChatHostFit,
   ChatHostImage,
   ChatHostImageAdded,
   ChatHostImageTarget,

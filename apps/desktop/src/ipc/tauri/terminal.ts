@@ -10,6 +10,7 @@ const WRITE_CHUNK = 64 * 1024;
 type Operation =
   | { kind: 'write'; data: Uint8Array }
   | { kind: 'resize'; cols: number; rows: number }
+  | { kind: 'takeSize' }
   | {
       kind: 'image';
       data: Uint8Array;
@@ -107,6 +108,7 @@ function attachStream(
         if (operation.kind === 'write') await shell.terminalWrite(opened, operation.data);
         else if (operation.kind === 'resize')
           await shell.terminalResize(opened, operation.cols, operation.rows);
+        else if (operation.kind === 'takeSize') await shell.terminalTakeSize(opened);
         else {
           try {
             if (!operation.isCurrent()) {
@@ -223,6 +225,9 @@ function attachStream(
     },
     resize(cols, rows) {
       enqueue({ kind: 'resize', cols, rows });
+    },
+    takeSize() {
+      enqueue({ kind: 'takeSize' });
     },
     ack(bytes) {
       if (handle !== null && !isClosed && bytes > 0) {
