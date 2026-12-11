@@ -5,4 +5,4 @@ import type { TtySize } from "./TtySize";
 /**
  * Client to daemon. Input travels as DATA frames.
  */
-export type StreamCommand = { "resize": TtySize } | { "pasteImage": { id: number, pngBase64: string, } } | { "eof": Record<symbol, never> } | { "signal": Signal } | { "close": Record<symbol, never> } | { "detach": Record<symbol, never> };
+export type StreamCommand = { "resize": TtySize } | { "pasteImage": { id: number, pngBase64: string, } } | { "eof": Record<symbol, never> } | { "signal": Signal } | { "close": Record<symbol, never> } | { "detach": Record<symbol, never> } | { "takeSize": Record<symbol, never> };

@@ -138,6 +138,12 @@ impl SessionControl {
         self.command(&StreamCommand::Detach {}).await
     }
 
+    /// Takes a held chat's terminal size back from the phone that has it: the size of the
+    /// last `resize` goes before any input sent after this.
+    pub async fn take_size(&self) -> Result<(), ApiError> {
+        self.command(&StreamCommand::TakeSize {}).await
+    }
+
     async fn command(&self, command: &StreamCommand) -> Result<(), ApiError> {
         let frame =
             Frame::control(command).map_err(|error| ApiError::internal(error.to_string()))?;

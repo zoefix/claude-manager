@@ -8,6 +8,7 @@ use std::collections::VecDeque;
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
+use cm_chat_screen::wheel::MouseReports;
 use cm_remote::api::limits::{
     TERMINAL_BACKLOG_BYTES, TERMINAL_OUTPUT_INTERVAL, TERMINAL_PART_BYTES,
 };
@@ -25,6 +26,8 @@ pub(crate) struct Modes {
     pub(crate) rows: u16,
     pub(crate) is_bracketed_paste: bool,
     pub(crate) is_application_cursor: bool,
+    /// How the program takes the wheel.
+    pub(crate) mouse: MouseReports,
     pub(crate) is_desktop_watching: bool,
 }
 

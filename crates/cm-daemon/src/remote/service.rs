@@ -490,4 +490,12 @@ impl Computer for Served<'_> {
     ) -> Result<(), ApiError> {
         self.0.send_to_terminal(request)
     }
+
+    fn size_terminal(&mut self, request: cm_remote::api::SizeChatTerminal) -> Result<(), ApiError> {
+        self.0.size_terminal(request)
+    }
+
+    fn release_terminal(&mut self, terminal: &str) {
+        self.0.release_terminal(terminal);
+    }
 }

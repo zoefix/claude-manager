@@ -13,10 +13,12 @@ use jiff::Timestamp;
 use tokio::sync::{Notify, watch};
 use tokio::time::Instant;
 
+use super::fit::Fit;
 use super::handover::Parked;
 use super::images::StoredImage;
 use super::roles::Role;
 use super::signals::Signals;
+use super::sizes::Sizes;
 use super::store::Saved;
 use super::tap::Tap;
 use super::turns::Turns;
@@ -65,6 +67,8 @@ pub(crate) struct HostState {
     pub(crate) is_closed: bool,
     /// Paired phones that follow the terminal (`phones.rs`), in the order they opened it.
     pub(crate) phone_terminals: Vec<super::phones::PhoneOpening>,
+    /// Whose size the terminal has (`fit.rs`).
+    pub(crate) fit: Fit,
 }
 
 impl HostState {
@@ -157,6 +161,8 @@ pub(crate) struct Host {
     pub(crate) tap: Tap,
     /// The usage and the work it tells the rest of the daemon of.
     pub(crate) signals: Signals,
+    /// The terminal's size as its window and the phones ask for it (`sizes.rs`).
+    pub(crate) sizes: Sizes,
     /// Its `claude` works with the account's second sign-in (`docs/engines.md`), whose usage is
     /// not what the account's readings say.
     is_second_sign_in: std::sync::atomic::AtomicBool,
@@ -218,6 +224,7 @@ impl Host {
             is_relaunching: false,
             is_closed: false,
             phone_terminals: Vec::new(),
+            fit: Fit::default(),
         };
         state.refresh_idle();
         Self {
@@ -235,6 +242,7 @@ impl Host {
             changed: Notify::new(),
             tap: Tap::default(),
             signals: surroundings.signals,
+            sizes: Sizes::default(),
             is_second_sign_in: std::sync::atomic::AtomicBool::new(false),
         }
     }
@@ -289,6 +297,7 @@ impl Host {
                 .iter()
                 .map(|opening| opening.terminal.clone())
                 .collect(),
+            terminal_fit: state.terminal_fit(),
         }
     }
 

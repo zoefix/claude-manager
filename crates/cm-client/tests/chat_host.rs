@@ -286,6 +286,7 @@ async fn chat_host_calls_travel_as_typed_requests() {
         chat: None,
         recovery: None,
         phone_terminals: Vec::new(),
+        terminal_fit: None,
     };
     let listed = serde_json::to_value(vec![host.clone()]).unwrap();
     let daemon = tokio::spawn(async move {

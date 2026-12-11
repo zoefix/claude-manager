@@ -91,6 +91,7 @@ export type * from './ChatHost';
 export type * from './ChatHostAttached';
 export type * from './ChatHostDetachReason';
 export type * from './ChatHostEndedBy';
+export type * from './ChatHostFit';
 export type * from './ChatHostImage';
 export type * from './ChatHostImageAdded';
 export type * from './ChatHostImageTarget';

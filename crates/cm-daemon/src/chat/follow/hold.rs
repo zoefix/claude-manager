@@ -1,6 +1,6 @@
 //! Whether a viewer's resize of the terminal waits while the runner reads the screen for
 //! something under way (stage2.md, 畫面信任 2): a resize then would leave only the rows the CLI
-//! drew since to read. The pace itself is the host's (`chat_host::tap::ResizePace`).
+//! drew since to read. The pace itself is the host's (`chat_host::tap::SizePace`).
 
 use super::{Interest, ScreenFact};
 

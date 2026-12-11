@@ -15,7 +15,7 @@ use tokio::sync::watch;
 mod pace;
 mod read;
 
-pub(crate) use pace::ResizePace;
+pub(crate) use pace::{RESIZE_HOLD, SizePace};
 pub(crate) use read::TerminalRead;
 
 /// The bridge's newest lines kept in memory for the runner: at most this many...
@@ -121,13 +121,6 @@ impl Tap {
     /// types waits for it.
     pub(crate) fn screen_hold(&self) -> watch::Receiver<bool> {
         self.hold.subscribe()
-    }
-
-    pub(crate) fn resize_pace(&self) -> ResizePace {
-        ResizePace {
-            hold: self.hold.subscribe(),
-            waiting: None,
-        }
     }
 
     fn ring(&self) -> MutexGuard<'_, Ring> {

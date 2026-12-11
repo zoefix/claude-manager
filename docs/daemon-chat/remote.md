@@ -663,7 +663,7 @@
 |---|---|
 | `screen` | `{generation, cols, rows, part, parts, data}`：一份快照（`Screen::snapshot_within(192 KiB)`）切成 `parts` 段，`part` 從 1 起，每段原始 ≤ 24 KiB、`data` 是 base64。手機收到第 1 段就以這個大小開新畫面，收齊才顯示。畫面本身就大於 192 KiB 時會更大，最多 256 段 |
 | `output` | `{generation, at, data}`：快照之後的原始輸出，`at` 是這一代輸出裡的位元組位置；對不上就 `resync` |
-| `resize` | `{generation, cols, rows}`：電腦的窗格改了大小，依序夾在輸出之間。手機永遠不改大小 |
+| `resize` | `{generation, cols, rows}`：終端機改了大小（電腦的窗格，或拿到 `chatTerminalFit` 的手機，見〈終端機跟著手機〉），依序夾在輸出之間。手機永遠照它畫 |
 | `relaunching` | 電腦正在換 `claude`，之後是新代別的 `screen` |
 | `desktop` | `{isWatching}`：電腦有沒有人開著這個終端機窗格 |
 | `ended` | `{reason}`：`exited`、`accountStopped`、`hostGone`、`switchOff`、`timeUp`、`computerAsleep`、`closedOnComputer`（2026-12-09 加：電腦上的人在窗格上方中斷了這支手機，`remote.phoneTerminalEnd`；手機可以再打開）（不認得的讀成 `unknown`）。之後這個訂閱不再有事件，雙方都不再跟 |
@@ -732,6 +732,53 @@
 - **權限卡交給終端機**：`Answer{Terminal}` 只給拿到 `chatTerminal` 的工作階段（`given.rs`），照 `check_in_mode` 要五個全開；交給服務時只為這一個指令在觀看者的權利加上 `terminal`（命令不帶 `viewer` 才加），回答照手機的檢視遮掉。
 - **測試**：`terminal/*_tests.rs`、`switches_terminal_tests.rs`；整條路在 `tests/remote_chats/terminal.rs`（`cm_daemon::testing::phone_terminals_last` 把 30 分鐘縮短）。
 - 擦掉的格子只留背景色：對照過 xterm 6 的 `InputHandler._eraseAttrData`（只留目前的背景色，前景與屬性都清掉），和 `cm-chat-screen` 一致。
+
+## 終端機跟著手機（2026-12-11）
+
+手機用終端機時，PTY 改成手機的大小，Claude Code 照手機的寬度重畫（真實 CLI 2.1.345 收到 SIGWINCH 會清畫面、整頁照新寬度重畫，所以 vt100 不重排也沒關係）；最後一個用的算數。電腦的窗格同時開著時顯示一條橫幅，按一下或在窗格裡打字就把大小拿回來。手機那一端的做法在手機儲存庫；這裡全部是新增，舊手機與舊電腦什麼都不變。
+
+**怎麼對上**
+- 手機在 `computer.get` 的 `features` 多宣告 `chatTerminalFit`（`PhoneFeature::ChatTerminalFit`，`ALL` 裡接在 `chatTerminal` 後面）；只和 `chatTerminal` 一起給（`PhoneFeature::granted`）。電腦在 `served.rs` 的 `FEATURES` 給它。
+- 新方法只列給拿到這項功能的工作階段（`Method::feature`，`Dispatcher::complete_description`）：沒拿到的手機，`computer.get` 的 `methods` 和以前一個位元組都不差（`cm-remote/tests/api_terminal_fit.rs` 釘住）。新方法排在 `Method::ALL` 最後。
+- 沒拿到的手機送 `size`、新方法或滾輪鍵，一律 `unsupported{chatTerminalFit}`（`CHAT_TERMINAL_FIT`）；它收到的開啟回答與串流事件和以前一樣，不會有 `owner`。
+
+**方法**（權限同 `chatTerminal.open`：五個全開）
+
+| 方法 | 請求 → 回答 | 計次 |
+|---|---|---|
+| `chatTerminal.open` | 多一個可省略的 `size: {cols, rows}`（`TerminalSize`）。有的話這支手機拿到大小：PTY 先改成這個大小、等 CLI 重畫安靜下來（輸出停 60 ms，最多 300 ms，`TERMINAL_FIT_SETTLE`；畫面被讀著時最多再等 3 秒），才回答與送第一份 `screen`，手機不會先看到寬的畫面。回答的 `cols`、`rows` 是那時的大小 | 一般 |
+| `chatTerminal.size` | `SizeChatTerminal{terminal, cols, rows}` → `{}`：這支手機拿到大小 | 一般 |
+| `chatTerminal.release` | `{terminal}` → `{}`：這支手機不要大小了；已經關掉的也回 `{}`。關閉、串流結束、斷線都等於放掉。App 實際上不叫它（離開分頁與退到背景都會關閉終端機），整條路的測試會用 | 一般 |
+
+- 大小限制：寬 30～400、高 8～200（`MIN_FIT_COLS` 等）；超出時 `open` 回 `invalid{size}`，`size` 回 `invalid{cols}`／`invalid{rows}`。
+- 套用：同一個終端機最多每 200 ms 改一次大小（`TERMINAL_FIT_INTERVAL`），連續幾個只套最後一個。
+
+**滾輪**：`TerminalKey` 多 `wheelUp`、`wheelDown`，只收拿到 `chatTerminalFit` 的手機。電腦照自己那份畫面的滑鼠模式（`cm_chat_screen::wheel`，`Screen::mouse_reports`）送：SGR（1006）是 `ESC [ < 64 ; x ; y M`（下是 65），x、y 是畫面正中（`ceil(cols/2)`、`ceil(rows/2)`）；1000／1002／1003 沒有 1006 時是 X10 的三個位元組（1005 時大於 95 的值寫成 UTF-8）；沒開滑鼠回報（含只有 `?9`）時丟掉。滾輪一格算一個 `RateClass::TerminalWheel`（每支手機每分鐘 1200），不算「鍵」；整個請求都是滾輪時也不算「一般」（dispatcher 讀出請求後把先記的那一次還回去；這一分鐘的「一般」已經用完時，讀之前那一關照樣擋）。和按鍵共用 `n` 的順序與重送規則；只有滾輪的請求不記成按鍵、不更新 `typedAt`。
+
+**串流**：新事件 `owner {owner}`，`self`、`desktop`、`otherPhone`、`none`（`TerminalOwner`，不認得的讀成 `unknown`），只送給拿到 `chatTerminalFit` 的手機：每份新的 `screen` 之後（第一份、`resync`、換代別），以及大小換人時。大小本身照舊由 `resize` 帶。
+
+**誰的大小**（每個 host 一份，`chat_host/fit.rs` 的狀態、`sizes.rs` 接到 host，套用在 `keeper.rs` 的 `forward` 與 `tap/pace.rs` 的 `SizePace`）
+- 記著窗格「想要的大小」（它最後一次 `resize`）和實際套用的大小。窗格沒說過時，第一支手機拿走前的大小就算窗格的。
+- 手機拿大小（帶 `size` 開啟、`chatTerminal.size`）：大小給這支手機，最後一個算數，兩支手機之間也是。
+- 窗格拿回來：窗格新接上（開分頁、開窗格、App 重開後接回）、窗格送 `takeSize`（橫幅的按鈕；或在窗格裡打字、貼上、輸入法送字、貼圖之前，App 先送它）。拿回時窗格想要的大小立刻套用，排在它之後送來的輸入之前（`forward` 在這個大小套上之前不讀輸入）。換 `claude`（`relaunched`）與落後（`lagged`）之後 30 秒內接回來的，是同一個窗格回來，不拿回。
+- 手機拿著時窗格的 `resize` 只更新「想要的大小」。
+- 拿著的手機放掉、關閉或斷線：窗格接著時回到窗格想要的大小、給窗格；沒有窗格時回到預設 120×40、沒有人拿。拿著大小的窗格離開時沒有人拿（`none`），開著的手機收到後自己再拿。
+- 電腦正在讀畫面（`tap` 的 hold）時，大小照舊最多等 3 秒再套；手機的要求不會因此失敗。
+- 換 `claude`：誰拿著不變，新的 `claude` 以拿著的手機的大小啟動（`chat/runner/lifecycle.rs` 的 `open_terminal`）。
+- 只有背景服務自己執行的對話（`tap` 有人跟）才有這套；App 舊引擎的分頁照舊直接套窗格的大小。
+
+**電腦的 App**
+- `ChatHost.terminalFit: ChatHostFit{phone, cols, rows}`：手機拿著大小時才有，`cols`、`rows` 是 PTY 現在的大小（每次改都重送 `chatHost.changed`）。
+- 串流指令 `{"takeSize": {}}`（`StreamCommand::TakeSize`，`cm_client` 的 `SessionControl::take_size`）：只對背景服務的聊天終端機有用，其他串流不理它。
+- 窗格（聊天的終端機窗格與協作的 `HostTerminal`）：手機拿著時上方一條橫幅（手機圖示、「手機正在使用這個終端機，寬度跟著手機」、靠右的「改回電腦寬度」），xterm 固定成 PTY 的大小、置中在窗格底色上，不再跟著窗格調；窗格大小變了只把想要的大小告訴背景服務。按鈕先送窗格想要的大小再送 `takeSize`；打字是送 `takeSize` 再送字。滑鼠回報、焦點回報與 xterm 自動回的查詢不算打字（Claude Code 開了 `?1003` 任意移動回報，滑鼠移過去就有輸入）。
+
+**`cm-chat-screen`**：`wheel` 模組（`MouseReports`、`Wheel`、`wheel_bytes`）與 `Screen::mouse_reports`。
+- 窄畫面（`tests/narrow.rs`）：沒有真實 CLI 在 30～50 欄的錄音，所以把 25 個轉錄的真實 CLI 畫面照 Ink 的排法在 30、40、46 欄重排（線畫滿寬、其他列照字詞折行、折下去的列縮排到文字開頭，`⎿`、`❯`、選項號碼之後），每個解析器的結論要和 80 欄時 App 的測試一樣。這是模型，不是錄音。
+- 為此改的讀法：`/model` 的說明縮排 5～7 格（不是對話框自己有記號的列）也算接續；只有別名的選項列，名稱與說明從下一列讀；版本被折到下一列（`Sonnet` ／`5.5 · …`）時接回名稱；名稱後面以 `·` 結尾也讀得到。`/fast` 被拒的句子折到下一列（縮排不少於句子開頭）時接起來。確認對話框（最多 16 列）在 30 欄時剛好放得下；手機橫放或鍵盤打開、畫面只剩十幾列時，`/model` 等高的對話框可能超出畫面，讀不到就照舊逾時退回，不會讀錯（沒有測到）。
+
+**假的 Claude Code**（`src/fake_chats/claude.pl`）：開始時與每次 SIGWINCH 在 `claude-N.size` 加一行 `<cols> <rows>`；SIGWINCH 時照真實 CLI 先 `ESC[2J ESC[H`，第一行寫 `size 44x30`，再照新寬度重畫輸入框（線最寬 40）或 `/model` 對話框。
+
+**測試**：`cm-remote/tests/api_terminal_fit.rs`（功能、方法表、位元組、計次）；`chat_host/fit_tests.rs`、`sizes_tests.rs`、`tap/pace.rs`（狀態與節奏）；`remote/api/terminal/input.rs`（滾輪的位元組）；整條路在 `tests/remote_chats/terminal_fit.rs`（帶大小開啟與第一份畫面、窗格改大小只記著、打字與按鈕與新接上拿回、放掉與關閉、`none`、換 `claude`、三種滑鼠模式、計次、大小限制、沒宣告的手機）。兩支手機「最後一個算數」在 `sizes_tests.rs` 以 host 的層級測（整條路的測試台一次只配對一支手機）。
 
 ## 已決定（2026-11-21）
 

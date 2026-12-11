@@ -107,6 +107,9 @@ impl Host {
                 .outbox
                 .push(Item::Event(cm_proto::StreamEvent::Relaunching {}));
         }
+        if role == ChatHostRole::Terminal {
+            self.window_attached(&mut state);
+        }
         state.terminal_exited_at = None;
         state.touched_at = Timestamp::now();
         state.refresh_idle();
@@ -118,6 +121,7 @@ impl Host {
     pub(crate) fn viewer_left(&self, role: ChatHostRole, viewer_id: u64) {
         let mut state = self.lock();
         if role == ChatHostRole::Terminal && state.forget_parked(viewer_id) {
+            self.window_left(&mut state);
             state.refresh_idle();
             self.publish(&state);
             return;
@@ -134,6 +138,9 @@ impl Host {
         }
         if let Some(viewer) = filled.viewer.take() {
             viewer.outbox.queued().close();
+        }
+        if role == ChatHostRole::Terminal {
+            self.window_left(&mut state);
         }
         state.refresh_idle();
         self.publish(&state);
@@ -154,6 +161,9 @@ impl Host {
         }
         tracing::debug!(host = %self.id, ?role, "a viewer fell behind");
         filled.release_viewer(Item::Detached(ChatHostDetachReason::Lagged));
+        if role == ChatHostRole::Terminal {
+            state.window_will_return();
+        }
         state.refresh_idle();
         self.publish(&state);
     }

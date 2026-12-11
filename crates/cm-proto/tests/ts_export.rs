@@ -476,6 +476,7 @@ fn exports_typescript_bindings() {
     export::<DesktopInstallProgress>(&config, write);
     export::<cm_proto::ChatHost>(&config, write);
     export::<cm_proto::ChatHostPhone>(&config, write);
+    export::<cm_proto::ChatHostFit>(&config, write);
     export::<cm_proto::ChatHostQuery>(&config, write);
     export::<cm_proto::NewChatHost>(&config, write);
     export::<cm_proto::UpdateChatHost>(&config, write);

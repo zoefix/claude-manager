@@ -42,6 +42,8 @@ pub(crate) const FEATURES: &[PhoneFeature] = &[
     PhoneFeature::Crew3,
     // A conversation's terminal (Q1): `ChatTerminal`.
     PhoneFeature::ChatTerminal,
+    // The terminal following the phone's width: `ChatTerminalFit`.
+    PhoneFeature::ChatTerminalFit,
 ];
 
 pub(crate) fn serves(method: Method) -> bool {
@@ -99,11 +101,16 @@ mod tests {
             .copied()
             .filter(|method| method.name().starts_with("chatTerminal."))
             .collect();
-        assert_eq!(terminal.len(), 5);
-        let is_given = FEATURES.contains(&PhoneFeature::ChatTerminal);
+        assert_eq!(terminal.len(), 7);
         for method in terminal {
-            assert_eq!(serves(method), is_given, "{method:?}");
+            let feature = method.feature().unwrap_or(PhoneFeature::ChatTerminal);
+            assert_eq!(serves(method), FEATURES.contains(&feature), "{method:?}");
         }
+        assert!(
+            !FEATURES.contains(&PhoneFeature::ChatTerminalFit)
+                || FEATURES.contains(&PhoneFeature::ChatTerminal),
+            "fitting comes only with the terminal"
+        );
         let is_given = FEATURES.contains(&PhoneFeature::Crew3);
         for method in [
             Method::CrewHandover,

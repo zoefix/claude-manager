@@ -75,10 +75,27 @@ pub struct ChatHost {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[cfg_attr(feature = "ts", ts(as = "Option<Vec<ChatHostPhone>>", optional))]
     pub phone_terminals: Vec<ChatHostPhone>,
+    /// A phone of `phoneTerminals` has the terminal at its own size: the pane shows it at that
+    /// size, centred, until it takes its own back (`takeSize`). Absent while the pane or nobody
+    /// has it, and from older daemons.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub terminal_fit: Option<ChatHostFit>,
 }
 
-/// A phone looking at a chat host's terminal from afar (`chatTerminal.open`). It never changes
-/// the terminal's size and is no viewer of it: the app's pane goes on as before.
+/// The phone whose size a chat host's terminal has, and that size.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct ChatHostFit {
+    /// The paired phone's id, as in `phoneTerminals`.
+    pub phone: String,
+    pub cols: u16,
+    pub rows: u16,
+}
+
+/// A phone looking at a chat host's terminal from afar (`chatTerminal.open`). It is no viewer of
+/// it; one that asks has the terminal take its size (`terminalFit`) until the pane takes it back.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
@@ -421,6 +438,7 @@ mod tests {
             chat: None,
             recovery: None,
             phone_terminals: Vec::new(),
+            terminal_fit: None,
         }
     }
 
@@ -509,6 +527,26 @@ mod tests {
         );
         let unwatched = serde_json::to_value(host()).unwrap();
         assert!(unwatched.get("phoneTerminals").is_none(), "{unwatched}");
+    }
+
+    #[test]
+    fn a_phones_size_is_told_only_while_it_has_the_terminal() {
+        let mut fitted = host();
+        fitted.terminal_fit = Some(ChatHostFit {
+            phone: "p1".into(),
+            cols: 46,
+            rows: 20,
+        });
+        let wire = serde_json::to_value(&fitted).unwrap();
+        assert_eq!(
+            wire["terminalFit"],
+            json!({"phone": "p1", "cols": 46, "rows": 20})
+        );
+        assert_eq!(serde_json::from_value::<ChatHost>(wire).unwrap(), fitted);
+        let plain = serde_json::to_value(host()).unwrap();
+        assert!(plain.get("terminalFit").is_none(), "{plain}");
+        let taken = serde_json::to_value(crate::StreamCommand::TakeSize {}).unwrap();
+        assert_eq!(taken, json!({"takeSize": {}}));
     }
 
     #[test]

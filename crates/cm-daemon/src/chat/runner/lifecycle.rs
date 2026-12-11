@@ -4,21 +4,15 @@
 
 use cm_chat::conversation::{Fact, Input, WaitingMessage};
 use cm_proto::chat::{PermissionModeId, Timestamp};
-use cm_proto::{ChatHostRole, ExitStatus, TtySize};
+use cm_proto::{ChatHostRole, ExitStatus};
 use secrecy::SecretString;
 
 use super::config::{LaunchChoice, LaunchStart};
 use super::{RoleLink, RoleSpec, Runner, std_now};
 use crate::chat::launch::{self, random_hex};
 use crate::chat::recovery::Breakage;
-use crate::chat_host::{TapRole, clamp_size};
+use crate::chat_host::{DEFAULT_SIZE, TapRole, clamp_size};
 use crate::engines::{EngineUse, SessionEngine};
-
-/// A `claude` started without a size of its own, nor one the host had.
-const DEFAULT_SIZE: TtySize = TtySize {
-    cols: 120,
-    rows: 40,
-};
 
 /// What is kept of a terminal whose `claude` would not start.
 const LAST_WORDS_ROWS: usize = 40;
@@ -239,9 +233,11 @@ impl Runner {
             None => args,
         };
         let used = EngineUse::default();
+        // A phone that has the terminal keeps it in the next `claude` too (`fit.rs`).
         let size = clamp_size(
-            self.config
-                .size
+            self.host
+                .phone_size()
+                .or(self.config.size)
                 .or_else(|| self.host.terminal_size())
                 .unwrap_or(DEFAULT_SIZE),
         );

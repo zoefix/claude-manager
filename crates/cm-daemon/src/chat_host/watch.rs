@@ -13,7 +13,7 @@ use tokio_util::sync::CancellationToken;
 
 use super::host::Host;
 use super::outbox::{Item, Outbox};
-use super::reader::{Leaving, read_client};
+use super::reader::{Leaving, Reading, read_client};
 use super::roles::BridgeFile;
 use super::terminal_log::Replay;
 use super::writer::write;
@@ -67,14 +67,16 @@ pub(crate) async fn run(host: Arc<Host>, watching: Watching, mut sink: Sink, fra
         replay,
     } = watching;
     let queued = outbox.queued();
-    let mut reader = tokio::spawn(read_client(
-        frames,
+    let sized = (role == ChatHostRole::Terminal).then(|| Arc::clone(&host));
+    let reading = Reading {
         input,
         typed,
-        outbox,
+        replies: outbox,
         is_tty,
         accepts_images,
-    ));
+        sized,
+    };
+    let mut reader = tokio::spawn(read_client(frames, reading));
     let writing = write(&mut sink, replay, items, queued);
     tokio::pin!(writing);
     tokio::select! {
