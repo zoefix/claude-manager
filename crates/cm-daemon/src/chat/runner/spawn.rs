@@ -91,6 +91,7 @@ pub(crate) fn spawn(
             model: config.launch.model.clone(),
             effort: config.launch.effort.clone(),
             is_resumed: config.start.is_resumed(),
+            reads_models: config.owned.is_none(),
             is_fork,
             request_prefix: request_prefix.clone(),
             person: config

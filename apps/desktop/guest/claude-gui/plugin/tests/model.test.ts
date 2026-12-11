@@ -133,6 +133,21 @@ test('a switch whose words never come still answers, with the model in force', a
   await view.close();
 });
 
+// X8DD9AT2: `/model` alone opens the CLI's menu, which holds the terminal until someone closes it.
+test('a blank model is refused without running /model', async ($, on) => {
+  const session = cli(on, printer($));
+  const view = bridge(on, { model: () => session.model });
+
+  await view.open($);
+  await view.command({ type: 'switch_model', requestId: 'm-5', model: '' });
+  await view.command({ type: 'switch_model', requestId: 'm-6', model: '  ' });
+  await view.clock.advance(PRINT_WAIT_MS);
+
+  expect(session.runs).toEqual([]);
+  expect(await view.sent('model')).toEqual([]);
+  await view.close();
+});
+
 test('a main request goes as the session made it: its model and its effort', async ($, on) => {
   const view = bridge(on);
   const sent: { model: string; effort?: unknown }[] = [];

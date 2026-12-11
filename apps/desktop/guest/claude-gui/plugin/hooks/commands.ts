@@ -83,6 +83,11 @@ function isCount(value: unknown): value is number {
   return typeof value === 'number' && Number.isInteger(value) && value >= 0;
 }
 
+/** A switch's word for its command, never blank: `/model` alone opens its menu in the terminal. */
+function isChoice(value: unknown): value is string {
+  return typeof value === 'string' && value.trim() !== '';
+}
+
 /** A main turn starts: what it costs is the session's total at its end less this. */
 export async function noteTurnStart($: EngineInterface) {
   costAtStart = costOf(await usageNow($));
@@ -261,10 +266,10 @@ async function handle($: EngineInterface, command: BridgeCommand) {
     noteOwnWords(command.text);
   } else if (command.type === 'abort' && runningTurn) {
     void abortTurn($, runningTurn, command.note);
-  } else if (command.type === 'switch_effort' && hasRequest && typeof command.level === 'string') {
+  } else if (command.type === 'switch_effort' && hasRequest && isChoice(command.level)) {
     // Waits until the session is idle, so it must not hold up a later abort.
     void switchEffort($, requestId, command.level);
-  } else if (command.type === 'switch_model' && hasRequest && typeof command.model === 'string') {
+  } else if (command.type === 'switch_model' && hasRequest && isChoice(command.model)) {
     // Waits until the session is idle, so it must not hold up a later abort.
     void switchModel($, requestId, command.model);
   } else if (command.type === 'usage') {

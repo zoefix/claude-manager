@@ -85,6 +85,7 @@ impl Scripted {
                 model: config.launch.model.clone(),
                 effort: config.launch.effort.clone(),
                 is_resumed: config.start.is_resumed(),
+                reads_models: config.owned.is_none(),
                 is_fork,
                 request_prefix: "s".to_owned(),
                 person: config

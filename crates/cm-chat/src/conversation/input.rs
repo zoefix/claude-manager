@@ -172,6 +172,9 @@ pub struct Config {
     pub effort: Option<String>,
     /// It takes up a saved session, whose past is the daemon's to load.
     pub is_resumed: bool,
+    /// A new session opens `/model` once to read the models' names. The crew's never do: nobody
+    /// may be at their terminal to close what the CLI leaves open there.
+    pub reads_models: bool,
     /// `--fork-session`: the CLI gives the conversation its own session id, which its plugin's
     /// `hello` (or its first turn) names. Until then `chat` stands in for it: a name the daemon
     /// made, never the session it came from. Being named is no change of session: no `Cleared`.

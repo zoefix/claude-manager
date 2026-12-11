@@ -92,7 +92,9 @@ goes to the debug log, and the ones after it are still taken.
   is `model` with the model in force afterwards (null when it cannot be read) and the CLI's words
   (at most 300 characters); a refusal leaves the model as it was. Every switch, whoever made it (a
   `/model` typed in the terminal, fast mode, a fallback), is told as `model` with `requestId: null`
-  from Claude Code's `PostModelSwitch`.
+  from Claude Code's `PostModelSwitch`. A blank `model`, as a blank `level` below, runs nothing and
+  is not answered: `/model` alone opens Claude Code's menu, which holds the terminal until someone
+  closes it.
   While the prompt cache is warm, Claude Code asks in the terminal before a switch, which the view
   cannot show. The plugin's `PreModelSwitch` hook answers `allow` for the view's own switch alone,
   which Claude Code documents as skipping that confirmation; a hook beneath that denies or asks

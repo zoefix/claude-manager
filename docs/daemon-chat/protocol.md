@@ -168,7 +168,7 @@ pub enum ChatNeed { Approval { tool: String, subject: String }, Questions { coun
 pub struct ChatItemsQuery { pub chat: ChatRef, pub cursor: String, pub limit: Option<u32> }   // → { items, earlier }
 ```
 
-- `Terminal` 的 `reason`：`question` `plan` `permission` `elicitation` 是外掛說 CLI 在終端等的；`dialog` 是 CLI 自己的確認框；`menu` 是 CLI 自己的選單或畫面（`/mcp`、`/config` 等，聊天畫不出來）：輸入框因對話框拒收訊息，而對話知道的卡片、確認框、切換、回合都不是時才算，提示框下的 footer 回來就結束，被擋的訊息自動重送；桌面可用 `closeMenu` 按 Esc 關掉。舊的檢視者把 `menu` 讀成 `unknown`。
+- `Terminal` 的 `reason`：`question` `plan` `permission` `elicitation` 是外掛說 CLI 在終端等的；`dialog` 是 CLI 自己的確認框；`menu` 是 CLI 自己的選單或畫面（`/mcp`、`/config` 等，聊天畫不出來）：輸入框因對話框拒收訊息，而對話知道的卡片、確認框、切換、回合都不是時才算；新對話為讀模型名稱打開的 `/model` 按 Esc 後 5 秒沒結束、footer 也沒回來時也算（不等填框被拒）。提示框下的 footer 回來就結束，被擋的訊息自動重送；桌面可用 `closeMenu` 按 Esc 關掉。舊的檢視者把 `menu` 讀成 `unknown`。
 - `live` 一律是所有開著的對話（「需要你」只會在這裡），不分頁；`recent` 依 `updatedAt` 分頁，來自 `conversations.index`。`chat.listChanged {entry}`（整筆）在開著的對話狀態改變時送：需要你立刻送，其他每段每秒最多一則；`recent` 沿用 `conversations.indexChanged`。
 - `need` 是結構化的；「等你核准：pnpm test -- auth」「Claude 問了 2 個問題」由檢視者依自己的語言組字，daemon 不送翻好的句子。`title` 順序同桌面（`docs/conversation-sync.md:79`）；手機的 `computerId` 由中繼那一層補上。
 - 歷史：`chat.items` 先給記憶體裡的項目（最多 2,000），再往前讀 Claude Code 的紀錄。沒開著的對話，`chat.open` 回 `isLive: false` 的快照、紀錄的最後一頁。解析從 `guest/history.py` 移到 `cm-conversations`（待決定 5）：同步開著時在主機讀；只在 Linux 的問帳號的查詢 helper，帳號沒開時回 `instance_not_running`。
@@ -249,7 +249,7 @@ pub struct ChatItemsQuery { pub chat: ChatRef, pub cursor: String, pub limit: Op
 | `Stop`、`Answer` 權限／問題 | bridge `abort`、`answer`（多選以「, 」連接） | 不用 |
 | `Answer` 計畫 | 核准：`answer allow`，計畫呼叫結束後 `SetMode(then)`；繼續規劃：deny＋note | ⚠ 核准後切模式要 |
 | `SetMode` 一般／進出 `bypass` | Shift+Tab 直到頁尾顯示目標；切換中再收到就改走向新目標，CLI 的循環沒有目標（例如停用了 auto）就停在越過後的模式；CLI 正在問權限或問題時不按鍵（Shift+Tab 會替人答「允許」），回 `busy`（`reason: inTerminal`）／等這一輪結束，以 `--resume` 重新啟動 claude，log 不中斷 | ⚠ 要／不用 |
-| `SetModel`、`SetEffort` | bridge `switch_model`、`switch_effort`；模型名稱讀 `/model` 畫面一次；強度確認框按 1 | ⚠ 要 |
+| `SetModel`、`SetEffort` | bridge `switch_model`、`switch_effort`；模型名稱在新對話開始時讀 `/model` 畫面一次（協作的駕駛員與成員不讀，用 plugin 的清單），打開的選單一定按 Esc 關掉：10 秒還認不出畫面也照按（Claude Code 2.1.341 起頁尾是小寫的 `esc to cancel`，X8DD9AT2），選單裡按 Enter 會把模型存成帳號的預設；強度確認框按 1 | ⚠ 要 |
 | `StartChat` | 起 bridge 與 claude（`--session-id` `--permission-mode`（`bypass` 是 `--dangerously-skip-permissions`，要 `confirmDangerous`）`--model` `--effort` `--worktree`，桌面分頁照 `worktreeStart`），`hello` 後 `Send` | 同 `Send` |
 | `Answer Terminal`（桌面） | 交給 CLI 的對話框 | 要 |
 

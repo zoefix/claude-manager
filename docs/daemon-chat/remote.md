@@ -312,7 +312,7 @@
 - 手機核心：`computer.get` 與每則 `accountChanged` 的 `avatar` 和自己存的版本不同時才叫 `account.avatar`（帶自己存的版本）；回 `{version}` 表示不用換，`{}` 表示沒有頭像（顯示字母色塊，等 `avatar` 再變才重取），有 `picture` 就以 `version` 為鍵存下。舊電腦的 `methods` 沒有 `account.avatar`，也不會帶 `avatar`。
 
 **帳號選項的來源（2026-11-22）。** `account.options` 只用 daemon 自己合法擁有的資料，不讀 CLI 的設定檔、不為此啟動 `claude`（`chat/known_controls.rs`；模型清單只在記憶體，daemon 重新啟動後重新累積，模式重新啟動時從保管的對話讀回）：
-- `models`：這個帳號最近一段 daemon 執行的對話回報的控制項（CLI 的 `/model` 選單或外掛給的清單）；`model`：這個帳號沒指定模型的對話（啟動時沒有 `--model`、之後也沒人換過）CLI 實際用的模型。名稱只有代號時（例如 CLI 回報的 `claude-opus-5-5`）依 `remote/api/model_names.rs` 的對照寫成「Opus 5.5」（家族＋版本，`[1m]` 加「(1M context)」；不認得的維持代號），預設模型不在清單裡時補上一列。對話快照與 `controlsChanged` 給手機的 `controls.models` 也經同一份對照，正在用的模型不在清單裡時補上（`shown/controls.rs`），所以手機的模型按鈕寫得出名稱。
+- `models`：這個帳號最近一段 daemon 執行的對話回報的控制項（CLI 的 `/model` 選單或外掛給的清單；協作的駕駛員與成員不讀選單，它們的清單不算）；`model`：這個帳號沒指定模型的對話（啟動時沒有 `--model`、之後也沒人換過）CLI 實際用的模型。名稱只有代號時（例如 CLI 回報的 `claude-opus-5-5`）依 `remote/api/model_names.rs` 的對照寫成「Opus 5.5」（家族＋版本，`[1m]` 加「(1M context)」；不認得的維持代號），預設模型不在清單裡時補上一列。對話快照與 `controlsChanged` 給手機的 `controls.models` 也經同一份對照，正在用的模型不在清單裡時補上（`shown/controls.rs`），所以手機的模型按鈕寫得出名稱。
 - `mode`：使用者在這台電腦最近一次開新分頁時用的模式（0.1.56 以前只算以新引擎開的）（App 的資料夾記住的模式，經 `chat.start` 帶來）。daemon 重新啟動後、還沒有新分頁之前，從它保管的對話設定讀回（`chat/known_recall.rs`：每個帳號最新建立的 host 裡、分頁自己開的新對話的 `conversation.json` 的 `launch.mode`；手機開的、接續的、分岔的、子對話不算，`record` 是 `madeFor: phone` 或 `origin: phone` 的 host 不看；只讀 daemon 自己的檔案、不刪任何 host）。沒有時，帳號開了 Claude 啟動參數 `skip-permissions` 就是 `bypass`；都沒有就省略。手機沒指定模式時照〈第二層把關〉的「開新對話的模式」：用得了這個預設就以它開，用不了（例如預設是 `auto`、手機沒有完整訪問權限）就以 `default` 開。
 - 拿不到的：舊引擎分頁的模型與模式（只在 App 裡，0.1.56 起沒有這種分頁）、CLI 自己設定檔裡的預設模式與模型、還沒有任何對話回報過的帳號的模型清單。
 

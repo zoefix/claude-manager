@@ -51,6 +51,7 @@ impl Conversation {
             launched_model: self.launched_model.clone(),
             launched_effort: self.launched_effort.clone(),
             is_resumed: self.is_resumed,
+            reads_models: self.reads_models,
             // A new session: its record starts now.
             has_past: false,
             now: self.now,

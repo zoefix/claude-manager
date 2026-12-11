@@ -196,9 +196,6 @@ impl Member {
         assert!(chat.is_some());
         let conversation = self.runners.conversation(&host.unwrap()).unwrap();
         conversation.lines(ready_and_hello());
-        conversation.line(event(
-            json!({ "kind": "command_output", "name": "model", "args": "", "text": "Kept model" }),
-        ));
         (run, conversation)
     }
 }
@@ -338,11 +335,17 @@ async fn a_member_is_a_conversation_of_its_own_with_full_access_and_its_task_ser
         Some("builtin:task/t4k2az/k0123456789ab")
     );
     conversation.lines(ready_and_hello());
-    conversation.line(event(
-        json!({ "kind": "command_output", "name": "model", "args": "", "text": "Kept model" }),
-    ));
     // Never a slash command.
     takes(&conversation, "[Claude Manager] /clear is broken").await;
+    // X8DD9AT2: nobody may be at its terminal to close the `/model` menu.
+    assert!(
+        conversation
+            .typed()
+            .iter()
+            .all(|typed| !typed.contains("/model")),
+        "{:?}",
+        conversation.typed()
+    );
     let session = run
         .until("its session", |output| matches!(output, Output::Session(_)))
         .await;

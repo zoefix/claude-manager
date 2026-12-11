@@ -136,6 +136,7 @@ pub struct Conversation {
     launched_model: Option<String>,
     launched_effort: Option<String>,
     is_resumed: bool,
+    reads_models: bool,
     /// Claude Code's record holds a past older than anything memory has.
     has_past: bool,
     now: Timestamp,
@@ -196,6 +197,7 @@ impl Conversation {
             launched_model: config.model,
             launched_effort: config.effort,
             is_resumed: config.is_resumed,
+            reads_models: config.reads_models,
             has_past: config.is_resumed,
             now,
             out: Outbox::default(),
