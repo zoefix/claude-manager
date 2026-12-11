@@ -67,6 +67,12 @@ const COMMANDS: &[&str] = &[
     "desktop_picker_make_folder",
     "desktop_picker_browse",
     "desktop_picker_answer",
+    "voice_toggle",
+    "voice_cancel",
+    "voice_state",
+    "voice_permissions",
+    "voice_request_permission",
+    "voice_suspend_hotkey",
 ];
 
 fn main() {

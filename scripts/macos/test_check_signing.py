@@ -35,10 +35,12 @@ class PolicyTests(unittest.TestCase):
             HELPERS + "/Chromium Helper (Alerts).app/Contents/MacOS/Chromium Helper (Alerts)": None,
             HELPERS + "/chrome_crashpad_handler": None,
             "Contents/Resources/browser/libchrome_dll.dylib": None,
-            "Contents/MacOS/claude-manager": None,
+            "Contents/MacOS/claude-manager": "app",
             "Contents/MacOS/cm-daemon": None,
             "Contents/MacOS/xray": None,
+            # The helper apps are copies of the app's program, without its microphone.
             "Contents/Helpers/Claude.app/Contents/MacOS/claude-manager": None,
+            "Contents/Helpers/Chrome.app/Contents/MacOS/claude-manager": None,
             # A renderer helper anywhere else is not the core's.
             "Contents/Resources/Chromium Helper (Renderer).app/Contents/MacOS/Chromium Helper (Renderer)": None,
         }
@@ -47,9 +49,11 @@ class PolicyTests(unittest.TestCase):
 
     def test_entitlement_files_grant_only_what_is_needed(self):
         granted = {name: check.expected_entitlements(path) for name, path in {
-            "qemu": "Contents/MacOS/cm-sandbox", "node": "Contents/Resources/mcp/chrome-devtools/node"}.items()}
+            "qemu": "Contents/MacOS/cm-sandbox", "node": "Contents/Resources/mcp/chrome-devtools/node",
+            "app": "Contents/MacOS/claude-manager"}.items()}
         self.assertEqual(granted, {"qemu": {"com.apple.security.hypervisor": True},
-                                   "node": {"com.apple.security.cs.allow-jit": True}})
+                                   "node": {"com.apple.security.cs.allow-jit": True},
+                                   "app": {"com.apple.security.device.audio-input": True}})
 
 
 @unittest.skipUnless(sys.platform == "darwin" and shutil.which("codesign"), "needs macOS codesign")
@@ -78,6 +82,7 @@ class BundleTests(unittest.TestCase):
         self.bundle(self.app / SIGNED_HELPERS / "Chromium Helper (Renderer).app", "Chromium Helper (Renderer)",
                     "h.renderer")
         self.bundle(self.app / SIGNED_HELPERS / "Chromium Helper.app", "Chromium Helper", "h")
+        self.bundle(self.app / "Contents/Helpers/Claude.app", "claude-manager", "dev.zoe.claude-manager.desktop")
 
     def copy(self, path):
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -101,7 +106,8 @@ class BundleTests(unittest.TestCase):
         self.sign(self.app / SIGNED_HELPERS / "Chromium Helper (Renderer).app", "chromium-jit", *options)
         self.sign(self.app / SIGNED_HELPERS / "Chromium Helper.app", None, *options)
         self.sign(self.app / CORE, "chromium", *options)
-        self.sign(self.app, None, *options)
+        self.sign(self.app / "Contents/Helpers/Claude.app", None, *options)
+        self.sign(self.app, "app", *options)
 
     def test_the_intended_entitlements_pass(self):
         self.sign_all()
@@ -130,6 +136,15 @@ class BundleTests(unittest.TestCase):
         found = check.problems(self.app, hardened=True)
         self.assertFalse([line for line in found if "hardened runtime" in line])
         self.assertTrue(all("no secure timestamp" in line or "Team ID" in line for line in found))
+
+    def test_the_helper_app_may_not_record_like_the_app(self):
+        self.sign_all()
+        self.sign(self.app / "Contents/Helpers/Claude.app", "app")
+        self.sign(self.app, "app")
+        found = check.problems(self.app)
+        self.assertIn("Contents/Helpers/Claude.app/Contents/MacOS/claude-manager: entitlements "
+                      "['com.apple.security.device.audio-input'] instead of []", found)
+        self.assertFalse([line for line in found if line.startswith("Contents/MacOS/claude-manager:")])
 
     def test_an_unsigned_program_is_named(self):
         self.sign_all()

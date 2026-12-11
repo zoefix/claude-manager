@@ -122,7 +122,8 @@ App ◀── releases/download/linux-image-<版本>/components-<平台>.json �
 | `Contents/Resources/mcp/chrome-devtools/node` | `com.apple.security.cs.allow-jit`（`node.entitlements`） | V8 的 JIT。Node 官方簽章要的另外幾項（`get-task-allow`、`disable-library-validation`、`allow-dyld-environment-variables` 等）不給：`get-task-allow` 會讓公證被退，後兩項會讓別的程式把程式碼注入一個帶我們 Team ID 的程式，而鑰匙圈以 Team ID 認人 |
 | `Chromium.app` 主程式 | `com.apple.security.device.audio-input`、`com.apple.security.device.camera`（`chromium.entitlements`） | 帳號瀏覽器的麥克風與相機（`docs/browser.md`〈媒體〉）。強化執行環境下沒有這兩項，macOS 連詢問都不會；定位、照片等 Chrome 會要的不給（不取用 Mac 的位置） |
 | `Chromium Helper (Renderer)`、`(GPU)`，以及 `(Aperitif Renderer)`、`(Aperitif GPU)` | `com.apple.security.cs.allow-jit`（`chromium-jit.entitlements`） | V8 與 GPU 的 JIT，和 Chromium 上游的簽章設定（`chrome/installer/mac/signing/parts.py`）相同 |
-| 其他（主程式、`cm-daemon`、`cm`、`cm-vmhelper`、`cm-hostctl`、`cm-browser-launcher`、xray、桌面版小程式、核心的其他程式與 dylib） | 無 | WebView 的 JIT 在 WebKit 自己的程序裡；沒有程式載入別的開發者的 dylib、送 Apple Events 或用 DYLD 環境變數 |
+| `Contents/MacOS/claude-manager`（主程式） | `com.apple.security.device.audio-input`（`app.entitlements`） | 語音輸入的錄音（`docs/voice-input.md`）。強化執行環境下沒有它，macOS 連麥克風的詢問都不會出現；詢問的說明文字是 `apps/desktop/src-tauri/Info.plist` 的 `NSMicrophoneUsageDescription`（Tauri 打包時併進 App 的 Info.plist）。桌面版小程式是同一個程式的複本，但不錄音，所以不給 |
+| 其他（`cm-daemon`、`cm`、`cm-vmhelper`、`cm-hostctl`、`cm-browser-launcher`、xray、桌面版小程式、核心的其他程式與 dylib） | 無 | WebView 的 JIT 在 WebKit 自己的程序裡；沒有程式載入別的開發者的 dylib、送 Apple Events 或用 DYLD 環境變數 |
 
 - **檢查**：`scripts/macos/check-signing.py <App> [--hardened] [--team 6ZFGXDJSXR]` 讀每個 Mach-O 的簽章：entitlements 正好是上表那份、沒有 `get-task-allow`；`--hardened` 另外要求強化執行環境、安全時間戳記，而且全部是同一個 Team ID。`sign-app.sh` 最後跑一次（具名身分時帶 `--hardened`），`release.sh` 對 zip 裡的 App 再跑一次。這些是 Apple 公證會退件的項目，沒有憑證也能先在這裡發現。
 
@@ -600,7 +601,7 @@ scripts/release/linux-image.sh [--commit <公開 commit>] [--work <資料夾>] [
 | `python3 -I scripts/release/test_patches.py` | `patches.sh`：兩個平台的 `PATCH_SINCE`、刪除唯讀的暫存、只建置不發布時下載不到舊版就不做那個補丁、發布時停下 |
 | `cargo test -p cm-desktop link::` | 停止背景服務後不重新連線，`resume` 之後重新連上，且只有一個 supervisor |
 | `cargo test -p cm-desktop update::macos::signer_tests` | 已安裝的 App 以自己的 designated requirement 檢查新版：Developer ID App 的要求（codesign 印出的原文，含 `/* exists */` 註解）解析後能編譯、不釘死憑證；以臨時鑰匙圈裡臨時產生的自簽憑證，只認 team 的要求讓同一個 team 的另一張憑證（續發）通過、別的 team 被拒，釘死憑證的要求拒絕另一張。鑰匙圈用完刪除，不加進搜尋清單 |
-| `python3 -I -m unittest discover -s scripts/macos -p 'test_check_signing.py'` | `check-signing.py`：每個程式對應哪份 entitlements（含 Aperitif 的 helper、核心外同名的程式不算）；在 ad hoc 簽的小 bundle 上，正確的 entitlements 通過，多給、少給、`get-task-allow`、沒簽章都被指出；`--hardened` 要求強化執行環境、時間戳記與 Team ID |
+| `python3 -I -m unittest discover -s scripts/macos -p 'test_check_signing.py'` | `check-signing.py`：每個程式對應哪份 entitlements（含 Aperitif 的 helper、核心外同名的程式不算；主程式有麥克風、桌面版小程式沒有）；在 ad hoc 簽的小 bundle 上，正確的 entitlements 通過，多給、少給、`get-task-allow`、沒簽章都被指出；`--hardened` 要求強化執行環境、時間戳記與 Team ID |
 | `python3 -I -m unittest discover -s scripts/browser -p 'test_package_macos.py'` | 另外包括 `--resign`：只接受正式版核心、新資料夾，清單不符就在複製前停下；複本由內而外以新身分簽章（Renderer、GPU 帶 JIT，`Chromium.app` 帶相機與麥克風）、清單列出重簽後的檔案、每個程式都驗證新憑證、原本的核心不變；具名身分帶 `--options runtime --timestamp`，ad hoc 兩者都沒有 |
 | `python3 -I -m unittest discover -s scripts/release -p 'test_github_identity.py'` | 允許清單：以替身 `gh`，`zoefix` 與 `fengqing-git` 的寫入照常執行；其他帳號、名稱相近的帳號、沒有登入時在寫入之前停下；演練只印出指令、身分不符列為「a real run stops here」；清單只在 `lib.sh` 一處，沒有任何腳本比對寫死的帳號或執行 `gh auth switch／login／logout` |
 | `python3 -I -m unittest discover -s scripts/release -p 'test_notary.py'` | `notary.py`：讀 `notarytool submit` 的結果與 `notarytool log` 的問題清單，不是預期格式時當成未知，控制字元去掉、太長的清單截斷；不等待送出的送件記下編號、檔名、大小與 SHA-256（不含本機路徑），沒有編號時不寫紀錄 |

@@ -66,6 +66,12 @@
     "allow-restart-windows",
     "allow-desktop-open",
     "allow-desktop-close",
-    "allow-desktop-statuses"
+    "allow-desktop-statuses",
+    "allow-voice-toggle",
+    "allow-voice-cancel",
+    "allow-voice-state",
+    "allow-voice-permissions",
+    "allow-voice-request-permission",
+    "allow-voice-suspend-hotkey"
   ]
 }

@@ -46,17 +46,26 @@ tauri-runtime.workspace = true
 thiserror.workspace = true
 tokio = { workspace = true, features = ["fs", "io-util", "macros", "net", "rt", "sync", "time"] }
 url.workspace = true
+# Voice input's session ids (`voice::session`).
+uuid.workspace = true
 # Lets cm-client's tracing events reach the log plugin's gui.log.
 tracing = { workspace = true, features = ["log"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 block2.workspace = true
+# Voice input's microphone (`voice::capture`).
+cpal.workspace = true
 # Applies downloaded update patches (`update::macos_patch`).
 cm-patch.workspace = true
 nix = { workspace = true, features = ["fs", "user"] }
 objc2.workspace = true
-objc2-app-kit = { workspace = true, features = ["NSAccessibility", "NSApplication", "NSAttributedString", "NSBezierPath", "NSBitmapImageRep", "NSColor", "NSColorSpace", "NSDockTile", "NSFont", "NSFontDescriptor", "NSGraphics", "NSGraphicsContext", "NSImage", "NSImageRep", "NSMenu", "NSMenuItem", "NSParagraphStyle", "NSResponder", "NSRunningApplication", "NSStringDrawing", "NSText", "NSTextInputContext", "NSWindow", "NSWorkspace", "NSPasteboard", "NSPasteboardItem"] }
-objc2-core-foundation = { workspace = true, features = ["CFError", "CFURL"] }
+objc2-app-kit = { workspace = true, features = ["NSAccessibility", "NSApplication", "NSAttributedString", "NSBezierPath", "NSBitmapImageRep", "NSColor", "NSColorSpace", "NSDockTile", "NSFont", "NSFontDescriptor", "NSGraphics", "NSGraphicsContext", "NSImage", "NSImageRep", "NSMenu", "NSMenuItem", "NSParagraphStyle", "NSResponder", "NSRunningApplication", "NSStringDrawing", "NSText", "NSTextInputContext", "NSWindow", "NSWorkspace", "NSPasteboard", "NSPasteboardItem", "NSSound"] }
+objc2-application-services = { workspace = true, features = ["libc", "AXError", "AXUIElement", "HIServices"] }
+# Voice input's microphone permission (`voice::permissions`). To be moved into the workspace.
+objc2-av-foundation = { workspace = true, features = ["block2", "AVCaptureDevice", "AVMediaFormat"] }
+objc2-core-foundation = { workspace = true, features = ["CFDictionary", "CFError", "CFMachPort", "CFNumber", "CFRunLoop", "CFString", "CFURL"] }
+# Voice input's hotkey (an event tap) and paste (`voice::hotkey`, `voice::insert`).
+objc2-core-graphics = { workspace = true, features = ["CGEvent", "CGEventSource", "CGEventTypes", "CGRemoteOperation"] }
 objc2-foundation = { workspace = true, features = ["NSArray", "NSAttributedString", "NSBundle", "NSDictionary", "NSError", "NSGeometry", "NSObjCRuntime", "NSProcessInfo", "NSRange", "NSString", "NSData", "NSURL", "NSUserDefaults", "NSValue"] }
 objc2-user-notifications = { workspace = true, features = ["bitflags", "block2", "UNNotification", "UNNotificationContent", "UNNotificationRequest", "UNNotificationResponse", "UNNotificationSound", "UNNotificationTrigger", "UNUserNotificationCenter"] }
 
@@ -66,10 +75,11 @@ objc2-user-notifications = { workspace = true, features = ["bitflags", "block2",
 shared-frames-fault = []
 
 [target.'cfg(windows)'.dependencies]
+cpal.workspace = true
 # The same release wry uses, to reach WebView2's settings and context menu (`browser_chrome`).
 webview2-com = "0.39.1"
 windows = { workspace = true, features = ["Win32_Foundation", "Win32_Storage_EnhancedStorage", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_System_Variant", "Win32_UI_Shell", "Win32_UI_Shell_PropertiesSystem"] }
-windows-sys = { workspace = true, features = ["Win32_Foundation", "Win32_System_DataExchange", "Win32_System_Memory", "Win32_System_Registry", "Win32_System_Threading", "Win32_Graphics_Gdi", "Win32_Storage_FileSystem", "Win32_UI_HiDpi", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
+windows-sys = { workspace = true, features = ["Win32_Foundation", "Win32_Security", "Win32_System_DataExchange", "Win32_System_Diagnostics_Debug", "Win32_System_LibraryLoader", "Win32_System_Memory", "Win32_System_Registry", "Win32_System_Threading", "Win32_Graphics_Gdi", "Win32_Storage_FileSystem", "Win32_UI_HiDpi", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
 
 [dev-dependencies]
 pretty_assertions.workspace = true

@@ -287,6 +287,74 @@ mod tests {
     #[tauri::command]
     fn desktop_input() {}
 
+    #[tauri::command]
+    fn voice_toggle() {}
+    #[tauri::command]
+    fn voice_cancel() {}
+    #[tauri::command]
+    fn voice_state() {}
+    #[tauri::command]
+    fn voice_permissions() {}
+    #[tauri::command]
+    fn voice_request_permission() {}
+    #[tauri::command]
+    fn voice_suspend_hotkey() {}
+
+    /// The voice capsule holds no capability: its page reaches no voice command and cannot
+    /// listen to events; the shell pushes its state in and reads its buttons from navigation.
+    #[test]
+    fn the_voice_capsule_reaches_no_command_and_no_event() {
+        const CAPSULE: &str = "voice-capsule";
+        assert!(crate::voice::is_capsule(CAPSULE));
+        let app = tauri::test::mock_builder()
+            .invoke_handler(tauri::generate_handler![
+                voice_toggle,
+                voice_cancel,
+                voice_state,
+                voice_permissions,
+                voice_request_permission,
+                voice_suspend_hotkey
+            ])
+            .build(tauri::generate_context!(test = true))
+            .unwrap();
+        let window = |label: &str| {
+            tauri::WebviewWindowBuilder::new(&app, label, Default::default())
+                .build()
+                .unwrap()
+        };
+        let (main, capsule) = (window("main"), window(CAPSULE));
+        let voice_commands = [
+            "voice_toggle",
+            "voice_cancel",
+            "voice_state",
+            "voice_permissions",
+            "voice_request_permission",
+            "voice_suspend_hotkey",
+        ];
+        let manifest = manifest_commands();
+        for command in voice_commands {
+            assert!(manifest.contains(command), "{command}");
+            assert!(invoke(&main, command).is_ok(), "{command}");
+            let refused = invoke(&capsule, command).unwrap_err();
+            assert!(
+                refused.to_string().contains("not allowed"),
+                "{command}: {refused}"
+            );
+        }
+        let listen = || {
+            tauri::ipc::InvokeBody::Json(serde_json::json!({
+                "event": "voice://state",
+                "target": { "kind": "Any" },
+                "handler": 0
+            }))
+        };
+        let refused = invoke_with(&capsule, "plugin:event|listen", listen()).unwrap_err();
+        assert!(refused.to_string().contains("not allowed"), "{refused}");
+        if let Err(error) = invoke_with(&main, "plugin:event|listen", listen()) {
+            assert!(!error.to_string().contains("not allowed"), "{error}");
+        }
+    }
+
     /// Through the app's generated permissions: each window reaches its own commands only, and
     /// a window of any other name reaches none.
     #[test]

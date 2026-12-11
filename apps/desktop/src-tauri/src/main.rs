@@ -33,6 +33,7 @@ mod system_notice;
 mod test_fixtures;
 mod tray;
 mod update;
+mod voice;
 mod window;
 
 use std::process::ExitCode;

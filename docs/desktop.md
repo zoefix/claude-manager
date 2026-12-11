@@ -26,6 +26,7 @@
 | `native.rs` | 讓選單語言、選單列圖示與系統通知跟著背景服務的事件更新 |
 | `system_notice/` | 背景服務的幾種 `notice` 變成 macOS 的系統通知：哪些要通知（`mod`）、各語言的文字（`text`）、User Notifications framework（`macos`），見「系統通知」 |
 | `selftest.rs` | 自我測試的開關與參數（見「自我測試」） |
+| `voice/` | 語音輸入的 App 端（`docs/voice-input.md`）：全域快捷鍵（`hotkey`：判斷規則 `interpreter`、鍵名 `keys`、Mac 的 event tap、Windows 的 `WH_KEYBOARD_LL`）、錄音（`capture`：cpal，轉成 16 kHz 單聲道 PCM16 的 `convert` 與 `resample`）、一段錄音的流程（`session`）、填入（`insert`：自己的輸入框，或貼到其他 App）、膠囊視窗（`overlay`）、權限（`permissions`）、提示音（`sounds`）、對背景服務的呼叫（`daemon`，只有這裡）與指令（`commands`）。只在主 App 啟動；桌面版小程式、自我測試與被拒絕的啟動都不啟動 |
 | `logging.rs`、`paths.rs`、`error.rs`、`accessibility.rs` | `gui.log`、`CM_HOME` 下的位置、錯誤、VoiceOver 狀態 |
 
 ## 與背景服務的連線
@@ -114,7 +115,13 @@
 | `reveal_path` | `path`（絕對路徑） | — | 在 Finder 中顯示 |
 | `open_external` | `url` | — | 只接受 http／https 網址 |
 | `open_in_editor` | `instance`（帳號 UUID）、`path`（Linux 的絕對路徑）、`line`（可省略，1 起算） | — | 用編輯器開啟帳號看得到的共用資料夾裡的檔案或資料夾，見「開啟對話裡的檔案」 |
-| `open_system_settings` | `pane`（`filesAndFolders`、`storage`） | — | 固定的系統設定頁面 |
+| `open_system_settings` | `pane`（`filesAndFolders`、`storage`、`screenRecording`、`accessibility`、`microphone`） | — | 固定的系統設定頁面；Windows 上 `microphone` 是麥克風隱私權設定，`screenRecording`、`accessibility` 是隱私權首頁 |
+| `voice_toggle` | `tab?` | `VoiceState` | 語音輸入：對話輸入框的麥克風按鈕，開始或結束錄音（`docs/voice-input.md`〈殼與介面之間〉） |
+| `voice_cancel` | — | — | 取消這一段，或關掉失敗卡片 |
+| `voice_state` | — | `VoiceState` | 語音輸入目前的狀態 |
+| `voice_permissions` | — | `VoiceAccess` | 麥克風、「輔助使用」與快捷鍵的狀態 |
+| `voice_request_permission` | `kind`（`microphone`、`accessibility`） | `VoiceAccess` | 請系統詢問，不能再問時打開系統設定 |
+| `voice_suspend_hotkey` | `suspended` | — | 設定頁錄製快捷鍵時讓全域快捷鍵暫停：30 秒沒有續期、`false` 或主視窗失去焦點時恢復 |
 | `clipboard_write` | `text`（最多 1 MiB） | — | |
 | `autostart_get`／`autostart_set` | `enabled` | 是否開啟 | 登入時開啟（LaunchAgent，名稱為 App 識別碼；macOS 啟動參數帶 `--login-item`，安裝好的 App 每次啟動時若已開啟就重寫一次，舊的登入項目也帶上它） |
 | `voice_over_running` | — | 是否開啟 | 外觀設定據此建議開啟螢幕閱讀器支援 |
@@ -392,6 +399,8 @@ open_files_low 的細節：
 - **凍結 `Object.prototype`**：只在主視窗，由 `navigation.rs` 的外掛初始化腳本在任何頁面腳本之前執行（標籤是 `main` 才凍結）。設定檔的 `freezePrototype` 關閉：它會凍結每個 WebView，當初是為了不影響顯示 claude.ai 的登入視窗；登入視窗已移除，之後可以改用設定檔。xterm.js 的 `KeyCodeUtils` 命名空間會對普通物件指定 `toString`，在凍結的原型下會拋出例外；`apps/desktop/build/frozenPrototype.ts` 在打包與開發伺服器中把這個指定改成定義屬性，測試確保 xterm 的模組裡不再有這種指定。
 - 沒有全域 `window.__TAURI__`（`withGlobalTauri: false`）。
 - **權限**：`capabilities/main.json` 只給 `main` 視窗，只列出用到的指令與外掛權限。App 的指令都有 app manifest，沒有符合任何 capability 的視窗一個指令都不能呼叫。
+- **語音輸入的膠囊**（`voice-capsule`，`voice/overlay`）沒有任何 capability：頁面不能呼叫指令，也不能 `listen`。殼以 `eval` 把狀態放進 `window.__cmVoiceState` 並送出 `cm-voice-state` DOM 事件；卡片的「複製」「關閉」導覽到 `https://voice-capsule.invalid/copy`、`/dismiss`，膠囊自己的導覽處理把這兩個網址當成動作並取消導覽，其他網址照一般規則（只能停在 App 自己的頁面）。頁面不送任何資料：複製的是殼保存的那一段文字。膠囊不存視窗位置，也不算進 Dock 圖示的「有視窗開著」（`dock`），不會讓 App 回到 Dock。
+- **語音輸入的權限**：主程式的簽章帶 `com.apple.security.device.audio-input`（`macos/app.entitlements`；桌面版小程式沒有），麥克風的說明文字在 `src-tauri/Info.plist`。全域快捷鍵與模擬貼上需要「輔助使用」：沒有時不建立 event tap，也不在啟動時詢問，只在使用者按「授權」時詢問。模擬按鍵只送 Cmd+V／Ctrl+V（以及 Windows 的選單遮罩鍵 VK 0xE8），都帶標記，自己的 hook 不處理。滑鼠按下與捲動也會被聽（Mac 在同一個 event tap，Windows 是 `WH_MOUSE_LL`），只用來判斷單一修飾鍵是不是在跟滑鼠一起用，一律放行、不記錄位置。
 - **導覽**：主視窗只能停在 App 自己的頁面（正式版 `tauri://localhost`，開發版另外允許 `devUrl` 的來源）。主視窗開著 webview 的拖放處理（`dragDropEnabled`），拖進視窗的檔案由它接住，頁面不會被帶走；意外的連結同樣被擋下，被擋下時只記錄網址的 scheme。頁面只拿到拖進來的檔案路徑；帳號頭像與桌布要用拖進來的圖時經 `dropped_image_read` 讀取：殼記住主視窗最近一次放下的路徑（最多 20 個，下一次放下就換掉），只讀其中的一般檔案、檔頭是 PNG／JPEG／GIF／WebP／HEIC、10 MiB 以內（頁面說明是給桌布用的 `purpose: "wallpaper"` 時 50 MiB 以內；位元組以二進位回應交給頁面，不經背景服務的框架），頁面自己指定的路徑一律拒絕。聊天的輸入框要附上拖進來的任何檔案時經 `dropped_file_read` 讀取，同樣只讀最近一次放下的一般檔案，30 MiB 以內，資料夾不讀。兩個指令都不讀路徑上任何一段（含檔案本身）是 symlink 的檔案（`dropped_file_read` 回 `invalid_request`、`dropped_image_read` 回 `avatar_invalid`，都帶 `reason: link`）：帳號的 Linux 能在可寫的共用資料夾裡放指向這台電腦任何位置的連結。Mac 以 `O_NOFOLLOW_ANY` 開檔，由核心在開檔當下檢查，路徑開頭是 macOS 自己的 `/tmp`、`/var`、`/etc` 時先換成 `/private/…`；Windows 在開檔前逐段檢查（含 junction），檢查之後才換上的連結擋不到。其他標籤的視窗同樣只能停在 App 自己的頁面。
 - opener 外掛不攔截頁面上的連結（`open_js_links_on_click(false)`），開啟網址只能經過檢查過的 `open_external`。
 - 殼的輸入都有驗證與上限：路徑必須是絕對路徑、網址只接受 http／https、建議檔名不得含 `/`、剪貼簿與終端機輸入有大小上限、同時開啟的終端機最多 64 個、記錄視窗最多 4 個。`open_in_editor` 只開帳號看得到的共用資料夾裡的實際位置，且只用編輯器或檔案管理員（見「開啟對話裡的檔案」）。

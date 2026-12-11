@@ -26,6 +26,8 @@ FORBIDDEN = "com.apple.security.get-task-allow"
 
 def entitlements_file(relative):
     """The entitlements file of the program at <relative> (a path inside the app), or None."""
+    if relative == "Contents/MacOS/claude-manager":
+        return "app"
     if relative == "Contents/MacOS/cm-sandbox":
         return "qemu"
     if relative == "Contents/Resources/mcp/chrome-devtools/node":
