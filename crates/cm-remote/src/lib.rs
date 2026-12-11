@@ -36,6 +36,7 @@ mod codec;
 mod device;
 mod error;
 mod keys;
+pub mod live;
 mod pairing;
 mod push;
 mod random;

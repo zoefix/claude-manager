@@ -12,6 +12,10 @@ pub enum Error {
     PushRejected,
     #[error("the push payload is not valid base64")]
     PushEncoding(#[source] base64::DecodeError),
+    #[error("the Live Activity state was sealed under another key")]
+    LiveKeyMismatch,
+    #[error("the Live Activity summary could not be written or read")]
+    LiveSummary(#[source] serde_json::Error),
     #[error("{actual} bytes do not fit in one encrypted frame of at most {limit}")]
     TooLong { limit: usize, actual: usize },
     #[error("the system could not supply random bytes")]
