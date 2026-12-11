@@ -37,6 +37,8 @@ mod links;
 mod list;
 #[path = "remote_chats/list_cost.rs"]
 mod list_cost;
+#[path = "remote_chats/live_activity.rs"]
+mod live_activity;
 #[path = "remote_chats/load.rs"]
 mod load;
 #[path = "remote_chats/overview.rs"]

@@ -154,6 +154,11 @@ impl Crewed {
         link::pushes(&self.front, &self.phone.push_key)
     }
 
+    /// Every Live Activity submission the server was sent, as it came.
+    pub fn lives(&self) -> Vec<Value> {
+        self.front.recorded().lives.clone()
+    }
+
     /// Waits until a notification `wanted` takes went out.
     pub async fn pushed(&mut self, wanted: impl Fn(&PushMessage) -> bool) -> PushMessage {
         let deadline = tokio::time::Instant::now() + PATIENCE;

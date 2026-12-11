@@ -33,6 +33,8 @@ mod hand_in;
 mod link;
 #[path = "remote_crew/live.rs"]
 mod live;
+#[path = "remote_crew/live_activity.rs"]
+mod live_activity;
 #[path = "remote_crew/notices.rs"]
 mod notices;
 #[allow(dead_code)]

@@ -1,7 +1,7 @@
 //! A server on a local port in front of the fake account server: it serves the relay's
 //! WebSocket and the phone endpoints itself (`/v1/relay`, `/v1/phone/sign-in-codes`,
-//! `/v1/devices`, `/v1/push`, whose notifications it keeps) and passes every other request on
-//! unchanged.
+//! `/v1/devices`, `/v1/push` and `/v1/live`, whose notifications and summaries it keeps) and
+//! passes every other request on unchanged.
 
 use std::convert::Infallible;
 use std::net::SocketAddr;
@@ -41,6 +41,10 @@ pub struct Recorded {
     pub fail_removals: bool,
     /// Every `POST /v1/push` body, in order.
     pub pushes: Vec<serde_json::Value>,
+    /// Every `POST /v1/live` body, in order.
+    pub lives: Vec<serde_json::Value>,
+    /// Every request body the front was sent, as it came.
+    pub bodies: Vec<Vec<u8>>,
 }
 
 pub struct Front {
@@ -156,15 +160,25 @@ impl Shared {
                 )
             }
             ("POST", "/v1/push") if has_token => {
-                let body = request
-                    .into_body()
-                    .collect()
-                    .await
-                    .map(|body| body.to_bytes())
-                    .unwrap_or_default();
+                let body = self.body(request).await;
                 let push = serde_json::from_slice(&body).unwrap_or_default();
                 self.recorded().pushes.push(push);
                 reply(StatusCode::OK, "{}")
+            }
+            ("POST", "/v1/live") if has_token => {
+                let body = self.body(request).await;
+                let live: serde_json::Value = serde_json::from_slice(&body).unwrap_or_default();
+                let results: Vec<String> = live["phones"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .map(|phone| format!(r#"{{"device":{},"result":"stored"}}"#, phone["device"]))
+                    .collect();
+                self.recorded().lives.push(live);
+                reply(
+                    StatusCode::OK,
+                    &format!(r#"{{"phones":[{}]}}"#, results.join(",")),
+                )
             }
             ("DELETE", device) if device.starts_with("/v1/devices/") => {
                 let id = device.trim_start_matches("/v1/devices/").to_owned();
@@ -177,6 +191,17 @@ impl Shared {
             }
             _ => self.forward(request).await,
         }
+    }
+
+    async fn body(&self, request: Request<Incoming>) -> Bytes {
+        let body = request
+            .into_body()
+            .collect()
+            .await
+            .map(|body| body.to_bytes())
+            .unwrap_or_default();
+        self.recorded().bodies.push(body.to_vec());
+        body
     }
 
     fn upgrade(&self, request: Request<Incoming>) -> Response<Full<Bytes>> {
@@ -233,6 +258,7 @@ impl Shared {
             .await
             .map(|body| body.to_bytes())
             .unwrap_or_default();
+        self.recorded().bodies.push(body.to_vec());
         let mut url = self.account_server.clone();
         url.set_path(parts.uri.path());
         url.set_query(parts.uri.query());
