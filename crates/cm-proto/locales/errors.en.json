@@ -478,5 +478,45 @@
   "desktop_keyring_failed": {
     "title": "Couldn't read or save the password that protects Claude Desktop's sign-in",
     "hint": "Make sure your login keychain is unlocked, then try again."
+  },
+  "voice_not_configured": {
+    "title": "Voice input isn't set up yet",
+    "hint": "Fill in the missing service settings and key in Settings › Voice Input."
+  },
+  "voice_auth_failed": {
+    "title": "The voice input service didn't accept the key",
+    "hint": "Check the key in Settings › Voice Input, then try again."
+  },
+  "voice_quota_exceeded": {
+    "title": "The voice input service's quota or balance is used up",
+    "hint": "Check your plan, balance or rate limits with the service provider, or wait a moment and try again."
+  },
+  "voice_unreachable": {
+    "title": "Couldn't reach the voice input service",
+    "hint": "Check the network and the proxy chosen in Settings › Voice Input, then try again."
+  },
+  "voice_timeout": {
+    "title": "The voice input service took too long to answer",
+    "hint": "Try again. If it keeps happening, check the network or choose another proxy."
+  },
+  "voice_no_speech": {
+    "title": "No speech was recognized",
+    "hint": "Check that the right microphone is selected and speak a little closer to it."
+  },
+  "voice_service_failed": {
+    "title": "The voice input service reported an error",
+    "hint": "Try again in a moment. If it keeps failing, check the service settings and the log file."
+  },
+  "voice_too_long": {
+    "title": "The recording reached the 10-minute limit",
+    "hint": "What was said so far was kept. Start a new recording to go on."
+  },
+  "voice_models_unsupported": {
+    "title": "This service doesn't list its models",
+    "hint": "Type the model's name instead, as the service's documentation gives it."
+  },
+  "voice_resource_not_granted": {
+    "title": "The speech recognition resource isn't enabled for this key",
+    "hint": "In the Volcengine console, enable “{resource}” for this API key, or choose a resource ID that is enabled in Settings › Voice Input."
   }
 }

@@ -125,6 +125,7 @@ import type {
   FeedbackImageTarget,
   FeedbackReceipt,
   FeedbackTarget,
+  FinishVoice,
   FolderCheck,
   FolderTarget,
   FolderView,
@@ -150,6 +151,7 @@ import type {
   ItemTextQuery,
   LinkConversation,
   LinkedIdentity,
+  ListVoiceModels,
   LoginTarget,
   MarkChatSeen,
   McpServer,
@@ -180,6 +182,7 @@ import type {
   PhoneNoticeTarget,
   PhoneTerminalTarget,
   PinConversation,
+  PolishVoice,
   PortForward,
   PortForwardTarget,
   PortInterface,
@@ -222,6 +225,7 @@ import type {
   SetSharePageEnabled,
   SetSharePageExpiry,
   SetSshServerAccess,
+  SetVoiceKey,
   SetWallpaper,
   SharePage,
   SharePages,
@@ -244,6 +248,7 @@ import type {
   StartChat,
   StartCrewGoal,
   StartInstance,
+  StartVoice,
   StartWebSignIn,
   StopAll,
   StopInstance,
@@ -256,6 +261,7 @@ import type {
   TeamTranscript,
   TeamTranscriptQuery,
   TestSshServer,
+  TestVoice,
   UpdateChatHost,
   UpdateCrewGoal,
   UpdateCrewMember,
@@ -270,6 +276,12 @@ import type {
   UpdateSshServer,
   UpdateStatus,
   UsageQuery,
+  VoiceAudio,
+  VoiceModels,
+  VoiceResult,
+  VoiceStatus,
+  VoiceTarget,
+  VoiceTest,
   Wallpaper,
   WallpaperChunk,
   WallpaperQuery,
@@ -673,6 +685,30 @@ export interface Methods {
   /** Sends one phone away from a chat host's terminal; it may open it again. */
   'remote.phoneTerminalEnd': { params: PhoneTerminalTarget; result: null };
   /**
+   * Starts recognizing a recording; the daemon connects to the speech service at once.
+   * `busy` while another recording is under way. `voice.partial` events follow.
+   */
+  'voice.start': { params: StartVoice; result: null };
+  /** One chunk of PCM16 16 kHz mono audio in `seq` order; the session's failure once it failed. */
+  'voice.audio': { params: VoiceAudio; result: null };
+  /** Ends the recording, waits for the final transcript, polishes; `voice.polishing` follows. */
+  'voice.finish': { params: FinishVoice; result: VoiceResult };
+  /** Drops a recording whatever it is doing; nothing happens for an unknown one. */
+  'voice.cancel': { params: VoiceTarget; result: null };
+  /** Polishes text as if it had been spoken (the settings' 「試試看」). */
+  'voice.polish': { params: PolishVoice; result: VoiceResult };
+  /** Checks a service with its stored key; `message` says why it failed, in the app's language. */
+  'voice.test': { params: TestVoice; result: VoiceTest };
+  /** Whether the keys are stored; never the keys. */
+  'voice.status': { params: null; result: VoiceStatus };
+  /** Stores a key, or deletes it with `key: null`; keys can't be read back. */
+  'voice.setKey': { params: SetVoiceKey; result: VoiceStatus };
+  /**
+   * The chat models the service lists, with the stored key and the form's protocol and
+   * address; `voice_models_unsupported` when it lists none (offer typing the name instead).
+   */
+  'voice.models': { params: ListVoiceModels; result: VoiceModels };
+  /**
    * The chat contract's versions and capabilities, and whether tabs that start now run on the
    * daemon's engine (`engine.isOn`). Until the daemon's chat service is in, every `chat.*` is
    * refused as `invalid_request` with `reason: unsupported`: start the tab as in stage 1.
@@ -960,6 +996,15 @@ export const PROTOCOL_METHODS = [
   'remote.noticeDismiss',
   'remote.phoneSignOut',
   'remote.phoneTerminalEnd',
+  'voice.start',
+  'voice.audio',
+  'voice.finish',
+  'voice.cancel',
+  'voice.polish',
+  'voice.test',
+  'voice.status',
+  'voice.setKey',
+  'voice.models',
 ] as const satisfies readonly (keyof Methods)[];
 
 // Every method must be listed above.

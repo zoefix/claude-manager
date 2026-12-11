@@ -138,7 +138,9 @@ pub use process_memory::{available_memory_bytes, physical_memory_bytes};
 #[cfg(unix)]
 pub use process_tree::{ProcessMark, ProcessTree};
 pub use process_usage::{ProcessUsage, process_usage};
-pub use secrets::{KeychainStore, MemoryStore, PAIRINGS_LIMIT, SecretError, SecretStore};
+pub use secrets::{
+    KeychainStore, MemoryStore, PAIRINGS_LIMIT, SecretError, SecretStore, VOICE_KEY_LIMIT,
+};
 #[cfg(not(windows))]
 pub use shell::login_environment;
 pub use shell::{ProbeError, ShellEntry, ShellKind, ShellReport, login_shell, probe};

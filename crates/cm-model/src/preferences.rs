@@ -56,6 +56,8 @@ pub struct Preferences {
     /// Phone remote control (`docs/daemon-chat/remote.md`); changed only through
     /// `remote.setEnabled`, and signing out leaves it as it is.
     pub phone_remote: bool,
+    /// Voice input (`docs/voice-input.md`); its keys are in the keychain, not here.
+    pub voice: VoicePreferences,
 }
 
 impl Default for Preferences {
@@ -80,6 +82,7 @@ impl Default for Preferences {
             shortcuts: None,
             wallpaper: WallpaperPreferences::default(),
             phone_remote: false,
+            voice: VoicePreferences::default(),
         }
     }
 }
@@ -112,6 +115,7 @@ impl Preferences {
             shortcuts.validate()?;
         }
         self.wallpaper.validate()?;
+        self.voice.validate()?;
         self.default_resources.validate()
     }
 }
@@ -174,8 +178,17 @@ macro_rules! string_enum {
     };
 }
 
+mod voice;
 mod wallpaper;
 
+pub use voice::{
+    MAX_GLOSSARY_TERMS, VOICE_ANTHROPIC_BASE_URL, VOICE_ASR_ENDPOINT, VOICE_ASR_RESOURCE_ID,
+    VOICE_ASR_RESOURCE_IDS, VOICE_MAC_MODIFIERS, VOICE_NAMED_KEYS, VOICE_OPENAI_BASE_URL,
+    VOICE_SINGLE_MODIFIER_KEYS, VOICE_STYLE_LIGHT, VOICE_STYLE_PROMPT, VOICE_STYLE_RAW,
+    VOICE_WINDOWS_MODIFIERS, VoiceAsr, VoiceHotkey, VoiceHotkeyKind, VoiceLlm, VoiceLlmProtocol,
+    VoiceMode, VoiceOutputLanguage, VoicePart, VoicePreferences, VoiceProxy, VoiceStyle,
+    VoiceTemperature,
+};
 pub use wallpaper::{WallpaperFit, WallpaperPreferences};
 
 string_enum!(

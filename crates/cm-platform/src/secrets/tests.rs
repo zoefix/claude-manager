@@ -1,8 +1,10 @@
-use cm_model::{BrowserKeyId, ProxyCredentials, ProxyId};
+use cm_model::{BrowserKeyId, ProxyCredentials, ProxyId, VoicePart};
 use secrecy::ExposeSecret;
 use zeroize::Zeroizing;
 
-use super::{KeychainStore, MemoryStore, PAIRINGS_LIMIT, SecretError, SecretStore};
+use super::{
+    KeychainStore, MemoryStore, PAIRINGS_LIMIT, SecretError, SecretStore, VOICE_KEY_LIMIT,
+};
 use crate::BrowserEncryptionKey;
 
 fn credentials() -> ProxyCredentials {
@@ -53,6 +55,45 @@ fn exercise(store: &dyn SecretStore) {
     assert!(store.session_secret().unwrap().is_none());
 
     exercise_pairings(store);
+    exercise_voice_keys(store);
+}
+
+/// Each service's key apart from the other and from every other secret; a refused key keeps
+/// the stored one.
+fn exercise_voice_keys(store: &dyn SecretStore) {
+    for part in VoicePart::ALL.iter().copied() {
+        store.delete_voice_key(part).unwrap();
+        assert!(store.voice_key(part).unwrap().is_none());
+    }
+    store.set_voice_key(VoicePart::Asr, b"asr-key").unwrap();
+    store
+        .set_voice_key(VoicePart::Llm, &vec![b'k'; VOICE_KEY_LIMIT])
+        .unwrap();
+    store.set_mcp_secrets("voice:asr", b"mcp").unwrap();
+    assert_eq!(
+        store.voice_key(VoicePart::Asr).unwrap().unwrap().as_slice(),
+        b"asr-key"
+    );
+    assert!(matches!(
+        store.set_voice_key(VoicePart::Asr, &vec![b'k'; VOICE_KEY_LIMIT + 1]),
+        Err(SecretError::TooLarge {
+            limit: VOICE_KEY_LIMIT
+        })
+    ));
+    assert_eq!(
+        store.voice_key(VoicePart::Asr).unwrap().unwrap().as_slice(),
+        b"asr-key"
+    );
+    assert_eq!(
+        store.voice_key(VoicePart::Llm).unwrap().unwrap().len(),
+        VOICE_KEY_LIMIT
+    );
+    store.delete_mcp_secrets("voice:asr").unwrap();
+    for part in VoicePart::ALL.iter().copied() {
+        store.delete_voice_key(part).unwrap();
+        store.delete_voice_key(part).unwrap();
+        assert!(store.voice_key(part).unwrap().is_none());
+    }
 }
 
 /// The blob sits beside the sign-in without touching it, and a refused write keeps the

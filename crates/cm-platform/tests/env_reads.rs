@@ -17,10 +17,16 @@ const READERS: [&str; 5] = [
 ];
 
 /// Reads allowed to bypass the gate, with the reason.
-const ALLOWED: [(&str, &str); 1] = [(
-    "cm-daemon/src/account_archive/speed_tests.rs",
-    "an ignored benchmark run by hand; test code, never in the app",
-)];
+const ALLOWED: [(&str, &str); 2] = [
+    (
+        "cm-daemon/src/account_archive/speed_tests.rs",
+        "an ignored benchmark run by hand; test code, never in the app",
+    ),
+    (
+        "cm-daemon/src/voice/live_tests.rs",
+        "ignored real-service checks run by hand with the person's keys; test code, never in the app",
+    ),
+];
 
 #[test]
 fn no_cm_variable_is_read_around_the_gate() {

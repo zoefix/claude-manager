@@ -42,6 +42,8 @@ cm-ssh.workspace = true
 cm-store.workspace = true
 cm-vm.workspace = true
 ed25519-dalek.workspace = true
+# Voice input's recognition protocol compresses with gzip (already a workspace dependency).
+flate2.workspace = true
 futures.workspace = true
 getrandom.workspace = true
 hmac.workspace = true

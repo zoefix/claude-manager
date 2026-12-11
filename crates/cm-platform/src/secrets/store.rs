@@ -1,6 +1,6 @@
 //! What every platform's secret store offers.
 
-use cm_model::{BrowserKeyId, ProxyCredentials, ProxyId};
+use cm_model::{BrowserKeyId, ProxyCredentials, ProxyId, VoicePart};
 use zeroize::Zeroizing;
 
 use super::SecretError;
@@ -12,6 +12,18 @@ pub(super) const PAIRINGS_ACCOUNT: &str = "remote:pairings";
 /// Windows Credential Manager keeps 2,560 bytes per credential, so there the blob is split
 /// into eight pieces at most.
 pub const PAIRINGS_LIMIT: usize = 16 * 1024;
+
+/// The longest voice input API key kept; real ones are a few hundred bytes at most.
+pub const VOICE_KEY_LIMIT: usize = 4096;
+
+pub(super) fn check_voice_key_size(value: &[u8]) -> Result<(), SecretError> {
+    if value.len() > VOICE_KEY_LIMIT {
+        return Err(SecretError::TooLarge {
+            limit: VOICE_KEY_LIMIT,
+        });
+    }
+    Ok(())
+}
 
 pub(super) fn check_pairings_size(value: &[u8]) -> Result<(), SecretError> {
     if value.len() > PAIRINGS_LIMIT {
@@ -106,6 +118,20 @@ pub trait SecretStore: Send + Sync {
     }
     /// Succeeds when nothing is stored.
     fn delete_pairings(&self) -> Result<(), SecretError> {
+        Err(super::unsupported())
+    }
+    /// A voice input service's API key (`voice:asr`, `voice:llm`), as the daemon stored it.
+    /// Stores that keep none (test doubles) fail every call.
+    fn voice_key(&self, _part: VoicePart) -> Result<Option<Zeroizing<Vec<u8>>>, SecretError> {
+        Err(super::unsupported())
+    }
+    /// Refuses a key over [`VOICE_KEY_LIMIT`] with [`SecretError::TooLarge`] before storing
+    /// anything.
+    fn set_voice_key(&self, _part: VoicePart, _value: &[u8]) -> Result<(), SecretError> {
+        Err(super::unsupported())
+    }
+    /// Succeeds when nothing is stored.
+    fn delete_voice_key(&self, _part: VoicePart) -> Result<(), SecretError> {
         Err(super::unsupported())
     }
     /// Looks up an opaque key reference, independent of the account UUID.

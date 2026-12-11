@@ -54,8 +54,9 @@ pub enum Event {
     FolderChanged(FolderView),
     #[serde(rename = "folder.removed")]
     FolderRemoved(Removed<FolderId>),
+    /// Boxed like the other large payloads; the JSON is the preferences themselves.
     #[serde(rename = "prefs.changed")]
-    PrefsChanged(Preferences),
+    PrefsChanged(Box<Preferences>),
     /// Installed, removed, or progress while installing (at most four a second).
     #[serde(rename = "component.changed")]
     ComponentChanged(ComponentInfo),
@@ -168,6 +169,12 @@ pub enum Event {
     /// one starts or ends, else at most every [`crate::RUNNING_TASKS_EVERY`].
     #[serde(rename = "chat.tasks")]
     ChatTasks(Box<crate::chat_tasks::ChatRunningTasks>),
+    /// What voice input recognized so far (`docs/voice-input.md`).
+    #[serde(rename = "voice.partial")]
+    VoicePartial(crate::voice::VoicePartial),
+    /// The polished text so far, at most about ten a second.
+    #[serde(rename = "voice.polishing")]
+    VoicePolishing(crate::voice::VoicePolishing),
     #[serde(rename = "daemon.stopping")]
     DaemonStopping,
 }
@@ -229,6 +236,8 @@ impl Event {
             | Self::SharePagesChanged
             | Self::RemoteChanged(_)
             | Self::RemotePairing(_)
+            | Self::VoicePartial(_)
+            | Self::VoicePolishing(_)
             // Only its id is left.
             | Self::ChatHostRemoved(_)
             | Self::DaemonStopping => None,
@@ -482,6 +491,44 @@ mod tests {
                 "data": {"state": "waiting", "expiresAt": "2026-11-21T10:00:00Z"},
             })
         );
+    }
+
+    #[test]
+    fn changed_preferences_are_sent_as_they_are() {
+        let preferences = Preferences {
+            menu_bar: false,
+            ..Preferences::default()
+        };
+        let event = Event::PrefsChanged(Box::new(preferences.clone()));
+        let wire = serde_json::to_value(&event).unwrap();
+        assert_eq!(
+            wire,
+            json!({"event": "prefs.changed", "data": serde_json::to_value(&preferences).unwrap()})
+        );
+        assert_eq!(wire["data"]["menuBar"], false);
+        assert_eq!(serde_json::from_value::<Event>(wire).unwrap(), event);
+        assert_eq!(event.instance(), None);
+    }
+
+    #[test]
+    fn voice_events_belong_to_no_account() {
+        let partial = Event::VoicePartial(crate::voice::VoicePartial {
+            session: "s1".into(),
+            text: "帮我".into(),
+            is_final: false,
+        });
+        assert_eq!(partial.instance(), None);
+        assert_eq!(
+            serde_json::to_value(&partial).unwrap(),
+            json!({"event": "voice.partial", "data": {"session": "s1", "text": "帮我", "isFinal": false}})
+        );
+        let polishing = Event::VoicePolishing(crate::voice::VoicePolishing {
+            session: "s1".into(),
+            text: "幫我".into(),
+        });
+        let wire = serde_json::to_value(&polishing).unwrap();
+        assert_eq!(wire["event"], "voice.polishing");
+        assert_eq!(serde_json::from_value::<Event>(wire).unwrap(), polishing);
     }
 
     #[test]

@@ -274,6 +274,15 @@ pub(super) async fn call(client: &Client, method: &str, params: Value) -> Result
             RemoteNoticeDismiss,
             RemotePhoneSignOut,
             RemotePhoneTerminalEnd,
+            VoiceStartSession,
+            VoiceAudioChunk,
+            VoiceFinish,
+            VoiceCancel,
+            VoicePolish,
+            VoiceTestPart,
+            VoiceStatusGet,
+            VoiceSetKey,
+            VoiceModelsList,
         ]
     )
 }

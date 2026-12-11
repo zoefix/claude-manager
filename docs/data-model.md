@@ -203,7 +203,9 @@ Linux 的 `instance.json` 可另存 `network_identity`。一般帳號缺省時�
 | `wallpaper.blur` | 20 | 圖的模糊程度，CSS 像素 0–40 |
 | `wallpaper.fit` | `fill` | `fill`（填滿視窗）、`fit`（完整顯示）、`center`（原尺寸置中） |
 
-`wallpaper` 的四個欄位存在同一列（`key` 為 `wallpaper`），少了的欄位取預設值；整列描述這台電腦，不備份（見「設定備份」）。
+| `voice` | 見 `docs/voice-input.md`〈設定〉 | 語音輸入的設定：`enabled`、`hotkey {kind, key, modifiers}`、`mode`、`asr {resourceId, endpoint}`（舊版存下的 `appId` 讀時忽略）、`llm {protocol, baseUrl, model, temperature, maxTokens, timeoutSecs}`、`styles`（1–30 個 `{id, name, prompt, isBuiltin}`，內建 `prompt`、`light`、`raw` 不能刪；內建風格沒改過時 `prompt` 為空字串，用 App 語言的內建文字）、`activeStyle`、`glossary`（最多 200 個、每個 1–64 字）、`outputLanguage`、`proxy`（`direct`／`system`／代理 id）、`restoreClipboard`、`sounds`、`showCapsule`。`prefs.update` 的 `voice` 一次換掉整份，daemon 先補回內建風格、把空白或等於內建文字的內建提示詞存成空字串、整理詞彙表。金鑰不在這裡（見「機密」） |
+
+`wallpaper` 的四個欄位存在同一列（`key` 為 `wallpaper`），少了的欄位取預設值；整列描述這台電腦，不備份（見「設定備份」）。`voice` 也是一列，少了的欄位取預設值；整列有一項超出範圍時整列略過（回到預設）並記 log。
 
 ### `mcp_servers`、`mcp_disabled`（`0006_mcp.sql`）與 `mcp_enabled`（`0012_mcp_enabled.sql`）
 
@@ -491,7 +493,7 @@ slot 不會因為刪除而回收：刪掉 `claude2` 後，下一個新帳號是 
 
 ## 移除所有資料
 
-`system.reset`（確認文字 `remove all data`）一次刪除所有帳號（依上面的方式，包括 `claudeN` 連結與本機 SSH 連線的設定）、所有共用資料夾、代理伺服器與它們的 Keychain 帳密、SSH 伺服器與鑰匙圈裡的密碼和私鑰、帳號間共用的對話、保管中的對話分頁（整個 `chats/`）、桌布（`wallpaper.jpg`），以及 `shortcuts` 以外的偏好；資料庫的部分在同一個交易中完成（`Store::erase`）。下載的元件、log、`next_slot` 與終端機指令的安裝紀錄保留。細節見 `docs/protocol.md`「移除所有資料」。
+`system.reset`（確認文字 `remove all data`）一次刪除所有帳號（依上面的方式，包括 `claudeN` 連結與本機 SSH 連線的設定）、所有共用資料夾、代理伺服器與它們的 Keychain 帳密、SSH 伺服器與鑰匙圈裡的密碼和私鑰、帳號間共用的對話、保管中的對話分頁（整個 `chats/`）、桌布（`wallpaper.jpg`）、語音輸入的兩把金鑰（`voice:asr`、`voice:llm`），以及 `shortcuts` 以外的偏好；資料庫的部分在同一個交易中完成（`Store::erase`）。下載的元件、log、`next_slot` 與終端機指令的安裝紀錄保留。細節見 `docs/protocol.md`「移除所有資料」。
 
 ## 設定備份（`.cmbackup`）
 
@@ -506,6 +508,7 @@ slot 不會因為刪除而回收：刪掉 `claude2` 後，下一個新帳號是 
 | 共用資料夾的路徑、能存取的帳號與只能讀取的帳號 | log、執行狀態、`daemon-state.json` |
 | 偏好設定，`shortcuts` 與 `wallpaper` 除外 | 資料夾身分（inode 與建立時間只對原本那台 Mac 有意義） |
 | `next_slot` | 桌布：`wallpaper.jpg` 與偏好 `wallpaper` |
+| 語音輸入的設定（偏好 `voice`） | 語音輸入的金鑰（Keychain `voice:asr`、`voice:llm`；還原後要重新輸入） |
 | | 保管中的對話分頁：`chats/` 的紀錄與相片、`run/chats/` 的橋接紀錄 |
 | 帳號頭像（`avatarImage`），總共最多 12 MiB 的 base64，依顯示順序放得下的才放 | |
 
@@ -620,6 +623,7 @@ slot 不會因為刪除而回收：刪掉 `claude2` 後，下一個新帳號是 
 - 隱藏的代理伺服器的位址與帳密存在 `hidden-proxy:<uuid>`，內容為 JSON `{host, port, username?, password?}`（見「隱藏的代理伺服器」），不經 `Debug`、log、錯誤訊息或任何回應離開 daemon。`company_proxies.seat` 只存席位的雜湊，不存 email。
 - 在 Claude Manager 加入的 MCP 伺服器的 env 與 header 值，存在同一個 service 的 `mcp:<uuid>`，內容為 JSON `{env, headers}`（Windows 認證管理員每筆最多 2560 bytes，所以拆成 `mcp:<uuid>:<n>` 多筆，`mcp:<uuid>` 記筆數）。
 - SSH 伺服器的密碼或私鑰存在 `ssh:<uuid>`，內容為 JSON `{password}` 或 `{privateKey}`（未加密的 OpenSSH 格式；匯入時已用密語解開，密語不保存）；Windows 拆筆方式同 MCP。
+- 語音輸入的金鑰存在 `voice:asr`（火山引擎新版控制台的 API Key）與 `voice:llm`（潤色服務的 API Key），內容是金鑰本身（UTF-8，最多 4096 bytes）；Windows 拆筆方式同 MCP（`voice:asr` 記筆數、`voice:asr:<n>` 是內容）。用戶端只能以 `voice.setKey` 寫入或刪除，`voice.status` 只回有沒有；只有 daemon 讀，放在 HTTP 標頭送給設定的服務，不寫進 log、錯誤訊息、設定備份或回報。
 - 密碼在記憶體中以 `SecretString` 保存，不會出現在 `Debug` 輸出或 log；只有從用戶端送往 daemon 時才以明文經過本機 socket。
 - Keychain 拒絕存取時回 `keychain_denied`，其他失敗回 `keychain_failed`。
 - 設定備份裡有代理伺服器帳密，整個檔案以備份密碼加密，檔案權限 0600（見「設定備份」）。備份密碼至少 12 個字元，同樣以 `SecretString` 保存，不寫進 log。

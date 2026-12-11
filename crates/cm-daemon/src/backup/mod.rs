@@ -319,7 +319,7 @@ async fn announce(daemon: &Daemon, applied: &Applied) {
     daemon.preferences.send_replace(applied.preferences.clone());
     daemon
         .events
-        .publish(Event::PrefsChanged(applied.preferences.clone()));
+        .publish(Event::PrefsChanged(Box::new(applied.preferences.clone())));
     crate::sharing::sync(daemon).await;
 }
 

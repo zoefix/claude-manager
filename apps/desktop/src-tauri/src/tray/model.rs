@@ -250,7 +250,7 @@ mod tests {
             menu_bar: false,
             ..cm_model::Preferences::default()
         };
-        assert!(model.apply(&Event::PrefsChanged(preferences)));
+        assert!(model.apply(&Event::PrefsChanged(Box::new(preferences))));
         assert_eq!(model.is_wanted, Some(false));
     }
 }

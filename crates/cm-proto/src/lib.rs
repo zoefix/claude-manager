@@ -76,6 +76,7 @@ mod traffic;
 mod update;
 mod usage;
 mod view;
+mod voice;
 mod wallpaper;
 mod web_sign_in;
 
@@ -335,6 +336,12 @@ pub use usage::{HostUsage, InstanceUsage, LINUX_USAGE_PERIOD_SECS, LinuxUsage, U
 pub use view::{
     FolderCause, FolderCheck, FolderIssue, FolderState, FolderTaskChange, FolderTaskShare,
     FolderView, InstanceView, OsError, RuntimeKind, Snapshot, SystemStatus,
+};
+pub use voice::{
+    FinishVoice, ListVoiceModels, MAX_VOICE_CHUNK_BYTES, MAX_VOICE_POLISH_BYTES, PolishVoice,
+    SetVoiceKey, StartVoice, TestVoice, VoiceAudio, VoiceBuiltinStyle, VoiceKey, VoiceModel,
+    VoiceModels, VoicePart, VoicePartial, VoicePolishError, VoicePolishing, VoiceResult,
+    VoiceStatus, VoiceTarget, VoiceTest,
 };
 pub use wallpaper::{
     BeginWallpaperUpload, MAX_WALLPAPER_INPUT_BYTES, SetWallpaper, WALLPAPER_CHUNK_BYTES,

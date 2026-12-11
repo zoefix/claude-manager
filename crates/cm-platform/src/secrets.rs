@@ -1,7 +1,7 @@
 //! Secrets in the login keychain. Blocking: the Keychain may wait for the user to answer a
 //! prompt.
 
-use cm_model::{BrowserKeyId, ProxyCredentials, ProxyId};
+use cm_model::{BrowserKeyId, ProxyCredentials, ProxyId, VoicePart};
 use secrecy::{ExposeSecret, SecretString};
 use security_framework::passwords;
 use serde::{Deserialize, Serialize};
@@ -16,8 +16,8 @@ mod slots;
 mod store;
 
 pub use memory::MemoryStore;
-use store::{PAIRINGS_ACCOUNT, check_pairings_size};
-pub use store::{PAIRINGS_LIMIT, SecretStore};
+use store::{PAIRINGS_ACCOUNT, check_pairings_size, check_voice_key_size};
+pub use store::{PAIRINGS_LIMIT, SecretStore, VOICE_KEY_LIMIT};
 
 /// `errSecItemNotFound`
 const ITEM_NOT_FOUND: i32 = -25300;
@@ -53,7 +53,8 @@ pub enum SecretError {
 /// that is not SOCKS5 under `proxy-core:<uuid>`; hidden proxies' addresses and
 /// credentials under `hidden-proxy:<uuid>`; MCP servers' secrets under
 /// `mcp:<id>`; SSH servers' passwords and private keys under `ssh:<id>`; browser keys under `browser-key:<key-id>`; the Claude Manager sign-in
-/// under `auth:session`; the phone remote's pairings under `remote:pairings`.
+/// under `auth:session`; the phone remote's pairings under `remote:pairings`; voice input's API
+/// keys under `voice:asr` and `voice:llm`.
 #[derive(Debug, Clone)]
 pub struct KeychainStore {
     service: String,
@@ -375,6 +376,28 @@ impl SecretStore for KeychainStore {
 
     fn delete_pairings(&self) -> Result<(), SecretError> {
         match passwords::delete_generic_password(&self.service, PAIRINGS_ACCOUNT) {
+            Ok(()) => Ok(()),
+            Err(error) if error.code() == ITEM_NOT_FOUND => Ok(()),
+            Err(error) => Err(keychain_error(error)),
+        }
+    }
+
+    fn voice_key(&self, part: VoicePart) -> Result<Option<Zeroizing<Vec<u8>>>, SecretError> {
+        match self.get(part.keychain_account()) {
+            Ok(bytes) => Ok(Some(Zeroizing::new(bytes))),
+            Err(error) if error.code() == ITEM_NOT_FOUND => Ok(None),
+            Err(error) => Err(keychain_error(error)),
+        }
+    }
+
+    fn set_voice_key(&self, part: VoicePart, value: &[u8]) -> Result<(), SecretError> {
+        check_voice_key_size(value)?;
+        self.set(part.keychain_account(), value)
+            .map_err(keychain_error)
+    }
+
+    fn delete_voice_key(&self, part: VoicePart) -> Result<(), SecretError> {
+        match self.delete(part.keychain_account()) {
             Ok(()) => Ok(()),
             Err(error) if error.code() == ITEM_NOT_FOUND => Ok(()),
             Err(error) => Err(keychain_error(error)),
