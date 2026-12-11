@@ -33,6 +33,8 @@ export function conditionWords(
       return t('crewRail.wait.process');
     case 'job':
       return t('crewRail.wait.job');
+    case 'answer':
+      return t('crew.board.waitAnswerBare');
     case undefined:
       return t('crewRail.wait.condition');
   }

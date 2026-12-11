@@ -1,0 +1,36 @@
+/* Claude Manager's own list under the project's: read-only names, quiet, wrapping. */
+.builtIn {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.builtInTitle {
+  margin: 0;
+  padding-left: 2px;
+  color: var(--color-text-secondary);
+  font-size: var(--text-secondary);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-secondary);
+}
+
+.names {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.name {
+  height: 22px;
+  padding: 0 8px;
+  border-radius: var(--radius-chip);
+  background: var(--color-sheet-group);
+  color: var(--color-text-secondary);
+  font: 11.5px / 22px var(--font-mono);
+  white-space: nowrap;
+  -webkit-user-select: text;
+  user-select: text;
+}

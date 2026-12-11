@@ -7,6 +7,7 @@ import {
   Hourglass,
   type LucideIcon,
   MessageCircleQuestion,
+  MessagesSquare,
   SearchCheck,
   ShieldAlert,
   SquaresIntersect,
@@ -35,6 +36,7 @@ const FLAG_ICONS: Readonly<Record<FlagKind, LucideIcon>> = {
   restricted: ShieldAlert,
   overlap: SquaresIntersect,
   outside: TriangleAlert,
+  board: MessagesSquare,
 };
 
 /** Two bolts for this one, as on its card. */

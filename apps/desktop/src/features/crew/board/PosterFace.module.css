@@ -1,0 +1,71 @@
+/* A sign for whoever has no card: the person in the accent, the system and everyone quiet. */
+.sign {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--_size);
+  height: var(--_size);
+  border-radius: calc(var(--_size) * 0.3);
+  background: var(--crew-well);
+  box-shadow: var(--member-edge, none);
+  color: var(--crew-text-3);
+}
+
+.sign :global(.lucide) {
+  width: calc(var(--_size) * 0.62);
+  height: calc(var(--_size) * 0.62);
+  stroke-width: 2.2;
+}
+
+.sign[data-who="you"] {
+  background: var(--crew-live-tint);
+  color: var(--crew-live-ink);
+}
+
+/* Who to whom on one line: the sender keeps its name, the recipients give way first. */
+.fromTo {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  color: var(--crew-text-2);
+  font: 560 12px / 16px var(--font-ui);
+  white-space: nowrap;
+}
+
+.end {
+  display: inline-flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+.end[data-from] {
+  flex-shrink: 0;
+  max-width: 55%;
+}
+
+.name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.arrow {
+  flex: none;
+  color: var(--crew-text-4);
+  font-weight: 400;
+}
+
+/* More than one recipient: their faces overlap a little, each ringed by what is under them. */
+.faces {
+  display: inline-flex;
+  flex: none;
+}
+
+.faces > * + * {
+  margin-left: -5px;
+  box-shadow: 0 0 0 1.5px var(--crew-ring-gap, var(--crew-card));
+}

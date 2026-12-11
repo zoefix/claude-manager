@@ -409,3 +409,22 @@ describe('the newer waits, stops and hand-ins', () => {
     expect(line(of)).toBe('做好了');
   });
 });
+
+describe('a task that waits for an answer on the board', () => {
+  const waiting = (from?: string): CrewTask =>
+    task('waiting', {
+      next: 'member',
+      wait: {
+        reason: 'condition',
+        condition: { kind: 'answer', thread: 'h1', ...(from ? { from } : {}) } as never,
+      },
+    });
+
+  it('names who it waits for: a member by its card, else 駕駛員', () => {
+    expect(
+      line(waiting('t00003'), { memberNameOf: (id) => (id === 't00003' ? '後端' : undefined) }),
+    ).toBe('等「後端」回覆');
+    expect(line(waiting())).toBe('等「駕駛員」回覆');
+    expect(line(waiting('t00099'))).toBe('等回覆');
+  });
+});

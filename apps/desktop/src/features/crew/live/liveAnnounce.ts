@@ -3,13 +3,14 @@ import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toolTitle } from '@/features/claudeChat/toolActivity';
 import type { TeamJobEvent } from '@/ipc/types';
+import { spacedName, tightenPunctuation } from '@/lib/quotes';
 
 /** Assistive technology hears at most one summary in this long. */
 export const ANNOUNCE_MS = 5000;
 
 /**
- * One sentence for what happened in `events`: how a turn ended, a word to the main account, a
- * reply, or the latest step.
+ * One sentence for what happened in `events`: how a turn ended, a teammate's words from the
+ * board, a reply, or the latest step.
  */
 export function announcementOf(
   events: readonly TeamJobEvent[],
@@ -24,7 +25,7 @@ export function announcementOf(
     });
   }
   if (items.some((item) => item.kind === 'message' && item.from === 'helper')) {
-    return t('crewLive.announce.toLead', { helper });
+    return tightenPunctuation(t('crew.board.peer.announce', { helper: spacedName(helper) }));
   }
   if (items.some((item) => item.kind === 'text' && item.parent === undefined)) {
     return t('crewLive.announce.said', { helper });

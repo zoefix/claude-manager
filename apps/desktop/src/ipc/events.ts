@@ -348,6 +348,7 @@ export function applyEvent(client: QueryClient, event: DaemonEvent): void {
     case 'crew.watch':
     case 'crew.job':
     case 'crew.inbox':
+    case 'crew.board':
       applyCrewEvent(client, event);
       return;
     case 'crew.taskEvents':

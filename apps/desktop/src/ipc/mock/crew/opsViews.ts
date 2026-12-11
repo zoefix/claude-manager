@@ -26,6 +26,7 @@ import type {
   CrewWorktrees,
 } from '../../types';
 import { ids } from '../fixtures';
+import { boardInboxItems } from './board';
 import { workerKey } from './samples';
 import type { CrewState } from './state';
 
@@ -122,6 +123,7 @@ export function inboxOf(crew: CrewState, project: string): CrewInbox {
     });
   }
   items.push(...signInItems(crew, view?.members ?? []));
+  items.push(...boardInboxItems(crew, project));
   const rank = (item: CrewInboxItem) => URGENCY_RANK[item.urgency ?? 'normal'];
   return {
     project,

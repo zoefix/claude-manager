@@ -77,6 +77,8 @@ import type {
   CrewAskTarget,
   CrewBatch,
   CrewBatchOutcome,
+  CrewBoard,
+  CrewBoardQuery,
   CrewDashboard,
   CrewDashboardQuery,
   CrewDecisionPage,
@@ -108,6 +110,8 @@ import type {
   CrewTaskPage,
   CrewTasksQuery,
   CrewTaskTarget,
+  CrewThread,
+  CrewThreadTarget,
   CrewWatch,
   CrewWatchTarget,
   CrewWorker,
@@ -183,6 +187,7 @@ import type {
   PortForward,
   PortForwardTarget,
   PortInterface,
+  PostCrewBoard,
   Preferences,
   PreferencesPatch,
   PrepareFeedback,
@@ -222,6 +227,7 @@ import type {
   SetSharePageEnabled,
   SetSharePageExpiry,
   SetSshServerAccess,
+  SettleCrewThread,
   SetWallpaper,
   SharePage,
   SharePages,
@@ -597,6 +603,15 @@ export interface Methods {
   'crew.digest': { params: CrewDigestQuery; result: CrewDigest };
   /** How a goal's work flows into the work branch, at a glance. */
   'crew.flow': { params: CrewGoalTarget; result: CrewFlow };
+  /** A page of a goal's board (docs/crew-board.md); `crew.board` keeps it current. */
+  'crew.board': { params: CrewBoardQuery; result: CrewBoard };
+  'crew.thread': { params: CrewThreadTarget; result: CrewThread };
+  /** The person posts on a goal's board. */
+  'crew.boardPost': { params: PostCrewBoard; result: CrewThread };
+  /** The person decides, closes, reopens or passes up a thread. */
+  'crew.boardSettle': { params: SettleCrewThread; result: CrewThread };
+  /** The task asked in a thread is done or stopped: it goes on to answer. */
+  'crew.boardWake': { params: CrewThreadTarget; result: CrewThread };
   /** One action on several tasks; each answers for itself. */
   'crew.batch': { params: CrewBatch; result: CrewBatchOutcome[] };
   /** A new task from this one's branch and spec, trying another way. */
@@ -903,6 +918,11 @@ export const PROTOCOL_METHODS = [
   'crew.inbox',
   'crew.digest',
   'crew.flow',
+  'crew.board',
+  'crew.thread',
+  'crew.boardPost',
+  'crew.boardSettle',
+  'crew.boardWake',
   'crew.batch',
   'crew.forkTask',
   'crew.taskDiff',

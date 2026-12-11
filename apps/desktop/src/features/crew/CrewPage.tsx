@@ -225,6 +225,7 @@ export function CrewPage() {
             project={project}
             goal={search.goal}
             task={search.task}
+            thread={search.thread}
             isTaskInMiddle={search.at === 'middle'}
             onSettings={() => setIsSettingsOpen(true)}
           />

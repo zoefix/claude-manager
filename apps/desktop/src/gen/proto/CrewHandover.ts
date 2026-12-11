@@ -5,7 +5,9 @@ import type { CrewHandoverMerge } from "./CrewHandoverMerge";
 import type { CrewHandoverNote } from "./CrewHandoverNote";
 import type { CrewHandoverPlan } from "./CrewHandoverPlan";
 import type { CrewJob } from "./CrewJob";
+import type { CrewPost } from "./CrewPost";
 import type { CrewTask } from "./CrewTask";
+import type { CrewThread } from "./CrewThread";
 import type { CrewWatch } from "./CrewWatch";
 
 /**
@@ -43,4 +45,12 @@ merged: Array<CrewHandoverMerge>,
 /**
  * Notes its leads wrote before a planned switch, newest first.
  */
-notes: Array<CrewHandoverNote>, planned?: CrewHandoverPlan, };
+notes: Array<CrewHandoverNote>, planned?: CrewHandoverPlan, 
+/**
+ * Threads of the board passed up to 駕駛員, newest first (`docs/crew-board.md`).
+ */
+threads?: Array<CrewThread>, 
+/**
+ * The goal's pinned decisions, newest first.
+ */
+decisions?: Array<CrewPost>, };

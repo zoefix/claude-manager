@@ -1,0 +1,145 @@
+/*
+ * A thread in the list, as a task's row is: no box until hovered or open. The press covers the
+ * whole row; the path chips under the words sit above it and open their files.
+ */
+.row {
+  --crew-ring-gap: var(--crew-canvas);
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+  padding: 9px 10px 9px;
+  border-radius: 11px;
+  color: var(--crew-text);
+  transition: background-color var(--duration-micro) var(--ease);
+}
+
+.row:hover {
+  background: color-mix(in srgb, var(--crew-pane) 70%, transparent);
+}
+
+.row[data-open] {
+  --crew-ring-gap: var(--crew-pane);
+  background: var(--crew-pane);
+  box-shadow: var(--crew-shadow-card);
+}
+
+.open {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: inherit;
+  font: 400 13px / 1.4 var(--font-ui);
+  text-align: start;
+  cursor: default;
+}
+
+/* The whole row is the button's. */
+.open::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+
+.open[data-focus-visible]::after {
+  outline: 3px solid var(--color-focus);
+  outline-offset: -2px;
+}
+
+.mark {
+  margin-top: 1px;
+}
+
+.words {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.time {
+  flex: none;
+  margin-left: auto;
+  padding-left: 4px;
+  color: var(--crew-text-4);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.text {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--crew-text);
+  font-size: 12.5px;
+  line-height: 18px;
+  overflow-wrap: anywhere;
+  /* Japanese keeps 「マー」 together instead of breaking before the long vowel mark. */
+  line-break: strict;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+/* Passed to the person: their move reads first. */
+.row[data-for-you] .text {
+  font-weight: 500;
+}
+
+.foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  min-width: 0;
+  /* Under the words, past the mark and its gap. */
+  padding-left: 39px;
+}
+
+.replies {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-left: auto;
+  color: var(--crew-text-4);
+  font: 500 11px / 18px var(--font-ui);
+  font-variant-numeric: tabular-nums;
+}
+
+.replies :global(.lucide) {
+  width: 11px;
+  height: 11px;
+  stroke-width: 2;
+}
+
+.open[data-pressed] .words {
+  opacity: 0.85;
+}
+
+/* Put away: still there to read, a step back. */
+.row[data-state="closed"] .mark,
+.row[data-state="closed"] .words {
+  opacity: 0.62;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .row {
+    transition: none;
+  }
+}

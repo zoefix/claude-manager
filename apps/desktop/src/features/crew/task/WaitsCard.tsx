@@ -7,10 +7,12 @@ import type { CrewCondition, CrewProject, CrewTask, CrewWatch } from '@/ipc/type
 import { spacedName, tightenPunctuation } from '@/lib/quotes';
 import { showToast } from '@/ui/Toast';
 import { Tooltip } from '@/ui/Tooltip';
+import { answerWords } from '../board/boardWords';
 import { useStartAnyway } from '../lineup/useStartAnyway';
 import { TalkButton } from '../ui/TalkButton';
 import { useRefusal } from '../useRefusal';
 import { useWhen } from '../useWhen';
+import { useWordContext } from '../useWordContext';
 import { FootCard } from './FootCard';
 import { shownPath } from './useOpenFile';
 import styles from './WaitsCard.module.css';
@@ -19,6 +21,7 @@ function conditionWords(
   condition: CrewCondition,
   folders: readonly string[],
   clock: (at: string) => string,
+  nameOf: ((task: string) => string | undefined) | undefined,
   t: TFunction,
 ): string {
   switch (condition.kind) {
@@ -41,6 +44,8 @@ function conditionWords(
       return t('crewTask.waits.process', { pid: condition.pid });
     case 'job':
       return t('crewTask.waits.job', { job: condition.job });
+    case 'answer':
+      return answerWords(condition, nameOf, t);
   }
 }
 
@@ -48,6 +53,7 @@ function conditionWords(
 export function WaitsCard({ project, task }: { project: CrewProject; task: CrewTask }) {
   const { t } = useTranslation();
   const { clock } = useWhen();
+  const { memberNameOf } = useWordContext(project);
   const refuse = useRefusal();
   const cancelling = useCancelCrewWatch();
   const { data: detail } = useCrewTask(task.id);
@@ -65,7 +71,7 @@ export function WaitsCard({ project, task }: { project: CrewProject; task: CrewT
           <li key={watch.id} className={styles.wait}>
             <div className={styles.words}>
               <p className={styles.what}>
-                {conditionWords(watch.condition, project.folders, clock, t)}
+                {conditionWords(watch.condition, project.folders, clock, memberNameOf, t)}
               </p>
               <p className={styles.more}>
                 {watch.note && <span>{watch.note}</span>}

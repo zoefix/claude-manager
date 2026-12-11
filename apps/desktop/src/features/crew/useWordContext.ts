@@ -16,8 +16,10 @@ export function useWordContext(project: CrewProject): WordContext {
   const isPaused = pause?.paused === true;
   const context = useMemo(() => {
     const titles = new Map(tasks.map((task) => [task.id, task.title]));
+    const names = new Map(tasks.map((task) => [task.id, task.memberName]));
     return {
       titleOf: (task: string) => titles.get(task),
+      memberNameOf: (task: string) => names.get(task),
       memberOf: (member: string | undefined) => project.members.find((each) => each.id === member),
       workerOf: ({ worker, member }: Pick<CrewTask, 'worker' | 'member'>) => {
         const engine = project.members.find((each) => each.id === member)?.engine;

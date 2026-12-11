@@ -5,6 +5,7 @@ import { WithOriginal } from '@/features/crew/ui/WithOriginal';
 import { tightenPunctuation } from '@/lib/quotes';
 import type { ToolItem } from '../chatModel';
 import { AnswerCard } from './AnswerCard';
+import { BoardCallCard } from './BoardCallCard';
 import { Card, Chips, TaskChip } from './CallParts';
 import styles from './CrewCallCard.module.css';
 import { useTaskTitles } from './crewCalls';
@@ -243,6 +244,8 @@ export function CrewCallCard({ tool }: { tool: ToolItem }) {
       return <LandCard tool={tool} />;
     case 'answer':
       return <AnswerCard tool={tool} />;
+    case 'board':
+      return <BoardCallCard tool={tool} />;
     default:
       return (
         <Card

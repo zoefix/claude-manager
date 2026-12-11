@@ -12,6 +12,7 @@ import type { CrewHandbook, CrewTask } from '@/ipc/types';
 import { nestQuotes, spacedName, tightenPunctuation, wrapperIn } from '@/lib/quotes';
 import { announce } from '@/ui/LiveRegion';
 import { showToast } from '@/ui/Toast';
+import { useBoardBrake } from '../board/useBoardBrake';
 import { problemWords } from '../model/words';
 import { workerKey } from '../model/workers';
 import { taskDraftKey } from '../task/useTaskSend';
@@ -22,11 +23,12 @@ import { useNeedsYouCount } from './useNeedsYouCount';
 
 /**
  * Lets the person look away: a task that needs them says so once, as does a member that cannot
- * work at all; nothing else does. The Dock counts what waits on them. Mounted once, in the main
+ * work at all and a goal whose board ran out of its hour's turns; nothing else does. The Dock counts what waits on them. Mounted once, in the main
  * window.
  */
 export function useCrewAttention(): void {
   const { t } = useTranslation();
+  useBoardBrake();
   const host = useHost();
   const daemon = useDaemon();
   const showError = useErrorToast();

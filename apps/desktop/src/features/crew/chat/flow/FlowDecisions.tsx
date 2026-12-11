@@ -6,6 +6,7 @@ import { useListMotion } from '@/lib/motion/useListMotion';
 import { useFormat } from '@/lib/useFormat';
 import { revealLineup } from '../../lineupCard/reveal';
 import type { TrayEntry } from '../../model/inbox';
+import { kindWord } from '../../rail/inbox/InboxCard';
 import { useAnswers } from '../../rail/inbox/useAnswers';
 import { openReply } from '../../rail/inbox/useReplies';
 import { useTray } from '../../rail/inbox/useTray';
@@ -80,11 +81,21 @@ function Decision({ entry, project, goal }: { entry: TrayEntry; project: string;
     actions = button(t('crewRail.tray.openTask'), () => open(entry.task.id));
   } else {
     const { item, task } = entry;
-    const kind = t(`crewRail.tray.kinds.${item.kind}`);
+    const kind = kindWord(item, t);
     const who = task?.memberName ?? item.worker?.name;
     const title = task?.title ?? item.title ?? '';
     const look = (onPress: () => void) => button(t('crewRail.tray.look'), onPress);
     switch (item.kind) {
+      case 'thread': {
+        const thread = item.id;
+        said = { kind, who, about: item.text ?? title };
+        actions = button(
+          t('crew.board.inbox.look'),
+          () => (thread ? go({ thread, tab: 'chat' }) : showAll(go)),
+          true,
+        );
+        break;
+      }
       case 'question': {
         const asked = task?.question?.kind;
         if (isAnsweredInTask(asked)) {

@@ -23,6 +23,7 @@ export const CREW_TOOLS = [
   'goals',
   'watch',
   'ask_user',
+  'board',
   'machines',
 ] as const;
 
@@ -48,7 +49,12 @@ const CARDS: ReadonlySet<CrewTool | 'unknown'> = new Set<CrewTool>([
   'propose_lineup',
 ]);
 
-export function isCrewCard(tool: CrewTool | 'unknown' | null): boolean {
+/**
+ * Whether a call is drawn as a card: a `board` call when it decides, warns, asks or settles;
+ * reading the board and answering in it share the quiet line.
+ */
+export function isCrewCard(tool: CrewTool | 'unknown' | null, input?: unknown): boolean {
+  if (tool === 'board') return boardCardKind(boardCallOf({ input, output: '' })) !== null;
   return tool !== null && CARDS.has(tool);
 }
 
@@ -355,4 +361,67 @@ export function lineupSize(item: ToolChild): number {
   const fields = record(item.input) ?? {};
   for (const list of [fields.cards, fields.members]) if (Array.isArray(list)) return list.length;
   return 0;
+}
+
+export interface BoardCall {
+  op: 'read' | 'post' | 'settle' | null;
+  kind: 'question' | 'answer' | 'warning' | 'decision' | null;
+  /** Task ids or member names, as 駕駛員 gave them. */
+  to: string[];
+  isToAll: boolean;
+  text: string;
+  thread: string | null;
+  state: 'decided' | 'closed' | 'open' | null;
+  /** Whom the post reached, by name, once it answered. */
+  reached: string[];
+  /** The thread it answered with. */
+  answeredThread: string | null;
+}
+
+const BOARD_OPS = ['read', 'post', 'settle'] as const;
+const BOARD_KINDS = ['question', 'answer', 'warning', 'decision'] as const;
+const BOARD_STATES = ['decided', 'closed', 'open'] as const;
+const THREAD_ID = /^[a-z0-9]{1,16}$/;
+
+/** What a `board` call asked for and, once answered, whom it reached. */
+export function boardCallOf(item: Pick<ToolChild, 'input' | 'output'>): BoardCall {
+  const fields = record(item.input) ?? {};
+  const answer = item.output ? answerOf(item.output) : null;
+  const list = (value: unknown) =>
+    Array.isArray(value) ? value.map(text).filter((one) => one !== '') : [];
+  const to = list(fields.to);
+  const isToAll = to.some((one) => one.toLowerCase() === 'all');
+  const reached = Array.isArray(answer?.reached)
+    ? answer.reached.flatMap((one) => {
+        const name = text(record(one)?.to);
+        return name ? [name] : [];
+      })
+    : [];
+  const thread = text(fields.thread);
+  const answered = text(answer?.thread);
+  return {
+    op: BOARD_OPS.find((one) => one === fields.op) ?? null,
+    kind: BOARD_KINDS.find((one) => one === fields.kind) ?? null,
+    to: to.filter((one) => one.toLowerCase() !== 'all'),
+    isToAll,
+    text: text(fields.text),
+    thread: THREAD_ID.test(thread) ? thread : null,
+    state: BOARD_STATES.find((one) => one === fields.state) ?? null,
+    reached,
+    answeredThread: THREAD_ID.test(answered) ? answered : null,
+  };
+}
+
+/** What a board call's card says it did; null for one that shares the quiet line. */
+export function boardCardKind(
+  call: BoardCall,
+): 'decided' | 'warned' | 'asked' | 'closed' | 'opened' | null {
+  if (call.op === 'settle') {
+    if (call.state === 'decided') return 'decided';
+    return call.state === 'closed' ? 'closed' : call.state === 'open' ? 'opened' : null;
+  }
+  if (call.op !== 'post') return null;
+  if (call.kind === 'decision') return 'decided';
+  if (call.kind === 'warning') return 'warned';
+  return call.kind === 'question' ? 'asked' : null;
 }

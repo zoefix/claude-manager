@@ -16,6 +16,7 @@ import type {
   CrewTask,
   CrewTaskResult,
   CrewTaskState,
+  CrewThread,
   CrewWatch,
   CrewWorker,
   NewCrewMember,
@@ -130,6 +131,10 @@ export class CrewState {
   readonly kept = new Map<string, string>();
   watches: CrewWatch[];
   jobs: CrewJob[];
+  /** Every goal's board (docs/crew-board.md); empty unless the preview shows it. */
+  threads: CrewThread[] = [];
+  /** Turns the board caused in each goal this hour, and until when it reaches 駕駛員 only. */
+  readonly boardTurns = new Map<string, { turns: number; brakedUntil?: string }>();
   /** Members' conversations on this computer, every project's; null: the daemon says nothing. */
   chatSeats: CrewChatSeats | null = { inUse: 9, limit: 64, waiting: 0 };
   /** What each goal's handover page keeps beyond the rest: its leads' notes, a planned switch. */
@@ -271,7 +276,8 @@ export class CrewState {
     goal.counts = {
       needsYou:
         of((task) => task.next === 'you') +
-        (goal.waiting?.reason === 'needs_authorization' ? 1 : 0),
+        (goal.waiting?.reason === 'needs_authorization' ? 1 : 0) +
+        this.threads.filter((thread) => thread.goal === goal.id && thread.isForYou).length,
       working: of((task) => task.state === 'working' && task.next !== 'you'),
       waiting: of((task) => task.state === 'waiting' && task.next !== 'you'),
       // Every other open task is the lead's to see through, as the daemon counts it.

@@ -51,10 +51,10 @@ function leavesNoRow(item: ChatItem): boolean {
 }
 
 /** A crew call: one with a card of its own, or one that shares a line; else null. */
-function crewCallOf(tool: string): 'card' | 'step' | null {
+function crewCallOf(tool: string, input: unknown): 'card' | 'step' | null {
   const crew = crewToolOf(tool);
   if (crew === null) return null;
-  return isCrewCard(crew) ? 'card' : 'step';
+  return isCrewCard(crew, input) ? 'card' : 'step';
 }
 
 /**
@@ -70,7 +70,7 @@ export function groupRows(items: readonly ChatItem[], crewCards = false): readon
   let held: ThinkingItem[] = [];
   for (const item of items) {
     if (leavesNoRow(item)) continue;
-    const crewCall = crewCards && item.kind === 'tool' ? crewCallOf(item.tool) : null;
+    const crewCall = crewCards && item.kind === 'tool' ? crewCallOf(item.tool, item.input) : null;
     if (item.kind !== 'thinking' && crewCall !== 'step') crew = null;
     if (item.kind === 'thinking') {
       held.push(item);

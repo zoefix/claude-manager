@@ -14,7 +14,10 @@ import styles from './Daily.module.css';
 import { inboxWords } from './inboxWords';
 
 /** Where a thing is answered; without a goal, on the lineup. */
-export type Place = Pick<CrewInboxItem, 'goal' | 'task'>;
+export type Place = Pick<CrewInboxItem, 'goal' | 'task'> & {
+  /** A thread of the board passed to the person. */
+  thread?: string | undefined;
+};
 
 interface Words {
   title: string;
@@ -29,7 +32,7 @@ function wordsOf(entry: TrayEntry, context: WordContext, t: TFunction): Words {
     return {
       title: inboxWords(t, item),
       about: [item.title, item.detail ?? item.text],
-      place: item,
+      place: item.kind === 'thread' ? { goal: item.goal, thread: item.id } : item,
     };
   }
   const { task } = entry;

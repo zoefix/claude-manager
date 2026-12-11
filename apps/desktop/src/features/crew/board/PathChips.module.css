@@ -1,0 +1,75 @@
+/* Paths as quiet monospace capsules that wrap; those that open lift a little under the pointer. */
+.chips {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  min-width: 0;
+  height: 20px;
+  padding: 0 7px 0 5px;
+  border: none;
+  border-radius: 6px;
+  outline: none;
+  background: var(--crew-well);
+  color: var(--crew-text-2);
+  font: 500 11px / 20px var(--font-mono);
+  white-space: nowrap;
+  cursor: default;
+  transition:
+    background-color var(--duration-micro) var(--ease),
+    color var(--duration-micro) var(--ease);
+}
+
+.chip[data-opens][data-hovered] {
+  background: var(--crew-live-tint);
+  color: var(--crew-live-ink);
+}
+
+.chip[data-opens][data-pressed] {
+  transform: scale(calc(1 - 0.03 * var(--motion-scale)));
+}
+
+.chip[data-focus-visible] {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 1px;
+}
+
+.icon {
+  flex: none;
+  width: 11px;
+  height: 11px;
+  color: var(--crew-text-4);
+}
+
+.chip[data-opens][data-hovered] .icon {
+  color: inherit;
+}
+
+.name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.more {
+  align-self: center;
+  color: var(--crew-text-4);
+  font: 500 11px / 20px var(--font-ui);
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chip {
+    transition: none;
+  }
+}

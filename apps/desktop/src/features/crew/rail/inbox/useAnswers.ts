@@ -3,10 +3,11 @@
 import { type QueryClient, useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { applyThreads } from '@/ipc/crewEvents';
 import { useDaemon } from '@/ipc/DaemonProvider';
 import { toApiError } from '@/ipc/errors';
 import { queryKeys } from '@/ipc/queryKeys';
-import type { CrewInbox } from '@/ipc/types';
+import type { CrewInbox, CrewThread } from '@/ipc/types';
 import { announce } from '@/ui/LiveRegion';
 import { showToast } from '@/ui/Toast';
 import { clearSaid } from '../../chat/outbox';
@@ -61,6 +62,12 @@ export function useAnswers(project: string, card: string) {
       setSending(card, false);
       setRunning(null);
     }
+  }
+
+  /** A thread as answered: in its own cache and on the board's pages. */
+  function putThread(thread: CrewThread): void {
+    queryClient.setQueryData(queryKeys.crewThread(thread.id), thread);
+    applyThreads(queryClient, thread.goal, [thread]);
   }
 
   /** A goal archived from its card, back among the others: after the card is gone too. */
@@ -153,6 +160,24 @@ export function useAnswers(project: string, card: string) {
           return words;
         }
         return t('crew.merge.accepted', { title: merge.task.title });
+      }),
+    /** A thread of the board passed to the person: their reply goes to whoever asked. */
+    replyThread: (goal: string, thread: string, text: string) =>
+      run('text', t('crew.board.said.posted'), async () => {
+        const params = { goal, thread, kind: 'answer' as const, text };
+        putThread(await client.call('crew.boardPost', params));
+      }),
+    /** 「我來決定」: the words are the goal's decision, pinned. */
+    decideThread: (thread: string, text: string) =>
+      run('decide', t('crew.board.said.decided'), async () => {
+        const params = { thread, to: 'decided' as const, text };
+        putThread(await client.call('crew.boardSettle', params));
+      }),
+    /** 「交給駕駛員」. */
+    passThread: (thread: string) =>
+      run('lead', t('crew.board.said.passedUp'), async () => {
+        const params = { thread, to: 'lead' as const };
+        putThread(await client.call('crew.boardSettle', params));
       }),
     /** The goal's work into the person's branch, which they agreed to be asked about. */
     land: (goal: string) =>

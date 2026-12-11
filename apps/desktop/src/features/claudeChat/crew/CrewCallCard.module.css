@@ -52,6 +52,12 @@
   min-width: 0;
 }
 
+/* A decision 駕駛員 pinned on the board: its words in full ink, as the person reads a decision. */
+.note[data-board="decided"] {
+  color: var(--color-text);
+  white-space: pre-line;
+}
+
 .chips {
   display: flex;
   flex-wrap: wrap;

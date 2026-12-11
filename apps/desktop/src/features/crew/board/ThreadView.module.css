@@ -1,0 +1,250 @@
+/*
+ * A thread at the side, in the task view's shape: a bar on the columns' 56px line, what the thread
+ * is and how it stands, what can be done, then its posts over the box.
+ */
+.view {
+  --cc-bg-chat: transparent;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.header {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  border-bottom: 1px solid var(--crew-line);
+}
+
+.bar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  height: 56px;
+  padding: 0 14px 0 10px;
+}
+
+.back {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+  height: 28px;
+  padding: 0 8px 0 4px;
+  border: none;
+  border-radius: 8px;
+  outline: none;
+  background: transparent;
+  color: var(--crew-text-2);
+  font: 560 13px / 1 var(--font-ui);
+  cursor: default;
+  transition:
+    background-color var(--duration-micro) var(--ease),
+    color var(--duration-micro) var(--ease);
+}
+
+.back :global(.lucide) {
+  flex: none;
+}
+
+.back[data-hovered] {
+  background: var(--color-fill-hover);
+  color: var(--crew-text);
+}
+
+.back[data-focus-visible] {
+  outline: 3px solid var(--color-focus);
+}
+
+.backName {
+  min-width: 0;
+  overflow: hidden;
+  line-height: 1.4;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.who {
+  display: flex;
+  align-items: flex-start;
+  gap: 13px;
+  min-width: 0;
+  padding: 0 18px 12px;
+}
+
+.words {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.title {
+  display: -webkit-box;
+  margin: 0;
+  overflow: hidden;
+  color: var(--crew-text);
+  font: 650 15px / 1.4 var(--font-ui);
+  overflow-wrap: anywhere;
+  line-break: strict;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+.title:focus {
+  outline: none;
+}
+
+.line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  min-width: 0;
+  margin: 0;
+}
+
+.why {
+  margin: 0;
+  color: var(--crew-text-3);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 0 18px 12px;
+}
+
+.column {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.posts {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 16px 16px 12px;
+  list-style: none;
+}
+
+.loading {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+}
+
+/* The posts' shape while the thread is read for the first time: quiet, still. */
+.skelPost {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding: 12px;
+  border-radius: var(--radius-tile);
+  background: var(--crew-pane);
+  box-shadow: var(--crew-shadow-card);
+  opacity: 0.7;
+}
+
+.skelHead {
+  width: 38%;
+  height: 12px;
+  border-radius: 6px;
+  background: var(--crew-well);
+}
+
+.skelLine {
+  height: 9px;
+  border-radius: 5px;
+  background: var(--crew-well);
+}
+
+.foot {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  max-width: calc(720px + 32px);
+  margin: 0 auto;
+  padding: 0 16px 10px;
+}
+
+/* A question to a task that cannot answer by itself: the one way on, beside why. */
+.wake {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  padding: 10px 12px;
+  border-radius: var(--radius-tile);
+  background: var(--crew-pane);
+  box-shadow:
+    var(--crew-shadow-card),
+    inset 0 0 0 1px color-mix(in srgb, var(--color-warn-dot) 40%, transparent);
+  animation: var(--motion-rise-in);
+}
+
+.wakeIcon {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: var(--crew-rest-ink);
+}
+
+.wakeText {
+  flex: 1 1 160px;
+  min-width: 0;
+  margin: 0;
+  color: var(--crew-text);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+/* In the box's place once it is settled. */
+.settled {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin: 0;
+  padding: 12px 16px;
+  border-radius: var(--radius-tile);
+  background: var(--crew-well);
+  color: var(--crew-text-3);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .back {
+    transition: none;
+  }
+
+  .wake {
+    animation: none;
+  }
+}

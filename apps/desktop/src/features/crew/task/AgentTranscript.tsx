@@ -38,8 +38,9 @@ export function AgentTranscript({ task }: { task: CrewTask }) {
   const name = task.workerName;
   const announcement = useLiveAnnouncement(events, name, isRunning);
   const renderRow = useCallback(
-    (row: Row) => (isLiveRow(row) ? <LiveRowView row={row} name={name} /> : undefined),
-    [name],
+    (row: Row) =>
+      isLiveRow(row) ? <LiveRowView row={row} name={name} project={task.project} /> : undefined,
+    [name, task.project],
   );
   const isLoading = !state || (state.status === 'loading' && events.length === 0);
   const box = useRef<HTMLDivElement>(null);

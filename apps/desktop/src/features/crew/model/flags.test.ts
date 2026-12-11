@@ -80,3 +80,37 @@ describe('a row’s marks', () => {
     expect(texts({ ...of, state: 'closed' })).toEqual([]);
   });
 });
+
+describe('the board’s mark', () => {
+  const withBoard = (board: object, patch: Partial<CrewTask> = {}) =>
+    task({ ...patch, ...({ board } as Partial<CrewTask>) });
+
+  it('is one mark for what it owes, has not read and waits on', () => {
+    const flags = flagsOf(withBoard({ owed: 2, warnings: 1, asked: 1 }), context, t);
+    expect(flags).toEqual([
+      {
+        kind: 'board',
+        text: '待答 2 · 警示 1 · 等回覆 1',
+        detail: '有 2 個問題等它回答\n1 則警示還沒讀\n它問的 1 個問題還沒有回覆',
+        tone: 'warn',
+      },
+    ]);
+  });
+
+  it('is quiet while it only waits on its own question, and gone with nothing open', () => {
+    expect(flagsOf(withBoard({ asked: 1 }), context, t)[0]?.tone).toBe('plain');
+    expect(texts(withBoard({}))).toEqual([]);
+  });
+
+  it('leaves out the question its line already says it waits on', () => {
+    const waiting = withBoard(
+      { asked: 1 },
+      {
+        state: 'waiting',
+        next: 'member',
+        wait: { reason: 'condition', condition: { kind: 'answer', thread: 'h1' } as never },
+      },
+    );
+    expect(texts(waiting)).toEqual([]);
+  });
+});

@@ -117,7 +117,11 @@ export function DailySheet({ project, ...props }: ModalProps & { project: CrewPr
     props.onOpenChange(false);
     go({ tab: 'chat', goal, task });
   };
-  const need = ({ goal, task }: Place) => {
+  const need = ({ goal, task, thread }: Place) => {
+    if (goal && thread) {
+      props.onOpenChange(false);
+      return go({ tab: 'chat', goal, thread });
+    }
     if (goal) return open(goal, task);
     // A member that cannot sign in is dealt with on its card.
     props.onOpenChange(false);

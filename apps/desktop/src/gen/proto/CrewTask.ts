@@ -10,6 +10,7 @@ import type { CrewQuestion } from "./CrewQuestion";
 import type { CrewReview } from "./CrewReview";
 import type { CrewStanding } from "./CrewStanding";
 import type { CrewStop } from "./CrewStop";
+import type { CrewTaskBoard } from "./CrewTaskBoard";
 import type { CrewTaskResult } from "./CrewTaskResult";
 import type { CrewTaskState } from "./CrewTaskState";
 import type { CrewToolCall } from "./CrewToolCall";
@@ -165,4 +166,8 @@ buildQueue?: number,
 /**
  * Its program's sandbox lets it write less than it should (no commits).
  */
-isRestricted?: boolean, };
+isRestricted?: boolean, 
+/**
+ * The board in one glance: questions it owes, warnings it has not read, its own questions.
+ */
+board?: CrewTaskBoard, };

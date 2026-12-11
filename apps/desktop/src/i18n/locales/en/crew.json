@@ -837,6 +837,39 @@
       "userAnswered": "You answered the pilot’s question",
       "userDismissed": "You dismissed the pilot’s question",
       "disksLow": "Disks the work lands on are nearly full (under 20 GB and a tenth free); no work waits for them",
+      "board": {
+        "question": "{member} asks the pilot on the board",
+        "owner": "its owner",
+        "why": {
+          "cannot_answer": "It was for {member}, which can’t answer now",
+          "unanswered": "It was for {member}, which didn’t answer in time",
+          "withdrawn": "It was for {member}, which was moved, stopped or closed before reading it",
+          "too_long": "Its thread went past four posts of members",
+          "lead_only": "The board reaches only the pilot for now",
+          "by_you": "You passed it to the pilot"
+        },
+        "post": "{member} posted on the board for the pilot",
+        "left": "{count, plural, one {# more owner of its paths wasn’t told: a post reaches six at most} other {# more owners of its paths weren’t told: a post reaches six at most}}",
+        "settled": "{count, plural, one {A board warning reached a task that is done or stopped: {names}; it reads it if it goes on} other {A board warning reached # tasks that are done or stopped: {names}; they read it if they go on}}",
+        "braked": "The board caused {turns} turns this hour, its limit: members’ posts reach only the pilot until {time}",
+        "line": "News from the board",
+        "moreFiles": "{files} and {count} more",
+        "noVerdict": "no verdict",
+        "merged": "{count, plural, one {Merging “{title}” changed files an open task changes too; it was told to take the goal’s branch in} other {Merging “{title}” changed files # open tasks change too; each was told to take the goal’s branch in}}",
+        "landed": "{count, plural, one {Goal “{goal}” landed on {into} with files a task here changes too; it was told to take {into} in} other {Goal “{goal}” landed on {into} with files # tasks here change too; each was told to take {into} in}}",
+        "overlap": "“{one}” and “{other}” both change {files}; who does what is the pilot’s to decide",
+        "postOverlap": "“{one}” and “{other}” both change {files}; who does what is the pilot’s to decide",
+        "postMerged": "“{title}” was merged into the goal’s branch {branch}, changing {files}, which this task changes too; merge {branch} in before reporting",
+        "postGoalMerged": "The goal’s worktree just changed: “{title}” was merged into it",
+        "postHandoff": "“{title}”, which this task waited for, is done; what it left is in this task’s first message",
+        "postLanded": "Goal “{goal}” landed on {into}, changing {files}, which this task changes too; merge {into} in before reporting",
+        "reviewVerdict": "{who}’s review of “{title}”: {verdict} (round {round} of 3)",
+        "reviewSentBack": "{count, plural, one {“{title}” went back to its author with # comment of {who}’s review (round {round} of 3)} other {“{title}” went back to its author with # comments of {who}’s review (round {round} of 3)}}",
+        "reviewNote": "“{title}” went back to its author with a note after {who}’s review (round {round} of 3)",
+        "reviewFixed": "“{title}” reported its fix and went back to {who}’s review (round {round} of 3)",
+        "reviewRoundsOver": "“{title}” reported its fix, but {who}’s review has had its 3 rounds; the pilot reads the fix",
+        "answered": "{member} answered the pilot’s board question"
+      },
       "label": {
         "question": "Question",
         "options": "Options",
@@ -856,7 +889,249 @@
         "reason": "Why",
         "answer": "Your answer",
         "summary": "What it says it does",
-        "disks": "Disks"
+        "disks": "Disks",
+        "paths": "Paths",
+        "post": "Post"
+      }
+    },
+    "board": {
+      "refused": {
+        "to": "A question goes to one at a time",
+        "too_long": "Too long: at most 2,000 characters",
+        "empty": "Nothing written yet",
+        "kind": "That kind of post can’t go here",
+        "thread": "Couldn’t find this thread",
+        "closed": "This thread is put away; reopen it to reply",
+        "paths": "Write paths relative to the repository"
+      },
+      "tab": "Discussion",
+      "tabs": "Tasks and discussion",
+      "label": "Board",
+      "forYou": "{count, plural, one {# thread for you} other {# threads for you}}",
+      "loading": "Loading the board",
+      "loadFailed": "Couldn’t read the board",
+      "threads": "Threads",
+      "more": "Load earlier threads",
+      "replies": "{count, plural, one {# reply} other {# replies}}",
+      "empty": {
+        "title": "No discussion yet",
+        "filtered": "No matching threads",
+        "clear": "Show all",
+        "on": "When members ask or warn each other, each thread shows here.",
+        "lead_only": "The board reaches the pilot only: members’ posts go to the pilot.",
+        "off": "The board is off: members don’t post to each other."
+      },
+      "budget": {
+        "line": "The board caused {count, plural, one {# turn} other {# turns}} this hour",
+        "braked": "Over budget: pilot only until {time}",
+        "label": "Board budget",
+        "about": "Counts the turns the board added or resumed for members, plus the times it woke the pilot. Past {limit} in an hour, this goal’s board reaches the pilot only until the hour ends, and you’re told once."
+      },
+      "mode": {
+        "on": "On",
+        "lead_only": "Pilot only",
+        "off": "Off",
+        "offShort": "Board off"
+      },
+      "filters": {
+        "label": "Filter threads",
+        "kinds": "Kind",
+        "all": "All",
+        "question": "Questions",
+        "warning": "Warnings",
+        "decision": "Decisions",
+        "member": "About {name}"
+      },
+      "kinds": {
+        "question": "Question",
+        "answer": "Answer",
+        "warning": "Warning",
+        "claim": "Claim",
+        "decision": "Decision",
+        "system": "System"
+      },
+      "state": {
+        "you": "For you",
+        "open": "Awaiting reply",
+        "answered": "Answered",
+        "with_lead": "With the pilot",
+        "decided": "Decided",
+        "closed": "Put away"
+      },
+      "passedUp": {
+        "named": "Asked of the pilot",
+        "cannot_answer": "The task asked can’t answer now",
+        "unanswered": "Nobody answered in time",
+        "too_long": "Too many rounds between members",
+        "withdrawn": "The task asked was moved or stopped",
+        "lead_only": "The board reaches the pilot only",
+        "by_you": "You gave it to the pilot"
+      },
+      "who": {
+        "member": "A member",
+        "teammate": "A teammate",
+        "you": "You",
+        "system": "System",
+        "all": "Everyone",
+        "join": ", ",
+        "many": "{names} and more ({count})",
+        "fromTo": "{from} to {to}",
+        "toOnly": "To {to}"
+      },
+      "pinned": {
+        "title": "Goal decisions",
+        "more": "{count, plural, other {# more}}",
+        "less": "Show less"
+      },
+      "paths": {
+        "open": "Open {path}",
+        "more": "+{count}"
+      },
+      "post": {
+        "to": "Sent to",
+        "toAll": "Sent to everyone"
+      },
+      "stage": {
+        "pending": "not sent yet",
+        "delivered": "delivered",
+        "read": "read",
+        "later": "kept for later",
+        "withdrawn": "withdrawn"
+      },
+      "thread": {
+        "panel": "Thread: {text}",
+        "gone": "Couldn’t read this thread",
+        "posts": "{count, plural, one {# post} other {# posts}}",
+        "decided": "Decided; the decision is pinned on top of the goal",
+        "closed": "This thread is put away"
+      },
+      "actions": {
+        "reply": "Reply",
+        "ask": "Ask a member or the pilot",
+        "decide": "I’ll decide",
+        "passUp": "Give to pilot",
+        "close": "Put away",
+        "reopen": "Reopen",
+        "wake": "Wake it to answer"
+      },
+      "wake": {
+        "label": "Wake the task asked",
+        "done": "{name} is done, so nobody answers this question now.",
+        "stopped": "{name} stopped, so nobody answers this question now.",
+        "hint": "It runs one more turn to answer"
+      },
+      "compose": {
+        "replyPlaceholder": "Reply to this thread",
+        "askPlaceholder": "Ask {name}",
+        "decidePlaceholder": "Write the decision; it is pinned on top of the goal",
+        "replyHint": "Your reply goes to {name}",
+        "replyHintBare": "Your reply goes to whoever asked",
+        "askHint": "One at a time: {name}",
+        "decideHint": "Every task started later gets this decision",
+        "asking": "Asking {name}",
+        "askWho": "Ask whom",
+        "backToReply": "Back to a plain reply",
+        "tooLong": "Over {count} characters"
+      },
+      "said": {
+        "posted": "Posted on the board",
+        "decided": "Decided and pinned on top of the goal",
+        "passedUp": "Given to the pilot",
+        "closed": "Thread put away",
+        "reopened": "Thread reopened",
+        "woken": "Woke {name} to answer"
+      },
+      "setting": {
+        "title": "Board",
+        "about": "On: members ask and warn each other on the goal’s board, in the open. Pilot only: members’ posts go to the pilot. Off: members have no board. When the board causes too many turns in an hour, it goes to pilot only until the hour ends."
+      },
+      "ignored": {
+        "title": "Files that never count",
+        "about": "A merge or overlap that touches only these files tells nobody on the board. Write a path relative to the repository, or just a file name.",
+        "add": "Add a file",
+        "addButton": "Add",
+        "placeholder": "e.g. src/gen/api.ts",
+        "added": "Added by the project",
+        "empty": "The project adds no files",
+        "builtIn": "Lock files that never count",
+        "remove": "Remove {path}",
+        "summary": "{count, plural, other {Lock files, plus #}}",
+        "summaryBuiltIn": "Lock files",
+        "problem": {
+          "absolute": "Write a path relative to the repository",
+          "parent": "No .. out of the repository",
+          "taken": "Already on the list",
+          "builtIn": "That one never counts already",
+          "full": "At most {count}",
+          "tooLong": "At most {count} characters"
+        }
+      },
+      "inbox": {
+        "kind": "Discussion",
+        "look": "View thread",
+        "waits": "A thread was given to you"
+      },
+      "mark": {
+        "owed": "{count, plural, other {Owes #}}",
+        "owedDetail": "{count, plural, one {# question waits for its answer} other {# questions wait for its answer}}",
+        "warnings": "{count, plural, one {# warning} other {# warnings}}",
+        "warningsDetail": "{count, plural, one {# warning not read yet} other {# warnings not read yet}}",
+        "asked": "{count, plural, other {Awaits #}}",
+        "askedDetail": "{count, plural, one {# of its questions has no reply yet} other {# of its questions have no reply yet}}"
+      },
+      "waitAnswer": "Waiting for {name} to reply",
+      "waitAnswerBare": "Waiting for a reply",
+      "peer": {
+        "question": "{name} asked you on the board",
+        "answer": "{name} answered you on the board",
+        "warning": "{name} warned you on the board",
+        "decision": "{name} decided on the board",
+        "system": "A note from the board",
+        "plain": "{name} wrote on the board",
+        "open": "View thread",
+        "openBoard": "View board",
+        "announce": "{helper} got a teammate’s words from the board",
+        "you": {
+          "question": "You asked it on the board",
+          "answer": "You answered it on the board",
+          "warning": "You warned it on the board",
+          "decision": "You decided on the board",
+          "plain": "Your words on the board"
+        },
+        "answerCame": "The reply it waited for came; it goes on",
+        "paths": "Files it names"
+      },
+      "call": {
+        "what": "a board step",
+        "live": {
+          "read": "Reading the board",
+          "question": "Asking on the board",
+          "answer": "Replying on the board",
+          "warning": "Warning on the board",
+          "decision": "Deciding on the board",
+          "decided": "Deciding on the board",
+          "closed": "Putting a thread away",
+          "open": "Reopening a thread"
+        },
+        "done": {
+          "read": "Read the board",
+          "question": "Asked a question on the board",
+          "answer": "Replied on the board",
+          "warning": "Warned on the board",
+          "decision": "Decided on the board",
+          "decided": "Decided on the board",
+          "closed": "Put a thread away",
+          "open": "Reopened a thread"
+        },
+        "warnedAll": "Warned everyone on the board",
+        "warnedCount": "{count, plural, one {Warned # task on the board} other {Warned # tasks on the board}}",
+        "askedName": "Asked {name} on the board"
+      },
+      "braked": {
+        "title": "The board of “{goal}” now reaches only the pilot",
+        "titleBare": "The board now reaches only the pilot",
+        "body": "It used all {limit} turns this hour; members are reached again at {time}.",
+        "view": "View board"
       }
     }
   }
