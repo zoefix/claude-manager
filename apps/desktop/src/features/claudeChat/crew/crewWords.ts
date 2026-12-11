@@ -3,9 +3,9 @@
 import type { TFunction } from 'i18next';
 import { spacedName, tightenPunctuation } from '@/lib/quotes';
 import type { ToolChild } from '../chatModel';
+import { boardCallOf } from './boardCall';
 import {
   answerWent,
-  boardCallOf,
   type CrewTool,
   crewToolOf,
   decisionsOf,
@@ -89,6 +89,8 @@ export function boardTitle(item: ToolChild, isLive: boolean, t: TFunction): stri
     return t(`crew.board.call.${mood}.${state}`);
   }
   if (call.op !== 'post' || call.kind === null) return t(`crew.board.call.${mood}.read`);
+  // The same words within half an hour: the daemon posted nothing.
+  if (call.isRepeated && !isLive) return t('crew.board.call.repeated');
   if (call.kind === 'warning' && !isLive) {
     if (call.isToAll) return t('crew.board.call.warnedAll');
     const count = call.reached.length || call.to.length;
@@ -97,6 +99,8 @@ export function boardTitle(item: ToolChild, isLive: boolean, t: TFunction): stri
   if (call.kind === 'question' && !isLive) {
     const [name] = call.reached.length > 0 ? call.reached : call.to;
     if (name) return t('crew.board.call.askedName', { name: spacedName(name) });
+    if (call.isToLead)
+      return t('crew.board.call.askedName', { name: spacedName(t('crew.lead.name')) });
   }
   return t(`crew.board.call.${mood}.${call.kind}`);
 }

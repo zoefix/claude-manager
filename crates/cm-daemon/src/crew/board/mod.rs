@@ -215,10 +215,49 @@ impl Unread {
 /// What a board digest holds.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(in crate::crew) struct BoardMark {
-    /// Its posts' ids, oldest first, with their words as the digest gives them.
-    pub(in crate::crew) posts: Vec<(String, String)>,
+    /// Its posts, oldest first, with their words as the digest gives them.
+    pub(in crate::crew) posts: Vec<DigestPost>,
+    /// Posts it had no room for: still on their way, in the next digest once this one is read.
+    pub(in crate::crew) more: Vec<DigestPost>,
     /// One of them is a question, an answer or a decision.
     pub(in crate::crew) blocks: bool,
+}
+
+/// One post of a digest.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(in crate::crew) struct DigestPost {
+    pub(in crate::crew) id: String,
+    /// Its block: its own boundary, who wrote it, its words.
+    pub(in crate::crew) text: String,
+    pub(in crate::crew) blocks: bool,
+}
+
+impl BoardMark {
+    /// Whether it holds the post, given or still to come.
+    pub(in crate::crew) fn has(&self, post: &str) -> bool {
+        self.posts
+            .iter()
+            .chain(&self.more)
+            .any(|found| found.id == post)
+    }
+
+    /// Takes the posts out; whether any was there. What it holds still decides whether it
+    /// blocks.
+    pub(in crate::crew) fn take(&mut self, posts: &[String]) -> bool {
+        let before = self.posts.len() + self.more.len();
+        self.posts.retain(|found| !posts.contains(&found.id));
+        self.more.retain(|found| !posts.contains(&found.id));
+        self.blocks = self
+            .posts
+            .iter()
+            .chain(&self.more)
+            .any(|found| found.blocks);
+        before != self.posts.len() + self.more.len()
+    }
+
+    pub(in crate::crew) fn is_empty(&self) -> bool {
+        self.posts.is_empty() && self.more.is_empty()
+    }
 }
 
 /// How far a message got.

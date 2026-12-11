@@ -19,11 +19,11 @@ pub(super) fn task(id: &str, title: &str) -> String {
     format!("“{}” ({id})", plain(title))
 }
 
-/// Paths as code: `` `a.rs`, `b.rs` and 3 more ``.
-pub(super) fn paths(paths: &[String]) -> String {
+/// Paths as code, at most `most` of them named: `` `a.rs`, `b.rs` and 3 more ``.
+fn paths_upto(paths: &[String], most: usize) -> String {
     let named: Vec<String> = paths
         .iter()
-        .take(MAX_NAMED_PATHS)
+        .take(most)
         .map(|path| format!("`{}`", plain(path).replace('`', "'")))
         .collect();
     let mut said = named.join(", ");
@@ -34,11 +34,23 @@ pub(super) fn paths(paths: &[String]) -> String {
 }
 
 /// A scope as one sentence names it.
-fn scope(scope: &[String]) -> String {
+fn scope_upto(scope: &[String], most: usize) -> String {
     if scope.is_empty() {
         return "none said".to_owned();
     }
-    paths(scope)
+    paths_upto(scope, most)
+}
+
+/// What `say` says with as many paths named in each of its lists as keep it within one post;
+/// one each at least, which always fits: names and titles are short.
+fn fitted(say: impl Fn(usize) -> String) -> String {
+    let mut most = MAX_NAMED_PATHS;
+    let mut said = say(most);
+    while said.chars().count() > MAX_CREW_POST_CHARS && most > 1 {
+        most -= 1;
+        said = say(most);
+    }
+    said
 }
 
 /// Someone else's words, on one line, short, never posing as Claude Manager's.
@@ -54,11 +66,14 @@ pub(super) fn plain(text: &str) -> String {
 /// Another task of the goal was merged into the goal's branch and changed files the reader
 /// changes too.
 pub(super) fn merged(task: &str, branch: &str, files: &[String]) -> String {
-    format!(
-        "{task} was merged into the goal's branch {branch}, changing {}, which you change too. \
-         Merge {branch} into your branch before you report.",
-        paths(files)
-    )
+    let branch = plain(branch);
+    fitted(|most| {
+        format!(
+            "{task} was merged into the goal's branch {branch}, changing {}, which you change \
+             too. Merge {branch} into your branch before you report.",
+            paths_upto(files, most)
+        )
+    })
 }
 
 /// The reader works in the goal's worktree, which a merge just changed.
@@ -69,12 +84,14 @@ pub(super) fn goal_merged(task: &str) -> String {
 /// Another goal of the repository landed on the work branch and changed files the reader
 /// changes too.
 pub(super) fn landed(goal: &str, into: &str, files: &[String]) -> String {
-    format!(
-        "Goal “{}” landed on {into}, changing {}, which you change too. Merge {into} into your \
-         branch before you report.",
-        plain(goal),
-        paths(files)
-    )
+    let (goal, into) = (plain(goal), plain(into));
+    fitted(|most| {
+        format!(
+            "Goal “{goal}” landed on {into}, changing {}, which you change too. Merge {into} \
+             into your branch before you report.",
+            paths_upto(files, most)
+        )
+    })
 }
 
 /// Two tasks change the same files; the reader is one of them. Each side: as named, its id, its
@@ -84,13 +101,15 @@ pub(super) fn overlap(
     (other, other_id, other_scope): (&str, &str, &[String]),
     shared: &[String],
 ) -> String {
-    format!(
-        "{one} and {other} both change {} (scope of {one_id}: {}; of {other_id}: {}). Who does \
-         what is the pilot's to decide.",
-        paths(shared),
-        scope(one_scope),
-        scope(other_scope)
-    )
+    fitted(|most| {
+        format!(
+            "{one} and {other} both change {} (scope of {one_id}: {}; of {other_id}: {}). Who \
+             does what is the pilot's to decide.",
+            paths_upto(shared, most),
+            scope_upto(one_scope, most),
+            scope_upto(other_scope, most)
+        )
+    })
 }
 
 /// A predecessor the reader waited for is done; what it left is in the reader's first message.
@@ -211,12 +230,13 @@ pub(super) fn verdict(
     )
 }
 
-/// Tasks as 駕駛員's line names them, with what each changes: `t1 “A” (`a.rs`)`.
-pub(super) fn readers(readers: &[(String, Vec<String>)]) -> String {
+/// Tasks as 駕駛員's line names them, each as named with what it changes: `“A” (t1) (`a.rs`)`;
+/// at most `most` paths of each.
+fn readers_upto(readers: &[(String, Vec<String>)], most: usize) -> String {
     let named: Vec<String> = readers
         .iter()
         .take(MAX_NAMED_TASKS)
-        .map(|(task, files)| format!("{task} ({})", paths(files)))
+        .map(|(task, files)| format!("{task} ({})", paths_upto(files, most)))
         .collect();
     let mut said = named.join("; ");
     if readers.len() > named.len() {
@@ -226,28 +246,36 @@ pub(super) fn readers(readers: &[(String, Vec<String>)]) -> String {
 }
 
 /// 駕駛員's line: a merge changed files open tasks change too.
-pub(super) fn lead_merged(task: &str, readers: &str) -> String {
-    format!(
-        "Merging {task} changed files that open tasks change too: {readers}. Each was told to \
-         take the goal's branch in."
-    )
+pub(super) fn lead_merged(task: &str, readers: &[(String, Vec<String>)]) -> String {
+    fitted(|most| {
+        format!(
+            "Merging {task} changed files that open tasks change too: {}. Each was told to take \
+             the goal's branch in.",
+            readers_upto(readers, most)
+        )
+    })
 }
 
 /// 駕駛員's line: another goal landed with files tasks of this goal change too.
-pub(super) fn lead_landed(goal: &str, into: &str, readers: &str) -> String {
-    format!(
-        "Goal “{}” landed on {into} with files that tasks of this goal change too: {readers}. \
-         Each was told to take {into} in.",
-        plain(goal)
-    )
+pub(super) fn lead_landed(goal: &str, into: &str, readers: &[(String, Vec<String>)]) -> String {
+    let (goal, into) = (plain(goal), plain(into));
+    fitted(|most| {
+        format!(
+            "Goal “{goal}” landed on {into} with files that tasks of this goal change too: {}. \
+             Each was told to take {into} in.",
+            readers_upto(readers, most)
+        )
+    })
 }
 
 /// 駕駛員's line: two tasks change the same files.
 pub(super) fn lead_overlap(one: &str, other: &str, shared: &[String]) -> String {
-    format!(
-        "{one} and {other} both change {}: who does what is yours to decide.",
-        paths(shared)
-    )
+    fitted(|most| {
+        format!(
+            "{one} and {other} both change {}: who does what is yours to decide.",
+            paths_upto(shared, most)
+        )
+    })
 }
 
 #[cfg(test)]
@@ -258,6 +286,10 @@ mod tests {
 
     fn list(paths: &[&str]) -> Vec<String> {
         paths.iter().map(|path| (*path).to_owned()).collect()
+    }
+
+    fn paths(paths: &[String]) -> String {
+        paths_upto(paths, MAX_NAMED_PATHS)
     }
 
     #[test]
@@ -311,6 +343,47 @@ mod tests {
         assert!(said.starts_with("“Login” (t00001) went back to its author with 5 comments"));
         assert!(said.contains("\n1. src/a.rs:3: 長"));
         assert!(said.ends_with("more"), "{said}");
+    }
+
+    #[test]
+    fn long_paths_never_take_a_post_past_its_length() {
+        let long = |at: usize| format!("{}/{at:02}.rs", "deep/folder/".repeat(7));
+        let many: Vec<String> = (0..12).map(long).collect();
+        assert!(
+            many[0].chars().count() > 80,
+            "each path is cut where it is shown"
+        );
+        let named = (
+            task("t00001", &"長".repeat(100)),
+            task("t00002", &"題".repeat(100)),
+        );
+        let readers: Vec<(String, Vec<String>)> =
+            std::iter::repeat_n((named.1.clone(), many.clone()), 8).collect();
+        let said = [
+            overlap(
+                (&named.0, "t00001", &many),
+                (&named.1, "t00002", &many),
+                &many,
+            ),
+            merged(&named.0, "cm/goal/o1", &many),
+            landed(&"目".repeat(100), "main", &many),
+            lead_overlap(&named.0, &named.1, &many),
+            lead_merged(&named.0, &readers),
+            lead_landed("Billing", "main", &readers),
+        ];
+        for text in &said {
+            assert!(
+                text.chars().count() <= MAX_CREW_POST_CHARS,
+                "{}",
+                text.chars().count()
+            );
+            assert!(text.contains(" more"), "{text}");
+        }
+        assert!(said[0].contains("Who does what is the pilot's to decide."));
+        assert!(said[4].ends_with("; and 2 more. Each was told to take the goal's branch in."));
+        // Short lists stay whole.
+        let few = list(&["a.rs", "b.rs"]);
+        assert_eq!(paths(&few), "`a.rs`, `b.rs`");
     }
 
     #[test]

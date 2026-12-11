@@ -5,6 +5,17 @@ import styles from './PanelTabs.module.css';
 
 export type PanelTab = 'tasks' | 'board';
 
+/** What a tab's panel says of itself: its id, and the tab that names it. */
+export interface TabPanel {
+  id: string;
+  tab: string;
+}
+
+/** The props that make an element the shown tab's panel. */
+export function tabPanelProps(panel: TabPanel) {
+  return { role: 'tabpanel', id: panel.id, 'aria-labelledby': panel.tab } as const;
+}
+
 const TABS: readonly PanelTab[] = ['tasks', 'board'];
 
 /**
@@ -14,15 +25,15 @@ const TABS: readonly PanelTab[] = ['tasks', 'board'];
  */
 export function PanelTabs({
   tab,
-  panel,
+  panels,
   tasks,
   forYou,
   isBoardOff,
   onTab,
 }: {
   tab: PanelTab;
-  /** The id of what the shown tab shows. */
-  panel: string;
+  /** Each tab's panel, by id; a tab is that id's with `-tab`. */
+  panels: Readonly<Record<PanelTab, string>>;
   /** Tasks in the list; null while they are read. */
   tasks: number | null;
   /** Threads passed to the person. */
@@ -63,10 +74,11 @@ export function PanelTabs({
             key={id}
             type="button"
             role="tab"
+            id={`${panels[id]}-tab`}
             className={styles.tab}
             data-panel-tab={id}
             aria-selected={isSelected}
-            aria-controls={isSelected ? panel : undefined}
+            aria-controls={isSelected ? panels[id] : undefined}
             aria-disabled={isDisabled || undefined}
             tabIndex={isSelected ? 0 : -1}
             onClick={() => {

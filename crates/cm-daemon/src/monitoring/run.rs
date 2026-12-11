@@ -756,6 +756,7 @@ impl Monitor {
     /// Tells the account's status whether it is monitored, whether its seat is due for
     /// renewal and what holds for copying it, when that changed.
     fn show(&mut self, id: InstanceId) {
+        self.daemon.monitoring.evaluated(id);
         let seat = self.saved.accounts.get(&id);
         let is_shown = (seat.is_some(), self.saved.desktops.contains_key(&id));
         let renewal = seat.and_then(|seat| {

@@ -91,7 +91,7 @@ describe('a thread at the side', () => {
   it('replies with Return, breaks lines with Shift-Return, and keeps the words on Escape', async () => {
     const { user, calls } = open('h1ask');
     const thread = await view();
-    const box = await within(thread).findByRole('textbox', { name: '回覆這串討論' });
+    const box = await within(thread).findByRole('textbox', { name: '回答這串的問題' });
     await user.click(box);
     await user.keyboard('沿用 401{Shift>}{Enter}{/Shift}理由見規格');
     expect(box).toHaveValue('沿用 401\n理由見規格');
@@ -117,7 +117,7 @@ describe('a thread at the side', () => {
     expect(box).toHaveFocus();
     await user.keyboard('改 403');
     await user.keyboard('{Escape}');
-    expect(within(thread).getByRole('textbox', { name: '回覆這串討論' })).toHaveValue('改 403');
+    expect(within(thread).getByRole('textbox', { name: '回答這串的問題' })).toHaveValue('改 403');
     await user.click(within(thread).getByRole('button', { name: '我來決定' }));
     await user.keyboard('{Enter}');
     await waitFor(() =>
@@ -126,6 +126,58 @@ describe('a thread at the side', () => {
         params: { thread: 'h1ask', to: 'decided', text: '改 403' },
       }),
     );
+  });
+
+  it('asks in a thread that holds no question, never answering it', async () => {
+    const { user, calls } = open('h2warn');
+    const thread = await view();
+    // A warning asks nothing: the box asks whoever wrote it.
+    const box = await within(thread).findByRole('textbox', { name: '問後端' });
+    expect(within(thread).queryByRole('textbox', { name: '回答這串的問題' })).toBeNull();
+    await user.click(box);
+    await user.keyboard('改名後前端要改哪些檔？{Enter}');
+    await waitFor(() =>
+      expect(last(calls, 'crew.boardPost')).toEqual({
+        method: 'crew.boardPost',
+        params: {
+          goal: GOAL,
+          thread: 'h2warn',
+          kind: 'question',
+          to: ['t00003'],
+          text: '改名後前端要改哪些檔？',
+        },
+      }),
+    );
+    expect(calls.some((call) => call.params.kind === 'answer')).toBe(false);
+  });
+
+  it('asks nobody until someone is chosen where the thread names nobody to ask', async () => {
+    const { user, calls } = open('h5sys');
+    const thread = await view();
+    const box = await within(thread).findByRole('textbox', { name: '先按 @ 選要問誰' });
+    await user.click(box);
+    await user.keyboard('這兩個誰先合？{Enter}');
+    expect(calls.some((call) => call.method === 'crew.boardPost')).toBe(false);
+    await user.click(within(thread).getByRole('button', { name: '問成員或駕駛員' }));
+    await user.click(await screen.findByRole('menuitem', { name: '駕駛員' }));
+    await user.click(within(thread).getByRole('textbox', { name: '問駕駛員' }));
+    await user.keyboard('{Enter}');
+    await waitFor(() =>
+      expect(last(calls, 'crew.boardPost')?.params).toMatchObject({
+        kind: 'question',
+        isToLead: true,
+        text: '這兩個誰先合？',
+      }),
+    );
+  });
+
+  it('never says 「待送」 of 駕駛員, whose reading is not followed', async () => {
+    open('h3wake');
+    const thread = await view();
+    const [question] = await within(thread).findAllByRole('article');
+    const reached = within(question as HTMLElement).getByRole('list', { name: '送給' });
+    expect(reached).toHaveTextContent('駕駛員');
+    expect(reached).not.toHaveTextContent('待送');
   });
 
   it('gives it to 駕駛員', async () => {

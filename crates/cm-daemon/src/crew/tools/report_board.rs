@@ -42,11 +42,24 @@ fn add_notes(mut answer: Value, notes: &ReportNotes) -> Value {
         fields.insert(
             "unanswered".into(),
             json!(format!(
-                "{} question(s) on the board wait for your answer: answer each with board post kind answer in its thread, before you end your turn",
+                "{} question(s) on the board wait for your answer",
                 notes.owed.len()
             )),
         );
         fields.insert("questions".into(), Value::Array(owed));
+        // The report stands; what is left of this turn answers them, and only then does it end.
+        let unread = fields
+            .get("next")
+            .and_then(Value::as_str)
+            .is_some_and(|next| next.contains("have not read"));
+        let next = if unread {
+            "Answer each question above now with board (op post, kind answer, its thread); then \
+             end your turn, and the messages you have not read come as your next one."
+        } else {
+            "Answer each question above now with board (op post, kind answer, its thread); then \
+             end your turn."
+        };
+        fields.insert("next".into(), json!(next));
     }
     if !notes.behind.is_empty() {
         let files: Vec<&String> = notes.behind.iter().take(MAX_LISTED).collect();
@@ -112,6 +125,22 @@ mod tests {
                 .as_str()
                 .unwrap()
                 .contains("src/auth/limits.rs")
+        );
+        let next = answer["next"].as_str().unwrap();
+        assert!(
+            next.starts_with("Answer each question above now") && next.ends_with("end your turn."),
+            "{next}"
+        );
+        let waits = add_notes(
+            json!({"received": true, "next": "There are messages for you that you have not read: end your turn now."}),
+            &notes,
+        );
+        assert!(
+            waits["next"]
+                .as_str()
+                .unwrap()
+                .ends_with("the messages you have not read come as your next one."),
+            "{waits}"
         );
         let quiet = add_notes(json!({"received": true}), &ReportNotes::default());
         assert_eq!(quiet, json!({"received": true}));

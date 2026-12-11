@@ -133,18 +133,50 @@ async fn variants_of_one_work_never_find_each_other() {
         .unwrap();
     let first = answer["tasks"][0]["id"].as_str().unwrap().to_owned();
     fixture.until(&first, CrewTaskState::Working).await;
-    let error = fixture
-        .crew
-        .board_post(
-            &first,
-            with_paths(CrewPostKind::Question, "Who owns this?", &["src/api/a.rs"]),
-        )
-        .await
-        .unwrap_err();
+    let asked = posted(
+        &fixture,
+        &first,
+        with_paths(CrewPostKind::Question, "Who owns this?", &["src/api/a.rs"]),
+    )
+    .await;
+    assert_eq!(asked.reached.len(), 1, "its sibling is left out");
+    assert_eq!(asked.reached[0].task, None, "the pilot is asked instead");
     assert_eq!(
-        error.param("reason"),
-        Some("no_owner"),
-        "its sibling is left out"
+        asked.thread.passed_up,
+        Some(cm_proto::CrewPassUp::CannotAnswer)
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_monitored_account_is_found_only_by_name() {
+    let fixture = fixture().await;
+    let author = fixture.start("Codex").await;
+    // Front is the other account: its seat is monitored, or not evaluated yet.
+    let other = fixture
+        .start_with("Front", json!({"scope": ["src/api"]}))
+        .await;
+    fixture.until(&other, CrewTaskState::Working).await;
+    fixture.linux.monitored.lock().unwrap().push(fixture.other);
+    let by_paths = posted(
+        &fixture,
+        &author,
+        with_paths(CrewPostKind::Question, "Who owns this?", &["src/api/a.rs"]),
+    )
+    .await;
+    assert_eq!(
+        by_paths.reached[0].task, None,
+        "not routed into it: the pilot is asked"
+    );
+    let by_name = posted(
+        &fixture,
+        &author,
+        post(CrewPostKind::Question, "And you?", &[&other]),
+    )
+    .await;
+    assert_eq!(
+        by_name.reached[0].task.as_deref(),
+        Some(other.as_str()),
+        "named, it is asked"
     );
 }
 

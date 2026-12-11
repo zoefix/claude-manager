@@ -10,6 +10,7 @@ import { queryKeys } from '@/ipc/queryKeys';
 import type { CrewInbox, CrewThread } from '@/ipc/types';
 import { announce } from '@/ui/LiveRegion';
 import { showToast } from '@/ui/Toast';
+import { useBoardRefusal } from '../../board/useBoardRefusal';
 import { clearSaid } from '../../chat/outbox';
 import { putGoal, putTask } from '../../crewMutations';
 import { draftKeyOf } from '../../model/inbox';
@@ -35,11 +36,20 @@ export function useAnswers(project: string, card: string) {
   const client = useDaemon();
   const queryClient = useQueryClient();
   const refuse = useRefusal();
+  const refuseOnBoard = useBoardRefusal();
   const [running, setRunning] = useState<string | null>(null);
   const busy = useRef(false);
 
-  /** `call` may say how it went instead of `said`; with neither, nothing is said. */
-  async function run(action: string, said: string, call: () => Promise<unknown>): Promise<void> {
+  /**
+   * `call` may say how it went instead of `said`; with neither, nothing is said. A refusal is
+   * said by `refused`, the board's own for what is done on the board.
+   */
+  async function run(
+    action: string,
+    said: string,
+    call: () => Promise<unknown>,
+    refused: (error: unknown) => void = refuse,
+  ): Promise<void> {
     if (busy.current) return;
     busy.current = true;
     setRunning(action);
@@ -54,7 +64,7 @@ export function useAnswers(project: string, card: string) {
     } catch (error) {
       if (toApiError(error).params?.reason === 'not_a_command') {
         showToast({ title: t('crewRail.tray.notCommand'), tone: 'warn' });
-      } else refuse(error);
+      } else refused(error);
       // Dealt with elsewhere in the meantime: read what still waits.
       void queryClient.invalidateQueries({ queryKey: queryKeys.crewInbox(project) });
     } finally {
@@ -163,22 +173,37 @@ export function useAnswers(project: string, card: string) {
       }),
     /** A thread of the board passed to the person: their reply goes to whoever asked. */
     replyThread: (goal: string, thread: string, text: string) =>
-      run('text', t('crew.board.said.posted'), async () => {
-        const params = { goal, thread, kind: 'answer' as const, text };
-        putThread(await client.call('crew.boardPost', params));
-      }),
+      run(
+        'text',
+        t('crew.board.said.posted'),
+        async () => {
+          const params = { goal, thread, kind: 'answer' as const, text };
+          putThread(await client.call('crew.boardPost', params));
+        },
+        refuseOnBoard,
+      ),
     /** 「我來決定」: the words are the goal's decision, pinned. */
     decideThread: (thread: string, text: string) =>
-      run('decide', t('crew.board.said.decided'), async () => {
-        const params = { thread, to: 'decided' as const, text };
-        putThread(await client.call('crew.boardSettle', params));
-      }),
+      run(
+        'decide',
+        t('crew.board.said.decided'),
+        async () => {
+          const params = { thread, to: 'decided' as const, text };
+          putThread(await client.call('crew.boardSettle', params));
+        },
+        refuseOnBoard,
+      ),
     /** 「交給駕駛員」. */
     passThread: (thread: string) =>
-      run('lead', t('crew.board.said.passedUp'), async () => {
-        const params = { thread, to: 'lead' as const };
-        putThread(await client.call('crew.boardSettle', params));
-      }),
+      run(
+        'lead',
+        t('crew.board.said.passedUp'),
+        async () => {
+          const params = { thread, to: 'lead' as const };
+          putThread(await client.call('crew.boardSettle', params));
+        },
+        refuseOnBoard,
+      ),
     /** The goal's work into the person's branch, which they agreed to be asked about. */
     land: (goal: string) =>
       run('land', t('crewRail.tray.said.landing'), async () => {

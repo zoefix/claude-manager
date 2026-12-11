@@ -13,7 +13,7 @@ use super::ReadWhen;
 use super::record::{Party, kind_of, stage_word};
 use super::text;
 use crate::crew::Crew;
-use crate::crew::board::{BoardMark, Stage, Task, Unread};
+use crate::crew::board::{BoardMark, DigestPost, Stage, Task, Unread};
 
 /// Where a post goes for one task, as it stands.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -70,9 +70,10 @@ pub(super) fn place(
     if task.state == CrewTaskState::Closed || task.is_read_only {
         return Placement::NotSent;
     }
+    // Being merged or closed, it goes on with nothing: waking it to answer is no choice.
     if task.live.is_closing {
         return if is_member_question {
-            Placement::PassUp { can_wake: true }
+            Placement::PassUp { can_wake: false }
         } else {
             later(ReadWhen::Later)
         };
@@ -121,61 +122,85 @@ pub(super) fn digest_stage(task: &Task) -> Stage {
 }
 
 /// Adds a post to the task's open digest, or begins one after everything else it has unread.
+/// Past the digest's cap the post waits on the board: the digest says how many more there are,
+/// and they come in the next one.
 pub(super) fn join_digest(task: &mut Task, post: &CrewPostRecord, from: &str) {
     let stage = digest_stage(task);
-    let blocks = super::blocks(kind_of(post));
+    let one = DigestPost {
+        id: post.id.clone(),
+        text: text::block(post, from),
+        blocks: super::blocks(kind_of(post)),
+    };
     if let Some(open) = task.open_digest() {
         let Some(board) = open.board.as_mut() else {
             return;
         };
-        if board.posts.iter().any(|(id, _)| *id == post.id) {
+        if board.has(&post.id) {
             return;
         }
-        let is_short = !text::fits(&board.posts, post);
-        board
-            .posts
-            .push((post.id.clone(), text::block(post, from, is_short)));
-        board.blocks |= blocks;
-        open.text = text::digest(&board.posts);
+        board.blocks |= one.blocks;
+        if board.more.is_empty() && text::fits(board, &one.text) {
+            board.posts.push(one);
+        } else {
+            board.more.push(one);
+        }
+        open.text = text::digest(board);
         if open.stage != Stage::Deferred {
             open.stage = stage;
         }
         return;
     }
-    let posts = vec![(post.id.clone(), text::block(post, from, false))];
+    let board = BoardMark {
+        blocks: one.blocks,
+        posts: vec![one],
+        more: Vec::new(),
+    };
+    push_digest(task, board, stage);
+}
+
+/// A new digest of posts, as many as fit; the others wait for the next one.
+fn push_digest(task: &mut Task, mut board: BoardMark, stage: Stage) {
+    for post in std::mem::take(&mut board.posts) {
+        if board.posts.is_empty() || (board.more.is_empty() && text::fits(&board, &post.text)) {
+            board.posts.push(post);
+        } else {
+            board.more.push(post);
+        }
+    }
+    board.blocks = board
+        .posts
+        .iter()
+        .chain(&board.more)
+        .any(|post| post.blocks);
     task.live.unread.push(Unread {
         id: crate::team::live::token("b"),
         from: cm_proto::CrewSpeaker::Member,
-        text: text::digest(&posts),
+        text: text::digest(&board),
         has_images: false,
         stage,
-        board: Some(BoardMark { posts, blocks }),
+        board: Some(board),
     });
 }
 
-/// Takes posts out of the task's digests that were not read; whether any was there.
+/// Takes posts out of the task's digests that were not given to its run yet; whether any was
+/// there. What is left decides whether a digest still blocks.
 pub(super) fn leave_digest(task: &mut Task, posts: &[String]) -> bool {
     let mut is_taken = false;
     for unread in &mut task.live.unread {
         let Some(board) = unread.board.as_mut() else {
             continue;
         };
-        if unread.stage == Stage::Sent || unread.stage == Stage::InPrompt {
+        if matches!(unread.stage, Stage::Sent | Stage::InPrompt) {
             continue;
         }
-        let before = board.posts.len();
-        board.posts.retain(|(id, _)| !posts.contains(id));
-        if board.posts.len() != before {
+        if board.take(posts) {
             is_taken = true;
-            unread.text = text::digest(&board.posts);
+            unread.text = text::digest(board);
         }
     }
-    task.live.unread.retain(|unread| {
-        unread
-            .board
-            .as_ref()
-            .is_none_or(|board| !board.posts.is_empty())
-    });
+    task.live
+        .unread
+        .retain(|unread| unread.board.as_ref().is_none_or(|board| !board.is_empty()));
     is_taken
 }
 
@@ -217,9 +242,24 @@ impl Crew {
         self.deliver_held(task, is_between).await;
     }
 
-    /// The member read a digest: its posts are read.
+    /// The member read a digest: its posts are read, and what it had no room for comes next.
     pub(in crate::crew) async fn digest_read(&self, task: &str, digest: &BoardMark) {
-        let posts: Vec<String> = digest.posts.iter().map(|(id, _)| id.clone()).collect();
+        let posts: Vec<String> = digest.posts.iter().map(|post| post.id.clone()).collect();
+        if !digest.more.is_empty() {
+            let next = BoardMark {
+                posts: digest.more.clone(),
+                more: Vec::new(),
+                blocks: false,
+            };
+            let is_working = self.edit(task, |found| {
+                let stage = digest_stage(found);
+                push_digest(found, next, stage);
+                found.state == CrewTaskState::Working
+            });
+            if is_working == Some(true) {
+                self.deliver_held(task, false).await;
+            }
+        }
         self.move_stages(
             task,
             posts,
@@ -231,7 +271,7 @@ impl Crew {
 
     /// A digest went into a run.
     pub(in crate::crew) async fn digest_given(&self, task: &str, digest: &BoardMark) {
-        let posts: Vec<String> = digest.posts.iter().map(|(id, _)| id.clone()).collect();
+        let posts: Vec<String> = digest.posts.iter().map(|post| post.id.clone()).collect();
         self.move_stages(task, posts, &["pending", "later"], CrewPostStage::Delivered)
             .await;
     }

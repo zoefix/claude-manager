@@ -2,7 +2,7 @@
 //! passed up to it or to the person, and the goal's pinned decisions, so that a new conversation
 //! neither forgets nor undoes them. What members wrote stands between data marks.
 
-use cm_proto::{CrewPassUp, CrewPost, CrewPoster, CrewPosterKind, CrewThread, CrewThreadState};
+use cm_proto::{CrewPassUp, CrewPost, CrewPoster, CrewPosterKind, CrewThread};
 
 use super::open::at;
 use crate::crew::Crew;
@@ -10,17 +10,9 @@ use crate::crew::Crew;
 const MAX_TEXT_CHARS: usize = 200;
 
 impl Crew {
-    /// The goal's threads that wait for 駕駛員 or the person, the oldest first; none when the
-    /// board cannot be read.
-    pub(super) async fn passed_threads(&self, goal: &str) -> Vec<CrewThread> {
-        let Ok(page) = self.board_page(goal, Default::default(), None).await else {
-            return Vec::new();
-        };
-        let mut threads: Vec<CrewThread> = page
-            .threads
-            .into_iter()
-            .filter(|thread| thread.state == CrewThreadState::WithLead || thread.is_for_you)
-            .collect();
+    /// The goal's threads that wait for 駕駛員 or the person, however old, the oldest first.
+    pub(super) fn passed_threads(&self, goal: &str) -> Vec<CrewThread> {
+        let mut threads = self.board_passed_threads(goal);
         threads.sort_by_key(|thread| thread.updated_at);
         threads
     }
@@ -98,6 +90,7 @@ pub(super) fn decision_line(post: &CrewPost, mark: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    use cm_proto::CrewThreadState;
     use jiff::Timestamp;
 
     use super::*;

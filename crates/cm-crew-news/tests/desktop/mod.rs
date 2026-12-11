@@ -1,6 +1,6 @@
 //! What the desktop's `newsLines.ts` makes of the same news, as `newsLines.json` writes it.
 
-use cm_crew_news::{Files, Label, Part, PassUp, Rest, Said, Standing, StopReason, Window};
+use cm_crew_news::{Files, Label, Part, PassUp, Rest, Role, Said, Standing, StopReason, Window};
 use serde_json::{Map, Value, json};
 
 fn object(kind: &str, fields: Vec<(&str, Option<Value>)>) -> Value {
@@ -199,20 +199,23 @@ pub fn said_json(said: &Said) -> Value {
         Said::DisksLow => object("disksLow", Vec::new()),
         Said::BoardQuestion {
             member,
+            role,
             why,
             meant_for,
         } => object(
             "boardQuestion",
             vec![
                 ("member", some(member.as_str())),
+                ("role", role.map(role_name).map(Value::from)),
                 ("why", some(pass_up(*why))),
                 ("meantFor", meant_for.clone().map(Value::from)),
             ],
         ),
-        Said::BoardPost { member, left } => object(
+        Said::BoardPost { member, role, left } => object(
             "boardPost",
             vec![
                 ("member", some(member.as_str())),
+                ("role", role.map(role_name).map(Value::from)),
                 ("left", left.map(Value::from)),
             ],
         ),
@@ -225,9 +228,13 @@ pub fn said_json(said: &Said) -> Value {
             vec![("turns", some(*turns)), ("until", some(until.as_str()))],
         ),
         Said::BoardLine => object("boardLine", Vec::new()),
-        Said::BoardAnswered { member } => {
-            object("boardAnswered", vec![("member", some(member.as_str()))])
-        }
+        Said::BoardAnswered { member, role } => object(
+            "boardAnswered",
+            vec![
+                ("member", some(member.as_str())),
+                ("role", role.map(role_name).map(Value::from)),
+            ],
+        ),
         Said::BoardMerged { title, count } => counted("boardMerged", title, *count),
         Said::BoardLanded { goal, into, count } => object(
             "boardLanded",
@@ -326,6 +333,14 @@ fn reviewed(kind: &str, title: &str, reviewer: &str, round: Option<u32>) -> Valu
             ("round", round.map(Value::from)),
         ],
     )
+}
+
+fn role_name(role: Role) -> &'static str {
+    match role {
+        Role::You => "you",
+        Role::Pilot => "pilot",
+        Role::System => "system",
+    }
 }
 
 pub fn pass_up(why: PassUp) -> &'static str {

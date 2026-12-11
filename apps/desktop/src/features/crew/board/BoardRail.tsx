@@ -17,7 +17,15 @@ import { BoardFilters } from './BoardFilters';
 import styles from './BoardRail.module.css';
 import { BudgetLine } from './BudgetLine';
 import { boardKey } from './boardKeys';
-import { type BoardFilter, isFiltered, NO_FILTER, queryFilter } from './boardModel';
+import {
+  type BoardFilter,
+  byLatest,
+  involvesLead,
+  isFiltered,
+  NO_FILTER,
+  queryFilter,
+} from './boardModel';
+import { type TabPanel, tabPanelProps } from './PanelTabs';
 import { PinnedDecisions } from './PinnedDecisions';
 import { ThreadRow } from './ThreadRow';
 import { useTellBrake } from './useBoardBrake';
@@ -71,6 +79,7 @@ export function BoardRail({
   project,
   goal,
   tabs,
+  panel,
   label,
   openThread,
   isDrawer,
@@ -81,6 +90,8 @@ export function BoardRail({
   goal: CrewGoal;
   /** 「任務｜討論」, the column's title. */
   tabs: ReactNode;
+  /** What the board is as the shown tab's panel. */
+  panel: TabPanel;
   label: string;
   /** The thread shown at the side, or shown last. */
   openThread: string | undefined;
@@ -92,7 +103,13 @@ export function BoardRail({
   const now = useNow(30_000);
   const [filter, setFilter] = useState<BoardFilter>(NO_FILTER);
   const { data: tasks } = useCrewOpenTasks(project.id);
-  const query = useCrewBoard(goal.id, queryFilter(filter));
+  // 駕駛員's card is no task's: the daemon finds its threads by no card, so they are kept here.
+  const leadId = leadCard(project, goal.lead)?.id;
+  const isLeadFilter = filter.member !== null && filter.member === leadId;
+  const query = useCrewBoard(
+    goal.id,
+    queryFilter(isLeadFilter ? { ...filter, member: null } : filter),
+  );
   const pages = query.data?.pages;
   const first = pages?.[0];
   // A brake that began while the app was not there to hear it is told as the board shows it.
@@ -101,7 +118,14 @@ export function BoardRail({
   useEffect(() => {
     if (budget?.brakedUntil) tellBrake(project.id, goal.id, budget);
   }, [budget, tellBrake, project.id, goal.id]);
-  const read = useMemo(() => pages?.flatMap((page) => page.threads), [pages]);
+  // The latest active first, however the pages came and whatever changed in them since.
+  const read = useMemo(
+    () =>
+      byLatest(pages?.flatMap((page) => page.threads) ?? []).filter(
+        (thread) => !isLeadFilter || involvesLead(thread),
+      ),
+    [pages, isLeadFilter],
+  );
   const byId = useMemo(() => new Map((tasks ?? []).map((task) => [task.id, task])), [tasks]);
   const taskOf = useCallback((id: string) => byId.get(id), [byId]);
   const members = useMemo(() => membersOf(project, goal, tasks ?? []), [project, goal, tasks]);
@@ -112,10 +136,12 @@ export function BoardRail({
   );
   const threads = useMemo(
     () =>
-      filter.kind === 'decision'
-        ? read
-        : read?.filter((thread) => thread.kind !== 'decision' || !pinned.has(thread.id)),
-    [read, filter.kind, pinned],
+      !pages
+        ? undefined
+        : filter.kind === 'decision'
+          ? read
+          : read.filter((thread) => thread.kind !== 'decision' || !pinned.has(thread.id)),
+    [pages, read, filter.kind, pinned],
   );
   const motion = useListMotion(threads, (thread) => thread.id);
   const kept = useKeptScroll(`${project.id}:board:${goal.id}`);
@@ -204,12 +230,14 @@ export function BoardRail({
           />
         )}
       </div>
-      {first && <BudgetLine budget={first.budget} />}
-      {first && (
-        <BoardFilters project={project} members={members} filter={filter} onFilter={setFilter} />
-      )}
-      <div ref={scrollRef} className={styles.scroll}>
-        {body}
+      <div className={styles.panel} {...tabPanelProps(panel)}>
+        {first && <BudgetLine budget={first.budget} />}
+        {first && (
+          <BoardFilters project={project} members={members} filter={filter} onFilter={setFilter} />
+        )}
+        <div ref={scrollRef} className={styles.scroll}>
+          {body}
+        </div>
       </div>
     </aside>
   );

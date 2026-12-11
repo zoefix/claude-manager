@@ -67,7 +67,7 @@ impl Crew {
             // A project with its own queue lands nothing here.
             landing: view.landing.filter(|_| !self.goal_hands_in(goal)),
             watches,
-            threads: self.passed_threads(goal).await,
+            threads: self.passed_threads(goal),
             decisions: self.board_decisions(goal),
         })
     }

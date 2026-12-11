@@ -235,15 +235,39 @@ async fn the_project_decides_whether_members_have_a_board() {
     .await;
     assert!(error.message.contains("board is off"), "{}", error.message);
     assert_eq!(fixture.crew.teammates_text(&author), "");
-    // The pilot and the person still post.
-    fixture
+    // Members could not read or answer it: nobody posts to them, and they have no board.
+    let lead = fixture
         .crew
         .lead_board_post(
             &fixture.goal,
             post(CrewPostKind::Decision, "Use email", &[]),
         )
         .await
-        .unwrap();
+        .unwrap_err();
+    assert!(lead.message.contains("board is off"), "{}", lead.message);
+    let person = cm_proto::PostCrewBoard {
+        goal: fixture.goal.clone(),
+        thread: None,
+        kind: CrewPostKind::Warning,
+        to: vec![other.clone()],
+        is_to_lead: false,
+        is_to_all: false,
+        paths: Vec::new(),
+        text: "Careful".into(),
+    };
+    assert!(fixture.crew.person_board_post(person).await.is_err());
+    let read = fixture
+        .crew
+        .board_read(&author, crate::crew::threads::ReadQuery::Unread)
+        .await
+        .unwrap_err();
+    assert!(read.message.contains("board is off"), "{}", read.message);
+    assert!(fixture.crew.board_peers(&author).is_err());
+    let wait = fixture
+        .member(&author, "wait", serde_json::json!({"answer": "hnothing"}))
+        .await
+        .unwrap_err();
+    assert!(wait.contains("board is off"), "{wait}");
 }
 
 #[tokio::test(start_paused = true)]

@@ -290,6 +290,7 @@ impl Leads {
                 note: plan.pending.note.as_deref(),
                 open: &plan.open,
                 language: self.core.language(),
+                board: self.core.board_mode(&goal.project),
             }),
             env: code_mode.env(),
             person: PersonMessages::AtOnce,

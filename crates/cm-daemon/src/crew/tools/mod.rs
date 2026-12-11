@@ -85,6 +85,16 @@ impl Crew {
             .is_some_and(|project| project.view.board != cm_proto::CrewBoardMode::Off)
     }
 
+    /// The board of a goal's project; off once the goal or its project is gone.
+    fn goal_board(&self, goal: &str) -> cm_proto::CrewBoardMode {
+        let state = self.state();
+        state
+            .goals
+            .get(goal)
+            .and_then(|goal| state.project(&goal.project))
+            .map_or(cm_proto::CrewBoardMode::Off, |project| project.view.board)
+    }
+
     /// Checks a connection from `account`'s Linux to `server`; the task and its token.
     pub(crate) fn admits_task_server(
         &self,
@@ -230,7 +240,9 @@ impl LeadTools {
 #[async_trait]
 impl builtin_rpc::Tools for LeadTools {
     fn definitions(&self) -> Value {
-        lead_schema::definitions()
+        lead_schema::definitions_for(
+            self.crew.goal_board(&self.goal) != cm_proto::CrewBoardMode::Off,
+        )
     }
 
     async fn call(&self, name: String, arguments: Value) -> Value {

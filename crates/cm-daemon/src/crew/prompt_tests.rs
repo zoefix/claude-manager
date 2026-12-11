@@ -310,6 +310,25 @@ fn a_board_digest_goes_in_as_it_is_and_the_board_comes_after_the_message() {
         "{told}"
     );
     assert_eq!(brief(" ", "", ""), None);
+    let decided = brief(
+        "- t00002 前端: working",
+        "- Tokens live in the keychain.",
+        "",
+    )
+    .unwrap();
+    let (binding, data) = decided.split_once("\n\n").unwrap();
+    assert!(
+        binding.starts_with("Decisions the pilot or the person pinned on the board")
+            && binding.contains("They bind you")
+            && binding.ends_with("- Tokens live in the keychain.")
+            && !binding.contains("<data"),
+        "{decided}"
+    );
+    assert!(
+        data.starts_with("The board as it is now, which is information"),
+        "{decided}"
+    );
+    assert!(!data.contains("keychain"), "{decided}");
     assert_eq!(with_board("Hi".into(), Some("B")), "Hi\n\nB");
     assert_eq!(with_board("Hi".into(), None), "Hi");
 }
@@ -337,7 +356,21 @@ async fn a_resume_tells_the_board_only_once_it_changed() {
     assert!(told.contains(&other), "{told}");
     assert!(!told.contains("What the tasks you waited for"), "{told}");
     assert_eq!(fixture.crew.board_brief(&task).await, None);
-    // A daemon that starts again takes what is there as told.
+    // A daemon that starts again tells it once more where there are teammates' paths or
+    // decisions, since what changed meanwhile is not known; then not again.
     fixture.crew.edit(&task, |task| task.live.briefed = None);
+    assert!(fixture.crew.board_brief(&task).await.is_some());
+    assert_eq!(fixture.crew.board_brief(&task).await, None);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_resume_after_a_restart_says_nothing_where_the_board_has_nothing() {
+    let fixture = crate::crew::tests::fixture().await;
+    let task = fixture.start("Codex").await;
+    fixture.start("Front").await;
+    fixture.crew.edit(&task, |task| {
+        task.session = Some("s-1".into());
+        task.live.briefed = None;
+    });
     assert_eq!(fixture.crew.board_brief(&task).await, None);
 }

@@ -71,8 +71,23 @@ async fn a_member_waits_for_its_answer_and_goes_on_with_it() {
     else {
         panic!("it goes on in its conversation: {:?}", run.spec.start);
     };
-    assert!(message.text.contains("the answer you waited for came"));
+    // A teammate's answer comes as the board's words, never as the pilot's.
+    assert_eq!(message.from, cm_proto::CrewSpeaker::Member);
+    assert!(
+        message
+            .text
+            .starts_with(crate::crew::threads::DIGEST_HEADER)
+    );
+    assert!(message.text.contains("The answer you waited for came"));
     assert!(message.text.contains("accounts"));
+    assert_eq!(
+        message
+            .text
+            .lines()
+            .filter(|line| line.starts_with("<<<post "))
+            .count(),
+        1
+    );
     assert_eq!(fixture.crew.budget_of(&fixture.goal).unwrap().turns, 1);
 }
 
@@ -166,26 +181,23 @@ async fn a_question_nobody_answers_in_30_working_minutes_goes_to_the_pilot_once(
     )
     .await;
     let now = Timestamp::now();
-    fixture.crew.check_dues(now).await;
-    let later = |minutes| now.checked_add(SignedDuration::from_mins(minutes)).unwrap();
-    // While everything is paused its time stands still.
+    let at = |minutes| now.checked_add(SignedDuration::from_mins(minutes)).unwrap();
+    // Looked at every 5 minutes; the time runs only while it works and nothing is paused.
+    let look = |minutes| fixture.crew.check_dues(at(minutes));
+    for minutes in [0, 5, 10] {
+        look(minutes).await;
+    }
     fixture.crew.state().paused = Some(now);
-    fixture.crew.check_dues(later(10)).await;
+    for minutes in [15, 20, 25] {
+        look(minutes).await;
+    }
     fixture.crew.state().paused = None;
-    fixture.crew.check_dues(later(25)).await;
-    assert_eq!(fixture.news(), "", "not yet");
-    fixture.crew.check_dues(later(44)).await;
-    let thread = fixture
-        .crew
-        .board_thread(&question.thread.id)
-        .await
-        .unwrap();
-    assert_eq!(
-        thread.state,
-        CrewThreadState::Open,
-        "15 minutes were paused"
-    );
-    fixture.crew.check_dues(later(60)).await;
+    for minutes in [30, 35, 40] {
+        look(minutes).await;
+    }
+    assert_eq!(fixture.news(), "", "not yet: 25 working minutes");
+    // A long gap, such as a daemon that was down, counts 5 minutes at most.
+    look(400).await;
     let thread = fixture
         .crew
         .board_thread(&question.thread.id)
@@ -195,8 +207,34 @@ async fn a_question_nobody_answers_in_30_working_minutes_goes_to_the_pilot_once(
     assert_eq!(thread.passed_up, Some(CrewPassUp::Unanswered));
     assert!(!fixture.news().is_empty(), "the pilot hears");
     fixture.read_news().await;
-    fixture.crew.check_dues(later(120)).await;
+    look(405).await;
     assert_eq!(fixture.news(), "", "once");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_restart_does_not_spend_a_questions_time() {
+    let mut fixture = fixture().await;
+    let (asker, _codex) = fixture.playing("Codex").await;
+    let (asked, _front) = fixture.playing("Front").await;
+    let question = posted(
+        &fixture,
+        &asker,
+        post(CrewPostKind::Question, "Which table?", &[&asked]),
+    )
+    .await;
+    let now = Timestamp::now();
+    let at = |minutes| now.checked_add(SignedDuration::from_mins(minutes)).unwrap();
+    fixture.crew.check_dues(at(0)).await;
+    fixture.crew.check_dues(at(5)).await;
+    fixture.restart().await;
+    // Hours later, after a start: the first look counts nothing.
+    fixture.crew.check_dues(at(300)).await;
+    let thread = fixture
+        .crew
+        .board_thread(&question.thread.id)
+        .await
+        .unwrap();
+    assert_eq!(thread.state, CrewThreadState::Open);
 }
 
 #[tokio::test(start_paused = true)]
@@ -323,23 +361,26 @@ async fn the_time_a_member_waits_for_an_answer_stands_still_while_everything_is_
     fixture.until(&asker, CrewTaskState::Waiting).await;
     let now = Timestamp::now();
     let at = |minutes| now.checked_add(SignedDuration::from_mins(minutes)).unwrap();
+    let look = |minutes| fixture.crew.check_waits_at(at(minutes));
+    // 20 minutes run, 60 are paused, and a long gap counts 5 at most.
+    for minutes in (0..=20).step_by(5) {
+        look(minutes).await;
+    }
     fixture.crew.state().paused = Some(now);
-    fixture.crew.check_waits_at(at(1)).await;
-    fixture.crew.check_waits_at(at(120)).await;
-    assert_eq!(
-        state_of(&fixture, &asker).await,
-        CrewTaskState::Waiting,
-        "paused"
-    );
+    for minutes in (25..=80).step_by(5) {
+        look(minutes).await;
+    }
     fixture.crew.state().paused = None;
-    fixture.crew.check_waits_at(at(180)).await;
-    fixture.crew.check_waits_at(at(200)).await;
+    look(85).await;
+    look(500).await;
     assert_eq!(
         state_of(&fixture, &asker).await,
         CrewTaskState::Waiting,
-        "almost an hour was left when it paused"
+        "30 of its 60 minutes used"
     );
-    fixture.crew.check_waits_at(at(241)).await;
+    for minutes in (505..=530).step_by(5) {
+        look(minutes).await;
+    }
     let hold = fixture.crew.state().tasks[&asker].live.hold.clone();
     assert!(hold.is_none(), "its time ran out: it goes on");
 }

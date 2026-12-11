@@ -27,8 +27,11 @@ mod sending;
 mod sessions;
 mod versions;
 
+use std::collections::HashSet;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
+
+use cm_model::InstanceId;
 
 use tokio::sync::{mpsc, oneshot};
 
@@ -56,6 +59,9 @@ const SETTLE_LIMIT: Duration = Duration::from_secs(5);
 pub(crate) struct Monitoring {
     settle: mpsc::UnboundedSender<oneshot::Sender<()>>,
     receiver: Mutex<Option<mpsc::UnboundedReceiver<oneshot::Sender<()>>>>,
+    /// The accounts whose status says whether they are monitored; `None`: every account's
+    /// does, as there is no account server to monitor any.
+    evaluated: Mutex<Option<HashSet<InstanceId>>>,
 }
 
 impl Monitoring {
@@ -64,7 +70,38 @@ impl Monitoring {
         Self {
             settle,
             receiver: Mutex::new(Some(receiver)),
+            evaluated: Mutex::new(Some(HashSet::new())),
         }
+    }
+
+    /// Whether the account's status says yet whether it is monitored. Until it does, what
+    /// crosses into accounts by itself (the crew board's routing) holds back.
+    pub(crate) fn is_evaluated(&self, account: InstanceId) -> bool {
+        let evaluated = self
+            .evaluated
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        evaluated
+            .as_ref()
+            .is_none_or(|evaluated| evaluated.contains(&account))
+    }
+
+    fn evaluated(&self, account: InstanceId) {
+        let mut evaluated = self
+            .evaluated
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        if let Some(evaluated) = evaluated.as_mut() {
+            evaluated.insert(account);
+        }
+    }
+
+    /// No account server: no account is monitored.
+    fn none_monitored(&self) {
+        *self
+            .evaluated
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = None;
     }
 
     /// Once the accounts have stopped: reports their Linux down and saves what is unsent.
@@ -90,7 +127,30 @@ pub(crate) fn follow(daemon: &Arc<Daemon>) {
     else {
         return;
     };
-    if let Some((monitor, inputs)) = run::Monitor::new(Arc::clone(daemon)) {
-        tokio::spawn(monitor.run(inputs, settle));
+    match run::Monitor::new(Arc::clone(daemon)) {
+        Some((monitor, inputs)) => {
+            tokio::spawn(monitor.run(inputs, settle));
+        }
+        None => daemon.monitoring.none_monitored(),
+    }
+}
+
+#[cfg(test)]
+mod readiness_tests {
+    use super::*;
+
+    #[test]
+    fn an_account_counts_as_monitored_until_its_status_says() {
+        let monitoring = Monitoring::new();
+        let (one, other) = (InstanceId::generate(), InstanceId::generate());
+        assert!(!monitoring.is_evaluated(one), "not yet evaluated");
+        monitoring.evaluated(one);
+        assert!(monitoring.is_evaluated(one));
+        assert!(!monitoring.is_evaluated(other), "each account on its own");
+        monitoring.none_monitored();
+        assert!(
+            monitoring.is_evaluated(other),
+            "no account server: none is monitored"
+        );
     }
 }

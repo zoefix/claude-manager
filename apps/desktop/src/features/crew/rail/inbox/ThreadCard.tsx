@@ -3,7 +3,9 @@
 import { useRef, useState } from 'react';
 import { Button } from 'react-aria-components';
 import { useTranslation } from 'react-i18next';
+import { useCrewThread } from '@/ipc/crewBoardQueries';
 import { Spinner } from '@/ui/Spinner';
+import { questionOf } from '../../board/boardModel';
 import { KindMark } from '../../board/KindMark';
 import { MemberAvatar } from '../../people/MemberAvatar';
 import { TalkButton } from '../../ui/TalkButton';
@@ -27,6 +29,10 @@ export function ThreadCard({ item, task, setting }: CardProps) {
   const thread = item.id;
   const goal = item.goal;
   const member = setting.context.memberOf(task?.member);
+  // An answer goes only where the thread holds a question someone else asked; the daemon takes
+  // no other. Elsewhere the person decides, gives it to 駕駛員, or asks in the thread.
+  const { data: shown } = useCrewThread(thread ?? '', thread !== undefined);
+  const canAnswer = shown !== undefined && questionOf(shown) !== undefined;
   const busy = answers.running;
   const open = () => {
     if (thread) go({ thread, tab: 'chat' });
@@ -52,7 +58,7 @@ export function ThreadCard({ item, task, setting }: CardProps) {
       />
       {item.text && <CardText text={item.text} />}
       <div className={styles.actions}>
-        {!(isWriting && writes === 'reply') && (
+        {canAnswer && !(isWriting && writes === 'reply') && (
           <Button
             ref={back}
             className={talk.button}
@@ -62,6 +68,17 @@ export function ThreadCard({ item, task, setting }: CardProps) {
             onPress={() => write('reply')}
           >
             {t('crew.board.actions.reply')}
+          </Button>
+        )}
+        {shown !== undefined && !canAnswer && (
+          <Button
+            ref={back}
+            className={talk.button}
+            data-variant="card"
+            data-size="small"
+            onPress={open}
+          >
+            {t('crew.board.inbox.look')}
           </Button>
         )}
         <TalkButton

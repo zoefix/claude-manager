@@ -7,7 +7,8 @@ import {
   MAX_CREW_BOARD_IGNORED,
 } from '../lineup/model/limits';
 
-export const MAX_IGNORED_CHARS = 256;
+/** The daemon's (`crew/directory/settings.rs`). */
+export const MAX_IGNORED_CHARS = 200;
 
 export type IgnoredProblem = 'absolute' | 'parent' | 'taken' | 'builtIn' | 'full' | 'tooLong';
 

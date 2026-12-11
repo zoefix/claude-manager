@@ -863,12 +863,17 @@
         "postGoalMerged": "目标 worktree 刚有变动：“{title}”合了进来",
         "postHandoff": "这个任务在等的“{title}”做完了，它的结论、改过的文件与警示在这个任务的第一条消息里",
         "postLanded": "目标“{goal}”已合入 {into}，改到这个任务也在改的 {files}；交付前要先把 {into} 合进来",
-        "reviewVerdict": "{who}审查“{title}”的结论：{verdict}（第 {round} 轮，最多 3 轮）",
-        "reviewSentBack": "“{title}”带着{who}审查的 {count} 条意见退回作者（第 {round} 轮，最多 3 轮）",
-        "reviewNote": "{who}审查后，“{title}”带着一段说明退回作者（第 {round} 轮，最多 3 轮）",
-        "reviewFixed": "“{title}”报告已修好，交回{who}审查（第 {round} 轮，最多 3 轮）",
-        "reviewRoundsOver": "“{title}”报告已修好，但{who}的审查已满 3 轮，改由驾驶员看修正",
-        "answered": "{member}回答了驾驶员在讨论板上的问题"
+        "reviewVerdict": "“{title}”的审查结论（{who}）：{verdict}（第 {round} 轮，最多 3 轮）",
+        "reviewSentBack": "“{title}”带着审查（{who}）的 {count} 条意见退回作者（第 {round} 轮，最多 3 轮）",
+        "reviewNote": "审查（{who}）之后，“{title}”带着一段说明退回作者（第 {round} 轮，最多 3 轮）",
+        "reviewFixed": "“{title}”报告已修好，交回审查（{who}）（第 {round} 轮，最多 3 轮）",
+        "reviewRoundsOver": "“{title}”报告已修好，但审查（{who}）已满 3 轮，改由驾驶员看修正",
+        "answered": "{member}回答了驾驶员在讨论板上的问题",
+        "role": {
+          "you": "你",
+          "pilot": "驾驶员",
+          "system": "系统"
+        }
       },
       "label": {
         "question": "问题",
@@ -896,13 +901,17 @@
     },
     "board": {
       "refused": {
-        "to": "一个问题只问一位",
-        "too_long": "太长了，最多 2000 字",
-        "empty": "还没有写内容",
-        "kind": "这种帖子不能在这里发",
-        "thread": "找不到这串讨论",
-        "closed": "这串已收起，先重开再回复",
-        "paths": "路径要写仓库里的相对路径"
+        "noQuestion": "这串没有可以回答的问题：改用“问”或“我来决定”",
+        "missingTo": "先选要问谁",
+        "missingThread": "回答要写在问题的那一串里",
+        "unknownTo": "找不到这个任务，它可能已经收掉了",
+        "unknownThread": "找不到这串讨论，可能已经被移除",
+        "tooMany": "收件人太多：问题一次只问一位，警示最多点名 4 个任务",
+        "noOwner": "没有任务在改这些文件，请选要问谁",
+        "ambiguous": "好几个任务用同一张卡，请改选任务",
+        "all": "只有驾驶员和你能发给全体",
+        "tooLong": "太长了，最多 2000 字",
+        "empty": "还没有写内容"
       },
       "tab": "讨论",
       "tabs": "任务与讨论",
@@ -1006,7 +1015,7 @@
         "closed": "这串已收起"
       },
       "actions": {
-        "reply": "回复",
+        "reply": "回答",
         "ask": "问成员或驾驶员",
         "decide": "我来决定",
         "passUp": "交给驾驶员",
@@ -1021,17 +1030,20 @@
         "hint": "它会多跑一轮来回答"
       },
       "compose": {
-        "replyPlaceholder": "回复这串讨论",
+        "replyPlaceholder": "回答这串的问题",
         "askPlaceholder": "问{name}",
         "decidePlaceholder": "写下决定，会钉在目标最上面",
-        "replyHint": "回复会送给{name}",
-        "replyHintBare": "回复会送给提问的一方",
+        "replyHint": "回答会送给{name}",
+        "replyHintBare": "回答会送给提问的一方",
         "askHint": "一次只问一位：{name}",
         "decideHint": "之后派的任务都会带着这个决定",
         "asking": "问{name}",
         "askWho": "问谁",
         "backToReply": "改回普通回复",
-        "tooLong": "超过 {count} 字"
+        "tooLong": "超过 {count} 字",
+        "askWhoFirst": "先按 @ 选要问谁",
+        "askWhoHint": "这串没有可回答的问题：问一位，或由你决定",
+        "backToBase": "取消"
       },
       "said": {
         "posted": "已发到讨论板",
@@ -1099,7 +1111,8 @@
           "plain": "你在讨论板留的话"
         },
         "answerCame": "它等的回复到了，接着做",
-        "paths": "相关文件"
+        "paths": "相关文件",
+        "more": "讨论板上还有 {count} 条给它的帖子"
       },
       "call": {
         "what": "讨论板的操作",
@@ -1125,7 +1138,8 @@
         },
         "warnedAll": "在讨论板提醒了全体",
         "warnedCount": "{count, plural, other {在讨论板提醒了 # 个任务}}",
-        "askedName": "在讨论板问了“{name}”"
+        "askedName": "在讨论板问了“{name}”",
+        "repeated": "同样的话 30 分钟内发过，没有再送"
       },
       "braked": {
         "title": "“{goal}”的讨论板先改成只给驾驶员",

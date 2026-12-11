@@ -22,12 +22,14 @@ impl Crew {
                 .tasks
                 .get(id)
                 .filter(|task| task.session.is_none() && !task.depends_on.is_empty())
-                .map(|task| (task.goal.clone(), task.project.clone()))
+                .map(|task| (task.goal.clone(), task.project.clone(), task.worker.clone()))
         };
-        let Some((goal, project)) = found else {
+        let Some((goal, project, worker)) = found else {
             return Vec::new();
         };
-        if self.is_board_off(&project) {
+        // Its first message has it; the board brings others' words to it by itself only when
+        // no organization monitors its account.
+        if self.is_board_off(&project) || self.is_monitored(&worker) {
             return Vec::new();
         }
         self.handoffs(id)

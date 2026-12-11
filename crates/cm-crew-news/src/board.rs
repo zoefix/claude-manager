@@ -8,7 +8,7 @@ use std::sync::LazyLock;
 use regex::Regex;
 
 use crate::js::{at, pattern};
-use crate::said::{PassUp, Said};
+use crate::said::{PassUp, Role, Said};
 
 static QUESTION: LazyLock<Regex> =
     LazyLock::new(|| pattern(r"^(.+?)(?: \(t[a-z0-9]{4,5}\))? asks you on the board:$"));
@@ -43,22 +43,28 @@ const OWNER: &str = "its owner";
 /// What the first line says, and the words it carries; none for any other line.
 pub(crate) fn said(line: &str) -> Option<(Said, Option<String>)> {
     if let Some(found) = QUESTION.captures(line) {
+        let member = at(&found, 1);
         let said = Said::BoardQuestion {
-            member: at(&found, 1).into(),
+            member: member.into(),
+            role: Role::of(member),
             why: PassUp::Named,
             meant_for: None,
         };
         return Some((said, None));
     }
     if let Some(found) = ANSWERED.captures(line) {
+        let member = at(&found, 1);
         let said = Said::BoardAnswered {
-            member: at(&found, 1).into(),
+            member: member.into(),
+            role: Role::of(member),
         };
         return Some((said, None));
     }
     if let Some(found) = POST.captures(line) {
+        let member = at(&found, 1);
         let said = Said::BoardPost {
-            member: at(&found, 1).into(),
+            member: member.into(),
+            role: Role::of(member),
             left: None,
         };
         return Some((said, None));

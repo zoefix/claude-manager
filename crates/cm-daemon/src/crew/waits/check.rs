@@ -66,6 +66,9 @@ impl Crew {
         self.waits
             .read()
             .retain(|watch, _| records.iter().any(|record| record.id == *watch));
+        self.waits
+            .answer_left()
+            .retain(|watch, _| records.iter().any(|record| record.id == *watch));
         for record in records {
             if self.is_closing() {
                 return;
@@ -87,7 +90,24 @@ impl Crew {
             self.drop_wait(task, &record.id).await;
             return;
         }
-        if self.hold_answer_time(&record, &kept, now).await {
+        if let CrewCondition::Answer { thread, .. } = &kept.condition {
+            // What it waits for is read from the board: an answer that came while the wait was
+            // being kept, or while the daemon was down, still ends it.
+            if let Some(task) = &record.task
+                && let Some(answer) = self.answer_in(task, thread).await
+            {
+                self.answer_came(task, &answer).await;
+                return;
+            }
+            if !self.answer_time_is_up(&record, &kept, now).await {
+                return;
+            }
+            let crew = Arc::clone(self);
+            self.finish(async move {
+                crew.end_and_tell(record, CrewWatchState::Expired, None)
+                    .await;
+            })
+            .await;
             return;
         }
         let roots = self

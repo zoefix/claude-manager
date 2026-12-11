@@ -145,16 +145,13 @@ fn the_pilot_reads_its_lines_as_the_app_does() {
         ),
     ];
     let lines = [
-        (
-            "board_line_merged",
-            words::lead_merged(&limits(), &words::readers(&readers)),
-        ),
+        ("board_line_merged", words::lead_merged(&limits(), &readers)),
         (
             "board_line_landed",
             words::lead_landed(
                 "桌面版捲動卡頓",
                 "main",
-                &words::readers(&[(form(), list(&["apps/desktop/src/ui/Button.tsx"]))]),
+                &[(form(), list(&["apps/desktop/src/ui/Button.tsx"]))],
             ),
         ),
         (

@@ -170,9 +170,15 @@ impl Linux for Accounts {
 
     fn is_monitored(&self, account: InstanceId) -> bool {
         // Unknown counts as monitored: nothing crosses into it unasked.
-        self.daemon()
-            .and_then(|daemon| daemon.instances.get(account))
-            .is_none_or(|handle| handle.with_status(|status| status.monitored))
+        let Some(daemon) = self.daemon() else {
+            return true;
+        };
+        if !daemon.monitoring.is_evaluated(account) {
+            return true;
+        }
+        daemon.instances.get(account).is_none_or(|handle| {
+            handle.with_status(|status| status.monitored || status.desktop_monitored)
+        })
     }
 
     fn engine(

@@ -129,7 +129,7 @@ describe('the mock’s board (?crewBoard)', () => {
     const { client } = connect();
     const goal = goalIds.signIn;
     expect(await reason(client.call('crew.boardPost', { goal, kind: 'question', text: 'x' }))).toBe(
-      'to',
+      'too_many',
     );
     expect(
       await reason(
@@ -137,11 +137,22 @@ describe('the mock’s board (?crewBoard)', () => {
       ),
     ).toBe('too_long');
     expect(await reason(client.call('crew.boardPost', { goal, kind: 'claim', text: 'x' }))).toBe(
-      'kind',
+      'not_yours',
     );
     expect(await reason(client.call('crew.boardPost', { goal, kind: 'answer', text: 'x' }))).toBe(
-      'thread',
+      'missing',
     );
+    // A warning asks nothing: there is no question in it to answer.
+    expect(
+      await reason(
+        client.call('crew.boardPost', {
+          goal,
+          thread: threadIds.warning,
+          kind: 'answer',
+          text: 'x',
+        }),
+      ),
+    ).toBe('no_question');
     expect(
       await reason(client.call('crew.boardSettle', { thread: threadIds.claim, to: 'decided' })),
     ).toBe('empty');

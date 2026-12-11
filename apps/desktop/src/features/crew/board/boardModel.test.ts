@@ -87,7 +87,8 @@ describe('files that never count', () => {
     expect(ignoredProblem('src/../../etc/passwd', [])).toBe('parent');
     expect(ignoredProblem('Cargo.lock', [])).toBe('builtIn');
     expect(ignoredProblem('./src/gen/api.ts', ['src/gen/api.ts'])).toBe('taken');
-    expect(ignoredProblem('x'.repeat(257), [])).toBe('tooLong');
+    expect(ignoredProblem('x'.repeat(200), [])).toBeNull();
+    expect(ignoredProblem('x'.repeat(201), [])).toBe('tooLong');
     const full = Array.from({ length: 32 }, (_, index) => `gen/${index}.ts`);
     expect(ignoredProblem('gen/new.ts', full)).toBe('full');
   });

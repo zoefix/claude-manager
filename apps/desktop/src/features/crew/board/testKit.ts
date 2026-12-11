@@ -124,7 +124,10 @@ export function sampleThreads(): CrewThread[] {
           '失敗次數的上限是寫死還是讀設定？',
           12,
           {
-            to: [{ who: poster.done, stage: 'later' }],
+            to: [
+              { who: poster.done, stage: 'later' },
+              { who: poster.lead, stage: 'pending' },
+            ],
           },
         ),
       ],

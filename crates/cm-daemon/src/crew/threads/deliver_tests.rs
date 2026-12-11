@@ -185,14 +185,15 @@ fn one_that_is_done_stopped_or_being_merged_keeps_it_for_later_and_its_questions
     closing.live.is_closing = true;
     let mut working_closing = in_state(State::Working);
     working_closing.live.is_closing = true;
-    for (name, task) in [
-        ("done", in_state(State::Done)),
-        ("stopped", in_state(State::Stopped)),
-        ("merging", closing),
-        ("closing while it works", working_closing),
+    for (name, task, can_wake) in [
+        ("done", in_state(State::Done), true),
+        ("stopped", in_state(State::Stopped), true),
+        // Being merged or closed, it never goes on: it is no task to wake.
+        ("merging", closing, false),
+        ("closing while it works", working_closing, false),
     ] {
         let mut expected = vec![later(ReadWhen::Later); 5];
-        expected[0] = Placement::PassUp { can_wake: true };
+        expected[0] = Placement::PassUp { can_wake };
         assert_eq!(row(&task, true), expected, "{name}");
         assert_eq!(
             place(&task, Kind::Question, false, false, true, false),
@@ -320,4 +321,36 @@ fn a_digest_of_one_that_stops_waits_until_it_goes_on() {
         "read once it goes on"
     );
     assert!(task.blocks_settling());
+}
+
+#[test]
+fn a_digest_never_grows_past_its_cap_and_says_how_many_more_wait() {
+    let mut task = in_state(State::Working);
+    let long = "x".repeat(1900);
+    for number in 0..40 {
+        let kind = if number == 39 { "question" } else { "warning" };
+        join_digest(
+            &mut task,
+            &post(&format!("p{number:02}"), kind, &long),
+            "Back",
+        );
+    }
+    assert_eq!(digests(&task), 1);
+    let digest = task.live.unread.last().unwrap();
+    let board = digest.board.as_ref().unwrap();
+    assert!(digest.text.len() <= 24 * 1024, "{}", digest.text.len());
+    assert!(!board.more.is_empty());
+    assert_eq!(board.posts.len() + board.more.len(), 40);
+    assert!(digest.text.ends_with(&format!(
+        "{} more posts for you are on the board: board (op read) gives them.",
+        board.more.len()
+    )));
+    assert!(board.blocks, "the question past the cap still holds it up");
+
+    // Read on the board, the question no longer holds the digest up: warnings never do.
+    let questions = vec!["p39".to_owned()];
+    assert!(leave_digest(&mut task, &questions));
+    let board = task.live.unread.last().unwrap().board.as_ref().unwrap();
+    assert!(!board.blocks);
+    assert!(!task.blocks_settling() && !task.has_unread());
 }

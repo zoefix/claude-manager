@@ -24,8 +24,12 @@ const TURNS_PER_HOUR = 20;
 
 const copy = <T>(value: T): T => structuredClone(value);
 
-const invalid = (reason: string, message: string) =>
-  refused('invalid_request', message, { reason });
+/** As the daemon refuses a post (`crew/directory/validate.rs`): the field, and why. */
+const invalid = (field: string, reason: string, message: string) =>
+  refused('invalid_request', message, { field, reason });
+
+/** As the daemon refuses what the board's state does not allow (`crew/persist.rs`). */
+const notNow = (message: string) => refused('invalid_request', message, { reason: 'not_now' });
 
 /** Puts the sample board on 「登入改版」, and a goal whose hour's budget ran out. */
 export function showBoard(crew: CrewState): void {
@@ -127,15 +131,15 @@ function taskPoster(task: CrewTask): CrewPoster {
 function recipients(crew: CrewState, goal: string, params: PostCrewBoard): CrewPostTo[] {
   const named = params.to ?? [];
   if (params.kind === 'question' && named.length + (params.isToLead ? 1 : 0) !== 1) {
-    throw invalid('to', 'a question goes to exactly one task, or to 駕駛員');
+    throw invalid('to', 'too_many', 'a question goes to exactly one task, or to 駕駛員');
   }
   if (params.kind === 'warning' && named.length > MAX_NAMED) {
-    throw invalid('to', `a warning names at most ${MAX_NAMED} tasks`);
+    throw invalid('to', 'too_many', `a warning names at most ${MAX_NAMED} tasks`);
   }
   const to: CrewPostTo[] = named.map((id) => {
     const task = crew.tasks.find((each) => each.id === id);
     if (!task || task.goal !== goal || task.state === 'closed') {
-      throw invalid('to', 'name tasks of this goal that are not closed');
+      throw invalid('to', 'unknown', 'name tasks of this goal that are not closed');
     }
     const isAway = task.state === 'done' || task.state === 'stopped';
     return { who: taskPoster(task), stage: isAway ? 'later' : 'delivered' };
@@ -153,18 +157,22 @@ function recipients(crew: CrewState, goal: string, params: PostCrewBoard): CrewP
 
 function checked(params: PostCrewBoard): string {
   const text = params.text.trim();
-  if (!text) throw invalid('empty', 'say something');
+  if (!text) throw invalid('text', 'empty', 'say something');
   if ([...text].length > MAX_POST_CHARS) {
-    throw invalid('too_long', `a post is at most ${MAX_POST_CHARS} characters`);
+    throw invalid('text', 'too_long', `a post is at most ${MAX_POST_CHARS} characters`);
   }
   if (!['question', 'answer', 'warning', 'decision'].includes(params.kind)) {
-    throw invalid('kind', 'the person posts a question, an answer, a warning or a decision');
+    throw invalid(
+      'kind',
+      'not_yours',
+      'the person posts a question, an answer, a warning or a decision',
+    );
   }
   if (params.isToAll && params.kind !== 'warning' && params.kind !== 'decision') {
-    throw invalid('to', 'only a warning or a decision goes to everyone');
+    throw invalid('to', 'all', 'only a warning or a decision goes to everyone');
   }
   if ((params.paths ?? []).length > MAX_PATHS) {
-    throw invalid('paths', `a post names at most ${MAX_PATHS} paths`);
+    throw invalid('paths', 'too_many', `a post names at most ${MAX_PATHS} paths`);
   }
   return text;
 }
@@ -173,7 +181,7 @@ function post(crew: CrewState, params: PostCrewBoard): CrewThread {
   const goal = crew.goal(params.goal);
   const text = checked(params);
   if (params.kind === 'answer' && !params.thread) {
-    throw invalid('thread', 'an answer goes in a thread');
+    throw invalid('thread', 'missing', 'an answer goes in a thread');
   }
   const thread: CrewThread = params.thread
     ? threadOf(crew, params.thread)
@@ -187,8 +195,13 @@ function post(crew: CrewState, params: PostCrewBoard): CrewThread {
         at: crew.runtime.timestamp(),
         updatedAt: crew.runtime.timestamp(),
       };
-  if (thread.goal !== goal.id) throw invalid('thread', 'that thread is of another goal');
-  if (thread.state === 'closed') throw invalid('closed', 'the thread is closed; open it again');
+  if (thread.goal !== goal.id) throw invalid('thread', 'unknown', 'that thread is of another goal');
+  if (thread.state === 'closed') throw notNow('the thread is closed; open it again');
+  // As the daemon: an answer needs a question in the thread that someone else asked.
+  const asked = thread.posts.some((each) => each.kind === 'question' && each.by.kind !== 'you');
+  if (params.kind === 'answer' && !asked) {
+    throw invalid('thread', 'no_question', 'the thread has no question to answer');
+  }
   const asker = thread.posts.find((each) => each.kind === 'question')?.by;
   const to =
     params.kind === 'answer' && asker && (params.to ?? []).length === 0
@@ -224,7 +237,7 @@ export function boardHandlers(crew: CrewState) {
     'crew.boardSettle': ({ thread: id, to, text }) => {
       const thread = threadOf(crew, id);
       if (to === 'decided') {
-        if (!text?.trim()) throw invalid('empty', 'say what is decided');
+        if (!text?.trim()) throw invalid('text', 'empty', 'say what is decided');
         return post(crew, { goal: thread.goal, thread: id, kind: 'decision', text });
       }
       if (text?.trim()) {
@@ -253,7 +266,7 @@ export function boardHandlers(crew: CrewState) {
       const thread = threadOf(crew, id);
       const task = thread.canWake ? crew.tasks.find((each) => each.id === thread.canWake) : null;
       if (!task || (task.state !== 'done' && task.state !== 'stopped')) {
-        throw invalid('not_now', 'the task asked is not done or stopped');
+        throw notNow('the task asked is not done or stopped');
       }
       delete thread.canWake;
       for (const each of thread.posts) {

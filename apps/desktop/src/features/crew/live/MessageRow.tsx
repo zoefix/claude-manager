@@ -7,8 +7,9 @@ import { ICON_XS } from '@/features/claudeChat/kit/icons';
 import { Markdown } from '@/features/claudeChat/Markdown';
 import { useHost } from '@/ipc/DaemonProvider';
 import type { TeamImage } from '@/ipc/types';
+import { plainPost } from '../board/digest';
 import { PeerCard } from '../board/PeerCard';
-import { answerCame, peerPosts } from '../task/frames';
+import { answerCame, peerWords } from '../task/frames';
 import type { Delivery, LiveOwn } from './liveModel';
 import styles from './MessageRow.module.css';
 
@@ -133,14 +134,16 @@ export function MessageRow({
   const copy = useCallback((code: string) => void host.copyText(code), [host]);
   const words = message.text.trim();
   if (message.from === 'helper') {
-    const posts = peerPosts(message.text) ?? [
-      { kind: null, by: null, name: null, task: null, thread: null, paths: [], text: words },
-    ];
-    return <PeerCard id={id} project={project} posts={posts} />;
+    const digest = peerWords(message.text) ?? {
+      posts: [plainPost(words)],
+      isAnswerCame: false,
+      more: 0,
+    };
+    return <PeerCard id={id} project={project} digest={digest} />;
   }
-  // 駕駛員's words as an agent's transcript keeps them, without their frame.
-  const answer = message.from === 'leader' ? answerCame(message.text) : null;
-  if (answer) return <PeerCard id={id} project={project} posts={[answer]} isAnswerCame />;
+  // How earlier versions woke it: 駕駛員's words as an agent's transcript keeps them.
+  const woken = message.from === 'leader' ? answerCame(message.text) : null;
+  if (woken) return <PeerCard id={id} project={project} digest={woken} />;
   const isLong = words.length > FOLD_CHARS || words.split('\n').length > FOLD_LINES;
   return (
     <div className={styles.message} data-from={message.from} data-item-id={id}>

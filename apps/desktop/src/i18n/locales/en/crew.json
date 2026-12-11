@@ -838,7 +838,7 @@
       "userDismissed": "You dismissed the pilot’s question",
       "disksLow": "Disks the work lands on are nearly full (under 20 GB and a tenth free); no work waits for them",
       "board": {
-        "question": "{member} asks the pilot on the board",
+        "question": "On the board, {member} asked the pilot",
         "owner": "its owner",
         "why": {
           "cannot_answer": "It was for {member}, which can’t answer now",
@@ -848,7 +848,7 @@
           "lead_only": "The board reaches only the pilot for now",
           "by_you": "You passed it to the pilot"
         },
-        "post": "{member} posted on the board for the pilot",
+        "post": "On the board, {member} posted for the pilot",
         "left": "{count, plural, one {# more owner of its paths wasn’t told: a post reaches six at most} other {# more owners of its paths weren’t told: a post reaches six at most}}",
         "settled": "{count, plural, one {A board warning reached a task that is done or stopped: {names}; it reads it if it goes on} other {A board warning reached # tasks that are done or stopped: {names}; they read it if they go on}}",
         "braked": "The board caused {turns} turns this hour, its limit: members’ posts reach only the pilot until {time}",
@@ -863,12 +863,17 @@
         "postGoalMerged": "The goal’s worktree just changed: “{title}” was merged into it",
         "postHandoff": "“{title}”, which this task waited for, is done; what it left is in this task’s first message",
         "postLanded": "Goal “{goal}” landed on {into}, changing {files}, which this task changes too; merge {into} in before reporting",
-        "reviewVerdict": "{who}’s review of “{title}”: {verdict} (round {round} of 3)",
-        "reviewSentBack": "{count, plural, one {“{title}” went back to its author with # comment of {who}’s review (round {round} of 3)} other {“{title}” went back to its author with # comments of {who}’s review (round {round} of 3)}}",
-        "reviewNote": "“{title}” went back to its author with a note after {who}’s review (round {round} of 3)",
-        "reviewFixed": "“{title}” reported its fix and went back to {who}’s review (round {round} of 3)",
-        "reviewRoundsOver": "“{title}” reported its fix, but {who}’s review has had its 3 rounds; the pilot reads the fix",
-        "answered": "{member} answered the pilot’s board question"
+        "reviewVerdict": "The review of “{title}” ({who}): {verdict} (round {round} of 3)",
+        "reviewSentBack": "{count, plural, one {“{title}” went back to its author with # comment of the review ({who}) (round {round} of 3)} other {“{title}” went back to its author with # comments of the review ({who}) (round {round} of 3)}}",
+        "reviewNote": "“{title}” went back to its author with a note after the review ({who}) (round {round} of 3)",
+        "reviewFixed": "“{title}” reported its fix and went back to the review ({who}) (round {round} of 3)",
+        "reviewRoundsOver": "“{title}” reported its fix, but the review ({who}) has had its 3 rounds; the pilot reads the fix",
+        "answered": "On the board, {member} answered the pilot’s question",
+        "role": {
+          "you": "you",
+          "pilot": "the pilot",
+          "system": "the system"
+        }
       },
       "label": {
         "question": "Question",
@@ -896,13 +901,17 @@
     },
     "board": {
       "refused": {
-        "to": "A question goes to one at a time",
-        "too_long": "Too long: at most 2,000 characters",
-        "empty": "Nothing written yet",
-        "kind": "That kind of post can’t go here",
-        "thread": "Couldn’t find this thread",
-        "closed": "This thread is put away; reopen it to reply",
-        "paths": "Write paths relative to the repository"
+        "noQuestion": "This thread has no question to answer: ask someone, or decide",
+        "missingTo": "Choose whom to ask first",
+        "missingThread": "An answer goes in the thread of its question",
+        "unknownTo": "That task isn’t here any more; it may be closed",
+        "unknownThread": "Couldn’t find this thread; it may have been removed",
+        "tooMany": "Too many recipients: a question goes to one, a warning names at most 4 tasks",
+        "noOwner": "No task works on those files: choose whom to ask",
+        "ambiguous": "Several tasks have that card: choose a task",
+        "all": "Only the pilot and you post to everyone",
+        "tooLong": "Too long: at most 2,000 characters",
+        "empty": "Nothing written yet"
       },
       "tab": "Discussion",
       "tabs": "Tasks and discussion",
@@ -1006,7 +1015,7 @@
         "closed": "This thread is put away"
       },
       "actions": {
-        "reply": "Reply",
+        "reply": "Answer",
         "ask": "Ask a member or the pilot",
         "decide": "I’ll decide",
         "passUp": "Give to pilot",
@@ -1021,17 +1030,20 @@
         "hint": "It runs one more turn to answer"
       },
       "compose": {
-        "replyPlaceholder": "Reply to this thread",
+        "replyPlaceholder": "Answer the question in this thread",
         "askPlaceholder": "Ask {name}",
         "decidePlaceholder": "Write the decision; it is pinned on top of the goal",
-        "replyHint": "Your reply goes to {name}",
-        "replyHintBare": "Your reply goes to whoever asked",
+        "replyHint": "Your answer goes to {name}",
+        "replyHintBare": "Your answer goes to whoever asked",
         "askHint": "One at a time: {name}",
         "decideHint": "Every task started later gets this decision",
         "asking": "Asking {name}",
         "askWho": "Ask whom",
         "backToReply": "Back to a plain reply",
-        "tooLong": "Over {count} characters"
+        "tooLong": "Over {count} characters",
+        "askWhoFirst": "Press @ to choose whom to ask",
+        "askWhoHint": "No question here to answer: ask someone, or decide",
+        "backToBase": "Cancel"
       },
       "said": {
         "posted": "Posted on the board",
@@ -1099,7 +1111,8 @@
           "plain": "Your words on the board"
         },
         "answerCame": "The reply it waited for came; it goes on",
-        "paths": "Files it names"
+        "paths": "Files it names",
+        "more": "{count, plural, one {# more post for it waits on the board} other {# more posts for it wait on the board}}"
       },
       "call": {
         "what": "a board step",
@@ -1125,7 +1138,8 @@
         },
         "warnedAll": "Warned everyone on the board",
         "warnedCount": "{count, plural, one {Warned # task on the board} other {Warned # tasks on the board}}",
-        "askedName": "Asked {name} on the board"
+        "askedName": "Asked {name} on the board",
+        "repeated": "Same words within 30 minutes; nothing posted again"
       },
       "braked": {
         "title": "The board of “{goal}” now reaches only the pilot",

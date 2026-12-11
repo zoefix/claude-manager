@@ -863,12 +863,17 @@
         "postGoalMerged": "目標 worktree 剛有變動：「{title}」併了進來",
         "postHandoff": "這個任務在等的「{title}」做完了，它的結論、改過的檔案與警示在這個任務的第一則訊息裡",
         "postLanded": "目標「{goal}」已合入 {into}，改到這個任務也在改的 {files}；交件前要先把 {into} 合進來",
-        "reviewVerdict": "{who}審查「{title}」的結論：{verdict}（第 {round} 輪，最多 3 輪）",
-        "reviewSentBack": "「{title}」帶著{who}審查的 {count} 則意見退回作者（第 {round} 輪，最多 3 輪）",
-        "reviewNote": "{who}審查後，「{title}」帶著一段說明退回作者（第 {round} 輪，最多 3 輪）",
-        "reviewFixed": "「{title}」回報修好了，交回{who}審查（第 {round} 輪，最多 3 輪）",
-        "reviewRoundsOver": "「{title}」回報修好了，但{who}的審查已滿 3 輪，改由駕駛員看修正",
-        "answered": "{member}回答了駕駛員在討論板上的問題"
+        "reviewVerdict": "「{title}」的審查結論（{who}）：{verdict}（第 {round} 輪，最多 3 輪）",
+        "reviewSentBack": "「{title}」帶著審查（{who}）的 {count} 則意見退回作者（第 {round} 輪，最多 3 輪）",
+        "reviewNote": "審查（{who}）之後，「{title}」帶著一段說明退回作者（第 {round} 輪，最多 3 輪）",
+        "reviewFixed": "「{title}」回報修好了，交回審查（{who}）（第 {round} 輪，最多 3 輪）",
+        "reviewRoundsOver": "「{title}」回報修好了，但審查（{who}）已滿 3 輪，改由駕駛員看修正",
+        "answered": "{member}回答了駕駛員在討論板上的問題",
+        "role": {
+          "you": "你",
+          "pilot": "駕駛員",
+          "system": "系統"
+        }
       },
       "label": {
         "question": "問題",
@@ -896,13 +901,17 @@
     },
     "board": {
       "refused": {
-        "to": "一個問題只問一位",
-        "too_long": "太長了，最多 2000 字",
-        "empty": "還沒有寫內容",
-        "kind": "這種貼文不能在這裡發",
-        "thread": "找不到這串討論",
-        "closed": "這串已收起，先重開再回覆",
-        "paths": "路徑要寫儲存庫裡的相對路徑"
+        "noQuestion": "這串沒有可以回答的問題：改用「問」或「我來決定」",
+        "missingTo": "先選要問誰",
+        "missingThread": "回答要寫在問題的那一串裡",
+        "unknownTo": "找不到這個任務，它可能已經收掉了",
+        "unknownThread": "找不到這串討論，可能已經被移除",
+        "tooMany": "收件人太多：問題一次只問一位，警示最多點名 4 個任務",
+        "noOwner": "沒有任務在改這些檔案，請選要問誰",
+        "ambiguous": "好幾個任務用同一張卡，請改選任務",
+        "all": "只有駕駛員和你能發給全體",
+        "tooLong": "太長了，最多 2000 字",
+        "empty": "還沒有寫內容"
       },
       "tab": "討論",
       "tabs": "任務與討論",
@@ -1006,7 +1015,7 @@
         "closed": "這串已收起"
       },
       "actions": {
-        "reply": "回覆",
+        "reply": "回答",
         "ask": "問成員或駕駛員",
         "decide": "我來決定",
         "passUp": "交給駕駛員",
@@ -1021,17 +1030,20 @@
         "hint": "它會多跑一輪來回答"
       },
       "compose": {
-        "replyPlaceholder": "回覆這串討論",
+        "replyPlaceholder": "回答這串的問題",
         "askPlaceholder": "問{name}",
         "decidePlaceholder": "寫下決定，會釘在目標最上面",
-        "replyHint": "回覆會送給{name}",
-        "replyHintBare": "回覆會送給發問的一方",
+        "replyHint": "回答會送給{name}",
+        "replyHintBare": "回答會送給發問的一方",
         "askHint": "一次只問一位：{name}",
         "decideHint": "之後派的任務都會帶著這個決定",
         "asking": "問{name}",
         "askWho": "問誰",
         "backToReply": "改回一般回覆",
-        "tooLong": "超過 {count} 字"
+        "tooLong": "超過 {count} 字",
+        "askWhoFirst": "先按 @ 選要問誰",
+        "askWhoHint": "這串沒有可回答的問題：問一位，或由你決定",
+        "backToBase": "取消"
       },
       "said": {
         "posted": "已貼到討論板",
@@ -1099,7 +1111,8 @@
           "plain": "你在討論板留的話"
         },
         "answerCame": "它等的回覆到了，接著做",
-        "paths": "相關檔案"
+        "paths": "相關檔案",
+        "more": "討論板上還有 {count} 則給它的貼文"
       },
       "call": {
         "what": "討論板的操作",
@@ -1125,7 +1138,8 @@
         },
         "warnedAll": "在討論板提醒了全體",
         "warnedCount": "{count, plural, other {在討論板提醒了 # 個任務}}",
-        "askedName": "在討論板問了「{name}」"
+        "askedName": "在討論板問了「{name}」",
+        "repeated": "同樣的話 30 分鐘內貼過，沒有再送"
       },
       "braked": {
         "title": "「{goal}」的討論板先改成只給駕駛員",

@@ -7,6 +7,7 @@ use std::collections::BTreeSet;
 
 use cm_proto::{
     CrewBoardFact, CrewClosed, CrewClosedHow, CrewPostKind, CrewTaskState, CrewWorkspace,
+    TeamMemberRef,
 };
 use cm_store::CrewTaskFilter;
 use jiff::Timestamp;
@@ -15,6 +16,7 @@ use super::{POSTING, fact, words};
 use crate::crew::Crew;
 use crate::crew::board::Task;
 use crate::crew::board::record::from_json;
+use crate::crew::scope::overlaps::is_one_work;
 use crate::crew::threads::SystemPost;
 
 /// Most closed tasks of a goal looked at for what a landing brought.
@@ -64,7 +66,34 @@ struct Reader {
     id: String,
     goal: String,
     project: String,
+    worker: TeamMemberRef,
     named: String,
+}
+
+/// A notice of brought work, with what its words are made of until its files are final.
+#[derive(Debug, Clone)]
+pub(super) struct Telling {
+    pub(super) post: SystemPost,
+    /// How its words name its files; `None` when they name none.
+    said: Option<Said>,
+}
+
+/// What a notice of brought work says besides its files.
+#[derive(Debug, Clone)]
+pub(super) enum Said {
+    /// Another task of the goal was merged into its branch.
+    Merged { task: String, branch: String },
+    /// Another goal of the repository landed on the work branch.
+    Landed { goal: String, into: String },
+}
+
+impl Said {
+    pub(super) fn text(&self, files: &[String]) -> String {
+        match self {
+            Self::Merged { task, branch } => words::merged(task, branch, files),
+            Self::Landed { goal, into } => words::landed(goal, into, files),
+        }
+    }
 }
 
 impl Crew {
@@ -72,9 +101,9 @@ impl Crew {
     pub(in crate::crew) fn notice_merged(&self, task: &str) {
         let task = task.to_owned();
         self.in_background(|crew| async move {
-            let posts = crew.plan_merged(&task).await;
+            let tellings = crew.plan_merged(&task).await;
             let _posting = POSTING.lock().await;
-            let posts = crew.without_told(posts).await;
+            let posts = crew.without_told(tellings).await;
             crew.post_notices(posts).await;
         });
     }
@@ -84,15 +113,17 @@ impl Crew {
     pub(in crate::crew) fn notice_landed(&self, goal: &str, at: Timestamp) {
         let goal = goal.to_owned();
         self.in_background(|crew| async move {
-            let posts = crew.plan_landed(&goal, at).await;
+            let tellings = crew.plan_landed(&goal, at).await;
             let _posting = POSTING.lock().await;
-            let posts = crew.without_told(posts).await;
+            let posts = crew.without_told(tellings).await;
             crew.post_notices(posts).await;
         });
     }
 
-    /// What a merge of `id` tells, before what its readers have not read is left out.
-    pub(super) async fn plan_merged(&self, id: &str) -> Vec<SystemPost> {
+    /// What a merge of `id` tells, before what its readers have not read is left out. Its other
+    /// variants and forks are other ways of the same work, and tasks of accounts an organization
+    /// monitors hear nothing by themselves.
+    pub(super) async fn plan_merged(&self, id: &str) -> Vec<Telling> {
         let wanted = id.to_owned();
         let found = self
             .store
@@ -108,6 +139,12 @@ impl Crew {
         let brought = ignored.counted(&files);
         let (branch, readers) = {
             let state = self.state();
+            // As the crew holds it while it does, else as it was kept.
+            let merged_task = state
+                .tasks
+                .get(id)
+                .cloned()
+                .or_else(|| Task::from_record(record.clone()));
             let Some(branch) = state
                 .goals
                 .get(&record.goal)
@@ -120,6 +157,11 @@ impl Crew {
                 .tasks
                 .values()
                 .filter(|task| task.goal == record.goal && task.id != id)
+                .filter(|task| {
+                    merged_task
+                        .as_ref()
+                        .is_none_or(|merged| !is_one_work(merged, task))
+                })
                 .filter_map(|task| Some((reader(task), place_of(task)?)))
                 .collect();
             (branch, readers)
@@ -130,6 +172,9 @@ impl Crew {
         let mut told = Vec::new();
         let mut in_goal = Vec::new();
         for (reader, place) in readers {
+            if self.is_monitored(&reader.worker) {
+                continue;
+            }
             if place == Place::Goal {
                 in_goal.push(reader.id);
                 continue;
@@ -145,40 +190,51 @@ impl Crew {
                 told.push((reader, files));
             }
         }
-        let lead = words::lead_merged(&merged, &words::readers(&named(&told)));
-        let mut posts: Vec<SystemPost> = told
+        let lead = words::lead_merged(&merged, &named(&told));
+        let said = Said::Merged {
+            task: merged.clone(),
+            branch,
+        };
+        let mut tellings: Vec<Telling> = told
             .into_iter()
-            .map(|(reader, files)| SystemPost {
-                goal: record.goal.clone(),
-                to: vec![reader.id.clone()],
-                text: words::merged(&merged, &branch, &files),
-                paths: files,
-                fact: fact(CrewBoardFact::Merged, Some(id), &record.title),
-                once: Some(format!("merged:{id}:{at}:{}", reader.id)),
-                thread: None,
-                for_lead: None,
+            .map(|(reader, files)| Telling {
+                post: SystemPost {
+                    goal: record.goal.clone(),
+                    to: vec![reader.id.clone()],
+                    text: said.text(&files),
+                    paths: files,
+                    fact: fact(CrewBoardFact::Merged, Some(id), &record.title),
+                    once: Some(format!("merged:{id}:{at}:{}", reader.id)),
+                    thread: None,
+                    for_lead: None,
+                },
+                said: Some(said.clone()),
             })
             .collect();
-        if let Some(first) = posts.first_mut() {
-            first.for_lead = Some(lead);
+        if let Some(first) = tellings.first_mut() {
+            first.post.for_lead = Some(lead);
         }
         if !in_goal.is_empty() {
-            posts.push(SystemPost {
-                goal: record.goal.clone(),
-                to: in_goal,
-                paths: brought.into_iter().collect(),
-                text: words::goal_merged(&merged),
-                fact: fact(CrewBoardFact::GoalMerged, Some(id), &record.title),
-                once: Some(format!("goal_merged:{id}:{at}")),
-                thread: None,
-                for_lead: None,
+            tellings.push(Telling {
+                post: SystemPost {
+                    goal: record.goal.clone(),
+                    to: in_goal,
+                    paths: brought.into_iter().collect(),
+                    text: words::goal_merged(&merged),
+                    fact: fact(CrewBoardFact::GoalMerged, Some(id), &record.title),
+                    once: Some(format!("goal_merged:{id}:{at}")),
+                    thread: None,
+                    for_lead: None,
+                },
+                said: None,
             });
         }
-        posts
+        tellings
     }
 
-    /// What a landing tells the tasks of the repository's other goals.
-    pub(super) async fn plan_landed(&self, goal: &str, at: Timestamp) -> Vec<SystemPost> {
+    /// What a landing tells the tasks of the repository's other goals; tasks of accounts an
+    /// organization monitors hear nothing by themselves.
+    pub(super) async fn plan_landed(&self, goal: &str, at: Timestamp) -> Vec<Telling> {
         let found = {
             let state = self.state();
             state.goals.get(goal).map(|found| {
@@ -213,7 +269,7 @@ impl Crew {
         };
         let mut told: Vec<(Reader, Vec<String>)> = Vec::new();
         for reader in readers {
-            if self.is_board_off(&reader.project) {
+            if self.is_board_off(&reader.project) || self.is_monitored(&reader.worker) {
                 continue;
             }
             let Some(changed) = self.changed_now(&reader.id).await else {
@@ -225,7 +281,11 @@ impl Crew {
                 told.push((reader, files));
             }
         }
-        let mut posts = Vec::new();
+        let said = Said::Landed {
+            goal: title.clone(),
+            into: into.clone(),
+        };
+        let mut tellings = Vec::new();
         let goals: BTreeSet<String> = told.iter().map(|(reader, _)| reader.goal.clone()).collect();
         for of_goal in goals {
             let mine: Vec<&(Reader, Vec<String>)> = told
@@ -236,25 +296,28 @@ impl Crew {
                 .iter()
                 .map(|(reader, files)| (reader.named.clone(), files.clone()))
                 .collect();
-            let mut lead = Some(words::lead_landed(&title, &into, &words::readers(&listed)));
+            let mut lead = Some(words::lead_landed(&title, &into, &listed));
             for (reader, files) in mine {
-                posts.push(SystemPost {
-                    goal: of_goal.clone(),
-                    to: vec![reader.id.clone()],
-                    paths: files.clone(),
-                    text: words::landed(&title, &into, files),
-                    fact: fact(CrewBoardFact::Landed, None, &title),
-                    once: Some(format!(
-                        "landed:{goal}:{}:{}",
-                        at.as_millisecond(),
-                        reader.id
-                    )),
-                    thread: None,
-                    for_lead: lead.take(),
+                tellings.push(Telling {
+                    post: SystemPost {
+                        goal: of_goal.clone(),
+                        to: vec![reader.id.clone()],
+                        paths: files.clone(),
+                        text: said.text(files),
+                        fact: fact(CrewBoardFact::Landed, None, &title),
+                        once: Some(format!(
+                            "landed:{goal}:{}:{}",
+                            at.as_millisecond(),
+                            reader.id
+                        )),
+                        thread: None,
+                        for_lead: lead.take(),
+                    },
+                    said: Some(said.clone()),
                 });
             }
         }
-        posts
+        tellings
     }
 
     /// The files the goal's tasks merged since its last landing brought to the work branch at
@@ -300,10 +363,11 @@ impl Crew {
     /// Leaves out of each notice of a merge or a landing the files an unread one of its reader's
     /// names already, and a worktree's change its readers were told of and have not read. A line
     /// for 駕駛員 goes with the next notice of its goal when its own is left out.
-    pub(super) async fn without_told(&self, posts: Vec<SystemPost>) -> Vec<SystemPost> {
-        let mut kept: Vec<SystemPost> = Vec::with_capacity(posts.len());
+    pub(super) async fn without_told(&self, tellings: Vec<Telling>) -> Vec<SystemPost> {
+        let mut kept: Vec<SystemPost> = Vec::with_capacity(tellings.len());
         let mut carried: Option<(String, String)> = None;
-        for mut post in posts {
+        for mut telling in tellings {
+            let post = &mut telling.post;
             if let Some((goal, line)) = carried.take() {
                 if goal == post.goal && post.for_lead.is_none() {
                     post.for_lead = Some(line);
@@ -311,7 +375,7 @@ impl Crew {
                     carried = Some((goal, line));
                 }
             }
-            match self.told_less(post).await {
+            match self.told_less(telling).await {
                 Ok(post) => kept.push(post),
                 Err(Some(line)) => carried = Some(line),
                 Err(None) => {}
@@ -324,7 +388,7 @@ impl Crew {
     /// it tells nothing new.
     async fn told_less(
         &self,
-        mut post: SystemPost,
+        Telling { mut post, said }: Telling,
     ) -> Result<SystemPost, Option<(String, String)>> {
         let kind = post.fact.as_ref().map(|fact| fact.kind);
         if kind == Some(CrewBoardFact::GoalMerged) {
@@ -347,7 +411,9 @@ impl Crew {
             let brought: BTreeSet<String> = post.paths.iter().cloned().collect();
             let files = news_for(&brought, &brought, &told);
             if files.len() < post.paths.len() {
-                post.text = retold(&post, &files);
+                if let Some(said) = &said {
+                    post.text = said.text(&files);
+                }
                 post.paths = files;
             }
             if post.paths.is_empty() {
@@ -373,18 +439,12 @@ impl Crew {
     }
 }
 
-/// A notice of a merge or a landing said again with fewer files.
-fn retold(post: &SystemPost, files: &[String]) -> String {
-    let all = words::paths(&post.paths);
-    let some = words::paths(files);
-    post.text.replacen(&all, &some, 1)
-}
-
 fn reader(task: &Task) -> Reader {
     Reader {
         id: task.id.clone(),
         goal: task.goal.clone(),
         project: task.project.clone(),
+        worker: task.worker.clone(),
         named: words::task(&task.id, &task.title),
     }
 }
@@ -455,19 +515,21 @@ mod tests {
 
     #[test]
     fn a_notice_said_again_names_only_the_new_files() {
-        let files = vec!["a.rs".to_owned(), "b.rs".to_owned()];
-        let post = SystemPost {
-            goal: "oaaaaa".into(),
-            to: vec!["taaaa1".into()],
-            text: words::merged("“A” (taaaa0)", "cm/goal/o", &files),
-            paths: files,
-            fact: None,
-            once: None,
-            thread: None,
-            for_lead: None,
+        let said = Said::Merged {
+            task: "“A” (taaaa0)".into(),
+            branch: "cm/goal/o".into(),
         };
-        let text = retold(&post, &["b.rs".to_owned()]);
+        let text = said.text(&["b.rs".to_owned()]);
         assert!(text.contains("changing `b.rs`, which"), "{text}");
         assert!(!text.contains("a.rs"), "{text}");
+        let landed = Said::Landed {
+            goal: "Billing".into(),
+            into: "main".into(),
+        };
+        assert!(
+            landed
+                .text(&["c.rs".to_owned()])
+                .contains("changing `c.rs`, which")
+        );
     }
 }

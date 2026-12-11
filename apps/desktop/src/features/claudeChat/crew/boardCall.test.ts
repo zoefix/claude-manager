@@ -2,7 +2,8 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { i18n } from '@/i18n';
 import type { ChatItem, ToolItem } from '../chatModel';
 import { groupRows } from '../transcript/rows';
-import { boardCallOf, boardCardKind, crewToolOf } from './crewTools';
+import { boardCallOf, boardCardKind } from './boardCall';
+import { crewToolOf } from './crewTools';
 import { crewStepTitle } from './crewWords';
 
 let calls = 0;
@@ -52,13 +53,37 @@ describe('駕駛員 on the board', () => {
       op: 'post',
       kind: 'warning',
       to: ['t00002'],
+      isToLead: false,
       isToAll: true,
       text: 'API 改了',
       thread: null,
       state: null,
       reached: ['前端', '測試'],
       answeredThread: 'h1abc',
+      isRepeated: false,
     });
+  });
+
+  it('reads everyone and 駕駛員 as the daemon does, with or without @, in any case', () => {
+    const to = (list: string[]) => boardCallOf(board({ op: 'post', kind: 'warning', to: list }));
+    expect(to(['@all'])).toMatchObject({ isToAll: true, to: [] });
+    expect(to(['Everyone'])).toMatchObject({ isToAll: true, to: [] });
+    expect(to(['@everyone', '@後端'])).toMatchObject({ isToAll: true, to: ['後端'] });
+    expect(to(['@Pilot', 'lead'])).toMatchObject({ isToLead: true, to: [] });
+  });
+
+  it('says a repeated post posted nothing', () => {
+    const repeated = board(
+      { op: 'post', kind: 'decision', to: ['all'], text: '用 403' },
+      {
+        output: JSON.stringify({
+          posted: false,
+          why: 'you posted the same words within 30 minutes',
+        }),
+      },
+    );
+    expect(boardCallOf(repeated).isRepeated).toBe(true);
+    expect(crewStepTitle(repeated, false, t)).toBe('同樣的話 30 分鐘內貼過，沒有再送');
   });
 
   it('is a card when it decides, warns, asks or settles, a quiet line when it reads or answers', () => {

@@ -24,6 +24,8 @@ pub(crate) struct LocalLinux {
             (cm_model::ClaudeEngineSetting, cm_proto::ClaudeEngines),
         >,
     >,
+    /// The accounts whose seats a test says an organisation monitors.
+    pub(crate) monitored: Mutex<Vec<InstanceId>>,
 }
 
 impl LocalLinux {
@@ -100,6 +102,10 @@ impl Linux for LocalLinux {
 
     fn is_sign_in_ended(&self, _account: InstanceId) -> bool {
         false
+    }
+
+    fn is_monitored(&self, account: InstanceId) -> bool {
+        self.monitored.lock().unwrap().contains(&account)
     }
 
     fn engine(

@@ -1,7 +1,8 @@
 // The board's posts as the daemon puts them in a member's conversation (docs/crew-board.md〈送達〉):
 // each one between an opening and a closing line that carry the same boundary, so words inside a
 // post can never open or close another. Who wrote it, its kind, thread and paths are on the
-// opening line; its words are data, shown as written.
+// opening line; its words are data, shown as written. Between posts only Claude Manager writes:
+// that the posts are the answer a member waited for, and how many more wait on the board.
 import type { CrewPostKind } from '@/ipc/types';
 
 /** Who wrote a post a member read: a member by its card's name, 駕駛員, the person or the system. */
@@ -19,8 +20,23 @@ export interface PeerPost {
   text: string;
 }
 
+/** A board digest as a member read it. */
+export interface Digest {
+  posts: PeerPost[];
+  /** Claude Manager said its posts are the answer the member waited for, which wakes it. */
+  isAnswerCame: boolean;
+  /** How many more posts for the member wait on the board than the digest could hold. */
+  more: number;
+}
+
 /** The digest's first line (`[Crew board] Claude Manager brings you posts…`). */
 export const DIGEST_HEAD = '[Crew board]';
+
+/** Claude Manager's line, outside any post, before the answer a waiting member is woken with. */
+const ANSWER_CAME =
+  /^The answer you waited for came, in board thread [a-z][0-9a-z]*: go on with your task\.$/;
+/** Claude Manager's line, after the posts, when more wait than one digest holds. */
+const MORE = /^(\d+) more posts? for you (?:are|is) on the board: board \(op read\) gives them\.$/;
 
 /** `<<<post p1a2b3c4d5e6-0f1e2d3c4b5a kind=… from="…" …>>>` on a line of its own. */
 const OPENING =
@@ -60,17 +76,24 @@ function postOf(attributes: string, lines: readonly string[]): PeerPost {
     task: found.get('task') || null,
     thread: found.get('thread') || null,
     paths,
-    text: lines.join('\n').trim(),
+    text: unescaped(lines.join('\n').trim()),
   };
 }
 
-/**
- * Every post block in `text`, in order. A block ends only at the closing line with its own
- * boundary: a closing line with any other, or an opening line, inside its words is words. One
- * whose closing line never comes takes the rest of the text.
- */
-export function postBlocks(text: string): PeerPost[] {
+/** A post's words as its writer wrote them: the daemon gives runs of `<` and `>` as `‹` and `›`. */
+function unescaped(text: string): string {
+  return text.replaceAll('‹‹‹', '<<<').replaceAll('›››', '>>>');
+}
+
+/** Words whose posts cannot be told apart, as one post of nobody known. */
+export function plainPost(text: string): PeerPost {
+  return { kind: null, by: null, name: null, task: null, thread: null, paths: [], text };
+}
+
+/** The post blocks in `text`, and the lines outside every block. */
+function scan(text: string): { posts: PeerPost[]; outside: string[] } {
   const posts: PeerPost[] = [];
+  const outside: string[] = [];
   let open: { end: string; attributes: string; lines: string[] } | null = null;
   for (const line of text.replace(/\r\n?/g, '\n').split('\n')) {
     if (open) {
@@ -82,22 +105,45 @@ export function postBlocks(text: string): PeerPost[] {
     }
     const opening = OPENING.exec(line);
     if (opening) open = { end: `<<<end ${opening[1]}>>>`, attributes: opening[3] ?? '', lines: [] };
+    else outside.push(line);
   }
   if (open) posts.push(postOf(open.attributes, open.lines));
-  return posts;
+  return { posts, outside };
 }
 
 /**
- * A board digest's posts; null for any other text. Only a message that begins with the digest's
- * own first line is one: the same words further down are someone's words about it.
+ * Every post block in `text`, in order. A block ends only at the closing line with its own
+ * boundary: a closing line with any other, or an opening line, inside its words is words. One
+ * whose closing line never comes takes the rest of the text.
  */
-export function digestPosts(text: string): PeerPost[] | null {
+export function postBlocks(text: string): PeerPost[] {
+  return scan(text).posts;
+}
+
+/**
+ * A board digest; null for any other text. Only a message that begins with the digest's own first
+ * line is one: the same words further down are someone's words about it. Outside its posts only
+ * Claude Manager writes, so only there its lines on a woken wait and on posts left over count.
+ * A digest whose posts cannot be told apart is one post.
+ */
+export function readDigest(text: string): Digest | null {
   const normal = text.replace(/^\s+/, '');
   if (!normal.startsWith(DIGEST_HEAD)) return null;
   const firstBreak = normal.indexOf('\n');
-  const body = firstBreak < 0 ? '' : normal.slice(firstBreak + 1);
-  const posts = postBlocks(body);
-  if (posts.length > 0) return posts;
-  const words = body.trim();
-  return [{ kind: null, by: null, name: null, task: null, thread: null, paths: [], text: words }];
+  const { posts, outside } = scan(firstBreak < 0 ? '' : normal.slice(firstBreak + 1));
+  let isAnswerCame = false;
+  let more = 0;
+  const words: string[] = [];
+  for (const line of outside) {
+    const said = line.trim();
+    const left = MORE.exec(said);
+    if (ANSWER_CAME.test(said)) isAnswerCame = true;
+    else if (left) more = Number(left[1]);
+    else words.push(line);
+  }
+  if (posts.length === 0) {
+    const plain = words.join('\n').trim();
+    if (plain) posts.push(plainPost(unescaped(plain)));
+  }
+  return { posts, isAnswerCame, more };
 }

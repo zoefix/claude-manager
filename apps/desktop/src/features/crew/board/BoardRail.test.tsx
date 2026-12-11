@@ -1,11 +1,11 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { CrewGoal, CrewProject } from '@/ipc/types';
+import type { CrewGoal, CrewProject, CrewThread } from '@/ipc/types';
 import { renderWithProviders } from '@/test/renderWithProviders';
 import { toastQueue } from '@/ui/Toast';
 import { crewMock } from '../crewTestKit';
 import { BoardRail } from './BoardRail';
-import { GOAL, PROJECT, sampleBoard, withBoard } from './testKit';
+import { GOAL, PROJECT, sampleBoard, sampleThreads, withBoard } from './testKit';
 
 let dispose: (() => void) | null = null;
 afterEach(() => {
@@ -30,7 +30,8 @@ function open(board = sampleBoard()) {
     <BoardRail
       project={project}
       goal={goal}
-      tabs={<span>討論</span>}
+      tabs={<span id="board-tab">討論</span>}
+      panel={{ id: 'board-panel', tab: 'board-tab' }}
       label="討論板"
       openThread={undefined}
       isDrawer={false}
@@ -62,12 +63,40 @@ describe('the board tab', () => {
     expect(shownThreads(box)).toEqual(['h1ask', 'h2warn', 'h3wake', 'h5sys', 'h6done', 'h7closed']);
     const question = row(box, 'h1ask') as HTMLElement;
     expect(question).toHaveAccessibleName(/^問，前端給後端，待回覆/);
-    expect(row(box, 'h3wake')).toHaveAccessibleName(/^問，後端給後端，交給你/);
+    expect(row(box, 'h3wake')).toHaveAccessibleName(/^問，後端給後端、駕駛員，交給你/);
     expect(row(box, 'h2warn')).toHaveAccessibleName(/^警示，後端給前端/);
     // Its path opens the file, on its own.
     expect(
       within(box).getByRole('button', { name: '打開 src/api/login.ts:42' }),
     ).toBeInTheDocument();
+  });
+
+  it('is the panel its tab names', async () => {
+    open();
+    const box = await rail();
+    expect(within(box).getByRole('tabpanel', { name: '討論' })).toHaveAttribute(
+      'id',
+      'board-panel',
+    );
+  });
+
+  it('puts the latest active thread first, however the daemon gave them', async () => {
+    const threads = sampleThreads();
+    const [h1, h2] = threads as [CrewThread, CrewThread];
+    const moved = { ...h2, updatedAt: new Date(Date.parse(h1.updatedAt) + 60_000).toISOString() };
+    open({ ...sampleBoard(threads.map((one) => (one.id === h2.id ? moved : one))) });
+    const box = await rail();
+    await waitFor(() => expect(shownThreads(box)[0]).toBe('h2warn'));
+  });
+
+  it('finds 駕駛員’s threads by its card, which no task has', async () => {
+    const { user, calls } = open();
+    const box = await rail();
+    await waitFor(() => expect(row(box, 'h1ask')).not.toBeNull());
+    await user.click(within(box).getByRole('button', { name: '跟「駕駛員」有關的' }));
+    await waitFor(() => expect(shownThreads(box)).toEqual(['h3wake']));
+    // The daemon is asked for every thread; 駕駛員's are kept here.
+    expect(calls.at(-1)?.params.filter).toBeUndefined();
   });
 
   it('says how far the board reaches when it is narrowed', async () => {

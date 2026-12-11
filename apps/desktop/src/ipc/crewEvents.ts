@@ -188,11 +188,13 @@ export function applyThreads(
   })) {
     if (!data) continue;
     const shown = new Set(data.pages.flatMap((page) => page.threads.map(byId)));
-    if (decides || threads.some((thread) => !shown.has(thread.id))) {
+    // A read under way may be the one an earlier change asked for: cancelling it would lose
+    // that change, so it is read again once more instead.
+    const isReading = client.getQueryState(key)?.fetchStatus === 'fetching';
+    if (isReading || decides || threads.some((thread) => !shown.has(thread.id))) {
       void client.invalidateQueries({ queryKey: key });
       continue;
     }
-    void client.cancelQueries({ queryKey: key }, { revert: false });
     client.setQueryData<InfiniteData<CrewBoard>>(key, {
       ...data,
       pages: data.pages.map((page) => ({

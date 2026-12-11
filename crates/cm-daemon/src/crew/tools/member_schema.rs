@@ -109,7 +109,7 @@ pub(super) fn definitions() -> Value {
                 "contains": text(),
                 "pid": {"type": "integer", "description": "A process of your detached host job that ends."},
                 "job": {"type": "string", "description": "A host job of yours that ends."},
-                "answer": {"type": "string", "description": "Your board question (post or thread) whose answer you need."},
+                "answer": {"type": "string", "description": "Your board question (post or thread) whose answer you need; hours is 1 by default then."},
                 "hours": {"type": "integer", "minimum": 1, "maximum": 168, "description": "Given up after; 24 by default."},
                 "note": {"type": "string", "description": "What you do then."},
             }),

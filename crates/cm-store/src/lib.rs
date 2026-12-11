@@ -15,6 +15,8 @@ mod crew;
 mod crew_answers;
 mod crew_asks;
 mod crew_board;
+mod crew_board_reads;
+mod crew_board_rows;
 mod crew_goals;
 mod crew_messages;
 mod crew_ops;
@@ -71,7 +73,8 @@ pub use copy_checks::{CopyCheckRecord, CopyRestrictionsRecord};
 pub use crew::{CrewHandbookRecord, CrewMemberRecord, CrewProjectRecord};
 pub use crew_asks::{CrewAskRecord, CrewDecisionFilter, KEPT_CREW_ASKS};
 pub use crew_board::{
-    CrewBoardHour, CrewDeliveryRecord, CrewPostRecord, CrewThreadRecord, KEPT_CREW_POSTS,
+    CrewBoardHour, CrewDeliveryRecord, CrewMemberPosts, CrewPostRecord, CrewSaidBefore,
+    CrewThreadChange, CrewThreadRecord, KEPT_CREW_POSTS,
 };
 pub use crew_goals::{CrewGoalRecord, CrewLineupRecord, CrewWorkerStateRecord};
 pub use crew_messages::{

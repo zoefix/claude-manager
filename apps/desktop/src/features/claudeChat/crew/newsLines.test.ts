@@ -214,6 +214,8 @@ describe('news in the person’s language', () => {
         '還有 3 位相關路徑的負責人沒收到：一則貼文最多送給六位',
       ],
     ],
+    ['board_question_person', ['你在討論板上問駕駛員', '原本問的是文件，但它現在沒辦法回答']],
+    ['board_post_system', ['系統在討論板上發了一則只給駕駛員的貼文']],
     [
       'board_braked',
       ['這一小時討論板已引起 20 次回合，到了上限：[2026-12-10T15:00:00Z] 前成員的貼文只送給駕駛員'],
@@ -234,7 +236,7 @@ describe('news in the person’s language', () => {
       '目標「桌面版捲動卡頓」已合入 main，改到這個任務也在改的 apps/desktop/src/ui/Button.tsx、apps/desktop/src/ui/List.tsx；交件前要先把 main 合進來',
     ]);
     expect(newsSentences(post('review_no_verdict'), t, clock)).toEqual([
-      '審查審查「登入頁表單樣式」的結論：沒有結論（第 2 輪，最多 3 輪）',
+      '「登入頁表單樣式」的審查結論（審查）：沒有結論（第 2 輪，最多 3 輪）',
     ]);
   });
 

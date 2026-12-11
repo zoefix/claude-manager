@@ -11,6 +11,7 @@ use jiff::Timestamp;
 use pretty_assertions::assert_eq;
 use serde_json::{Value, json};
 
+use super::merged::Telling;
 use super::{ReviewStep, words};
 use crate::crew::board::Task;
 use crate::crew::tests::play::Played;
@@ -127,6 +128,10 @@ impl Board {
     }
 }
 
+fn posts(tellings: Vec<Telling>) -> Vec<SystemPost> {
+    tellings.into_iter().map(|telling| telling.post).collect()
+}
+
 fn kind(post: &SystemPost) -> Option<CrewBoardFact> {
     post.fact.as_ref().map(|fact| fact.kind)
 }
@@ -158,7 +163,7 @@ async fn a_merge_tells_started_tasks_that_change_the_same_files() {
     board.changed(&apart, &["docs/x.md"]).await;
     board.changed(&never, &["src/a.rs"]).await;
 
-    let posts = board.fixture.crew.plan_merged(&merged).await;
+    let posts = posts(board.fixture.crew.plan_merged(&merged).await);
     assert_eq!(posts.len(), 2, "{posts:#?}");
     let told = &posts[0];
     assert_eq!(told.goal, goal);
@@ -286,7 +291,7 @@ async fn a_landing_tells_only_the_tasks_of_the_repository_s_other_goals() {
 
     let goal = board.fixture.goal.clone();
     let title = board.goal_title(&goal);
-    let posts = board.fixture.crew.plan_landed(&goal, at).await;
+    let posts = posts(board.fixture.crew.plan_landed(&goal, at).await);
     assert_eq!(posts.len(), 1, "{posts:#?}");
     let told = &posts[0];
     assert_eq!(
@@ -606,7 +611,7 @@ async fn a_reader_is_told_only_of_files_no_unread_notice_names() {
             .is_empty()
     );
     assert!(
-        crew.post_notices(crew.plan_merged(&first).await)
+        crew.post_notices(posts(crew.plan_merged(&first).await))
             .await
             .is_empty()
     );
@@ -658,4 +663,83 @@ async fn a_task_that_waited_for_none_or_began_already_gets_no_handoff() {
     let after = board.task(json!({})).await;
     board.edit(&after, |task| task.session = Some("s-9".into()));
     assert!(board.fixture.crew.plan_handoffs(&after).await.is_empty());
+}
+
+#[tokio::test(start_paused = true)]
+async fn other_ways_of_the_merged_work_are_not_told_to_take_it_in() {
+    let board = board().await;
+    let merged = board.task(json!({"title": "Pick"})).await;
+    let variant = board.task(json!({"title": "Pick"})).await;
+    let fork = board.task(json!({"title": "Pick again"})).await;
+    let other = board.task(json!({"title": "Other"})).await;
+    let group = |index| {
+        Some(CrewVariant {
+            group: "vaaaaa".into(),
+            index,
+            of: 2,
+        })
+    };
+    board.edit(&merged, |task| task.variant = group(1));
+    board.edit(&variant, |task| task.variant = group(2));
+    let origin = merged.clone();
+    board.edit(&fork, |task| task.forked_from = Some(origin));
+    for id in [&variant, &fork, &other] {
+        board.started(id);
+        board.changed(id, &["src/pick.rs"]).await;
+    }
+    board.changed(&merged, &["src/pick.rs"]).await;
+
+    let posts = posts(board.fixture.crew.plan_merged(&merged).await);
+    let told: Vec<&Vec<String>> = posts.iter().map(|post| &post.to).collect();
+    assert_eq!(told, [&vec![other]], "{posts:#?}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn tasks_of_monitored_accounts_are_never_told_by_themselves() {
+    let board = board().await;
+    let merged = board.task(json!({"title": "Login"})).await;
+    let watched = board
+        .task_of(&board.fixture.goal, "Front", json!({"title": "Watched"}))
+        .await;
+    let free = board.task(json!({"title": "Free"})).await;
+    let in_goal = board
+        .task_of(
+            &board.fixture.goal,
+            "Front",
+            json!({"title": "Research", "workspace": "goal"}),
+        )
+        .await;
+    board.started(&watched);
+    board.started(&free);
+    board.started_in_goal(&in_goal);
+    for id in [&merged, &watched, &free] {
+        board.changed(id, &["src/a.rs"]).await;
+    }
+    let lucky = board.fixture.other;
+    board.fixture.linux.monitored.lock().unwrap().push(lucky);
+    let crew = &board.fixture.crew;
+
+    let merges = posts(crew.plan_merged(&merged).await);
+    let told: Vec<&Vec<String>> = merges.iter().map(|post| &post.to).collect();
+    assert_eq!(told, [&vec![free.clone()]], "{merges:#?}");
+    assert!(!merges[0].for_lead.as_deref().unwrap().contains(&watched));
+
+    // An overlap reaches the other side, and the pilot hears of both.
+    let pairs = crew.plan_overlaps(&watched).await;
+    let to_free = pairs
+        .iter()
+        .find(|post| post.paths == ["src/a.rs"] && post.text.contains(&free))
+        .expect("the pair with the free task");
+    assert!(!to_free.to.contains(&watched), "{to_free:#?}");
+    assert!(to_free.to.contains(&free));
+    assert!(to_free.for_lead.as_deref().unwrap().contains(&watched));
+
+    // A predecessor's link waits for its first message only.
+    let dependency = merged.clone();
+    board.edit(&merged, |task| task.state = CrewTaskState::Done);
+    board.edit(&watched, |task| {
+        task.depends_on = vec![dependency];
+        task.session = None;
+    });
+    assert!(crew.plan_handoffs(&watched).await.is_empty());
 }

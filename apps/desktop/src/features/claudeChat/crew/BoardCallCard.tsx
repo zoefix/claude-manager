@@ -5,10 +5,10 @@ import { KIND_ICONS } from '@/features/crew/board/KindMark';
 import { setPanelTab } from '@/features/crew/board/panelTab';
 import { useCrewNav } from '@/features/crew/useCrewNav';
 import type { ToolItem } from '../chatModel';
+import { boardCallOf, boardCardKind } from './boardCall';
 import { Card, type Tone } from './CallParts';
 import styles from './CrewCallCard.module.css';
 import { useCrewCalls } from './crewCalls';
-import { boardCallOf, boardCardKind } from './crewTools';
 import { boardTitle } from './crewWords';
 
 /**
@@ -30,12 +30,13 @@ export function BoardCallCard({ tool }: { tool: ToolItem }) {
       : shown === 'opened'
         ? RotateCcw
         : KIND_ICONS[shown === 'warned' ? 'warning' : shown === 'asked' ? 'question' : 'decision'];
-  const tone: Tone = shown === 'warned' ? 'warn' : 'plain';
-  const names = call.isToAll ? [t('crew.board.who.all')] : call.reached;
+  const tone: Tone = shown === 'warned' && !call.isRepeated ? 'warn' : 'plain';
+  // Whom it reached as the daemon answered; nothing when it posted nothing.
+  const names = call.isRepeated ? [] : call.isToAll ? [t('crew.board.who.all')] : call.reached;
   return (
     <Card icon={icon} title={boardTitle(tool, isRunning, t)} tone={tone} isRunning={isRunning}>
       {call.text && (
-        <p className={styles.note} data-board={shown ?? undefined}>
+        <p className={styles.note} data-board={call.isRepeated ? undefined : (shown ?? undefined)}>
           {call.text}
         </p>
       )}

@@ -89,6 +89,11 @@ pub(crate) trait CrewForLead: Send + Sync {
     /// Folders of the project: one it no longer has is given to nobody.
     fn folders(&self, project: &str) -> Vec<String>;
     fn handbook(&self, project: &str) -> String;
+    /// The project's 討論板 (`docs/crew-board.md`): the pilot hears of the board only where it
+    /// is not off.
+    fn board_mode(&self, _project: &str) -> cm_proto::CrewBoardMode {
+        cm_proto::CrewBoardMode::On
+    }
     /// Members, capacities and what is under way, worded for the instructions.
     fn brief(&self, goal: &str) -> String;
     /// The language the person reads Claude Manager in (`crew::language`).

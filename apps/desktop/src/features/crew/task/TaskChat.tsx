@@ -47,10 +47,7 @@ export function TaskChat({
       const framed = framedWords(row.text, row.id === first);
       if (framed === null) return undefined;
       if (framed.kind === 'peer') {
-        return <PeerCard id={row.id} project={task.project} posts={framed.posts} />;
-      }
-      if (framed.kind === 'answer') {
-        return <PeerCard id={row.id} project={task.project} posts={[framed.post]} isAnswerCame />;
+        return <PeerCard id={row.id} project={task.project} digest={framed.digest} />;
       }
       return (
         <MessageRow

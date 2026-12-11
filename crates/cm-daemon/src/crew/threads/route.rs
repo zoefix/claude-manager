@@ -171,7 +171,7 @@ impl State {
 impl Crew {
     /// Whether the account is monitored by an organisation: then nothing is routed to it by
     /// paths, only by name (〈安全〉).
-    pub(super) fn is_monitored(&self, worker: &TeamMemberRef) -> bool {
+    pub(in crate::crew) fn is_monitored(&self, worker: &TeamMemberRef) -> bool {
         match worker {
             TeamMemberRef::Account(account) => self.linux.is_monitored(*account),
             TeamMemberRef::Agent(_) => false,

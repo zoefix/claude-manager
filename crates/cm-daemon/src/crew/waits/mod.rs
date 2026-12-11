@@ -42,11 +42,19 @@ const CANCELLED_BY_LEAD: &str = "the pilot cancelled it";
 pub(super) struct Waits {
     /// How far each watched log was read, by watch.
     read: Mutex<HashMap<String, ReadTo>>,
+    /// Answers' waits: when each was last looked at, and the milliseconds it had left then.
+    answer_left: Mutex<HashMap<String, (jiff::Timestamp, i64)>>,
 }
 
 impl Waits {
     fn read(&self) -> MutexGuard<'_, HashMap<String, ReadTo>> {
         self.read.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn answer_left(&self) -> MutexGuard<'_, HashMap<String, (jiff::Timestamp, i64)>> {
+        self.answer_left
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
     }
 }
 

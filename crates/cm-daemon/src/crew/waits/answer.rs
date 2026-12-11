@@ -1,7 +1,9 @@
 //! `wait{answer}` (`docs/crew-board.md`〈等回覆〉): a member waits for the answer to one of its
 //! own board questions, unless it came already, or it owes a teammate an answer itself. It is
 //! a condition like any other, kept across restarts; only the answer, its time, or 駕駛員 or the
-//! person ends it. Its time stands still while everything is paused.
+//! person ends it. Whether the answer is there is read from the board, so one that came while
+//! the wait was being kept, or while the daemon was down, still ends it. Its time runs only while
+//! the daemon runs and nothing is paused.
 
 use std::sync::Arc;
 
@@ -20,6 +22,13 @@ use crate::crew::board::Hold;
 use crate::crew::board::record::json as to_json;
 use crate::crew::directory::validate::invalid;
 use crate::team::live::token;
+
+/// How long a member waits for an answer unless it says (〈等回覆〉: 1 hour).
+const DEFAULT_CREW_ANSWER_HOURS: u32 = 1;
+/// The most one look counts: a computer that slept does not end a wait at once.
+const MAX_STEP: SignedDuration = SignedDuration::from_mins(5);
+/// How much of its time a wait may use before what is left is kept again.
+const KEEP_EVERY_MS: i64 = 10_000;
 
 impl Crew {
     /// A member's `wait{answer}`: the answer in hand, a refusal, or the task waiting for it.
@@ -52,9 +61,14 @@ impl Crew {
                 format!("hours is 1 to {MAX_CREW_WATCH_HOURS}"),
             ));
         }
+        self.board_is_on_for(task)?;
+        // Its own posts and this wait, one at a time: what it owes cannot change in between.
+        let lock = self.lock_of(task);
+        let _held = lock.lock().await;
         let now = Timestamp::now();
+        let span = SignedDuration::from_hours(i64::from(hours));
         let deadline = now
-            .checked_add(SignedDuration::from_hours(i64::from(hours)))
+            .checked_add(span)
             .map_err(|_| invalid("hours", "range", "that is too far ahead"))?;
         let note = condition::note(args.note.as_deref());
         let asker = self.member_asker(task)?;
@@ -79,7 +93,7 @@ impl Crew {
             marks: Vec::new(),
             member: asker.member.clone(),
             session: asker.session.clone(),
-            left_ms: None,
+            left_ms: Some(i64::try_from(span.as_millis()).unwrap_or(i64::MAX)),
         };
         let hold = Hold {
             watch: id.clone(),
@@ -105,6 +119,10 @@ impl Crew {
         )
         .await;
         self.kick();
+        // An answer that came while the wait was being kept ends it at once.
+        if let Some(answer) = self.answer_in(task, &question.thread).await {
+            self.answer_came(task, &answer).await;
+        }
         self.board_changed(std::slice::from_ref(&question.thread))
             .await;
         Ok(json!({
@@ -115,13 +133,15 @@ impl Crew {
         }))
     }
 
-    /// The answer a task waits for came: its wait is met, and it goes on with the answer.
-    /// `false` when it waits no more, so the answer goes into its digest instead.
+    /// The answer a task waits for came: its wait is met, and it goes on with the answer, as
+    /// `from` says it. `false` when it waits no more, so the answer goes into its digest
+    /// instead.
     pub(in crate::crew) async fn wake_with_answer(
         &self,
         task: &str,
         thread: &str,
         text: String,
+        from: CrewSpeaker,
     ) -> bool {
         let watch = self
             .edit(task, |task| {
@@ -139,14 +159,17 @@ impl Crew {
         let Some(watch) = watch else {
             return false;
         };
-        let ended = self
-            .end_watch(&watch, CrewWatchState::Met, Some("the answer came"))
-            .await;
-        if ended.is_none() {
+        // The answer is kept with the task before the wait ends: a daemon that stops in
+        // between finds the wait and the answer again.
+        if !self
+            .go_on(task, &watch, text, "the answer came".to_owned(), from)
+            .await
+        {
             return false;
         }
-        self.go_on(task, &watch, text, "the answer came".to_owned())
-            .await
+        self.end_watch(&watch, CrewWatchState::Met, Some("the answer came"))
+            .await;
+        true
     }
 
     /// The thread was closed: whoever waits for an answer in it goes on, told who closed it.
@@ -221,54 +244,59 @@ impl Crew {
         }
     }
 
-    /// An answer's wait while everything is paused keeps the time it had; once the pause ends
-    /// its deadline is that much from then. `true`: its time does not run now.
-    pub(super) async fn hold_answer_time(
+    /// Counts the time an answer's wait used since it was last looked at, unless everything is
+    /// paused; at most a few minutes a look, so a computer that slept or a daemon that did not
+    /// run uses none. What is left is kept every few seconds of use. `true`: its time is up.
+    pub(super) async fn answer_time_is_up(
         &self,
         record: &CrewWatchRecord,
         kept: &Kept,
         now: Timestamp,
     ) -> bool {
-        if !matches!(kept.condition, CrewCondition::Answer { .. }) {
-            return false;
-        }
         let is_paused = self.state().paused.is_some();
-        match (is_paused, kept.left_ms) {
-            (true, Some(_)) => true,
-            (true, None) => {
-                let left = record.deadline.duration_since(now).as_millis().max(0);
-                let frozen = Kept {
-                    left_ms: Some(i64::try_from(left).unwrap_or(i64::MAX)),
-                    ..kept.clone()
-                };
-                self.rewrite_watch(record, &frozen, record.deadline).await;
-                true
-            }
-            (false, Some(left)) => {
-                let deadline = now
-                    .checked_add(SignedDuration::from_millis(left))
-                    .unwrap_or(record.deadline);
-                let running = Kept {
-                    left_ms: None,
-                    ..kept.clone()
-                };
-                self.rewrite_watch(record, &running, deadline).await;
-                if let Some(task) = &record.task {
-                    self.edit(task, |task| {
-                        if let Some(hold) = task
-                            .live
-                            .hold
-                            .as_mut()
-                            .filter(|hold| hold.watch == record.id)
-                        {
-                            hold.deadline = deadline;
-                        }
-                    });
-                }
-                true
-            }
-            (false, None) => false,
+        let left = {
+            let mut counted = self.waits.answer_left();
+            let (last, left) = counted.get(&record.id).copied().unwrap_or_else(|| {
+                let left = kept.left_ms.unwrap_or_else(|| {
+                    i64::try_from(record.deadline.duration_since(now).as_millis()).unwrap_or(0)
+                });
+                (now, left)
+            });
+            let step = if is_paused || now <= last {
+                SignedDuration::ZERO
+            } else {
+                now.duration_since(last).min(MAX_STEP)
+            };
+            let left = left.saturating_sub(i64::try_from(step.as_millis()).unwrap_or(i64::MAX));
+            counted.insert(record.id.clone(), (now, left));
+            left
+        };
+        if left <= 0 {
+            return true;
         }
+        if kept.left_ms.is_none_or(|was| was - left >= KEEP_EVERY_MS) {
+            let deadline = now
+                .checked_add(SignedDuration::from_millis(left))
+                .unwrap_or(record.deadline);
+            let running = Kept {
+                left_ms: Some(left),
+                ..kept.clone()
+            };
+            self.rewrite_watch(record, &running, deadline).await;
+            if let Some(task) = &record.task {
+                self.edit(task, |task| {
+                    if let Some(hold) = task
+                        .live
+                        .hold
+                        .as_mut()
+                        .filter(|hold| hold.watch == record.id)
+                    {
+                        hold.deadline = deadline;
+                    }
+                });
+            }
+        }
+        false
     }
 
     async fn rewrite_watch(&self, record: &CrewWatchRecord, kept: &Kept, deadline: Timestamp) {
@@ -282,6 +310,3 @@ impl Crew {
         }
     }
 }
-
-/// How long a member waits for an answer unless it says (〈等回覆〉: 1 hour).
-const DEFAULT_CREW_ANSWER_HOURS: u32 = 1;

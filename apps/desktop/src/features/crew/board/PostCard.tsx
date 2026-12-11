@@ -36,13 +36,19 @@ function Recipients({ post }: { post: CrewPost }) {
   return (
     <ul className={styles.to} aria-label={t('crew.board.post.to')}>
       {reached.map(({ who, stage }) => {
+        // How far a post got to 駕駛員 or the person is not followed: never 「待送」 for them.
+        const isFollowed = stage !== 'pending' || who.kind === 'task';
         const Icon = STAGE_ICONS[stage];
         return (
-          <li key={posterKey(who)} className={styles.reached} data-stage={stage}>
-            <Icon aria-hidden="true" />
+          <li
+            key={posterKey(who)}
+            className={styles.reached}
+            data-stage={isFollowed ? stage : undefined}
+          >
+            {isFollowed && <Icon aria-hidden="true" />}
             <span>
               {posterName(who, t)}
-              <span className={styles.stage}>{t(`crew.board.stage.${stage}`)}</span>
+              {isFollowed && <span className={styles.stage}>{t(`crew.board.stage.${stage}`)}</span>}
             </span>
           </li>
         );

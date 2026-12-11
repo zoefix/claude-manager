@@ -59,6 +59,8 @@ export function ChatTab({
   const format = useFormat();
   const goalsId = useId();
   const panelId = useId();
+  const tasksPanel = useId();
+  const boardPanel = useId();
   const go = useCrewNav();
   const { data: allGoals, isPending, error, refetch } = useCrewGoals(project.id);
   const task = useOpenTask(project, openTask, wanted !== undefined);
@@ -161,10 +163,12 @@ export function ChatTab({
     aside: tray.aside,
   });
   const openThreadAt = (id: string) => go({ thread: id, tab: 'chat' });
+  const panels = { tasks: tasksPanel, board: boardPanel };
+  const tabPanel = (tab: 'tasks' | 'board') => ({ id: panels[tab], tab: `${panels[tab]}-tab` });
   const tabs = (tasksShown: number | null) => (
     <PanelTabs
       tab={board.tab}
-      panel={panelId}
+      panels={panels}
       tasks={tasksShown}
       forYou={board.forYou}
       isBoardOff={!goal}
@@ -182,6 +186,7 @@ export function ChatTab({
         rememberPlace(project.id, { scope: next === 'all' ? 'all' : undefined });
       }}
       tabs={tabs}
+      panel={tabPanel('tasks')}
       openTask={isTaskInMiddle ? openTask : undefined}
       revealTask={isTaskInMiddle ? openTask : (lastAtSide.current ?? undefined)}
       isDrawer={isPanelDrawer}
@@ -196,6 +201,7 @@ export function ChatTab({
         project={project}
         goal={goal}
         tabs={tabs(board.taskCount)}
+        panel={tabPanel('board')}
         label={t('crew.board.label')}
         openThread={board.lastThread ?? undefined}
         isDrawer={isPanelDrawer}

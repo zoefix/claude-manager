@@ -21,6 +21,9 @@ CREATE TABLE crew_threads (
   updated_at INTEGER NOT NULL
 ) STRICT;
 CREATE INDEX crew_threads_goal ON crew_threads(goal_id, updated_at);
+-- Threads with the lead or for the person.
+CREATE INDEX crew_threads_waiting ON crew_threads(goal_id, updated_at)
+  WHERE state = 'with_lead' OR is_for_you = 1;
 
 CREATE TABLE crew_posts (
   seq INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -40,9 +43,10 @@ CREATE TABLE crew_posts (
   text TEXT NOT NULL CHECK (length(CAST(text AS BLOB)) <= 16384),
   -- `system`: CrewPostFact as JSON.
   fact TEXT CHECK (fact IS NULL OR length(CAST(fact AS BLOB)) <= 4096),
-  -- A question to a task: when its recipient's 30 working minutes are up, or, while it does not
-  -- work or everything is paused, how many milliseconds of them are left.
+  -- Unused; `due_left` is the time.
   due_at INTEGER,
+  -- A question to a task: how many milliseconds of its recipient's 30 working minutes are left;
+  -- they run only while the recipient works and the daemon runs.
   due_left INTEGER,
   created_at INTEGER NOT NULL
 ) STRICT;
@@ -50,6 +54,9 @@ CREATE INDEX crew_posts_thread ON crew_posts(thread_id, seq);
 CREATE INDEX crew_posts_goal ON crew_posts(goal_id, seq);
 CREATE INDEX crew_posts_author ON crew_posts(author_task, created_at)
   WHERE author_task IS NOT NULL;
+-- Questions whose recipient's time runs.
+CREATE INDEX crew_posts_timed ON crew_posts(seq)
+  WHERE kind = 'question' AND due_left IS NOT NULL;
 
 -- One row for each recipient of a post: a task id, `:lead` or `:you`.
 CREATE TABLE crew_post_deliveries (

@@ -451,6 +451,36 @@ fn samples() -> Vec<(&'static str, News)> {
         ("board_line_merged", line("Merging “登入失敗次數限制” (t00006) changed files that open tasks change too: “登入狀態與權杖更新” (t00003) (`src/auth/limits.rs`); “登入流程測試” (t00007) (`tests/auth/limits.rs`). Each was told to take the goal's branch in.")),
         ("board_line_landed", line("Goal “桌面版捲動卡頓” landed on main with files that tasks of this goal change too: “登入頁表單樣式” (t00002) (`apps/desktop/src/ui/Button.tsx`). Each was told to take main in.")),
         ("board_line_overlap", line("“登入頁表單樣式” (t00002) and “登入狀態與權杖更新” (t00003) both change `apps/desktop/src/features/auth/`, `src/auth/session.ts`: who does what is yours to decide.")),
+        (
+            "board_question_person",
+            News::Board {
+                board: BoardNews::PassedUp {
+                    thread: "h00016".into(),
+                    post: "p00040".into(),
+                    why: CrewPassUp::CannotAnswer,
+                    from: None,
+                    from_name: "the person".into(),
+                    meant_for: Some("t00005".into()),
+                    meant_for_name: Some("文件".into()),
+                    text: Q2.into(),
+                    paths: Vec::new(),
+                },
+            },
+        ),
+        (
+            "board_post_system",
+            News::Board {
+                board: BoardNews::Warned {
+                    thread: "h00012".into(),
+                    post: "p00041".into(),
+                    from: None,
+                    from_name: "Claude Manager".into(),
+                    text: "這串討論已經交給駕駛員。".into(),
+                    paths: Vec::new(),
+                    owners_left: 0,
+                },
+            },
+        ),
     ]
 }
 

@@ -1,7 +1,7 @@
 //! 駕駛員's `board` (`docs/crew-board.md`〈駕駛員〉): reads what was passed up to it, posts
 //! questions, answers, warnings and decisions (to everyone too), and settles threads.
 
-use cm_proto::{ApiError, CrewPostKind, CrewSettleTo};
+use cm_proto::{ApiError, CrewBoardMode, CrewPostKind, CrewSettleTo};
 use serde_json::{Value, json};
 
 use super::board_words::{self, BoardArgs};
@@ -15,6 +15,13 @@ const AFTER_SETTLE: &str = "Settled. Go on; nothing to wait for here.";
 
 impl Lead<'_> {
     pub(super) async fn board(&self, args: BoardArgs) -> Result<Value, ApiError> {
+        if self.crew.goal_board(self.goal) == CrewBoardMode::Off {
+            return Err(invalid(
+                "board",
+                "off",
+                "the project's board is off: members cannot read it; send them messages instead",
+            ));
+        }
         match args.op.as_str() {
             "read" => {
                 let query = match board_words::query_of(&args)? {

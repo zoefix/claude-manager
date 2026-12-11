@@ -186,6 +186,7 @@ impl Crew {
             Ok(record) => {
                 let view = record.and_then(condition::view)?;
                 self.waits.read().remove(&view.id);
+                self.waits.answer_left().remove(&view.id);
                 self.events
                     .publish(Event::CrewWatch(Box::new(view.clone())));
                 Some(view)
@@ -232,7 +233,8 @@ impl Crew {
         if let Some(note) = &watch.note {
             text.push_str(&format!(" Your note: {}", not_a_notice(note)));
         }
-        self.go_on(task, &watch.id, text, history).await;
+        self.go_on(task, &watch.id, text, history, CrewSpeaker::Lead)
+            .await;
     }
 
     /// A watch the person, or for a member's the lead, cancelled (`why`): its member goes on,
@@ -251,7 +253,8 @@ impl Crew {
                      if you cannot.",
                     not_a_notice(&what)
                 );
-                self.go_on(task, &watch.id, text, why.to_owned()).await;
+                self.go_on(task, &watch.id, text, why.to_owned(), CrewSpeaker::Lead)
+                    .await;
             }
             None => {
                 let news = News::Watch {
@@ -268,18 +271,22 @@ impl Crew {
     }
 
     /// Queues `text` for the task that holds the watch, and lets it go on to read it.
+    /// `from` says who speaks: Claude Manager's own notices go as 駕駛員's frame does, a
+    /// teammate's answer as the board's. `false` when it could not be kept, or the task waits
+    /// for that no more: it then does not go on.
     pub(in crate::crew) async fn go_on(
         &self,
         task: &str,
         watch: &str,
         text: String,
         history: String,
+        from: CrewSpeaker,
     ) -> bool {
         let message = message_id();
         let record = CrewMessageRecord {
             id: message.clone(),
             task: task.to_owned(),
-            speaker: word(&CrewSpeaker::Lead),
+            speaker: word(&from),
             text: text.clone(),
             images: Vec::new(),
             at: Timestamp::now(),
@@ -290,6 +297,7 @@ impl Crew {
             .await;
         if let Err(error) = kept {
             tracing::warn!(task, code = %error.code, "could not keep what ends a wait");
+            return false;
         }
         // In one step, so that the task never goes on without it.
         let is_woken = self.edit(task, |task| {
@@ -304,7 +312,7 @@ impl Crew {
             task.live.hold = None;
             task.push_message(Unread {
                 id: message.clone(),
-                from: CrewSpeaker::Lead,
+                from,
                 text: text.clone(),
                 has_images: false,
                 stage: Stage::Held,
@@ -320,7 +328,11 @@ impl Crew {
             .await;
         if self.edit(task, |task| task.has_transcript) == Some(true) {
             let item = TeamJobItem::Message {
-                from: TeamSpeaker::Leader,
+                from: match from {
+                    CrewSpeaker::Member => TeamSpeaker::Helper,
+                    CrewSpeaker::You => TeamSpeaker::User,
+                    CrewSpeaker::Lead => TeamSpeaker::Leader,
+                },
                 text,
                 images: Vec::new(),
                 id: Some(message),

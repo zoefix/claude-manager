@@ -24,6 +24,15 @@ fn tool(name: &str, description: &str, properties: Value, required: &[&str]) -> 
     json!({"name": name, "description": description, "inputSchema": schema})
 }
 
+/// The pilot's tools; without `has_board` (the project's board is off) there is no `board`.
+pub(super) fn definitions_for(has_board: bool) -> Value {
+    let mut tools = definitions();
+    if !has_board && let Value::Array(tools) = &mut tools {
+        tools.retain(|tool| tool["name"] != "board");
+    }
+    tools
+}
+
 pub(super) fn definitions() -> Value {
     let text = || json!({"type": "string"});
     let task = || json!({"type": "string"});
@@ -297,5 +306,14 @@ mod tests {
             task < super::super::member_schema::MAX_DEFINITION_BYTES,
             "{task} bytes"
         );
+        let off = definitions_for(false);
+        let names: Vec<&str> = off
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|tool| tool["name"].as_str().unwrap())
+            .collect();
+        assert!(!names.contains(&"board") && names.len() == NAMES.len() - 1);
+        assert_eq!(definitions_for(true), definitions);
     }
 }

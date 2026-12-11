@@ -1,8 +1,8 @@
 //! The board as the store keeps it, and as cm-proto shows it.
 
 use cm_proto::{
-    CrewPassUp, CrewPost, CrewPostFact, CrewPostKind, CrewPostStage, CrewPostTo, CrewPoster,
-    CrewPosterKind, CrewThread, CrewThreadState,
+    CrewPost, CrewPostFact, CrewPostKind, CrewPostStage, CrewPostTo, CrewPoster, CrewPosterKind,
+    CrewThread, CrewThreadState,
 };
 use cm_store::{CrewDeliveryRecord, CrewPostRecord, CrewThreadRecord};
 
@@ -84,14 +84,6 @@ pub(super) fn paths_json(paths: &[String]) -> String {
 
 pub(super) fn stage_word(stage: CrewPostStage) -> String {
     word(&stage)
-}
-
-pub(super) fn set_state(thread: &mut CrewThreadRecord, state: CrewThreadState) {
-    thread.state = word(&state);
-}
-
-pub(super) fn set_passed_up(thread: &mut CrewThreadRecord, why: Option<CrewPassUp>) {
-    thread.passed_up = why.map(|why| word(&why));
 }
 
 /// A post as the app shows it, with how far it got to each recipient.

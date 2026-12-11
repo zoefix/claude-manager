@@ -50,6 +50,14 @@ export function openerOf(thread: CrewThread): CrewPost | undefined {
   return thread.posts[0];
 }
 
+/**
+ * The question an answer in the thread would answer: the latest one someone other than the
+ * person asked. The daemon takes an answer from the person only where there is one.
+ */
+export function questionOf(thread: CrewThread): CrewPost | undefined {
+  return thread.posts.findLast((post) => post.kind === 'question' && post.by.kind !== 'you');
+}
+
 /** The latest word after the opening one, when there is any. */
 export function latestReply(thread: CrewThread): CrewPost | undefined {
   return thread.posts.length > 1 ? thread.posts.at(-1) : undefined;
@@ -80,6 +88,18 @@ export function subjectOf(post: CrewPost): string | undefined {
 /** Every path a thread's posts name, each once, the first post's first. */
 export function pathsOf(thread: CrewThread): string[] {
   return [...new Set(thread.posts.flatMap((post) => post.paths ?? []))];
+}
+
+/** The latest active first; threads that moved as much keep the order they came in. */
+export function byLatest(threads: readonly CrewThread[]): CrewThread[] {
+  return threads.toSorted((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+}
+
+/** Whether 駕駛員 wrote in it or was asked in it. */
+export function involvesLead(thread: CrewThread): boolean {
+  return thread.posts.some(
+    (post) => post.by.kind === 'lead' || (post.to ?? []).some(({ who }) => who.kind === 'lead'),
+  );
 }
 
 /** Whether the person may still act on it: answer, decide, pass on or put it away. */

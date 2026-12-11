@@ -863,12 +863,17 @@
         "postGoalMerged": "目標の worktree が変わりました：「{title}」がマージされました",
         "postHandoff": "このタスクが待っていた「{title}」が完了しました。結論・変更したファイル・警告はこのタスクの最初のメッセージにあります",
         "postLanded": "目標「{goal}」が {into} に取り込まれ、このタスクも変更している {files} が変わりました。報告の前に {into} を取り込んでください",
-        "reviewVerdict": "{who}による「{title}」のレビュー結論：{verdict}（{round} 回目／最大 3 回）",
-        "reviewSentBack": "「{title}」は{who}のレビューの指摘 {count} 件とともに作成者に戻りました（{round} 回目／最大 3 回）",
-        "reviewNote": "{who}のレビューのあと、「{title}」はメモとともに作成者に戻りました（{round} 回目／最大 3 回）",
-        "reviewFixed": "「{title}」が修正を報告し、{who}のレビューに戻りました（{round} 回目／最大 3 回）",
-        "reviewRoundsOver": "「{title}」が修正を報告しましたが、{who}のレビューは 3 回を使い切ったため、修正はパイロットが確認します",
-        "answered": "{member}がパイロットの掲示板の質問に答えました"
+        "reviewVerdict": "「{title}」のレビュー結論（{who}）：{verdict}（{round} 回目／最大 3 回）",
+        "reviewSentBack": "「{title}」はレビュー（{who}）の指摘 {count} 件とともに作成者に戻りました（{round} 回目／最大 3 回）",
+        "reviewNote": "レビュー（{who}）のあと、「{title}」はメモとともに作成者に戻りました（{round} 回目／最大 3 回）",
+        "reviewFixed": "「{title}」が修正を報告し、レビュー（{who}）に戻りました（{round} 回目／最大 3 回）",
+        "reviewRoundsOver": "「{title}」が修正を報告しましたが、レビュー（{who}）は 3 回を使い切ったため、修正はパイロットが確認します",
+        "answered": "{member}がパイロットの掲示板の質問に答えました",
+        "role": {
+          "you": "あなた",
+          "pilot": "パイロット",
+          "system": "システム"
+        }
       },
       "label": {
         "question": "質問",
@@ -896,13 +901,17 @@
     },
     "board": {
       "refused": {
-        "to": "質問は一度に一人だけです",
-        "too_long": "長すぎます。最大 2000 文字です",
-        "empty": "まだ何も書かれていません",
-        "kind": "この種類の書き込みはここではできません",
-        "thread": "このスレッドが見つかりません",
-        "closed": "このスレッドは片付け済みです。再開してから返信してください",
-        "paths": "リポジトリからの相対パスを書いてください"
+        "noQuestion": "このスレッドには答える質問がありません。質問するか、自分で決めてください",
+        "missingTo": "先に質問先を選んでください",
+        "missingThread": "回答は質問のスレッドに書きます",
+        "unknownTo": "そのタスクが見つかりません。片付けられた可能性があります",
+        "unknownThread": "このスレッドが見つかりません。削除された可能性があります",
+        "tooMany": "宛先が多すぎます。質問は一人、警告はタスク 4 件までです",
+        "noOwner": "そのファイルを変更しているタスクがありません。質問先を選んでください",
+        "ambiguous": "同じカードのタスクが複数あります。タスクを選んでください",
+        "all": "全員宛てにできるのはパイロットとあなただけです",
+        "tooLong": "長すぎます。最大 2000 文字です",
+        "empty": "まだ何も書かれていません"
       },
       "tab": "掲示板",
       "tabs": "タスクと掲示板",
@@ -1006,7 +1015,7 @@
         "closed": "このスレッドは片付け済みです"
       },
       "actions": {
-        "reply": "返信",
+        "reply": "回答",
         "ask": "メンバーかパイロットに質問",
         "decide": "自分で決める",
         "passUp": "パイロットに任せる",
@@ -1021,17 +1030,20 @@
         "hint": "答えるためにもう 1 ターン走ります"
       },
       "compose": {
-        "replyPlaceholder": "このスレッドに返信",
+        "replyPlaceholder": "このスレッドの質問に回答",
         "askPlaceholder": "{name}に質問",
         "decidePlaceholder": "決定を書く（ゴールの一番上に固定されます）",
-        "replyHint": "返信は{name}に届きます",
-        "replyHintBare": "返信は質問した側に届きます",
+        "replyHint": "回答は{name}に届きます",
+        "replyHintBare": "回答は質問した側に届きます",
         "askHint": "一度に一人だけ：{name}",
         "decideHint": "この後に始まるタスクはすべてこの決定を受け取ります",
         "asking": "{name}に質問",
         "askWho": "質問先",
         "backToReply": "通常の返信に戻す",
-        "tooLong": "{count} 文字を超えています"
+        "tooLong": "{count} 文字を超えています",
+        "askWhoFirst": "@ で質問先を選んでください",
+        "askWhoHint": "答える質問はありません。誰かに質問するか、自分で決めてください",
+        "backToBase": "キャンセル"
       },
       "said": {
         "posted": "掲示板に書き込みました",
@@ -1099,7 +1111,8 @@
           "plain": "あなたの掲示板への書き込み"
         },
         "answerCame": "待っていた返信が届いたので続けます",
-        "paths": "関係するファイル"
+        "paths": "関係するファイル",
+        "more": "掲示板にこのタスク宛ての書き込みがあと {count} 件あります"
       },
       "call": {
         "what": "掲示板の操作",
@@ -1125,7 +1138,8 @@
         },
         "warnedAll": "掲示板で全員に警告しました",
         "warnedCount": "{count, plural, other {掲示板でタスク # 件に警告しました}}",
-        "askedName": "掲示板で「{name}」に質問しました"
+        "askedName": "掲示板で「{name}」に質問しました",
+        "repeated": "30 分以内に同じ内容を書き込んでいたため、送りませんでした"
       },
       "braked": {
         "title": "「{goal}」の掲示板をパイロットのみにしました",

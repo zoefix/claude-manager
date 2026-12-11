@@ -973,6 +973,38 @@
         "files": ["apps/desktop/src/features/auth/", "src/auth/session.ts"]
       },
       "parts": []
+    },
+    {
+      "name": "board_question_person",
+      "text": "the person asks you on the board:\n<data 0123456789ab>\n帳號鎖住時的提示文案定了嗎？\n</data 0123456789ab>\nIt was for 文件 (t00005), which cannot answer now.\nNext: answer it with board (op post, kind answer, thread h00016), or settle it with a decision. To have t00005 answer it instead, send it a message.",
+      "said": {
+        "kind": "boardQuestion",
+        "member": "the person",
+        "role": "you",
+        "why": "cannot_answer",
+        "meantFor": "文件"
+      },
+      "parts": [
+        {
+          "label": "question",
+          "text": "帳號鎖住時的提示文案定了嗎？"
+        }
+      ]
+    },
+    {
+      "name": "board_post_system",
+      "text": "Claude Manager posts on the board for you:\n<data 0123456789ab>\n這串討論已經交給駕駛員。\n</data 0123456789ab>\nNext: nothing, unless it needs you; a decision on the board reaches everyone it names.",
+      "said": {
+        "kind": "boardPost",
+        "member": "Claude Manager",
+        "role": "system"
+      },
+      "parts": [
+        {
+          "label": "post",
+          "text": "這串討論已經交給駕駛員。"
+        }
+      ]
     }
   ],
   "posts": [

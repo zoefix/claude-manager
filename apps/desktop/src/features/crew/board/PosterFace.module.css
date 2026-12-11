@@ -42,9 +42,11 @@
   min-width: 0;
 }
 
+/* The sender keeps its name; a long one gives way at a width of its own, not a share of a width
+   it makes itself. */
 .end[data-from] {
   flex-shrink: 0;
-  max-width: 55%;
+  max-width: 12em;
 }
 
 .name {

@@ -10,6 +10,7 @@ import { Tooltip } from '@/ui/Tooltip';
 import conversation from '../chat/Conversation.module.css';
 import { mayMove } from '../motion/motion';
 import { LoadProblem } from '../ui/LoadProblem';
+import { OriginalToggle } from '../ui/OriginalToggle';
 import { TalkButton } from '../ui/TalkButton';
 import { isSettled, openerOf, shownState } from './boardModel';
 import { passUpWords, stateWords } from './boardWords';
@@ -17,7 +18,8 @@ import { KindMark } from './KindMark';
 import { PostCard } from './PostCard';
 import { FromTo } from './PosterFace';
 import { StatePill } from './StatePill';
-import { type ComposeMode, REPLY, ThreadComposer } from './ThreadComposer';
+import { useSystemPost } from './SystemWords';
+import { type ComposeMode, ThreadComposer } from './ThreadComposer';
 import styles from './ThreadView.module.css';
 import { useBoardActions } from './useBoardActions';
 
@@ -117,7 +119,7 @@ export function ThreadView({
   const actions = useBoardActions();
   const field = useRef<HTMLTextAreaElement>(null);
   const posts = useRef<HTMLDivElement>(null);
-  const [mode, setMode] = useState<ComposeMode>(REPLY);
+  const [mode, setMode] = useState<ComposeMode | null>(null);
   const byId = useMemo(() => new Map((tasks ?? []).map((task) => [task.id, task])), [tasks]);
   const taskOf = useCallback((task: string) => byId.get(task), [byId]);
   const askable = useMemo(
@@ -136,8 +138,14 @@ export function ThreadView({
   const opener = thread ? openerOf(thread) : undefined;
   const state = thread ? shownState(thread) : null;
   const woken = thread?.canWake ? taskOf(thread.canWake) : undefined;
+  // Claude Manager's own note opens in the person's language, its English a press away.
+  const isSystem = opener?.by.kind === 'system';
+  const system = useSystemPost(isSystem && opener ? opener.text : '');
+  const [isOriginal, setIsOriginal] = useState(false);
+  const localTitle = (isSystem && system.sentences[0]) || opener?.text || '';
+  const title = isOriginal ? (opener?.text ?? '') : localTitle;
   const label = opener
-    ? t('crew.board.thread.panel', { text: opener.text.slice(0, 80) })
+    ? t('crew.board.thread.panel', { text: localTitle.slice(0, 80) })
     : t('crew.board.tab');
 
   let body: React.ReactNode;
@@ -195,12 +203,21 @@ export function ThreadView({
             <div className={styles.who}>
               <KindMark kind={thread.kind} size="large" />
               <div className={styles.words}>
-                <h2 className={styles.title} tabIndex={-1} data-thread-title title={opener.text}>
-                  {opener.text}
+                <h2
+                  className={styles.title}
+                  tabIndex={-1}
+                  data-thread-title
+                  title={title}
+                  lang={isOriginal ? 'en' : undefined}
+                >
+                  {title}
                 </h2>
                 <p className={styles.line}>
                   <FromTo project={project} goal={goal} post={opener} />
                   {state && <StatePill state={state} label={stateWords(state, t)} />}
+                  {localTitle !== opener.text && (
+                    <OriginalToggle isOriginal={isOriginal} onChange={setIsOriginal} />
+                  )}
                 </p>
                 {thread.state === 'with_lead' && thread.passedUp && (
                   <p className={styles.why}>{passUpWords(thread.passedUp, t)}</p>
@@ -270,7 +287,7 @@ export function ThreadView({
                   key={thread.id}
                   thread={thread}
                   tasks={askable}
-                  mode={mode}
+                  chosen={mode}
                   fieldRef={field}
                   actions={actions}
                   onMode={setMode}

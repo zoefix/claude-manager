@@ -96,23 +96,20 @@ impl Crew {
     /// One more turn the board caused in the goal; the brake as it reaches the limit, told once.
     pub(super) async fn board_turn(self: &Arc<Self>, goal: &str) {
         let now = Timestamp::now();
-        let hour = {
+        // Counted and told in one step: no turn is lost, and the brake is told once.
+        let (kept, tells) = {
             let mut state = self.state();
             if !state.goals.contains_key(goal) {
                 return;
             }
             let mut hour = current(state.board.hours.get(goal).copied(), now);
             hour.turns = hour.turns.saturating_add(1);
+            let tells = hour.turns >= CREW_BOARD_TURNS_PER_HOUR && !hour.is_told;
+            hour.is_told |= tells;
             state.board.hours.insert(goal.to_owned(), hour);
-            hour
+            (hour, tells)
         };
-        let is_braked = hour.turns >= CREW_BOARD_TURNS_PER_HOUR;
-        let tells = is_braked && !hour.is_told;
-        let kept = CrewBoardHour {
-            is_told: hour.is_told || tells,
-            ..hour
-        };
-        self.state().board.hours.insert(goal.to_owned(), kept);
+        let hour = kept;
         let wanted = goal.to_owned();
         let saved = self
             .store

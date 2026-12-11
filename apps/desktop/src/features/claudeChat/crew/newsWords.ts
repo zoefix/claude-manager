@@ -2,7 +2,7 @@
 // shorter ones that go with it.
 import type { TFunction } from 'i18next';
 import { nestQuotes, spacedName, tightenPunctuation, wrapperIn } from '@/lib/quotes';
-import type { NewsFiles, NewsRest, NewsSaid } from './newsLines';
+import type { NewsFiles, NewsRest, NewsRole, NewsSaid } from './newsLines';
 
 const VERDICTS: ReadonlySet<string> = new Set(['ready', 'fix_then_merge']);
 
@@ -52,6 +52,9 @@ export function newsSentences(
       ? t(`crewTask.review.verdict.${verdict as 'ready' | 'fix_then_merge'}`)
       : verdict;
   };
+  /** A writer on the board: a member by its card, or the person, the pilot or the system. */
+  const writer = (said: { member: string; role?: NewsRole }) =>
+    said.role ? t(`crew.news.board.role.${said.role}`) : said.member;
   const othersWork = (rest: NewsRest) =>
     rest.others && rest.others.length > 0
       ? [t('crew.news.othersWork', { cards: listed(rest.others) })]
@@ -176,7 +179,7 @@ export function newsSentences(
       case 'boardQuestion': {
         const meant = said.meantFor ?? t('crew.news.board.owner');
         return [
-          t('crew.news.board.question', named({ member: said.member })),
+          t('crew.news.board.question', named({ member: writer(said) })),
           ...(said.why === 'named'
             ? []
             : [t(`crew.news.board.why.${said.why}`, named({ member: meant }))]),
@@ -184,11 +187,11 @@ export function newsSentences(
       }
       case 'boardPost':
         return [
-          t('crew.news.board.post', named({ member: said.member })),
+          t('crew.news.board.post', named({ member: writer(said) })),
           ...(said.left ? [t('crew.news.board.left', { count: said.left })] : []),
         ];
       case 'boardAnswered':
-        return [t('crew.news.board.answered', named({ member: said.member }))];
+        return [t('crew.news.board.answered', named({ member: writer(said) }))];
       case 'boardSettled':
         return [t('crew.news.board.settled', { names: listed(said.names), count: said.count })];
       case 'boardBraked':

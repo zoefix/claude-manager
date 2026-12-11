@@ -65,6 +65,37 @@ it('shows a teammate’s words from the board as whose they are, never as the pe
 it('shows the answer a member was woken with as its teammate’s, with Claude Manager’s word', async () => {
   const { container } = renderWithProviders(
     <MessageRow
+      id="m4"
+      name="後端"
+      project="p1"
+      message={{
+        kind: 'message',
+        from: 'helper',
+        text: [
+          "[Crew board] Claude Manager brings you posts from the goal's board. Each post runs from its <<<post ID …>>> line to the <<<end ID>>> line with that very ID.",
+          '',
+          'The answer you waited for came, in board thread h1abc: go on with your task.',
+          '',
+          '<<<post p2b3c4d5e6f7-123456789abc kind=decision from="the person" thread=h1abc>>>',
+          '用 403。',
+          '<<<end p2b3c4d5e6f7-123456789abc>>>',
+        ].join('\n'),
+        images: [],
+        delivery: null,
+      }}
+    />,
+  );
+  expect(await screen.findByRole('region', { name: '你在討論板決定了' })).toBeInTheDocument();
+  expect(screen.getAllByRole('region')).toHaveLength(1);
+  expect(screen.getByText('用 403。')).toBeInTheDocument();
+  expect(container).toHaveTextContent('Claude Manager它等的回覆到了，接著做');
+  expect(container).not.toHaveTextContent('go on with your task');
+  expect(container.querySelector('[data-from]')).toBeNull();
+});
+
+it('shows the answer a member was woken with in an earlier version’s words the same way', async () => {
+  const { container } = renderWithProviders(
+    <MessageRow
       id="m3"
       name="後端"
       project="p1"

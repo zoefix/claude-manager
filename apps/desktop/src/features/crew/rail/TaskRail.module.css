@@ -15,6 +15,15 @@
   display: contents;
 }
 
+/* What the shown tab of the column's title shows: everything under the head. */
+.panel {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
 .head {
   display: flex;
   flex: none;

@@ -139,7 +139,7 @@ impl Crew {
         answered.sort_by_key(|answer| Reverse(answer.at));
         // A project with its own queue lands nothing here.
         let landing = view.landing.filter(|_| !self.goal_hands_in(goal));
-        let mut threads = self.passed_threads(goal).await;
+        let mut threads = self.passed_threads(goal);
         threads.reverse();
         let decisions = self.board_decisions(goal);
         let page = CrewHandover {

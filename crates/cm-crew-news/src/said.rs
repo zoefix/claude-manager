@@ -143,6 +143,8 @@ pub enum Said {
     /// A board question that is the pilot's to answer; its words are the first part.
     BoardQuestion {
         member: String,
+        /// The asker is not a member but the person, the pilot or Claude Manager.
+        role: Option<Role>,
         why: PassUp,
         /// The task it was meant for, when another one was.
         meant_for: Option<String>,
@@ -150,6 +152,7 @@ pub enum Said {
     /// A member's board post that reached the pilot only; its words are the first part.
     BoardPost {
         member: String,
+        role: Option<Role>,
         /// Owners of its paths beyond those a post may reach, who were not told.
         left: Option<u32>,
     },
@@ -168,6 +171,7 @@ pub enum Said {
     /// A member answered the pilot's board question; its words are the first part.
     BoardAnswered {
         member: String,
+        role: Option<Role>,
     },
     /// Merging a task changed files that `count` open tasks change too; each was told.
     BoardMerged {
@@ -251,6 +255,27 @@ pub enum Said {
 pub struct Files {
     pub names: Vec<String>,
     pub more: u32,
+}
+
+/// Who wrote on the board when it was no member: the daemon names them by these words
+/// (`the person`, `the pilot`, `Claude Manager`), which whoever shows it words as a role.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Role {
+    You,
+    Pilot,
+    System,
+}
+
+impl Role {
+    /// The role a name of the daemon's stands for, when it is one.
+    pub fn of(name: &str) -> Option<Self> {
+        match name {
+            "the person" => Some(Self::You),
+            "the pilot" => Some(Self::Pilot),
+            "Claude Manager" => Some(Self::System),
+            _ => None,
+        }
+    }
 }
 
 /// Why a board question is the pilot's.

@@ -4,7 +4,7 @@ import { Button } from 'react-aria-components';
 import { useTranslation } from 'react-i18next';
 import { spacedName, tightenPunctuation } from '@/lib/quotes';
 import { useCrewNav } from '../useCrewNav';
-import type { PeerPost } from './digest';
+import type { Digest, PeerPost } from './digest';
 import { KindMark } from './KindMark';
 import styles from './PeerCard.module.css';
 import { setPanelTab } from './panelTab';
@@ -68,20 +68,18 @@ function PeerPostCard({
 /**
  * A teammate's words in a member's conversation: a card that says whose they are and how they
  * came, on the member's own side, never the person's bubble. It leads to the thread, or to the
- * board when the thread is not known. The answer a waiting member was woken with ends with
- * Claude Manager's word that it goes on.
+ * board when the thread is not known. Claude Manager's own words follow in small type: that the
+ * answer a waiting member was woken with came, and how many more posts wait on the board.
  */
 export function PeerCard({
   id,
   project,
-  posts,
-  isAnswerCame = false,
+  digest: { posts, isAnswerCame, more },
 }: {
   /** The row's id in the transcript. */
   id: string;
   project: string;
-  posts: readonly PeerPost[];
-  isAnswerCame?: boolean;
+  digest: Digest;
 }) {
   const { t } = useTranslation();
   const go = useCrewNav();
@@ -102,6 +100,7 @@ export function PeerCard({
           {t('crew.board.peer.answerCame')}
         </p>
       )}
+      {more > 0 && <p className={styles.note}>{t('crew.board.peer.more', { count: more })}</p>}
     </div>
   );
 }

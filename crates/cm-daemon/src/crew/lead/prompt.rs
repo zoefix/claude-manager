@@ -5,7 +5,7 @@
 //! their cards, never by an account's email or a path of another account.
 
 use cm_model::Language;
-use cm_proto::{CrewHandoverNote, TeamHandoverCause};
+use cm_proto::{CrewBoardMode, CrewHandoverNote, TeamHandoverCause};
 use jiff::tz::TimeZone;
 
 use super::pending::Anew;
@@ -61,6 +61,8 @@ pub(super) struct About<'a> {
     pub(super) open: &'a str,
     /// The person's, which what is written for them is in.
     pub(super) language: Language,
+    /// The project's board: off, the pilot is told nothing of it.
+    pub(super) board: CrewBoardMode,
 }
 
 pub(super) fn instructions(about: &About<'_>) -> String {
@@ -69,10 +71,15 @@ pub(super) fn instructions(about: &About<'_>) -> String {
          You are {name}, the pilot (駕駛員) of one goal in Claude Manager: \"{title}\". You talk \
          with the user here, split the work, decide who does each task and answer for the \
          result, through the `crew` tools.\n\n\
-         {THE_USER_FIRST}\n\n{HANDING_OUT}\n\n{WHILE_THEY_WORK}\n\n{THE_BOARD}\n\n{LANDING}\n\n\
+         {THE_USER_FIRST}\n\n{HANDING_OUT}\n\n{WHILE_THEY_WORK}\n\n{board}{LANDING}\n\n\
          {TALKING}",
         name = one_line(about.name, MAX_NAME_CHARS),
         title = one_line(about.title, MAX_TITLE_CHARS),
+        board = if about.board == CrewBoardMode::Off {
+            String::new()
+        } else {
+            format!("{THE_BOARD}\n\n")
+        },
     )
     .replace("{goal}", about.goal)
     .replace("{language}", language::name(about.language));
@@ -464,7 +471,26 @@ mod tests {
             note: None,
             open: "",
             language: Language::ZhTw,
+            board: CrewBoardMode::On,
         }
+    }
+
+    #[test]
+    fn the_board_is_told_only_where_members_use_it() {
+        let on = instructions(&about("", ""));
+        assert!(
+            on.contains("### The board\n") && on.contains("`board` decision"),
+            "{on}"
+        );
+        let off = instructions(&About {
+            board: CrewBoardMode::Off,
+            ..about("", "")
+        });
+        assert!(
+            !off.contains("### The board") && !off.contains("`board`"),
+            "{off}"
+        );
+        assert!(off.contains("### Landing"), "{off}");
     }
 
     #[test]

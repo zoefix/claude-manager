@@ -291,7 +291,10 @@ impl Lead<'_> {
                     let task = self.crew.task_view(id).await?;
                     let mut row = answers::row(&task);
                     let mut warnings = self.crew.start_warnings(id);
-                    warnings.extend(answers::scope_warning(&task).map(str::to_owned));
+                    // Owners are found by scope only where members post to each other.
+                    if self.crew.goal_board(self.goal) == cm_proto::CrewBoardMode::On {
+                        warnings.extend(answers::scope_warning(&task).map(str::to_owned));
+                    }
                     if !warnings.is_empty() {
                         row["warnings"] = json!(warnings);
                     }

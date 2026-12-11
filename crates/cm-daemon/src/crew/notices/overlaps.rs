@@ -1,11 +1,12 @@
 //! Tasks of a goal that change the same files (〈系統主動提醒〉 2): what `start` declared, what
 //! they claimed on the board, what they changed. Both hear it once per pair, ever, and 駕駛員
 //! gets a line; who does what stays 駕駛員's, so nothing opens a talk between them. Reviews do
-//! not count, nor the variants of one work or a fork and its origin.
+//! not count, nor the variants of one work or a fork and its origin. A task of an account an
+//! organization monitors is not told by itself; the other side and 駕駛員 still are.
 
 use std::collections::BTreeSet;
 
-use cm_proto::{CrewBoardFact, CrewTaskState};
+use cm_proto::{CrewBoardFact, CrewTaskState, TeamMemberRef};
 
 use super::{POSTING, fact, words};
 use crate::crew::Crew;
@@ -13,6 +14,27 @@ use crate::crew::board::Task;
 use crate::crew::scope::overlaps::is_one_work;
 use crate::crew::scope::paths::is_within;
 use crate::crew::threads::SystemPost;
+
+/// A task as the state holds it, for its side of a pair.
+struct Found {
+    id: String,
+    seq: i64,
+    title: String,
+    declared: Vec<String>,
+    worker: TeamMemberRef,
+}
+
+impl Found {
+    fn of(task: &Task) -> Self {
+        Self {
+            id: task.id.clone(),
+            seq: task.seq,
+            title: task.title.clone(),
+            declared: task.scope.clone(),
+            worker: task.worker.clone(),
+        }
+    }
+}
 
 /// A task of the pair as the notice names it.
 struct Side {
@@ -23,6 +45,8 @@ struct Side {
     scope: Vec<String>,
     /// That, and what it changed.
     covers: BTreeSet<String>,
+    /// Its account is monitored by an organization: nothing reaches it by itself.
+    is_monitored: bool,
 }
 
 /// What both cover: where a path of one lies in a path of the other, the deeper one, then the
@@ -70,7 +94,7 @@ impl Crew {
                 .get(id)
                 .filter(|task| is_counted(task))
                 .map(|task| {
-                    let others: Vec<(String, i64, String, Vec<String>)> = state
+                    let others: Vec<Found> = state
                         .tasks
                         .values()
                         .filter(|other| {
@@ -79,40 +103,33 @@ impl Crew {
                                 && is_counted(other)
                                 && !is_one_work(task, other)
                         })
-                        .map(|other| {
-                            (
-                                other.id.clone(),
-                                other.seq,
-                                other.title.clone(),
-                                other.scope.clone(),
-                            )
-                        })
+                        .map(Found::of)
                         .collect();
-                    let me = (
-                        task.id.clone(),
-                        task.seq,
-                        task.title.clone(),
-                        task.scope.clone(),
-                    );
-                    (task.goal.clone(), task.project.clone(), me, others)
+                    (
+                        task.goal.clone(),
+                        task.project.clone(),
+                        Found::of(task),
+                        others,
+                    )
                 })
         };
         let Some((goal, project, me, mut others)) = found else {
             return Vec::new();
         };
-        others.sort_by_key(|(_, seq, ..)| *seq);
+        others.sort_by_key(|other| other.seq);
         if others.is_empty() || self.is_board_off(&project) {
             return Vec::new();
         }
         let ignored = self.ignored_in(&project);
         let ids: Vec<String> = std::iter::once(&me)
             .chain(&others)
-            .map(|(id, ..)| id.clone())
+            .map(|found| found.id.clone())
             .collect();
         let mut kept = self.kept_paths(ids).await;
-        let mut side = |(id, seq, title, declared): (String, i64, String, Vec<String>)| {
-            let paths = kept.remove(&id).unwrap_or_default();
-            let scope: Vec<String> = declared
+        let mut side = |found: Found| {
+            let paths = kept.remove(&found.id).unwrap_or_default();
+            let scope: Vec<String> = found
+                .declared
                 .into_iter()
                 .chain(paths.claimed)
                 .collect::<BTreeSet<String>>()
@@ -122,9 +139,10 @@ impl Crew {
             let covers = scope.iter().cloned().chain(paths.changed);
             Side {
                 covers: ignored.counted(covers),
-                id,
-                seq,
-                title,
+                is_monitored: self.is_monitored(&found.worker),
+                id: found.id,
+                seq: found.seq,
+                title: found.title,
                 scope,
             }
         };
@@ -145,7 +163,7 @@ fn is_counted(task: &Task) -> bool {
     task.state != CrewTaskState::Closed && task.review.is_none()
 }
 
-/// The notice of a pair: to both, the older first.
+/// The notice of a pair: to both, the older first, but a side of a monitored account.
 fn pair(goal: &str, one: &Side, other: &Side, paths: Vec<String>) -> SystemPost {
     let (older, newer) = if (one.seq, &one.id) <= (other.seq, &other.id) {
         (one, other)
@@ -158,7 +176,11 @@ fn pair(goal: &str, one: &Side, other: &Side, paths: Vec<String>) -> SystemPost 
     );
     SystemPost {
         goal: goal.to_owned(),
-        to: vec![older.id.clone(), newer.id.clone()],
+        to: [older, newer]
+            .iter()
+            .filter(|side| !side.is_monitored)
+            .map(|side| side.id.clone())
+            .collect(),
         text: words::overlap(
             (&first, &older.id, &older.scope),
             (&second, &newer.id, &newer.scope),
