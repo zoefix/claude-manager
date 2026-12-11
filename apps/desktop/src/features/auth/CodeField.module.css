@@ -90,7 +90,7 @@
 }
 
 /* Like a text field's insertion point, gone while the window is not in front; back blinking. */
-:root[data-unseen] .caret {
+:root[data-inactive] .caret {
   visibility: hidden;
   animation: none;
 }

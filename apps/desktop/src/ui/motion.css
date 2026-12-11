@@ -9,10 +9,11 @@
  * --motion-scale, which reduced motion sets to 0: what is left is a short fade.
  * Entrances fill backwards only, so nothing keeps a transform once it has arrived.
  *
- * Endless motion (spinners, breathing, sweeps) waits while the window is hidden or behind other
- * windows, where every frame of this see-through window would still be composited again:
- * `data-unseen` on the root (lib/pageVisibility) turns --endless-play to paused. The two endless
- * tokens carry it; an endless animation of a component's own adds
+ * Endless motion (spinners, breathing, sweeps) waits while the window is minimized or hidden,
+ * where every frame of this see-through window would still be composited again for nobody:
+ * `data-unseen` on the root (lib/pageVisibility) turns --endless-play to paused. A window that is
+ * only behind another app keeps moving, so work never looks stuck to whoever watches it from the
+ * side. The two endless tokens carry it; an endless animation of a component's own adds
  * `animation-play-state: var(--endless-play)` after its `animation`.
  */
 :root {

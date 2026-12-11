@@ -45,7 +45,7 @@ function Count({
 /**
  * This computer, along the top of 陣容: its memory with the part kept for the person marked, how
  * busy its processors are, the agents running here and the tasks waiting for memory. Asked every
- * 2 seconds while it is on screen and its window is in front; never otherwise.
+ * 2 seconds while it is on screen and its window can be seen; never otherwise.
  */
 export function HostCard() {
   const { t } = useTranslation();

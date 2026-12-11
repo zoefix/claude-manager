@@ -1,7 +1,7 @@
 // Motion that runs forever (spinners, sweeps, breathing labels) costs a frame every refresh, and
 // every frame of this see-through window is composited again by the system. Such an element is
-// marked `data-still` while nobody can see it, scrolled away or in a window that is hidden or
-// behind another, and its stylesheet pauses it there.
+// marked `data-still` while nobody can see it, scrolled away or in a window that is minimized or
+// hidden, and its stylesheet pauses it there. A window behind another app is still watched.
 import { isPageUnseen, subscribePageSight } from '@/lib/pageVisibility';
 
 export const STILL = 'data-still';

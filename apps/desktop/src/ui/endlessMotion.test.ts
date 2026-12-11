@@ -8,7 +8,8 @@ const sheets = import.meta.glob<string>('../**/*.css', {
 });
 
 const PLAY = 'var(--endless-play)';
-const UNSEEN_ROOT = ':root[data-unseen] ';
+/** Root marks under which a rule may stop an endless animation: inactive covers unseen too. */
+const STOPPING_ROOTS = [':root[data-unseen] ', ':root[data-inactive] '];
 
 /** Every innermost rule of a stylesheet: its selector and declarations, comments left out. */
 function rules(css: string) {
@@ -27,9 +28,12 @@ function restless(css: string): string[] {
   const all = rules(css);
   const goneWhenUnseen = new Set(
     all
-      .filter(({ selector }) => selector.startsWith(UNSEEN_ROOT))
       .filter(({ declarations }) => declarations.includes('animation: none'))
-      .map(({ selector }) => selector.slice(UNSEEN_ROOT.length)),
+      .flatMap(({ selector }) =>
+        STOPPING_ROOTS.filter((root) => selector.startsWith(root)).map((root) =>
+          selector.slice(root.length),
+        ),
+      ),
   );
   const found: string[] = [];
   for (const { selector, declarations } of all) {
