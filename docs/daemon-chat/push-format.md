@@ -163,3 +163,71 @@ if let Some(message) = message { post(message.collapse_id.clone(), message.seal(
 ```
 
 舊讀法看到的是：`Other(5)`、標題 `Work`、內文 `5-hour limit reached`。
+
+## 即時動態（`cm_remote::live`）
+
+2026-12-10 起，電腦替每支配對的 iPhone 封一份「這台電腦現在在做什麼」的摘要，經 `POST /v1/live` 交給伺服器，伺服器組成即時動態（靈動島、鎖定畫面）的推播，只在手機的 widget 擴充程式裡解開。完整規格（伺服器的狀態機、手機的畫面、相容）在手機倉庫的 `docs/live-activity.md`；這裡是兩端共用的位元組。程式在 `crates/cm-remote/src/live/`：`kdf.rs`（HMAC-SHA256 與 HKDF-SHA256，用 `sha2` 寫成，不加相依）、`seal.rs`（`LiveKey`）、`summary.rs`（`LiveSummary` 等型別）、`fit.rs`（放得下）、`tests.rs`。
+
+### 金鑰
+
+- `push` ＝這支手機對這台電腦的推播金鑰（32 位元組；電腦用 `PushKeys::current()`，手機取鑰匙圈 `push-key/<電腦 id>` 的 current，有 previous 時也算一把）。
+- `live_key = HKDF-SHA256(IKM = push, salt = 空, info = "cm-remote live key v1", L = 32)`
+- `key_id  = HKDF-SHA256(IKM = push, salt = 空, info = "cm-remote live key id v1", L = 4)`
+- 空 salt 等於 32 個 0（RFC 5869）。推播金鑰輪替後電腦立刻以新金鑰重封重送；手機以 `key_id` 在 current／previous 兩把裡挑。
+
+### 位元組
+
+```
+格 = base64url_不補等號( header[6] ‖ nonce[12] ‖ ChaCha20-Poly1305（IETF）密文 ‖ tag[16] )
+header = 0x01（版本） ‖ 0x01（種類：電腦摘要） ‖ key_id[4]
+AAD    = "cm-remote live v1"（17 位元組） ‖ 0x00 ‖ header[6] ‖ 電腦 id 的 16 個原始位元組（共 40 位元組）
+明文   = UTF-8 JSON（下表），尾端補 0x20 到 64 的倍數，最多 1,024
+```
+
+- nonce 每次隨機（`getrandom`）。封好最多 1,058 位元組＝1,411 字元（`MAX_LIVE_STATE_LEN`），最少 98 位元組＝131 字元（`MIN_LIVE_STATE_LEN`）；長度只露出 64 位元組的區塊數。
+- 開啟（`LiveKey::open`）：版本或種類不是 1 → `FormatError`；`key_id` 不符 → `Error::LiveKeyMismatch`；AEAD 失敗（壞掉、被搬到別台電腦的格、header 被改）→ `Error::PushRejected`。只把這一格當讀不到。
+- `LiveKey::seal` 不裁切：超過 1,024 位元組回 `Error::TooLong`，先呼叫 `LiveSummary::fit`。
+
+### 明文
+
+鍵名短、省略＝沒有。「細節」只在那支手機的通知偏好 `isDetailed` 開著時才帶。文字一律先經 `fit_text`（去控制與雙向字元、空白合一、截斷加「…」），只有 `y.q` 截斷時不加記號、標 `qc`，記號由手機加。
+
+| 鍵 | 內容 | 細節 | 上限 |
+|---|---|---|---|
+| `v` | 1 | | |
+| `t` | 電腦封的時間（Unix 秒） | | |
+| `n` | 電腦名稱 | | 48 B |
+| `p` | `run`／`done`／`asleep`／`off` | | |
+| `i` | 項目，最多 3 項：需要你的在前，其次協作目標，再依 `a` 新到舊 | | |
+| `o` | 在工作但沒放進 `i` 的項目數 | | |
+| `d` | 這一段工作裡做完或停下的項目數 | | |
+| `f` | 最後一個做完的項目標題 | ✓ | 60 B |
+| `y` | 最上面那件需要你的事 | | |
+
+項目（`i[]`）：`k`（`goal`／`chat`）、`s`（`work`／`you`，需要你滿 5 秒才是 `you`）、`h` 標題（✓，60 B）、`w` 對話的帳號名稱（✓，24 B）、`a` 開始的時間（Unix 秒）、`g` 目標的 `[needsYou, working, waiting, forLead, closed]`、`x` 目前這一步 `{k, t?, m?}`（`k`：`reply`、`lead`、`starting`、`thinking`、`command`、`tool`、`retrying`；`t` 指令、工具或最後一行 ✓ 80 B；`m` 成員 ✓ 24 B）、`r` 點了去哪（`c/<帳號 uuid>/<對話 uuid>` 或 `g/<專案>/<目標>`，只在 `i[0]` 與 `you` 的項目，80 B）。
+
+需要（`y`）：`i`（屬於 `i` 的第幾項）、`k`（`approval`／`question`／`plan`／`terminal`／`crew`）、`c`（協作需要代碼，同上表 0xA4）、`w` 成員（✓，24 B）、`tl` 工具（✓，64 B）、`q` 指令或第一個問題（協作取問題或一行；✓，200 B）、`qc`（`q` 被截斷）、`qn` 問題數、`act`（位元：1 允許、2 拒絕）、`ans`（`act ≠ 0` 才有：`{a: 帳號 uuid, c: 對話 uuid, k: 卡片 id, ct: collapse tag, s: SeenDigest（只在有允許時）}`）。`y` 的內容與按鈕只取自電腦推給這支手機的那則卡片或協作通知：沒推過就只有 `i`、`k`（與 `c`），沒有按鈕；允許另外要 `q` 完整（沒有 `qc`）、手機顯示細節、卡片現在的模式下這支手機可以允許。`plan`、`question`、`terminal`、`crew` 沒有按鈕。
+
+**放不下 1,024 時依序拿掉**（每步之後重量）：`i[1..]` 的 `x.t`、`x.m`、`w` → `i` 的最後一項（不是 `y` 指的那項，計入 `o`）→ `f` → `y.q`、`y.tl`（`act` 只留拒絕）→ `i[0].h`。只有標題滿是要跳脫的字（引號、反斜線）時才用得到的後備步驟：`i[0]` 的 `x.t`、`w`、`x.m`，`y.w`，`i[0].r`，名稱縮到 16 位元組。每個欄位都到上限時放得下（`every_field_at_its_limit_still_fits`）。
+
+### 測試向量
+
+`live::tests::the_test_vector_seals_byte_for_byte_and_opens` 釘住（手機與伺服器的實作也各自釘住同一組）：
+
+```
+push key   000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f
+computer   a0a1a2a3a4a5a6a7a8a9aaabacadaeaf
+live_key   c7f9b230e60dade66af42b2be1dfe9963741613625472c89763b9bf2acf0287d
+key_id     8cad2017
+header     01018cad2017
+AAD        636d2d72656d6f7465206c6976652076310001018cad2017a0a1a2a3a4a5a6a7a8a9aaabacadaeaf
+nonce      404142434445464748494a4b
+JSON（185 位元組，補 7 個空白到 192）
+{"v":1,"t":1765400000,"n":"MacBook Pro","p":"run","i":[{"k":"goal","s":"work","h":"整理推播設定","a":1765399000,"g":[0,2,1,0,3],"x":{"k":"command","t":"cargo test"}}],"o":0,"d":0}
+tag        7037f773e1c8730d9e0fad9cefedc476
+封好 226 位元組，SHA-256 716976cc634254084b83f5b96208cfdad0c554b06f50bb3d124b4a278f4fd860
+格（302 字元）
+AQGMrSAXQEFCQ0RFRkdISUpL2Nag0mkuqUvfN9yaGeQStIwrrD8DNbf_t9fkL2RUrJnnY1mvXGqJcZhEN4GhGVpg_9J4CbHrFhkeKtY6-9kglx4vpgblMmaTEIdJdu3lqF19m78oOcDFZ6hBHqp5zMRWO25UNGdxLQr-6NhYZaZg2F9XF8CWtkj0qQ67zyaz-qmY_xIdfGSYPvydwMcDwzKhOUyPAuEPAhe8FVbwe7Sd_dY4aPw1LiKrtvnSkZmP33bWKNKnLAu0mB69n-Mwvr7vcDf3c-HIcw2eD62c7-3Edg
+```
+
+反例同樣釘住：AAD 的電腦 id 改一個位元組開不了；另一把推播金鑰得到 `LiveKeyMismatch`；改 header 的版本、種類或 key id 都開不了。HMAC 與 HKDF 另以 RFC 4231 案例 1、2、6 與 RFC 5869 案例 1 驗證。

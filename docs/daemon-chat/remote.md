@@ -12,6 +12,7 @@
 | `remote/{pairing.rs, store.rs, limits.rs, audit.rs}` | 登入碼、offer、等待允許的請求、確認碼；祕密與資料庫的讀寫與作廢；頻率上限；操作紀錄 |
 | `remote/api/`（`session.rs`、`deferred.rs`、`events.rs`、`work.rs`、`gate.rs`、`command.rs`、`reads.rs`、`shown/`、`text.rs`、`chats.rs`、`machine.rs`、`options.rs`、`notes.rs`、`errors.rs`、`kept.rs`、`resumable.rs`、`watch_feed.rs`） | 遠端方法：`cm_remote` 的 `Dispatcher` 讀請求、做第一層把關後呼叫 `Session`；要等的工作交給工作任務，答案回到 session 再送出；第二層把關（`gate.rs`，指令在 `command.rs`）、讀取（`reads.rs`）與手機看得到什麼的第二道把關（`shown/`）、`@` 去活化、錯誤轉換、稽核；帶 `key` 的請求重送回第一次的回答（`kept.rs`）；手機開著的對話接不接得下去變了就補說（`resumable.rs`、`watch_feed.rs`） |
 | `remote/push/{policy.rs, pace.rs, allow.rs, words.rs, collapse.rs, send.rs}`、`actor/push.rs` | 何時推、節流、「允許」的條件、fallback 文字、collapse tag、`POST /v1/push`；推播金鑰輪替在 `actor/push_keys.rs` |
+| `remote/live/{mod.rs, inputs.rs, stretch.rs, build.rs, cards.rs, pace.rs, send.rs}`、`actor/live.rs` | iPhone 的即時動態（〈通知〉的「鎖定畫面的即時動態」）：什麼在工作、一段工作的計數、每支手機的摘要、它收到的卡片通知、何時送、`POST /v1/live`；封法在 `cm_remote::live`（`push-format.md`〈即時動態〉） |
 | `remote/{awake.rs, handlers.rs}` | 何時不讓電腦睡著；給 App 的 `remote.*` |
 | `remote/accounts/`（`daemon.rs`、`summary.rs`、`quota.rs`、`alerts.rs`、`stop.rs`、`fake.rs`）、`remote/api/accounts.rs`、`actor/quota.rs`、`push/quota_words.rs` | 帳號總覽：每個帳號的額度、狀態、工作、席位、代理；停止帳號；額度用完與恢復的判斷、記錄與推播（〈帳號總覽〉） |
 | `remote/crew/`（`mod.rs` 的 `Crews`、`daemon.rs`、`choices.rs`、`view/`）、`remote/api/crew/`（`read.rs`、`act.rs`、`feed.rs`、`fit.rs`、`errors.rs`）、`push/crew*.rs`、`actor/crew.rs` | 協作：手機讀到的樣子（逐欄重做）、方法、兩種串流、裁到放得下、拒絕的原因；協作的通知（〈協作〉）。動作走 `crew/person.rs`，和 App 同一段 |
@@ -197,7 +198,12 @@
 - **collapse id**：每段對話一個，`base64url(HMAC-SHA256(collapseSalt, computerId‖conversation))` 的前 22 字：伺服器、Apple、Google 看不到對話 id，推播金鑰輪替後也不變；新的取代舊的，收回用同一個。帳號層級的（開機失敗）以帳號 id 算。
 - **送出**：`POST /v1/push`（`Auth::authed_detailed`）。`push_not_registered` → `push_state = unregistered`，等手機下次連上送 `push.setPrefs`（每次連上都送）才恢復；`push_unavailable`／`push_failed` 不重試，只計數。記下每個 collapse id 推給了哪些手機，收回只送它們。自己的上限低於伺服器：同一段對話每支手機 30 秒內最多一則（期間的變化併成最後一則）、每支手機每天 300 則、整台電腦每分鐘 50 則。
 - **金鑰輪替**：連線建立後，`offered` 還在就照原樣再送；否則 `current` 超過 30 天就 `offer()`。先把含 `offered` 的 `PushKeys` 寫進祕密儲存，成功才送出；收到 `PushKeyAccepted` 時在複本上 `confirm`，寫入成功才換掉使用中的：否則重啟後會用舊金鑰封，而手機開過新金鑰的推播就丟掉了舊的。
-- **鎖定畫面的即時動態**：iOS 以推播更新的即時動態由系統直接畫，App 解不了密。第一版 daemon 什麼都不送（app-model 也不含）；選項見待決定 1。
+- **鎖定畫面的即時動態**（2026-12-10，端對端加密；完整規格在手機倉庫的 `docs/live-activity.md`）：電腦替每支配對的 iPhone（有「看」）各封一份這台電腦的摘要（`cm_remote::live`，金鑰從那支手機的推播金鑰以 HKDF 推導，位元組見 `push-format.md`〈即時動態〉），以 `POST /v1/live` 一次交給伺服器；伺服器只存、只轉，組成 `liveactivity` 推播，內容只在手機的 widget 裡解開。
+  - **什麼算在工作**（`remote/live/inputs.rs`）：清單裡不是無頭、不是子對話的對話，回覆中或需要你（`policy::needs`）；人在電腦前看著的不算，除非它需要你（`AtDesk`，同「完成」通知）。協作目標：沒封存，`Starting`、駕駛員正在一輪中（`Running` 只表示駕駛員的程式開著，最後一輪後最多 30 分鐘才收掉，不算工作）、有任務在工作或需要你（`counts.needsYou`、`need_of`、`menuSince`）。需要你滿 5 秒才是 `you`。只有放進摘要的前 3 項才讀對話的現況（回合開始時間、最後一行、等著的卡片與模式）與目標的工作中任務。
+  - **每支手機的摘要**（`build.rs`）：照手機的語言與「顯示細節」；細節（標題、帳號、指令、成員、最後做完的標題）只給要細節的手機。需要你的那一項只說、只給「這支手機收到的那則卡片或協作通知」說過、給過的（`cards.rs` 的 `LiveCards`，推播送出時記、收回或送不出時清）；允許另外要指令完整（200 位元組內）、手機顯示細節、卡片現在的模式下這支手機可以允許。回答帶那則通知的 `SeenDigest`，和從通知回答一樣被檢查。
+  - **何時送**（`pace.rs`）：內容變了最快在上次送出 15 秒後送，期間的變化併成一份；開始工作、需要你滿 5 秒（再等 1 秒讓同一刻的卡片通知先記下）、手機的語言或細節偏好變了、推播金鑰換了、新配對的手機都立刻送；工作期間每 10 分鐘重封重送；最後一項消失後 20 秒內照舊（佇列的下一則、駕駛員的下一輪常在這之間開始），之後送一次 `p: done`、`active: false` 就停。要睡了在既有的 1 秒內盡力送 `p: asleep`；關手機遙控在斷線前盡力送 `p: off`；登出不送（伺服器自己清）。手機被移除送 `state: null`，之後不再送它。看什麼在工作最多每秒一次。
+  - **伺服器的回答**：404（舊伺服器）6 小時內不送；503 照 `retryAfter`（沒給時 1 小時）；429 照 `retryAfter`；409 `computer_id_taken` 10 分鐘內不送；其他只計數。日誌只記結果碼、手機數與位元組數，不記格、名稱、文字。
+  - 不加遷移、不改 `remote_phones`、不改 `push.setPrefs`：即時動態的開關只在手機與伺服器之間，電腦對每支 iPhone 都送，伺服器丟掉沒開的。測試：`remote/live/`（暫停時鐘）、`tests/remote_chats/live_activity.rs`（含外洩測試）、`tests/remote_crew/live_activity.rs`。
 
 ## 設定 › 手機與選單列
 
@@ -273,7 +279,7 @@
 3. **QR 內容**：伺服器要 QR 帶伺服器網址、登入碼、電腦的裝置 id、公鑰與一次性祕密，`PairingOffer::encode` 只有後兩者而且長度固定。cm-remote 要加 `PairingInvite`（新前綴的欄位格式，手機核心用同一份解析）與確認碼函式。
 4. **推播**：`PhoneHello` 沒有語言，daemon 靠 `push.setPrefs`；伺服器的 `collapseId` 只收 `[A-Za-z0-9._-]`，cm-remote 的 `Text::Token` 允許所有可列印 ASCII，應收窄成同一組；`Text::Free` 的標題與內文沒擋控制字元，daemon 先清，cm-remote 也該擋。
 5. **睡眠中、沒開手機遙控**：app-model 有 `asleep`、`remoteOff`，presence 只有在不在線；第一版靠電腦斷線前在加密通道說的最後一句，當時沒連著的手機只看得到離線。要讓它們也知道，伺服器可加一個裝置自設、斷線後保留的狀態位元組（選配）。
-6. **即時動態**：伺服器只有 `alert`／`dismiss`；待決定 1 選 B 時要加 `liveactivity` 推送與另一個 token。
+6. **即時動態**（2026-12-10 已解決）：伺服器加了 `POST /v1/live` 與 `liveactivity` 推送，內容端對端加密，不必選 B 的「沒有內容」（〈通知〉的「鎖定畫面的即時動態」）。
 7. **大附圖**：`protocol.md` 的 `AddChatImage` 一次帶 base64 的 8 MiB 圖，超過 cm-remote 一則 8 MiB 的上限，也違反分頁；改成〈遠端方法〉的分段上傳。
 8. **手機說不出終端機在等什麼**（2026-11-22）：`ChatNeed::Terminal` 只有 `reason`，手機說得出「要到電腦的終端機核准」，說不出是哪個工具、哪個指令；引擎其實知道進行中的那個呼叫。要讓手機說得出，`cm-chat-proto` 的 `Terminal` 可加可省略的 `tool`、`subject`（同 `Approval`，照手機的遮蔽規則截短）。另外 Claude Code 在外掛 `hello` 之前停在自己的對話框時，引擎目前沒有任何需要可報；要報就得讓引擎在等 `hello` 時也讀畫面底部的對話框（現在只在切換時讀），並給 `Terminal {reason: dialog}`。兩項都要動共用協定或引擎，這次沒做。
 9. **帳號總覽串流的起點**（2026-11-22 已修）：原本 `accounts.watch` 的串流在背景讀第一份總覽當比較基準、而且在背景才開始聽變化，手機隨後的 `accounts.overview` 若比基準早讀到，中間那次變化要等那個帳號再變才送到。現在 `accounts.watch` 回答前就開始聽，串流第一次被叫醒時不比對、整份送出（電腦與每個帳號各一則），之後才只送不同的。代價是每次 `accounts.watch` 之後第一次有變化時多一批事件（重複的無害）。單元測試 `remote/api/accounts.rs` 的 `the_first_reading_after_watching_goes_out_whole`。
@@ -735,7 +741,7 @@
 
 ## 已決定（2026-11-21）
 
-1. 鎖定畫面：**A**。第一版不做即時動態，電腦不送即時動態的推送。改用一般通知：內容在手機上解密後顯示，通知上直接有「允許／拒絕」，按「允許」前要先解鎖（產品負責人定案）。
+1. 鎖定畫面：**A**。第一版不做即時動態，電腦不送即時動態的推送。改用一般通知：內容在手機上解密後顯示，通知上直接有「允許／拒絕」，按「允許」前要先解鎖（產品負責人定案）。2026-12-10 改做端對端加密的即時動態（手機倉庫 `docs/live-activity.md`，〈通知〉的「鎖定畫面的即時動態」）：內容由電腦封、只在手機解開，伺服器讀不到；一般通知照舊。
 2. 每支手機的權限：**A**。按「允許」後能看、能送訊息、能回答核准與提問；「可以使用完整訪問權限」預設關，在「設定 › 手機」個別打開（產品負責人定案）。
 3. 人在電腦前：**B**，2026-11-23 改定：「需要你」一律推（人在電腦前也推）；只有「完成」「失敗」在桌面 App 正顯示那段對話、且 2 分鐘內有鍵盤滑鼠操作時不推。
 4. 不讓電腦睡著：**B**。一輪進行中（停在卡上最多 30 分鐘），加上有手機連著且 5 分鐘內送過東西時。
