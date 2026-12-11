@@ -5,8 +5,15 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { IDLE_STATE, type VoiceState } from '@/features/voice/voiceState';
 import { i18n } from '@/i18n';
 import { Capsule, CapsuleView } from './Capsule';
-import { EMPTY_CAPSULE, nextCapsule, WAVE_BARS } from './capsuleModel';
-import { ACTION_EVENT, askShell, onCapsuleState, STATE_EVENT } from './capsuleShell';
+import { faceOf, isCard, leavingOf } from './capsuleModel';
+import {
+  ACTION_EVENT,
+  askShell,
+  onCapsuleShown,
+  onCapsuleState,
+  SHOWN_EVENT,
+  STATE_EVENT,
+} from './capsuleShell';
 
 const session = (patch: Partial<VoiceState>): VoiceState => ({
   ...IDLE_STATE,
@@ -15,12 +22,12 @@ const session = (patch: Partial<VoiceState>): VoiceState => ({
   ...patch,
 });
 
-function show(state: VoiceState | null, levels: readonly number[] = []) {
+function show(state: VoiceState | null) {
   void i18n.changeLanguage('zh-TW');
   const onAction = vi.fn();
   const view = render(
     <I18nextProvider i18n={i18n}>
-      <CapsuleView model={{ state, levels }} onAction={onAction} />
+      <CapsuleView model={{ state }} onAction={onAction} />
     </I18nextProvider>,
   );
   return { ...view, onAction };
@@ -43,19 +50,16 @@ describe('the capsule', () => {
     expect(show(IDLE_STATE).container).toBeEmptyDOMElement();
   });
 
-  it('draws the voice, the time and how to cancel while recording', () => {
-    const { container } = show(
-      session({ phase: 'recording', level: 0.5, elapsedMs: 7_400 }),
-      [0.2, 0.5],
-    );
+  it('keeps room for the voice and shows the time and how to cancel while recording', () => {
+    const { container } = show(session({ phase: 'recording', level: 0.5, elapsedMs: 7_400 }));
     expect(screen.getByRole('region', { name: '語音輸入' })).toHaveAttribute(
       'data-phase',
       'recording',
     );
     expect(screen.getByText('0:07')).toBeInTheDocument();
     expect(screen.getByText('Esc 取消')).toBeInTheDocument();
-    const bars = container.querySelectorAll('[aria-hidden="true"] > span');
-    expect(bars).toHaveLength(WAVE_BARS);
+    expect(container.querySelector('[data-tone="live"]')).toBeInTheDocument();
+    expect(container.querySelector('.wave')).toBeInTheDocument();
   });
 
   it('shows the words as they are recognized, then as they are polished', () => {
@@ -65,10 +69,7 @@ describe('the capsule', () => {
     rerender(
       <I18nextProvider i18n={i18n}>
         <CapsuleView
-          model={{
-            state: session({ phase: 'polishing', text: '把 hook\n改成非同步' }),
-            levels: [],
-          }}
+          model={{ state: session({ phase: 'polishing', text: '把 hook\n改成非同步' }) }}
           onAction={() => {}}
         />
       </I18nextProvider>,
@@ -171,6 +172,17 @@ describe('the capsule’s side of the shell', () => {
     expect(heard.map((state) => [state.phase, state.level])).toEqual([['recording', 1]]);
   });
 
+  it('draws outside the shell, and follows the shell showing and hiding the window', () => {
+    const heard: boolean[] = [];
+    const stop = onCapsuleShown((isShown) => heard.push(isShown));
+    window.dispatchEvent(new CustomEvent(SHOWN_EVENT, { detail: false }));
+    window.dispatchEvent(new CustomEvent(SHOWN_EVENT, { detail: 'yes' }));
+    window.dispatchEvent(new CustomEvent(SHOWN_EVENT, { detail: true }));
+    stop();
+    window.dispatchEvent(new CustomEvent(SHOWN_EVENT, { detail: false }));
+    expect(heard).toEqual([true, false, false, true]);
+  });
+
   it('asks for its actions with an event outside the shell', () => {
     const asked: unknown[] = [];
     const listener = (event: Event) => asked.push((event as CustomEvent).detail);
@@ -179,17 +191,34 @@ describe('the capsule’s side of the shell', () => {
     window.removeEventListener(ACTION_EVENT, listener);
     expect(asked).toEqual(['copy']);
   });
+});
 
-  it('keeps the recent levels of one recording, and starts over with the next', () => {
-    let model = EMPTY_CAPSULE;
-    for (let index = 0; index < WAVE_BARS + 5; index += 1) {
-      model = nextCapsule(model, session({ phase: 'recording', level: index / 100 }));
-    }
-    expect(model.levels).toHaveLength(WAVE_BARS);
-    expect(model.levels.at(-1)).toBe((WAVE_BARS + 4) / 100);
-    model = nextCapsule(model, session({ phase: 'transcribing' }));
-    expect(model.levels).toHaveLength(WAVE_BARS);
-    model = nextCapsule(model, session({ session: 's2', phase: 'recording', level: 0.3 }));
-    expect(model.levels).toEqual([0.3]);
+describe('the capsule’s faces', () => {
+  it('keeps one face through recognizing, polishing and filling in', () => {
+    const faces = (['transcribing', 'polishing', 'inserting'] as const).map((phase) =>
+      faceOf(session({ phase })),
+    );
+    expect(faces).toEqual(['working', 'working', 'working']);
+    expect(faceOf(session({ phase: 'recording' }))).toBe('listening');
+    expect(faceOf(IDLE_STATE)).toBeNull();
+  });
+
+  it('turns into a card only for words that would be lost', () => {
+    const failed = session({ phase: 'failed', failure: null });
+    expect(isCard({ ...failed, text: '把 hook' })).toBe(true);
+    expect(isCard({ ...failed, text: '  \n ' })).toBe(false);
+    expect(isCard(failed)).toBe(false);
+  });
+
+  it('is gone before the shell hides the window, and the card waits to be answered', () => {
+    const gone = (state: VoiceState) => {
+      const leaving = leavingOf(state);
+      return leaving ? leaving.delay + leaving.duration : null;
+    };
+    expect(gone(session({ phase: 'done' }))).toBeLessThan(1_200);
+    expect(gone(session({ phase: 'cancelled' }))).toBeLessThan(600);
+    expect(gone(session({ phase: 'failed', failure: null }))).toBeLessThan(2_500);
+    expect(gone(session({ phase: 'failed', text: 'x', failure: null }))).toBeNull();
+    expect(gone(session({ phase: 'polishing' }))).toBeNull();
   });
 });

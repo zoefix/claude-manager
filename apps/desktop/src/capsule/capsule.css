@@ -1,14 +1,37 @@
 /*
  * The capsule window's page: transparent, the window's size, nothing to scroll or select but the
  * failure card's text. The window never takes the focus, so the page is only "unseen" while hidden.
+ *
+ * The window (528×320, apps/desktop/src-tauri/src/voice/overlay) leaves room around the capsule
+ * for its halo. The capsule sits at its bottom centre; the shell takes clicks only over the card
+ * (400×208, its bottom 56px above the window's), so these sizes are the shell's too.
  */
 :root {
-  /* Thick floating glass: nothing of the page lies under the capsule to blur, only other apps. */
-  --capsule-glass: var(--color-floating-thick);
+  /* Thick glass: nothing of the page lies under the capsule to blur, only other apps. */
+  --capsule-glass: light-dark(rgba(255, 255, 255, 0.93), rgba(30, 30, 34, 0.93));
   --capsule-ring: inset 0 0 0 0.5px light-dark(rgba(0, 0, 0, 0.1), rgba(255, 255, 255, 0.13));
   --capsule-shadow:
     0 2px 6px -1px light-dark(rgba(16, 24, 40, 0.2), rgba(0, 0, 0, 0.5)),
     0 0 1px light-dark(rgba(16, 24, 40, 0.12), rgba(0, 0, 0, 0.4));
+  --capsule-bottom: 56px;
+  --capsule-height: 48px;
+  --capsule-max-width: 380px;
+  --capsule-card-width: 400px;
+  --capsule-card-height: 208px;
+}
+
+/* Glass that shows nothing through it, when the system asks for less transparency or more contrast. */
+@media (prefers-reduced-transparency: reduce) {
+  :root {
+    --capsule-glass: light-dark(#ffffff, #2a2a2d);
+  }
+}
+
+@media (prefers-contrast: more) {
+  :root {
+    --capsule-glass: light-dark(#ffffff, #1c1c1f);
+    --capsule-ring: inset 0 0 0 1px light-dark(rgba(0, 0, 0, 0.45), rgba(255, 255, 255, 0.5));
+  }
 }
 
 *,
@@ -50,14 +73,17 @@ body {
 }
 
 :root[data-preview] #capsule {
-  inset: auto auto 48px 50%;
-  width: 360px;
-  height: 64px;
+  inset: auto auto 16px 50%;
+  width: 528px;
+  height: 320px;
   transform: translateX(-50%);
-  outline: 1px dashed light-dark(rgba(0, 0, 0, 0.12), rgba(255, 255, 255, 0.12));
 }
 
-:root[data-preview][data-card] #capsule {
-  width: 420px;
-  height: 220px;
+:root[data-preview][data-frame] #capsule {
+  outline: 1px dashed light-dark(rgba(0, 0, 0, 0.14), rgba(255, 255, 255, 0.14));
+}
+
+/* A page full of text behind the capsule, to judge legibility and the halo over real content. */
+:root[data-preview][data-backdrop="page"] body {
+  background: light-dark(#ffffff, #1e1e20);
 }

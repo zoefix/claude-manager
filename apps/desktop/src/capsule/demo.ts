@@ -8,7 +8,9 @@ import { ACTION_EVENT, STATE_EVENT } from './capsuleShell';
 
 // Development only: the capsule in a browser, pushed the states the shell would push. It plays a
 // whole session over and over; `?phase=recording` (or transcribing, polishing, done, cancelled,
-// failed) stays on one step, and `&failure=service` picks the failure card's reason.
+// failed) stays on one step, `&failure=service` picks the failure card's reason, `&level=0.7`
+// holds the voice at one level, `&still` pushes the step once, `&frame` outlines the window and
+// `&backdrop=page` puts a plain page behind it instead of the wallpaper.
 
 const HEARD = '嗯 幫我把 useVoice 這個 hook 改成非同步的 然後加一個單元測試 不要改動現有的介面';
 const POLISHED =
@@ -34,7 +36,8 @@ const SESSION: readonly Step[] = [
   { phase: 'idle', ms: 900 },
 ];
 
-function speechLevel(milliseconds: number): number {
+function speechLevel(milliseconds: number, held: number | null): number {
+  if (held !== null) return held;
   const seconds = milliseconds / 1000;
   const syllables =
     Math.abs(Math.sin(seconds * 8.3)) * 0.55 + Math.abs(Math.sin(seconds * 3.1)) * 0.3;
@@ -55,6 +58,7 @@ function stateAt(
   total: number,
   session: string,
   failure: VoiceFailureReason,
+  held: number | null,
 ): VoiceState {
   const share = total > 0 ? Math.min(1, ms / total) : 1;
   const base = { ...IDLE_STATE, session, phase, target: 'app' as const };
@@ -64,7 +68,7 @@ function stateAt(
     case 'recording':
       return {
         ...base,
-        level: speechLevel(ms),
+        level: speechLevel(ms, held),
         elapsedMs: ms,
         text: HEARD.slice(0, Math.floor(share * HEARD.length)),
       };
@@ -89,8 +93,12 @@ function stateAt(
 export function startDemo(params: URLSearchParams): void {
   const page = document.documentElement;
   page.toggleAttribute('data-preview', true);
+  page.toggleAttribute('data-frame', params.has('frame'));
+  const backdrop = params.get('backdrop');
+  if (backdrop) page.dataset.backdrop = backdrop;
+  const levelParam = Number.parseFloat(params.get('level') ?? '');
+  const held = Number.isFinite(levelParam) ? Math.min(1, Math.max(0, levelParam)) : null;
   const push = (state: VoiceState) => {
-    page.toggleAttribute('data-card', state.phase === 'failed' && Boolean(state.text));
     window.__cmVoiceState = state;
     window.dispatchEvent(new CustomEvent(STATE_EVENT, { detail: state }));
   };
@@ -108,6 +116,12 @@ export function startDemo(params: URLSearchParams): void {
   });
 
   let session = crypto.randomUUID();
+  // One state, pushed once, for a still picture: `&at=2000` is how far into the step.
+  if (fixed && params.has('still')) {
+    const at = Number.parseInt(params.get('at') ?? '', 10);
+    push(stateAt(fixed, Number.isFinite(at) ? at : 2_000, 4_000, session, failure, held));
+    return;
+  }
   let step = 0;
   let inStep = 0;
   window.setInterval(() => {
@@ -121,12 +135,12 @@ export function startDemo(params: URLSearchParams): void {
         push(IDLE_STATE);
         return;
       }
-      push(stateAt(fixed, inStep, 4_000, session, failure));
+      push(stateAt(fixed, inStep, 4_000, session, failure, held));
       return;
     }
     const current = SESSION[step] ?? SESSION[0];
     if (!current) return;
-    push(stateAt(current.phase, inStep, current.ms, session, failure));
+    push(stateAt(current.phase, inStep, current.ms, session, failure, held));
     inStep += TICK_MS;
     if (inStep < current.ms) return;
     inStep = 0;

@@ -1,5 +1,5 @@
-//! The capsule: a small floating window at the bottom of the screen with the pointer, showing
-//! a recording to the app the person dictates into. It never takes the focus and holds no
+//! The capsule: a floating window at the bottom of the screen with the focus, showing a
+//! recording to the app the person dictates into. It never takes the focus and holds no
 //! capability, so its page can call nothing and cannot `listen` (`docs/voice-input.md`
 //! 〈膠囊視窗〉):
 //!
@@ -10,44 +10,50 @@
 //!
 //! - Its address carries the app's language and chosen appearance (`look`); the page loads
 //!   again when they change.
+//! - Each session picks its screen once, when it first shows (`place`, `focus`): the one with
+//!   the frontmost app's focused window, else the one with the pointer. The window keeps one
+//!   size with room for the halo; it lets every click through, but for the failure card's while
+//!   the pointer is over it.
 //!
 //! macOS asks the system to bring the app forward whenever it creates a webview window (wry),
 //! so the window is made once, hidden, when voice input turns on, not when a recording starts
 //! in another app.
 
+mod appear;
 mod look;
 #[cfg(target_os = "macos")]
 mod mac;
+mod place;
 #[cfg(windows)]
 mod windows;
 
+use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use tauri::utils::config::BackgroundThrottlingPolicy;
 use tauri::webview::PageLoadEvent;
-use tauri::{AppHandle, Manager, PhysicalPosition, PhysicalSize, Url, WebviewUrl, WebviewWindow};
+use tauri::{AppHandle, Manager, Url, WebviewUrl, WebviewWindow};
 
+use self::appear::{Shown, announce, appear, find_place};
 pub(crate) use self::look::Look;
+use self::place::WINDOW;
 use super::state::VoiceState;
 
 pub(crate) const LABEL: &str = "voice-capsule";
 const PAGE: &str = "capsule.html";
 const ACTION_HOST: &str = "voice-capsule.invalid";
-/// Logical pixels.
-const COMPACT: (f64, f64) = (360.0, 64.0);
-const CARD: (f64, f64) = (420.0, 220.0);
-/// Logical pixels between the capsule and the bottom of the work area.
-const BOTTOM_MARGIN: f64 = 72.0;
 
 pub(crate) fn is_capsule(label: &str) -> bool {
     label == LABEL
 }
 
+/// What the page shows, for what the window does with the pointer; the window's size is the
+/// same for both.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Size {
     /// Recording to done: the pointer passes through it.
     Compact,
-    /// A failure with the text to copy: it takes clicks.
+    /// A failure with the text to copy: it takes clicks while the pointer is over the card.
     Card,
 }
 
@@ -77,6 +83,9 @@ pub(crate) struct Capsule {
     /// JSON of the last state, for a page that loads after it.
     last: Arc<Mutex<Option<String>>>,
     look: Mutex<Look>,
+    /// The session of the last state.
+    session: Mutex<Option<String>>,
+    shown: Arc<Shown>,
 }
 
 impl Capsule {
@@ -90,10 +99,11 @@ impl Capsule {
             return;
         }
         let last = Arc::clone(&self.last);
+        let shown = Arc::clone(&self.shown);
         let page = format!("{PAGE}?{}", lock(&self.look).query());
         let built = tauri::WebviewWindowBuilder::new(app, LABEL, WebviewUrl::App(page.into()))
             .title("Claude Manager")
-            .inner_size(COMPACT.0, COMPACT.1)
+            .inner_size(WINDOW.0, WINDOW.1)
             .visible(false)
             .focused(false)
             .focusable(false)
@@ -118,11 +128,13 @@ impl Capsule {
                 None => true,
             })
             .on_page_load(move |window, payload| {
-                if payload.event() == PageLoadEvent::Finished
-                    && let Some(json) = lock(&last).clone()
-                {
+                if payload.event() != PageLoadEvent::Finished {
+                    return;
+                }
+                if let Some(json) = lock(&last).clone() {
                     deliver(&window, &json);
                 }
+                announce(&window, shown.is_on_screen.load(Ordering::SeqCst));
             })
             .build();
         if let Err(error) = built {
@@ -148,6 +160,8 @@ impl Capsule {
 
     /// Voice input is off: the window goes.
     pub(crate) fn close(&self, app: &AppHandle) {
+        self.shown.next();
+        self.shown.is_on_screen.store(false, Ordering::SeqCst);
         if let Some(window) = app.get_webview_window(LABEL)
             && let Err(error) = window.destroy()
         {
@@ -161,37 +175,54 @@ impl Capsule {
             return;
         };
         *lock(&self.last) = Some(json.clone());
+        lock(&self.session).clone_from(&state.session);
         if let Some(window) = app.get_webview_window(LABEL) {
             deliver(&window, &json);
         }
     }
 
-    /// Shows the window at `size` under the pointer, without activating the app.
+    /// Shows the window for `size` without activating the app. A session's first show finds the
+    /// screen with the focus off the main thread (Accessibility may wait on a busy app); later
+    /// ones keep that screen.
     pub(crate) fn show(&self, app: &AppHandle, size: Size) {
         let Some(window) = app.get_webview_window(LABEL) else {
             return;
         };
-        place(app, &window, size);
-        if let Err(error) = window.set_ignore_cursor_events(size == Size::Compact) {
-            tracing::debug!(%error, "could not set whether the capsule takes clicks");
-        }
-        let shown = window.clone();
-        let scheduled = app.run_on_main_thread(move || {
-            #[cfg(target_os = "macos")]
-            mac::show_without_activating(&shown);
-            #[cfg(windows)]
-            windows::show_without_activating(&shown);
-            #[cfg(not(any(target_os = "macos", windows)))]
-            let _ = shown;
-        });
-        if let Err(error) = scheduled {
-            tracing::warn!(%error, "could not show the voice capsule");
+        let generation = self.shown.next();
+        let session = lock(&self.session).clone();
+        let kept = lock(&self.shown.placement)
+            .as_ref()
+            .filter(|(placed_for, _)| *placed_for == session)
+            .map(|(_, placed)| *placed);
+        let app = app.clone();
+        let shown = Arc::clone(&self.shown);
+        let work = move || {
+            let Some(placed) = kept.or_else(|| find_place(&app)) else {
+                tracing::debug!("found no screen for the voice capsule");
+                return;
+            };
+            *lock(&shown.placement) = Some((session, placed));
+            appear(&app, window, &shown, generation, placed, size);
+        };
+        if kept.is_some() {
+            work();
+        } else if let Err(error) = std::thread::Builder::new()
+            .name("voice-capsule-place".into())
+            .spawn(work)
+        {
+            tracing::warn!(%error, "could not place the voice capsule");
         }
     }
 
     pub(crate) fn hide(&self, app: &AppHandle) {
-        if let Some(window) = app.get_webview_window(LABEL)
-            && window.is_visible().unwrap_or(true)
+        self.shown.next();
+        let Some(window) = app.get_webview_window(LABEL) else {
+            return;
+        };
+        if self.shown.is_on_screen.swap(false, Ordering::SeqCst) {
+            announce(&window, false);
+        }
+        if window.is_visible().unwrap_or(true)
             && let Err(error) = window.hide()
         {
             tracing::debug!(%error, "could not hide the voice capsule");
@@ -207,55 +238,6 @@ fn deliver(window: &WebviewWindow, json: &str) {
     if let Err(error) = window.eval(script) {
         tracing::debug!(%error, "could not update the voice capsule");
     }
-}
-
-/// Bottom centre of the work area of the screen with the pointer.
-fn place(app: &AppHandle, window: &WebviewWindow, size: Size) {
-    let monitor = app
-        .cursor_position()
-        .ok()
-        .and_then(|pointer| app.monitor_from_point(pointer.x, pointer.y).ok().flatten())
-        .or_else(|| app.primary_monitor().ok().flatten());
-    let Some(monitor) = monitor else {
-        return;
-    };
-    let (width, height) = match size {
-        Size::Compact => COMPACT,
-        Size::Card => CARD,
-    };
-    let scale = monitor.scale_factor();
-    let area = monitor.work_area();
-    let (position, physical) = bottom_centre(
-        (area.position.x, area.position.y),
-        (area.size.width, area.size.height),
-        (width, height),
-        scale,
-    );
-    // Position first: on a screen of another scale, the size is then taken at that scale.
-    let placed = window
-        .set_position(PhysicalPosition::new(position.0, position.1))
-        .and_then(|()| window.set_size(PhysicalSize::new(physical.0, physical.1)));
-    if let Err(error) = placed {
-        tracing::debug!(%error, "could not place the voice capsule");
-    }
-}
-
-/// The window's position and physical size, for a logical size at the bottom centre of a
-/// work area given in physical pixels.
-fn bottom_centre(
-    origin: (i32, i32),
-    area: (u32, u32),
-    logical: (f64, f64),
-    scale: f64,
-) -> ((i32, i32), (u32, u32)) {
-    let width = (logical.0 * scale).round().min(f64::from(area.0)) as u32;
-    let height = (logical.1 * scale).round().min(f64::from(area.1)) as u32;
-    let margin = (BOTTOM_MARGIN * scale).round() as i64;
-    let x = i64::from(origin.0) + (i64::from(area.0) - i64::from(width)) / 2;
-    let bottom = i64::from(origin.1) + i64::from(area.1) - i64::from(height) - margin;
-    let y = bottom.max(i64::from(origin.1));
-    let clamp = |value: i64| value.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32;
-    ((clamp(x), clamp(y)), (width, height))
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
@@ -287,25 +269,6 @@ mod tests {
         ] {
             assert_eq!(action(other), None, "{other}");
         }
-    }
-
-    #[test]
-    fn sits_at_the_bottom_centre_of_the_work_area() {
-        // A 1440×900 point display at 2×, with a 25 point menu bar.
-        let (position, size) = bottom_centre((0, 50), (2880, 1750), COMPACT, 2.0);
-        assert_eq!(size, (720, 128));
-        assert_eq!(position, ((2880 - 720) / 2, 50 + 1750 - 128 - 144));
-        // A second display to the left, at 1×.
-        let (position, size) = bottom_centre((-1920, 0), (1920, 1040), CARD, 1.0);
-        assert_eq!(size, (420, 220));
-        assert_eq!(position, (-1920 + 750, 1040 - 220 - 72));
-    }
-
-    #[test]
-    fn never_leaves_a_tiny_work_area() {
-        let (position, size) = bottom_centre((100, 100), (300, 80), CARD, 1.0);
-        assert_eq!(size, (300, 80));
-        assert_eq!(position, (100, 100));
     }
 
     #[test]

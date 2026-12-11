@@ -1,93 +1,160 @@
 /*
- * The capsule: a pill of thick floating glass filling the window but for room for its shadow.
- * It grows in once, then only its content changes; a finished session fades away before the
- * shell hides the window.
+ * The capsule over its aura. With WebGL the canvas draws the glass body, its rim, the halo, the
+ * orb and the voice, and the page's words are clipped to that body (--aura-clip, set each frame);
+ * without it (data-flat) the surfaces paint plain glass of their own.
  */
-.pill {
-  position: absolute;
-  inset: 8px;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 0 18px 0 8px;
-  border-radius: var(--radius-control);
-  background: var(--capsule-glass);
-  box-shadow: var(--capsule-ring), var(--floating-edge), var(--capsule-shadow);
-  color: var(--color-text);
-  font: var(--weight-medium) var(--text-body) / 1 var(--font-ui);
-  white-space: nowrap;
-  transform-origin: center bottom;
-  animation: var(--motion-pop-in);
-  animation-duration: var(--duration-panel);
-}
-
-/* The window's whole page: a finished pill fades out with it. */
 .stage {
   position: absolute;
   inset: 0;
+  transform-origin: 50% calc(100% - var(--capsule-bottom) - var(--capsule-height) / 2);
 }
 
-/* Done or dropped: a moment to read it, then it leaves. */
-.stage[data-phase="done"] {
-  animation: var(--motion-fade-out);
-  animation-duration: var(--duration-long);
-  animation-delay: 650ms;
+.aura {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
 }
 
-.stage[data-phase="cancelled"] {
-  animation: var(--motion-fade-out);
-  animation-duration: var(--duration-panel);
-  animation-delay: 250ms;
+/* Nothing shows until the aura has drawn the body the words sit on. */
+.clip {
+  position: absolute;
+  inset: 0;
+  clip-path: var(--aura-clip, inset(50%));
 }
 
-/* Nothing to keep: said for a moment, gone before the shell hides the window. */
-.stage[data-phase="failed"] {
-  animation: var(--motion-fade-out);
-  animation-duration: var(--duration-long);
-  animation-delay: 2000ms;
+.stage[data-flat] .clip {
+  clip-path: none;
 }
 
-.badge {
+/* Both faces stand at the bottom centre; the body grows out of the orb to meet them. */
+.pill,
+.card {
+  position: absolute;
+  inset-inline: 0;
+  bottom: var(--capsule-bottom);
+  margin-inline: auto;
+  color: var(--color-text);
+  animation: surface-in var(--duration-panel) var(--ease-out) 60ms backwards;
+}
+
+.pill {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: max-content;
+  min-width: var(--capsule-height);
+  max-width: var(--capsule-max-width);
+  height: var(--capsule-height);
+  padding: 0 18px 0 10px;
+  border-radius: calc(var(--capsule-height) / 2);
+  font: var(--weight-medium) var(--text-body) / 1 var(--font-ui);
+  white-space: nowrap;
+}
+
+/* A face giving way: it melts into the next one, which already holds the body. */
+[data-outgoing] {
+  animation: surface-out 240ms var(--ease-in) both;
+  pointer-events: none;
+}
+
+@keyframes surface-in {
+  from {
+    opacity: 0;
+    filter: blur(calc(6px * var(--motion-scale)));
+    transform: scale(calc(1 - 0.03 * var(--motion-scale)));
+  }
+}
+
+@keyframes surface-out {
+  to {
+    opacity: 0;
+    filter: blur(calc(6px * var(--motion-scale)));
+    transform: scale(calc(1 + 0.02 * var(--motion-scale)));
+  }
+}
+
+/* The orb's place; its glyph sits on whatever the aura draws there. */
+.orb {
   flex: none;
   display: grid;
   place-items: center;
-  width: 32px;
-  height: 32px;
+  width: 28px;
+  height: 28px;
   border-radius: 50%;
-  transition:
-    background-color var(--duration-short) var(--ease),
-    color var(--duration-short) var(--ease);
+  color: #fff;
+  filter: drop-shadow(0 0.5px 1px rgba(0, 0, 0, 0.28));
 }
 
-/* Recording: the one solid accent, so it reads as live at a glance. */
-.badge[data-tone="live"] {
-  background: var(--color-accent-fill);
-  color: var(--color-accent-text);
-  box-shadow: 0 0 0 3px var(--color-accent-tint);
+/* The glyph rides the aura's orb while it travels to its place. */
+.orb > svg {
+  translate: var(--orb-shift-x, 0px) var(--orb-shift-y, 0px);
+  animation: glyph-in var(--duration-panel) var(--ease-spring) 140ms backwards;
 }
 
-.badge[data-tone="work"] {
-  background: var(--color-accent-tint);
-  color: var(--color-accent-ink);
+@keyframes glyph-in {
+  from {
+    opacity: 0;
+    transform: scale(calc(1 - 0.5 * var(--motion-scale)));
+  }
 }
 
-.badge[data-tone="work"] > svg {
-  animation: var(--motion-breathe);
+.stage[data-flat] .orb {
+  background: radial-gradient(
+    circle at 34% 28%,
+    #ffd3ad 0%,
+    #ff8a4c 22%,
+    #ff4f93 52%,
+    #7d5cff 100%
+  );
+  box-shadow: 0 0 10px rgba(255, 90, 150, 0.35);
+  filter: none;
 }
 
-.badge[data-tone="quiet"] {
-  background: var(--color-control);
-  color: var(--color-text-secondary);
+.stage[data-flat] .orb[data-tone="ok"] {
+  background: radial-gradient(circle at 34% 28%, #c8ffe0 0%, #3fd68a 45%, #1f9e70 100%);
+  box-shadow: none;
 }
 
-.badge[data-tone="warn"] {
-  background: var(--color-tint-warn);
-  color: var(--color-warn);
+.stage[data-flat] .orb[data-tone="warn"] {
+  background: radial-gradient(circle at 34% 28%, #ffc2b0 0%, #ff5a4f 50%, #d6283a 100%);
+  box-shadow: none;
 }
 
-.badge[data-tone="ok"] {
-  background: var(--color-tint-ok);
-  color: var(--color-ok);
+.stage[data-flat] .orb[data-tone="quiet"] {
+  background: radial-gradient(circle at 34% 28%, #d6d6dc 0%, #8e8e96 60%, #6b6b73 100%);
+  box-shadow: none;
+}
+
+/* The voice's place: the aura's ribbons run along it. */
+.wave {
+  flex: none;
+  display: flex;
+  align-items: center;
+  width: 148px;
+  height: 28px;
+}
+
+.stillWave {
+  display: none;
+}
+
+.stage[data-flat] .stillWave {
+  display: block;
+  width: 100%;
+  height: 2px;
+  border-radius: 1px;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    #ff8a4c 18%,
+    #ff4f93 42%,
+    #8a5cff 62%,
+    #3fa0ff 82%,
+    transparent
+  );
+  transition: opacity var(--duration-micro) var(--ease);
 }
 
 .text,
@@ -97,7 +164,6 @@
   min-width: 0;
   font-weight: var(--weight-regular);
   line-height: 1.3;
-  animation: var(--motion-fade-in);
 }
 
 .text {
@@ -110,6 +176,7 @@
 
 .status {
   flex: 0 1 auto;
+  color: var(--color-text);
   font-weight: var(--weight-medium);
 }
 
@@ -119,7 +186,51 @@
   overflow: hidden;
   text-overflow: ellipsis;
   line-height: 1.3;
-  animation: var(--motion-fade-in);
+}
+
+.label {
+  flex: none;
+  color: var(--color-text-tertiary);
+  font: var(--weight-regular) var(--text-secondary) / 1 var(--font-ui);
+}
+
+/* Polishing: light passing through the word, as the aura's sweep passes through the glass. */
+.label[data-shimmer],
+.waiting[data-shimmer] {
+  background:
+    linear-gradient(
+      100deg,
+      currentColor 0%,
+      currentColor 38%,
+      light-dark(#9a4dff, #d9b8ff) 47%,
+      light-dark(#ff4f8b, #ffc2d9) 52%,
+      currentColor 62%,
+      currentColor 100%
+    )
+    0 0 / 300% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  animation: shimmer 1.8s linear infinite;
+  animation-play-state: var(--endless-play);
+}
+
+@keyframes shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: 0% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .label[data-shimmer],
+  .waiting[data-shimmer] {
+    animation: none;
+    background: none;
+    -webkit-text-fill-color: currentColor;
+  }
 }
 
 .meta {
@@ -156,18 +267,13 @@
 
 /* The failure card: what happened, the words that would otherwise be lost, and two buttons. */
 .card {
-  position: absolute;
-  inset: 8px;
   display: flex;
   flex-direction: column;
   gap: 12px;
-  padding: 14px 14px 12px;
-  border-radius: var(--radius-card);
-  background: var(--capsule-glass);
-  box-shadow: var(--capsule-ring), var(--floating-edge), var(--capsule-shadow);
-  transform-origin: center bottom;
-  animation: var(--motion-pop-in);
-  animation-duration: var(--duration-panel);
+  width: var(--capsule-card-width);
+  height: var(--capsule-card-height);
+  padding: 12px 14px 12px 12px;
+  border-radius: var(--radius-sheet);
 }
 
 .head {
@@ -176,22 +282,11 @@
   gap: 10px;
 }
 
-.alert {
-  flex: none;
-  display: grid;
-  place-items: center;
-  width: 28px;
-  height: 28px;
-  border-radius: 50%;
-  background: var(--color-tint-warn);
-  color: var(--color-warn);
-}
-
 .titles {
   display: grid;
   gap: 2px;
   min-width: 0;
-  padding-top: 5px;
+  padding-top: 4px;
 }
 
 .title {
@@ -280,4 +375,11 @@
 .button:focus-visible {
   outline: 3px solid var(--color-focus);
   outline-offset: 2px;
+}
+
+/* Without WebGL the faces paint their own glass. */
+.stage[data-flat] .pill,
+.stage[data-flat] .card {
+  background: var(--capsule-glass);
+  box-shadow: var(--capsule-ring), var(--floating-edge), var(--capsule-shadow);
 }
