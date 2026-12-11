@@ -1137,7 +1137,8 @@ Claude 對話分頁的兩個程式交給 daemon 保管：結束 App、重新載�
 
 - `engine`：這個分頁的對話由誰執行：`daemon`（`chat.start` 帶了這個 `host` 之後，見下方「daemon 執行的對話」）或 `app`（0.1.56 起只表示還沒有執行者接手的 host，或舊版以 App 自己的引擎開的 host）；`chat` 是 daemon 在裡面執行的那段對話（`/clear` 之後是接班的那段，分岔命名前是它的代用名），`app` 時是 `null`。兩欄都存在 host 的 `record.json`（`app` 時不寫），daemon 重新啟動後照樣讀回，已結束的 host 也照原路放回；舊的資料沒有這兩欄，讀成 `app` 與 `null`。
 - `recovery`（可省略，舊版 daemon 沒有，只在 `daemon` 的 host 出現）：daemon 執行的對話底下的執行者或程式意外結束時，daemon 自己重建它（`docs/daemon-chat/stage2.md`〈執行者當掉後的重建〉）。`{state, cause, attempt, at}`：`state` 是 `rebuilding`（重建中，新的 `claude` 說 `hello` 後這欄就拿掉）或 `stopped`（短時間內連續壞太多次，對話停在已結束，host 在程式結束後跟著結束，等［繼續］）；`cause` 是最後一次壞掉的原因：`runnerFailed`（daemon 執行對話的工作本身出錯）、`bridgeEnded`、`claudeEnded`、`startFailed`（重建時程式開不起來）；`attempt` 是連續第幾次重建；不認得的值讀成 `unknown`。不存進 `record.json`，daemon 重新啟動後沒有這欄。
-- `phoneTerminals`（可省略，沒有時省略，舊版 daemon 沒有；2026-12-09，第三期）：正開著這個 host 終端機的手機，依打開的順序，`[{phone, name, typedAt?}]`；`typedAt` 是它最後在這裡按鍵或送出文字的時間。手機不登記成觀看者、不改大小，所以 `terminal.hasViewer` 與尺寸照舊只說電腦這邊。App 在終端機窗格上方與選單列顯示（`docs/ux/screens.md`）。
+- `phoneTerminals`（可省略，沒有時省略，舊版 daemon 沒有；2026-12-09，第三期）：正開著這個 host 終端機的手機，依打開的順序，`[{phone, name, typedAt?}]`；`typedAt` 是它最後在這裡按鍵或送出文字的時間。手機不登記成觀看者，所以 `terminal.hasViewer` 照舊只說電腦這邊。App 在終端機窗格上方與選單列顯示（`docs/ux/screens.md`）。
+- `terminalFit`（可省略；2026-12-11）：`{phone, cols, rows}`，`phoneTerminals` 裡的一支手機讓終端機用它的大小時才有，`cols`、`rows` 是終端機現在的大小（每次改都重送 `chatHost.changed`）；窗格或沒有人拿著時省略。窗格照這個大小置中顯示，見 `docs/daemon-chat/remote.md`〈終端機跟著手機〉。
 - `ChatHost` 是程序的容器，不是對話：裡面的 Claude Code 工作階段 id 會因 `/clear`、續接而換。`id` 由 daemon 產生，分頁自己的 id 放在 `record`。`appVersion` 是建立它的 App 在握手時報的版本；和現在的 App 不同時，App 不接回、改走續接。
 - 兩個角色（`role`）：`terminal`（`claude` 的 PTY）與 `bridge`（橋接的管線）。還沒開過，或 daemon 重新啟動之後，該角色是 `null`。
   - 角色狀態 `state.kind`：`starting` → `running` → `exited`（`status?`：同串流的 `exit`；跟著帳號結束時沒有）或 `failed`（`error`）。
@@ -1336,6 +1337,7 @@ DATA 框架                    輸入
 {"signal":"INT"}             只限 INT、TERM、HUP，且只在沒有終端時
 {"close":{}}                 離開；工作階段隨之結束
 {"detach":{}}                離開；保管中的工作階段繼續，daemon 關閉連線。沒有保管的工作階段同 close
+{"takeSize":{}}              只對 daemon 執行的對話的終端機：從拿著大小的手機拿回來，之後的輸入之前套上最後一次 resize 的大小；其他串流忽略
 ```
 
 - 帳號尚未執行時會自動開機；開機中用戶端斷線，帳號仍繼續開機。
@@ -1381,6 +1383,7 @@ DATA / STDERR 框架                                  即時輸出
 - **換 `claude`**（2026-11-30）：daemon 執行的對話（`engine: daemon`）在同一個 host 換一個新的 `claude` 時（切進或切出完整訪問權限、執行者當掉後的重建），`terminal` 的觀看者不會收到舊 `claude` 的 `exit`：daemon 先送 `{"relaunching":{}}`（換的時候才接上的觀看者也會收到），新的 `claude` 佔到角色時送 `{"detached":{"reason":"relaunched"}}` 並關閉；用戶端不帶 `after` 重新接上，從乾淨的畫面看新的 `claude`。沒有新的接上、對話就此結束（host 結束）時，才送最後那個 `claude` 的 `exit`（或 `error`）。帳號停止、閒置結束、`chatHost.end` 照舊直接送 `exit`。只有 App 引擎的 host 照舊在程式結束時送 `exit`。
 - 其他訊息同 `terminal.attach`（`notice`、`clipboard`、`imagePasted`、`exit`、`error`），但沒有 `progress` 與 `ready`：前端收到 `ready` 會重送橋接程式。
 - 用戶端 → daemon 同 `terminal.attach`：輸入、`resize`、`eof`、`signal`、`pasteImage`；`close` 結束程式（daemon 執行的對話：視為使用者自己結束，不重建，橋接留到 host 結束）；`detach` 或直接斷線只是離開，程式繼續。
+- **終端機跟著手機**（2026-12-11，`docs/daemon-chat/remote.md`〈終端機跟著手機〉）：daemon 執行的對話，手機可以讓終端機改成手機的大小。手機拿著時，`terminal` 觀看者的 `resize` 只記成窗格想要的大小，終端機實際的大小照舊以 `resize` 事件告訴觀看者；`{"takeSize":{}}`、新接上（換 `claude` 或落後後 30 秒內接回的不算）、手機放掉時拿回來。
 - 背壓：daemon 一直讀兩個程式的輸出，不等觀看者。`terminal` 的觀看者跟不上（佇列 1 MiB 滿了）時暫停讀 PTY，最多 5 秒，之後送 `lagged`；`bridge` 從不暫停，觀看者落後超過 4 MiB 時送 `lagged`。
 
 ### `chat.watch`

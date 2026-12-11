@@ -90,6 +90,7 @@
 | `terminal_open` | `request`（`AttachParams`）或 `chatHost`（`chatHost.attach` 的參數）、`channel` | handle | 開啟終端機工作階段（`request` 帶 `host` 時交給背景服務保管），或再次接上保管中的工作階段 |
 | `terminal_write` | 原始 body；header `cm-terminal: <handle>` | — | 輸入，每次最多 1 MiB |
 | `terminal_resize` | `handle`、`cols`、`rows` | — | |
+| `terminal_take_size` | `handle` | — | 送 `{"takeSize":{}}`：從手機拿回保管中對話終端機的大小（和輸入、`resize` 同一個佇列，順序不變） |
 | `terminal_ack` | `handle`、`bytes` | — | 介面的終端機已處理完的位元組數 |
 | `terminal_close` | `handle`、`detach?` | — | 離開；工作階段的程式隨之結束。`detach` 時，保管中的工作階段只是離開、程式繼續（沒有保管的照樣結束） |
 | `logs_open` | `request`（`TailLogs`）、`channel` | handle | 背景服務的記錄 |
