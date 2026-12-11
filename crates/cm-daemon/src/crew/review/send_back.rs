@@ -99,6 +99,11 @@ impl Crew {
             self.tell_member(&of, by, &text, CrewEventKind::SentBack, words.clone())
                 .await?;
         }
+        self.mirror_review(
+            review,
+            crate::crew::notices::ReviewStep::SentBack { comments: &chosen },
+        )
+        .await;
         self.note(
             review,
             CrewEventKind::SentBack,

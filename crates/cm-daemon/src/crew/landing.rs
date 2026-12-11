@@ -217,6 +217,7 @@ impl Crew {
                 })
                 .await?;
                 self.mark_landed(goal, at, at).await;
+                self.notice_landed(goal, at);
                 self.goal_view(goal)
             }
             Ok(Landed::Nothing { into }) => {

@@ -3,10 +3,10 @@
 //! card's spec template: as the store keeps them, and checked.
 
 use cm_proto::{
-    ApiError, CrewHandInCommands, CrewMember, CrewProject, DEFAULT_CREW_OPEN_GOALS,
-    MAX_CREW_COMMAND_CHARS, MAX_CREW_HANDBOOK_SECTIONS, MAX_CREW_MEMBER_COMMANDS,
-    MAX_CREW_OPEN_GOALS, MAX_CREW_SPARE_WORKTREES, MAX_CREW_TEMPLATE_CHARS,
-    MAX_CREW_TEMPLATE_PARTS, UpdateCrewProject,
+    ApiError, CrewBoardMode, CrewHandInCommands, CrewMember, CrewProject, DEFAULT_CREW_OPEN_GOALS,
+    MAX_CREW_BOARD_IGNORED, MAX_CREW_COMMAND_CHARS, MAX_CREW_HANDBOOK_SECTIONS,
+    MAX_CREW_MEMBER_COMMANDS, MAX_CREW_OPEN_GOALS, MAX_CREW_SPARE_WORKTREES,
+    MAX_CREW_TEMPLATE_CHARS, MAX_CREW_TEMPLATE_PARTS, UpdateCrewProject,
 };
 use serde::{Deserialize, Serialize};
 
@@ -14,6 +14,7 @@ use super::validate::{self, invalid};
 use crate::crew::board::record::{from_json, json};
 
 const MAX_SECTION_CHARS: usize = 80;
+const MAX_IGNORED_CHARS: usize = 200;
 
 #[derive(Debug, Default, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
@@ -35,6 +36,11 @@ struct Settings {
     leads_open_goals: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     max_open_goals: Option<u32>,
+    /// Kept only once the person changed it: `None` is on.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    board: Option<CrewBoardMode>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    board_ignored: Vec<String>,
 }
 
 #[derive(Debug, Default, Serialize, Deserialize)]
@@ -58,6 +64,8 @@ pub(super) fn kept(view: &CrewProject) -> Option<String> {
         leads_open_goals: (!view.leads_open_goals).then_some(false),
         max_open_goals: (view.max_open_goals != DEFAULT_CREW_OPEN_GOALS)
             .then_some(view.max_open_goals),
+        board: (!view.board.is_on()).then_some(view.board),
+        board_ignored: view.board_ignored.clone(),
     }))
 }
 
@@ -75,6 +83,8 @@ pub(super) fn restore(view: &mut CrewProject, kept: Option<&str>) {
         .max_open_goals
         .unwrap_or(DEFAULT_CREW_OPEN_GOALS)
         .clamp(1, MAX_CREW_OPEN_GOALS);
+    view.board = settings.board.unwrap_or_default();
+    view.board_ignored = settings.board_ignored;
 }
 
 pub(super) fn kept_template(member: &CrewMember) -> Option<String> {
@@ -103,6 +113,8 @@ pub(super) struct Changes {
     dashboard_command: Option<Option<String>>,
     leads_open_goals: Option<bool>,
     max_open_goals: Option<u32>,
+    board: Option<CrewBoardMode>,
+    board_ignored: Option<Vec<String>>,
 }
 
 impl Changes {
@@ -161,6 +173,12 @@ impl Changes {
                 .transpose()?,
             leads_open_goals: update.leads_open_goals,
             max_open_goals: update.max_open_goals,
+            board: update.board,
+            board_ignored: update
+                .board_ignored
+                .as_deref()
+                .map(board_ignored)
+                .transpose()?,
         })
     }
 
@@ -188,6 +206,12 @@ impl Changes {
         }
         if let Some(most) = self.max_open_goals {
             view.max_open_goals = most;
+        }
+        if let Some(mode) = self.board {
+            view.board = mode;
+        }
+        if let Some(ignored) = self.board_ignored {
+            view.board_ignored = ignored;
         }
     }
 
@@ -221,6 +245,29 @@ fn member_commands(commands: &[String]) -> Result<Vec<String>, ApiError> {
     )?;
     for command in &kept {
         validate::no_secret("memberCommands", command)?;
+    }
+    Ok(kept)
+}
+
+/// Files that never count as a task's change on the board: names, or paths relative to the
+/// repository, never outside it.
+fn board_ignored(paths: &[String]) -> Result<Vec<String>, ApiError> {
+    let kept = list(
+        "boardIgnored",
+        paths,
+        MAX_CREW_BOARD_IGNORED,
+        MAX_IGNORED_CHARS,
+    )?;
+    for path in &kept {
+        let is_absolute = path.starts_with(['/', '\\', '~'])
+            || path.as_bytes().get(1).is_some_and(|byte| *byte == b':');
+        if is_absolute || path.split(['/', '\\']).any(|part| part == "..") {
+            return Err(invalid(
+                "boardIgnored",
+                "relative",
+                "a file of the list is relative to the repository, without ..",
+            ));
+        }
     }
     Ok(kept)
 }

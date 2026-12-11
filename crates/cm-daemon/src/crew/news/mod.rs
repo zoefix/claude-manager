@@ -2,6 +2,8 @@
 //! cannot work, a lineup decided, a pause. Kept until its conversation read it; what comes
 //! within three seconds comes as one; nothing 駕駛員 did itself comes back.
 
+mod board_lines;
+mod board_text;
 mod handover;
 mod kinds;
 mod open;

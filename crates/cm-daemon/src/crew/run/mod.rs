@@ -134,6 +134,7 @@ impl Crew {
             .cloned()
             .ok_or("the task is gone")?;
         let is_again = task.worktree.is_some();
+        self.notice_handoffs(id).await;
         let placed = self.place(&task).await?;
         self.share_with(&task, &placed.repository).await?;
         let token = self.grants.grant_task(id, &task.worker).ok_or(
@@ -150,6 +151,7 @@ impl Crew {
         // What a conversation that takes the task over reads, else its latest report.
         let report = self.takeover_text(id).await.or(report);
         let language = self.persons_language();
+        let board = self.board_brief(id).await;
         let (instructions, start, carried) = {
             let mut state = self.state();
             if let Some(task) = state
@@ -189,6 +191,9 @@ impl Crew {
                     .project(&task.project)
                     .map_or(&[], |project| &project.view.member_read_folders),
                 language,
+                board: state
+                    .project(&task.project)
+                    .map_or(cm_proto::CrewBoardMode::Off, |project| project.view.board),
             };
             let instructions = prompt::instructions(&about);
             let start = match &task.session {
@@ -197,7 +202,10 @@ impl Crew {
                     message: None,
                 },
                 None => Start::Fresh {
-                    prompt: prompt::first(&about, &spec, report.as_deref()),
+                    prompt: prompt::with_board(
+                        prompt::first(&about, &spec, report.as_deref()),
+                        board.as_deref(),
+                    ),
                 },
             };
             let carried: Vec<String> = task
@@ -210,10 +218,14 @@ impl Crew {
             (instructions, start, carried)
         };
         let start = match start {
-            Start::Resume { session, .. } => Start::Resume {
-                session,
-                message: Some(self.resume_message(id).await),
-            },
+            Start::Resume { session, .. } => {
+                let mut message = self.resume_message(id).await;
+                message.text = prompt::with_board(message.text, board.as_deref());
+                Start::Resume {
+                    session,
+                    message: Some(message),
+                }
+            }
             fresh @ Start::Fresh { .. } => fresh,
         };
         let tier = self.tier_for(&task).await;
@@ -263,10 +275,19 @@ impl Crew {
     async fn resume_message(&self, id: &str) -> Message {
         let first = self
             .edit(id, |task| {
-                task.live
+                // 駕駛員's and the person's words before the board's digest.
+                let at = task
+                    .live
                     .unread
-                    .iter_mut()
-                    .find(|message| message.stage != Stage::Sent)
+                    .iter()
+                    .position(|message| message.stage != Stage::Sent && message.board.is_none())
+                    .or_else(|| {
+                        task.live
+                            .unread
+                            .iter()
+                            .position(|message| message.stage != Stage::Sent)
+                    });
+                at.and_then(|at| task.live.unread.get_mut(at))
                     .map(|message| {
                         message.stage = Stage::Sent;
                         message.clone()

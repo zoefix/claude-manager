@@ -3,12 +3,13 @@
 
 use cm_proto::{
     CrewAsk, CrewAskKind, CrewCondition, CrewHandInState, CrewLanding, CrewLandingState, CrewNext,
-    CrewOutcome, CrewQuestionKind, CrewQuestionTo, CrewStanding, CrewTask, CrewTaskState,
-    CrewWaitReason, CrewWatch, CrewWatchState, TeamLineupState,
+    CrewOutcome, CrewPost, CrewQuestionKind, CrewQuestionTo, CrewStanding, CrewTask, CrewTaskState,
+    CrewThread, CrewWaitReason, CrewWatch, CrewWatchState, TeamLineupState,
 };
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
 
+use super::board_lines::{decision_line, thread_line};
 use super::text::{boundary, stop_words};
 use crate::crew::Crew;
 use crate::crew::board::record::word;
@@ -66,6 +67,8 @@ impl Crew {
             // A project with its own queue lands nothing here.
             landing: view.landing.filter(|_| !self.goal_hands_in(goal)),
             watches,
+            threads: self.passed_threads(goal).await,
+            decisions: self.board_decisions(goal),
         })
     }
 }
@@ -76,6 +79,10 @@ struct Open {
     lineups: Vec<Timestamp>,
     landing: Option<CrewLanding>,
     watches: Vec<CrewWatch>,
+    /// Board threads passed up to the lead or the person, the oldest first.
+    threads: Vec<CrewThread>,
+    /// The goal's pinned decisions, newest first.
+    decisions: Vec<CrewPost>,
 }
 
 fn compose(open: &Open) -> String {
@@ -87,6 +94,14 @@ fn compose(open: &Open) -> String {
             CrewNext::Lead => yours.push(line),
             CrewNext::You => persons.push(line),
             CrewNext::Itself | CrewNext::Member | CrewNext::Nobody => under_way.push(line),
+        }
+    }
+    for thread in &open.threads {
+        let line = thread_line(thread, &mark);
+        if thread.is_for_you {
+            persons.push(line);
+        } else {
+            yours.push(line);
         }
     }
     for ask in &open.asks {
@@ -114,12 +129,18 @@ fn compose(open: &Open) -> String {
         }
     }
     let watching = open.watches.iter().map(watch_line).collect();
+    let decisions = open
+        .decisions
+        .iter()
+        .map(|post| decision_line(post, &mark))
+        .collect();
     listed(
         &[
             ("Your move:", yours),
             ("The person's move:", persons),
             ("Under way:", under_way),
             ("You watch:", watching),
+            ("Decisions pinned on the board (keep to them):", decisions),
         ],
         MAX_BYTES,
     )
@@ -299,6 +320,7 @@ pub(super) fn watch_line(watch: &CrewWatch) -> String {
         CrewCondition::Log { path, contains } => format!("{path} contains “{contains}”"),
         CrewCondition::Process { pid } => format!("process {pid} ends"),
         CrewCondition::Job { job } => format!("job {job} ends"),
+        CrewCondition::Answer { thread, .. } => format!("the answer in board thread {thread}"),
     };
     let note = watch
         .note
@@ -357,6 +379,8 @@ mod tests {
             lineups: Vec::new(),
             landing: None,
             watches: Vec::new(),
+            threads: Vec::new(),
+            decisions: Vec::new(),
         };
         assert_eq!(compose(&open), "");
     }

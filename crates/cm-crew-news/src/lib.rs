@@ -5,13 +5,15 @@
 //! crate, which has each kind as the daemon says it. A piece that reads otherwise is left as it
 //! came.
 
+mod board;
 mod entry;
 mod js;
 mod named;
+mod posts;
 mod readers;
 mod said;
 
-pub use said::{Rest, Said, Standing, StopReason, Variant, Verdict, Window};
+pub use said::{Files, PassUp, Rest, Said, Standing, StopReason, Variant, Verdict, Window};
 
 use std::sync::LazyLock;
 
@@ -84,6 +86,10 @@ pub enum Label {
     /// A member's summary of the command it asks to run.
     Summary,
     Disks,
+    /// Paths a board post names.
+    Paths,
+    /// A member's board post.
+    Post,
 }
 
 const ABOUT: &str = "News of this goal's tasks.";
@@ -96,6 +102,21 @@ static DATA_OPEN: LazyLock<Regex> = LazyLock::new(|| pattern(r"^<data ([\da-f]+)
 struct Data<'a> {
     end: String,
     lines: Vec<&'a str>,
+}
+
+/// One of Claude Manager's own board posts (`system`) as what it says, read as a piece of news
+/// is: what is not known here stays as it came.
+pub fn read_post(text: &str) -> Entry {
+    let normal = text.replace("\r\n", "\n").replace('\r', "\n");
+    let pieces: Vec<Piece> = normal
+        .split('\n')
+        .filter(|line| !js::trim(line).is_empty())
+        .map(|line| Piece {
+            is_data: false,
+            text: line.to_owned(),
+        })
+        .collect();
+    entry::entry(&pieces)
 }
 
 /// A `[Crew update]` message as its pieces of news; none for any other text.

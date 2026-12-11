@@ -23,6 +23,7 @@ mod conversation_index;
 mod conversations;
 mod crew;
 mod crew_asks;
+mod crew_board;
 mod crew_dashboard;
 mod crew_diff;
 mod crew_disks;
@@ -157,6 +158,15 @@ pub use crew_asks::{
     MAX_CREW_COMMAND_SUMMARY_CHARS, MAX_CREW_DECISION_PAGE, MAX_CREW_FOLDER_CHARS,
     MAX_CREW_MEMBER_COMMANDS, MAX_CREW_OPTION_CHARS, MAX_CREW_READ_FOLDERS,
     MIN_CREW_ASK_DUE_MINUTES, MIN_CREW_ASK_OPTIONS,
+};
+pub use crew_board::{
+    CREW_BOARD_TURNS_PER_HOUR, CrewBoard, CrewBoardBudget, CrewBoardChange, CrewBoardFact,
+    CrewBoardFilter, CrewBoardMode, CrewBoardQuery, CrewPassUp, CrewPost, CrewPostFact,
+    CrewPostKind, CrewPostStage, CrewPostTo, CrewPoster, CrewPosterKind, CrewSettleTo,
+    CrewTaskBoard, CrewThread, CrewThreadState, CrewThreadTarget, DEFAULT_CREW_BOARD_IGNORED,
+    MAX_CREW_BOARD_IGNORED, MAX_CREW_BOARD_PAGE, MAX_CREW_BOARD_POSTS, MAX_CREW_OPEN_QUESTIONS,
+    MAX_CREW_POST_CHARS, MAX_CREW_POST_NAMED, MAX_CREW_POST_PATHS, MAX_CREW_POST_RECIPIENTS,
+    MAX_CREW_POSTS_PER_HOUR, MAX_CREW_THREAD_MEMBER_POSTS, PostCrewBoard, SettleCrewThread,
 };
 pub use crew_dashboard::{
     CREW_METRIC_DAYS, CrewDashboard, CrewDashboardProblem, CrewDashboardProblemKind,

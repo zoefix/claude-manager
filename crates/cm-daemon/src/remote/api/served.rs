@@ -40,6 +40,8 @@ pub(crate) const FEATURES: &[PhoneFeature] = &[
     PhoneFeature::Crew2,
     // 協作 of the third version (Q4): `Crew3`.
     PhoneFeature::Crew3,
+    // 協作's board (`docs/crew-board.md`): `Crew4`.
+    PhoneFeature::Crew4,
     // A conversation's terminal (Q1): `ChatTerminal`.
     PhoneFeature::ChatTerminal,
 ];

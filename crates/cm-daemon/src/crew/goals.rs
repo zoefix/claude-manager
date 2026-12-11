@@ -575,6 +575,7 @@ impl Crew {
             if let Some(lead) = self.lead() {
                 lead.archive(&params.goal);
             }
+            self.board_archived(&params.goal).await;
             self.sweeps.wake.notify_one();
         }
         if self.new_goal_seen(&params.goal).await {

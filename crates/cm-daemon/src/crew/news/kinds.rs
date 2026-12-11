@@ -5,6 +5,7 @@ use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
 use crate::crew::board::record::json;
+use crate::crew::threads::BoardNews;
 
 /// One thing to tell 駕駛員.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -210,6 +211,11 @@ pub(in crate::crew) enum News {
         /// One a line: where, and how much is free; names are data.
         disks: Vec<String>,
     },
+    /// The board (`docs/crew-board.md`): a question passed up to 駕駛員, which wakes it, or a
+    /// line that goes with its next news.
+    Board {
+        board: BoardNews,
+    },
 }
 
 impl News {
@@ -237,6 +243,7 @@ impl News {
             Self::MovedIn { .. } => "moved_in",
             Self::Converted { .. } => "converted",
             Self::DisksLow { .. } => "disks_low",
+            Self::Board { .. } => "board",
         }
     }
 
@@ -252,6 +259,12 @@ impl News {
             | Self::Review { task, .. }
             | Self::OutsideScope { task, .. } => Some(task),
             Self::JobEnded { task, .. } => task.as_deref(),
+            Self::Board {
+                board:
+                    BoardNews::PassedUp { from, .. }
+                    | BoardNews::Warned { from, .. }
+                    | BoardNews::Answered { by: from, .. },
+            } => from.as_deref(),
             _ => None,
         }
     }
@@ -268,6 +281,9 @@ impl News {
                 | Self::Paused { .. }
                 | Self::JobEnded { .. }
                 | Self::Watch { .. }
+                | Self::Board {
+                    board: BoardNews::PassedUp { .. } | BoardNews::Answered { .. }
+                }
         )
     }
 

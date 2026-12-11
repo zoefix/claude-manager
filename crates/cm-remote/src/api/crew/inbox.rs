@@ -62,6 +62,10 @@ words! {
         /// `crew3`: a goal's 駕駛員 opened a new goal: `goal` (the new one), `title` (its title),
         /// `text` (the title of the goal whose 駕駛員 opened it), `id` (the ask).
         NewGoal,
+        /// `crew4`: a thread of the goal's board waits for the person: `goal`, `id` (the
+        /// thread), `task` (who opened it, when a member did), `title` (the goal's), `text` (its
+        /// opening post). Read at the computer for now.
+        Thread,
     }
 }
 

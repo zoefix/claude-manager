@@ -361,6 +361,8 @@ pub(crate) fn said(line: &str) -> Option<(Said, Option<String>)> {
         .iter()
         .find_map(|(pattern, read)| read(&pattern.captures(line)?))
         .map(|said| (said, None))
+        .or_else(|| crate::posts::said(line).map(|said| (said, None)))
+        .or_else(|| crate::board::said(line))
 }
 
 fn given(found: &Captures<'_>, group: usize) -> Option<String> {

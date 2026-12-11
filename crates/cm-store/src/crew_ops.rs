@@ -9,8 +9,52 @@ use crate::convert::{millis, timestamp};
 use crate::crew_tasks::{COLUMNS, CrewTaskRecord, task_from_row};
 use crate::error::StoreError;
 
-/// Most changed files kept per task.
+/// Most paths of one kind kept per task.
 pub const MAX_CREW_TASK_PATHS: usize = 2000;
+
+/// What a task's path says of it (`docs/crew-board.md`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum CrewPathKind {
+    /// Its scope, as `start` gave it.
+    Declared,
+    /// What it claimed on the board.
+    Claimed,
+    /// What it changed, as last recorded.
+    Changed,
+}
+
+impl CrewPathKind {
+    fn word(self) -> &'static str {
+        match self {
+            Self::Declared => "declared",
+            Self::Claimed => "claimed",
+            Self::Changed => "changed",
+        }
+    }
+}
+
+/// Adds the paths that fit, after `kept` of the kind; those that were new.
+fn add_paths(
+    tx: &rusqlite::Transaction<'_>,
+    task: &str,
+    kind: CrewPathKind,
+    paths: &[String],
+    kept: usize,
+) -> Result<Vec<String>, StoreError> {
+    let mut add = tx.prepare(
+        "INSERT OR IGNORE INTO crew_task_paths (task_id, kind, path) VALUES (?1, ?2, ?3)",
+    )?;
+    let mut added = Vec::new();
+    for path in paths.iter().filter(|path| path.len() <= 4096) {
+        if kept + added.len() >= MAX_CREW_TASK_PATHS {
+            break;
+        }
+        if add.execute(params![task, kind.word(), path])? > 0 {
+            added.push(path.clone());
+        }
+    }
+    Ok(added)
+}
 /// Before a mark's key in `crew_meta`.
 const MARK: &str = "mark:";
 
@@ -65,32 +109,65 @@ impl Store {
 
     /// The files the task changed, as last recorded.
     pub fn crew_task_paths(&self, task: &str) -> Result<Vec<String>, StoreError> {
-        let mut statement = self
-            .conn
-            .prepare("SELECT path FROM crew_task_paths WHERE task_id = ?1 ORDER BY path")?;
+        self.crew_task_paths_of(task, CrewPathKind::Changed)
+    }
+
+    /// Replaces the files it changed, keeping at most [`MAX_CREW_TASK_PATHS`] of at most 4096
+    /// bytes each; the other kinds stay.
+    pub fn set_crew_task_paths(&mut self, task: &str, paths: &[String]) -> Result<(), StoreError> {
+        self.set_crew_task_paths_of(task, CrewPathKind::Changed, paths)
+    }
+
+    /// The task's paths of one kind, in order.
+    pub fn crew_task_paths_of(
+        &self,
+        task: &str,
+        kind: CrewPathKind,
+    ) -> Result<Vec<String>, StoreError> {
+        let mut statement = self.conn.prepare(
+            "SELECT path FROM crew_task_paths WHERE task_id = ?1 AND kind = ?2 ORDER BY path",
+        )?;
         let paths = statement
-            .query_map([task], |row| row.get(0))?
+            .query_map(params![task, kind.word()], |row| row.get(0))?
             .collect::<Result<_, _>>()?;
         Ok(paths)
     }
 
-    /// Replaces them, keeping at most [`MAX_CREW_TASK_PATHS`] of at most 4096 bytes each.
-    pub fn set_crew_task_paths(&mut self, task: &str, paths: &[String]) -> Result<(), StoreError> {
+    /// Replaces the task's paths of one kind.
+    pub fn set_crew_task_paths_of(
+        &mut self,
+        task: &str,
+        kind: CrewPathKind,
+        paths: &[String],
+    ) -> Result<(), StoreError> {
         let tx = self.conn.transaction()?;
-        tx.execute("DELETE FROM crew_task_paths WHERE task_id = ?1", [task])?;
-        {
-            let mut add = tx
-                .prepare("INSERT OR IGNORE INTO crew_task_paths (task_id, path) VALUES (?1, ?2)")?;
-            for path in paths
-                .iter()
-                .filter(|path| path.len() <= 4096)
-                .take(MAX_CREW_TASK_PATHS)
-            {
-                add.execute(params![task, path])?;
-            }
-        }
+        tx.execute(
+            "DELETE FROM crew_task_paths WHERE task_id = ?1 AND kind = ?2",
+            params![task, kind.word()],
+        )?;
+        add_paths(&tx, task, kind, paths, 0)?;
         tx.commit()?;
         Ok(())
+    }
+
+    /// Adds to the task's paths of one kind, up to [`MAX_CREW_TASK_PATHS`] of it; the paths
+    /// that were new.
+    pub fn add_crew_task_paths(
+        &mut self,
+        task: &str,
+        kind: CrewPathKind,
+        paths: &[String],
+    ) -> Result<Vec<String>, StoreError> {
+        let tx = self.conn.transaction()?;
+        let kept: i64 = tx.query_row(
+            "SELECT COUNT(*) FROM crew_task_paths WHERE task_id = ?1 AND kind = ?2",
+            params![task, kind.word()],
+            |row| row.get(0),
+        )?;
+        let kept = usize::try_from(kept).unwrap_or(usize::MAX);
+        let added = add_paths(&tx, task, kind, paths, kept)?;
+        tx.commit()?;
+        Ok(added)
     }
 
     /// How long the member's latest tasks ran, in seconds, newest first.

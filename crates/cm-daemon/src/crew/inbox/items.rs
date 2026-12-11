@@ -246,6 +246,16 @@ impl State {
         if let Some(found) = self.merge_item(goal) {
             of.add(found);
         }
+        // The board's threads that wait for the person (`docs/crew-board.md`).
+        for thread in self.threads_for_person(goal) {
+            let key = format!("thread:{}", thread.thread);
+            of.add(CrewInboxItem {
+                task: thread.task,
+                text: Some(thread.text),
+                id: Some(thread.thread),
+                ..of_goal(goal, key, CrewInboxKind::Thread, thread.at)
+            });
+        }
         for lineup in &goal.lineups {
             let key = format!("lineup:{}", lineup.id);
             of.add(CrewInboxItem {

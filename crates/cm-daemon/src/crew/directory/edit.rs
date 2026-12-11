@@ -85,6 +85,8 @@ impl Crew {
                 dashboard_command: None,
                 leads_open_goals: true,
                 max_open_goals: DEFAULT_CREW_OPEN_GOALS,
+                board: cm_proto::CrewBoardMode::On,
+                board_ignored: Vec::new(),
                 created_at: now,
                 updated_at: now,
             },

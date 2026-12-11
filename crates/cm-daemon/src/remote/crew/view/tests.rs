@@ -21,6 +21,7 @@ async fn viewing() -> (Fixture, View) {
         home: PathBuf::from(sample::HOME),
         crew2: true,
         crew3: false,
+        crew4: false,
     };
     (fixture, view)
 }
@@ -282,6 +283,7 @@ async fn a_command_passed_on_is_the_persons_and_goes_without_its_words() {
     let older = View {
         crew2: false,
         crew3: false,
+        crew4: false,
         ..view
     };
     let shown = is_kept(&older.task(&task));

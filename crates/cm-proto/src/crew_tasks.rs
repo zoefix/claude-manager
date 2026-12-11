@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::chat::ChatRef;
 use crate::crew::is_short;
+use crate::crew_board::CrewTaskBoard;
 use crate::crew_handin::CrewHandIn;
 use crate::crew_overview::{CrewToolCall, CrewVariant};
 use crate::crew_report::{CrewReportCard, CrewReview, CrewStanding};
@@ -206,6 +207,10 @@ pub struct CrewTask {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     #[cfg_attr(feature = "ts", ts(as = "Option<bool>", optional))]
     pub is_restricted: bool,
+    /// The board in one glance: questions it owes, warnings it has not read, its own questions.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub board: Option<CrewTaskBoard>,
 }
 
 #[expect(

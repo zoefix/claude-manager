@@ -75,6 +75,8 @@ impl View {
             last_output_at: _,
             build_queue: _,
             is_restricted: _,
+            // The board is not on the phone yet (`docs/crew-board.md`, 第二期).
+            board: _,
         } = task;
         phone::CrewTask {
             id: id.clone(),

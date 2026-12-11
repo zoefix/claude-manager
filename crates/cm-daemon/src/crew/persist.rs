@@ -76,6 +76,10 @@ impl State {
                 .is_some_and(|wait| wait.reason == reason)
         };
         About {
+            board: self
+                .board
+                .mark(&task.id)
+                .filter(|_| task.state != CrewTaskState::Closed),
             has_card: card.is_some(),
             is_live,
             needs_person: self
@@ -330,6 +334,7 @@ impl Crew {
         }
         if !is_running {
             state.tasks.remove(id);
+            state.board.forget_task(id);
         }
         drop(state);
         if is_new {

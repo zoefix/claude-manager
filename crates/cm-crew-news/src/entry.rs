@@ -21,7 +21,7 @@ pub(crate) struct Piece {
 }
 
 /// What a line before a member's words says they are.
-const LABELS: [(&str, Label); 9] = [
+const LABELS: [(&str, Label); 10] = [
     ("Options:", Label::Options),
     ("Why:", Label::Why),
     ("Its last lines:", Label::LastLines),
@@ -31,6 +31,7 @@ const LABELS: [(&str, Label); 9] = [
     ("Its last step:", Label::Step),
     ("Their answer, the person's own words:", Label::Answer),
     ("Its summary, as the person reads it first:", Label::Summary),
+    ("Paths:", Label::Paths),
 ];
 
 /// Where a done task's report says what, inside its members' words.
@@ -160,6 +161,8 @@ fn first_label(said: &Said) -> Option<Label> {
         Said::HandInRejected { .. } => Some(Label::Reason),
         Said::OutsideScope { .. } => Some(Label::Files),
         Said::DisksLow => Some(Label::Disks),
+        Said::BoardQuestion { .. } => Some(Label::Question),
+        Said::BoardPost { .. } | Said::BoardAnswered { .. } => Some(Label::Post),
         _ => None,
     }
 }
@@ -204,6 +207,7 @@ fn read_line(said: &mut Said, line: &str) -> bool {
             }
             true
         }
+        Said::BoardQuestion { .. } | Said::BoardPost { .. } => crate::board::read_line(said, line),
         _ => false,
     }
 }

@@ -297,6 +297,8 @@ impl Crew {
         }
         self.edit(id, |task| task.goal = to.to_owned());
         self.keep(id).await;
+        // What it was asked on the old goal's board goes to that goal's pilot.
+        self.board_withdraw(id).await;
         self.publish_counts(&from);
         self.task_view(id).await
     }

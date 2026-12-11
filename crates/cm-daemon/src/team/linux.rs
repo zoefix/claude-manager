@@ -60,6 +60,12 @@ pub(crate) trait Linux: Send + Sync + 'static {
     /// (`InstanceStatus::sign_in_ended`): nothing works there until someone signs in again.
     fn is_sign_in_ended(&self, account: InstanceId) -> bool;
 
+    /// The account's seat is reported to its organisation (`InstanceStatus::monitored`): the
+    /// crew board routes nothing to it by itself (`docs/crew-board.md`).
+    fn is_monitored(&self, _account: InstanceId) -> bool {
+        false
+    }
+
     /// What a choice of engine comes to in the account now; `None` where nothing is known of it.
     fn engine(
         &self,
@@ -160,6 +166,13 @@ impl Linux for Accounts {
         self.daemon()
             .and_then(|daemon| daemon.instances.get(account))
             .is_some_and(|handle| handle.with_status(|status| status.sign_in_ended))
+    }
+
+    fn is_monitored(&self, account: InstanceId) -> bool {
+        // Unknown counts as monitored: nothing crosses into it unasked.
+        self.daemon()
+            .and_then(|daemon| daemon.instances.get(account))
+            .is_none_or(|handle| handle.with_status(|status| status.monitored))
     }
 
     fn engine(

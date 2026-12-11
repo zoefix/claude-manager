@@ -533,6 +533,21 @@ async fn run(
             reply::<method::CrewDigestGet>(crew::digest(daemon, params).await)
         }
         Call::CrewFlowGet(params) => reply::<method::CrewFlowGet>(crew::flow(daemon, params).await),
+        Call::CrewBoardGet(params) => {
+            reply::<method::CrewBoardGet>(crew::board(daemon, params).await)
+        }
+        Call::CrewThreadGet(params) => {
+            reply::<method::CrewThreadGet>(crew::thread(daemon, params).await)
+        }
+        Call::CrewBoardPost(params) => {
+            reply::<method::CrewBoardPost>(crew::board_post(daemon, params).await)
+        }
+        Call::CrewBoardSettle(params) => {
+            reply::<method::CrewBoardSettle>(crew::board_settle(daemon, params).await)
+        }
+        Call::CrewBoardWake(params) => {
+            reply::<method::CrewBoardWake>(crew::board_wake(daemon, params).await)
+        }
         Call::CrewBatchRun(params) => {
             reply::<method::CrewBatchRun>(crew::batch(daemon, params).await)
         }

@@ -102,9 +102,15 @@ impl View {
             local::CrewInboxKind::Approval | local::CrewInboxKind::HandIn
         );
         let is_approval = *kind == local::CrewInboxKind::Approval;
+        let kind = words::inbox_kind(*kind);
         phone::CrewInboxItem {
             key: name_of(key),
-            kind: words::inbox_kind(*kind),
+            // A phone without `crew4` reads a board thread as a kind it does not know.
+            kind: if self.crew4 {
+                kind
+            } else {
+                kind.for_crew3_phone()
+            },
             goal: goal.clone(),
             task: task.clone(),
             title: title

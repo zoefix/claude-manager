@@ -5,6 +5,7 @@
 //! A task that waits has `Live::hold` set, and the scheduler holds it while it is; a transition
 //! out of `waiting` clears it.
 
+mod answer;
 mod check;
 mod condition;
 mod hold;
@@ -110,6 +111,10 @@ pub(super) struct WaitArgs {
     /// What it will do then.
     #[serde(default)]
     pub(super) note: Option<String>,
+    /// The answer to one of its own board questions: the question's post or thread id
+    /// (`docs/crew-board.md`〈等回覆〉). Alone, or with `hours` and `note`.
+    #[serde(default)]
+    pub(in crate::crew) answer: Option<String>,
 }
 
 impl Crew {

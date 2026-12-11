@@ -84,6 +84,8 @@ fn state(goals: &[&str], tasks: Vec<Task>, ask_before_landing: bool) -> State {
                 dashboard_command: None,
                 leads_open_goals: true,
                 max_open_goals: 12,
+                board: cm_proto::CrewBoardMode::On,
+                board_ignored: Vec::new(),
                 created_at: Timestamp::UNIX_EPOCH,
                 updated_at: Timestamp::UNIX_EPOCH,
             },

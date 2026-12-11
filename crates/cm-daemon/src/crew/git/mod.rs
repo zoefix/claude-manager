@@ -2,6 +2,7 @@
 //! an account of the project, through the old implementation's checked commands
 //! (`team::git`, `team::integration::commands`); no project hook runs on this computer.
 
+mod behind;
 mod clean;
 mod diff;
 mod fork;
@@ -234,6 +235,9 @@ pub(super) trait Repos: Trees + Send + Sync {
     ) -> BoxFuture<'_, Result<Vec<TeamChangedFile>, String>>;
     /// `None` without a branch or a work branch.
     fn standing(&self, goal: GoalGit) -> BoxFuture<'_, Result<Option<Standing>, String>>;
+    /// The files the goal's branch changed since it and the task's branch last met: what the
+    /// task has not taken in. None without a branch of its own.
+    fn behind(&self, goal: GoalGit, task: TaskGit) -> BoxFuture<'_, Result<Vec<String>, String>>;
     fn land(&self, goal: GoalGit) -> BoxFuture<'_, Result<Landed, String>>;
     /// Who commits in `worktree` as `worker`, when git there does not know: for its program.
     fn identity(

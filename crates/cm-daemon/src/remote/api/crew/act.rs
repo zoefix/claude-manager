@@ -307,6 +307,9 @@ async fn project(
                     // Switches and a number, not commands: only a session given `crew3` sends them.
                     leads_open_goals: update.leads_open_goals,
                     max_open_goals: update.max_open_goals,
+                    // The board's settings are the computer's only (`docs/crew-board.md`).
+                    board: None,
+                    board_ignored: None,
                 })
                 .await
                 .map_err(local_error)?;

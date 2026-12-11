@@ -31,6 +31,9 @@ impl View {
             dashboard_command,
             leads_open_goals,
             max_open_goals,
+            // The board's settings are the computer's only (`docs/crew-board.md`).
+            board: _,
+            board_ignored: _,
         } = project;
         let places = self.places();
         // What runs on this computer is shown verbatim, and set only there.

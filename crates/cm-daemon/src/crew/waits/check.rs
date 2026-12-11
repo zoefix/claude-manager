@@ -54,7 +54,7 @@ impl Crew {
         self.check_waits_at(Timestamp::now()).await;
     }
 
-    pub(super) async fn check_waits_at(self: &Arc<Self>, now: Timestamp) {
+    pub(in crate::crew) async fn check_waits_at(self: &Arc<Self>, now: Timestamp) {
         let read = self.store.call(|store| store.pending_crew_watches()).await;
         let records = match read {
             Ok(records) => records,
@@ -85,6 +85,9 @@ impl Crew {
             && !self.still_waits(task, &record.id, &kept)
         {
             self.drop_wait(task, &record.id).await;
+            return;
+        }
+        if self.hold_answer_time(&record, &kept, now).await {
             return;
         }
         let roots = self
@@ -174,6 +177,8 @@ impl Crew {
                     None => Some("its record is gone".to_owned()),
                 }
             }
+            // The board delivers the answer itself (`crew::threads`).
+            CrewCondition::Answer { .. } => None,
         }
     }
 }

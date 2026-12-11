@@ -210,7 +210,7 @@ impl View {
         }
     }
 
-    fn condition(
+    pub(super) fn condition(
         &self,
         project: &str,
         worktree: Option<&str>,
@@ -239,6 +239,12 @@ impl View {
                     .take(MAX_CREW_CONDITION_FILES)
                     .map(|path| self.relative(project, worktree, path))
                     .collect(),
+            },
+            // A phone without `crew4` reads it as a wait it does not know.
+            local::CrewCondition::Answer { .. } if !self.crew4 => phone::CrewCondition::Unknown,
+            local::CrewCondition::Answer { thread, from } => phone::CrewCondition::Answer {
+                thread: name_of(thread),
+                from: from.clone(),
             },
         }
     }

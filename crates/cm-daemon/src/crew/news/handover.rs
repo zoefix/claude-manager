@@ -14,6 +14,7 @@ use jiff::Timestamp;
 use jiff::tz::TimeZone;
 use serde::Deserialize;
 
+use super::board_lines::{decision_line, thread_line};
 use super::open::{ask_line, at, listed, task_line, watch_line};
 use super::text::boundary;
 use crate::crew::Crew;
@@ -138,6 +139,9 @@ impl Crew {
         answered.sort_by_key(|answer| Reverse(answer.at));
         // A project with its own queue lands nothing here.
         let landing = view.landing.filter(|_| !self.goal_hands_in(goal));
+        let mut threads = self.passed_threads(goal).await;
+        threads.reverse();
+        let decisions = self.board_decisions(goal);
         let page = CrewHandover {
             goal: goal.to_owned(),
             at: now,
@@ -149,6 +153,8 @@ impl Crew {
             merged,
             notes: Vec::new(),
             planned: None,
+            threads,
+            decisions,
         };
         Ok((page, landing))
     }
@@ -201,12 +207,24 @@ fn compose(page: &CrewHandover, landing: Option<&CrewLanding>) -> String {
         .map(|answer| answer_line(answer, &mark))
         .collect();
     let merged = page.merged.iter().map(merge_line).collect();
+    let threads = page
+        .threads
+        .iter()
+        .map(|thread| thread_line(thread, &mark))
+        .collect();
+    let decisions = page
+        .decisions
+        .iter()
+        .map(|post| decision_line(post, &mark))
+        .collect();
     listed(
         &[
             ("Tasks that ask:", tasks(CrewTaskState::Asking)),
+            ("Board threads passed up:", threads),
             ("Tasks done, not closed:", tasks(CrewTaskState::Done)),
             ("Tasks stopped:", tasks(CrewTaskState::Stopped)),
             ("Waiting for the person:", asks),
+            ("Decisions pinned on the board (keep to them):", decisions),
             ("Tasks at work:", tasks(CrewTaskState::Working)),
             ("Tasks waiting:", tasks(CrewTaskState::Waiting)),
             ("You watch (timers too):", watches),
@@ -298,6 +316,8 @@ mod tests {
             merged: Vec::new(),
             notes: Vec::new(),
             planned: None,
+            threads: Vec::new(),
+            decisions: Vec::new(),
         }
     }
 

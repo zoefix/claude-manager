@@ -137,6 +137,10 @@ pub(super) async fn call_as(
             lead.notes(read(arguments).map_err(|error| error.message)?)
                 .await
         }
+        "board" => {
+            lead.board(read(arguments).map_err(|error| error.message)?)
+                .await
+        }
         _ => return Err(unknown_tool(name)),
     };
     answered.map_err(|error| error.message)
@@ -286,7 +290,8 @@ impl Lead<'_> {
                 Some(id) => {
                     let task = self.crew.task_view(id).await?;
                     let mut row = answers::row(&task);
-                    let warnings = self.crew.start_warnings(id);
+                    let mut warnings = self.crew.start_warnings(id);
+                    warnings.extend(answers::scope_warning(&task).map(str::to_owned));
                     if !warnings.is_empty() {
                         row["warnings"] = json!(warnings);
                     }
@@ -600,12 +605,21 @@ impl Lead<'_> {
             ));
         }
         let mut rows = Vec::with_capacity(merge.tasks.len());
+        let mut unread = Vec::new();
         let mut worst = CrewMergeResult::Merged;
         let mut is_by_hand = false;
         for id in &merge.tasks {
+            // What it never read of the board, as it was before it was taken in.
+            let warnings = self.crew.unread_warnings(id).await;
             match self.merge_one(id).await {
                 Ok(merges) => {
                     for merge in merges {
+                        if merge.result == CrewMergeResult::Merged
+                            && let Some(told) =
+                                super::report_board::unread_warnings(&merge.task.id, &warnings)
+                        {
+                            unread.push(told);
+                        }
                         is_by_hand |= merge.result == CrewMergeResult::HandedIn
                             && merge
                                 .task
@@ -635,11 +649,16 @@ impl Lead<'_> {
             }
         }
         let goal = self.crew.goal_view(self.goal)?;
-        Ok(json!({
+        let mut answer = json!({
             "results": rows,
             "ahead": goal.landing.map(|landing| landing.ahead),
             "next": answers::after_merge(worst, is_by_hand),
-        }))
+        });
+        if !unread.is_empty() {
+            answer["about"] = json!(super::board_words::ABOUT_POSTS);
+            answer["unread_warnings"] = Value::Array(unread);
+        }
+        Ok(answer)
     }
 
     async fn merge_one(&self, task: &str) -> Result<Vec<CrewMerge>, ApiError> {

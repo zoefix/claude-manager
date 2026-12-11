@@ -66,7 +66,7 @@ impl State {
 }
 
 /// Whether the two are ways of doing one thing, of which only one is to be merged.
-fn is_one_work(one: &Task, other: &Task) -> bool {
+pub(in crate::crew) fn is_one_work(one: &Task, other: &Task) -> bool {
     let group = |task: &Task| task.variant.as_ref().map(|variant| variant.group.clone());
     let forked = |task: &Task| task.forked_from.clone();
     (group(one).is_some() && group(one) == group(other))

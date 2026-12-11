@@ -83,6 +83,10 @@ impl Crew {
                     message.stage = Stage::Held;
                 }
             }
+            // The board's digest of one that does not work waits until it goes on.
+            if !matches!(task.state, CrewTaskState::Working | CrewTaskState::Waiting) {
+                task.shelve_board();
+            }
             // A question it held open went with it: the answer says what it answers.
             task.live.is_held_open = false;
             if let Some((answer, framed)) = task.live.held_answer.take()

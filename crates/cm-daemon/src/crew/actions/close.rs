@@ -319,6 +319,9 @@ impl Crew {
             let text = kept.clone().or(commit);
             self.note(id, what, Some(by.speaker()), text).await;
         }
+        if how == CrewClosedHow::Merged {
+            self.notice_merged(id);
+        }
         if !is_gone {
             if let Some(kept) = kept {
                 self.note(id, CrewEventKind::Kept, None, Some(kept)).await;
@@ -334,6 +337,8 @@ impl Crew {
         for message in claim.known.iter().filter(|known| !later.contains(known)) {
             self.forget_message(message).await;
         }
+        // Questions it never answered go to the pilot (`threads`).
+        self.board_withdraw(id).await;
         self.kick();
         Ok(Ended::Closed)
     }

@@ -29,6 +29,8 @@ pub(in crate::crew) fn project(record: CrewProjectRecord, handbook: CrewHandbook
         dashboard_command: None,
         leads_open_goals: true,
         max_open_goals: DEFAULT_CREW_OPEN_GOALS,
+        board: cm_proto::CrewBoardMode::On,
+        board_ignored: Vec::new(),
         created_at: record.created_at,
         updated_at: record.updated_at,
     };

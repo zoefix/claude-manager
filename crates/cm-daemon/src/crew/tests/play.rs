@@ -1,5 +1,6 @@
 //! Engines, git and leads the test plays.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -176,6 +177,10 @@ pub(in crate::crew) struct Places {
     pub(in crate::crew) committed: Mutex<Vec<String>>,
     /// The files every task is said to have changed.
     pub(in crate::crew) changed: Mutex<Vec<TeamChangedFile>>,
+    /// The files some tasks are said to have changed, instead of `changed`.
+    pub(in crate::crew) changed_by: Mutex<HashMap<String, Vec<TeamChangedFile>>>,
+    /// The files every goal's branch is said to have changed that its tasks have not taken in.
+    pub(in crate::crew) behind: Mutex<Vec<String>>,
     pub(in crate::crew) trees: super::trees::Script,
     /// The tasks whose branches hold work of their goal's that has not landed.
     pub(in crate::crew) unlanded: Mutex<Vec<String>>,
@@ -304,10 +309,18 @@ impl Repos for Places {
     fn files(
         &self,
         _goal: GoalGit,
-        _task: TaskGit,
+        task: TaskGit,
     ) -> BoxFuture<'_, Result<Vec<TeamChangedFile>, String>> {
-        let changed = self.changed.lock().unwrap().clone();
+        let changed = match self.changed_by.lock().unwrap().get(&task.id) {
+            Some(changed) => changed.clone(),
+            None => self.changed.lock().unwrap().clone(),
+        };
         Box::pin(async move { Ok(changed) })
+    }
+
+    fn behind(&self, _goal: GoalGit, _task: TaskGit) -> BoxFuture<'_, Result<Vec<String>, String>> {
+        let behind = self.behind.lock().unwrap().clone();
+        Box::pin(async move { Ok(behind) })
     }
 
     fn standing(&self, _goal: GoalGit) -> BoxFuture<'_, Result<Option<Standing>, String>> {

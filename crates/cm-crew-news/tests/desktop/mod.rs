@@ -1,6 +1,6 @@
 //! What the desktop's `newsLines.ts` makes of the same news, as `newsLines.json` writes it.
 
-use cm_crew_news::{Label, Part, Rest, Said, Standing, StopReason, Window};
+use cm_crew_news::{Files, Label, Part, PassUp, Rest, Said, Standing, StopReason, Window};
 use serde_json::{Map, Value, json};
 
 fn object(kind: &str, fields: Vec<(&str, Option<Value>)>) -> Value {
@@ -197,6 +197,146 @@ pub fn said_json(said: &Said) -> Value {
         Said::UserAnswered => object("userAnswered", Vec::new()),
         Said::UserDismissed => object("userDismissed", Vec::new()),
         Said::DisksLow => object("disksLow", Vec::new()),
+        Said::BoardQuestion {
+            member,
+            why,
+            meant_for,
+        } => object(
+            "boardQuestion",
+            vec![
+                ("member", some(member.as_str())),
+                ("why", some(pass_up(*why))),
+                ("meantFor", meant_for.clone().map(Value::from)),
+            ],
+        ),
+        Said::BoardPost { member, left } => object(
+            "boardPost",
+            vec![
+                ("member", some(member.as_str())),
+                ("left", left.map(Value::from)),
+            ],
+        ),
+        Said::BoardSettled { names, count } => object(
+            "boardSettled",
+            vec![("names", some(names.clone())), ("count", some(*count))],
+        ),
+        Said::BoardBraked { turns, until } => object(
+            "boardBraked",
+            vec![("turns", some(*turns)), ("until", some(until.as_str()))],
+        ),
+        Said::BoardLine => object("boardLine", Vec::new()),
+        Said::BoardAnswered { member } => {
+            object("boardAnswered", vec![("member", some(member.as_str()))])
+        }
+        Said::BoardMerged { title, count } => counted("boardMerged", title, *count),
+        Said::BoardLanded { goal, into, count } => object(
+            "boardLanded",
+            vec![
+                ("goal", some(goal.as_str())),
+                ("into", some(into.as_str())),
+                ("count", some(*count)),
+            ],
+        ),
+        Said::BoardOverlap { one, other, files } => {
+            let mut fields = vec![("one", some(one.as_str())), ("other", some(other.as_str()))];
+            fields.extend(files_of(files));
+            object("boardOverlap", fields)
+        }
+        Said::PostMerged {
+            title,
+            branch,
+            files,
+        } => {
+            let mut fields = vec![
+                ("title", some(title.as_str())),
+                ("branch", some(branch.as_str())),
+            ];
+            fields.extend(files_of(files));
+            object("postMerged", fields)
+        }
+        Said::PostGoalMerged { title } => titled("postGoalMerged", title),
+        Said::PostLanded { goal, into, files } => {
+            let mut fields = vec![("goal", some(goal.as_str())), ("into", some(into.as_str()))];
+            fields.extend(files_of(files));
+            object("postLanded", fields)
+        }
+        Said::PostOverlap { one, other, files } => {
+            let mut fields = vec![("one", some(one.as_str())), ("other", some(other.as_str()))];
+            fields.extend(files_of(files));
+            object("postOverlap", fields)
+        }
+        Said::PostHandoff { title } => titled("postHandoff", title),
+        Said::ReviewVerdict {
+            reviewer,
+            title,
+            verdict,
+            round,
+        } => object(
+            "reviewVerdict",
+            vec![
+                ("reviewer", some(reviewer.as_str())),
+                ("title", some(title.as_str())),
+                ("verdict", verdict.clone().map(Value::from)),
+                ("round", some(*round)),
+            ],
+        ),
+        Said::ReviewSentBack {
+            title,
+            comments,
+            reviewer,
+            round,
+        } => object(
+            "reviewSentBack",
+            vec![
+                ("title", some(title.as_str())),
+                ("comments", some(*comments)),
+                ("reviewer", some(reviewer.as_str())),
+                ("round", some(*round)),
+            ],
+        ),
+        Said::ReviewNote {
+            title,
+            reviewer,
+            round,
+        } => reviewed("reviewNote", title, reviewer, Some(*round)),
+        Said::ReviewFixed {
+            title,
+            reviewer,
+            round,
+        } => reviewed("reviewFixed", title, reviewer, Some(*round)),
+        Said::ReviewRoundsOver { title, reviewer } => {
+            reviewed("reviewRoundsOver", title, reviewer, None)
+        }
+    }
+}
+
+fn files_of(files: &Files) -> Vec<(&'static str, Option<Value>)> {
+    vec![
+        ("files", some(files.names.clone())),
+        ("moreFiles", (files.more > 0).then(|| files.more.into())),
+    ]
+}
+
+fn reviewed(kind: &str, title: &str, reviewer: &str, round: Option<u32>) -> Value {
+    object(
+        kind,
+        vec![
+            ("title", some(title)),
+            ("reviewer", some(reviewer)),
+            ("round", round.map(Value::from)),
+        ],
+    )
+}
+
+pub fn pass_up(why: PassUp) -> &'static str {
+    match why {
+        PassUp::Named => "named",
+        PassUp::CannotAnswer => "cannot_answer",
+        PassUp::Unanswered => "unanswered",
+        PassUp::Withdrawn => "withdrawn",
+        PassUp::TooLong => "too_long",
+        PassUp::LeadOnly => "lead_only",
+        PassUp::ByYou => "by_you",
     }
 }
 
@@ -221,6 +361,8 @@ fn label(label: Label) -> &'static str {
         Label::Answer => "answer",
         Label::Summary => "summary",
         Label::Disks => "disks",
+        Label::Paths => "paths",
+        Label::Post => "post",
     }
 }
 

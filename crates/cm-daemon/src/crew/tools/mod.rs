@@ -1,17 +1,21 @@
 //! The crew's MCP servers, over the connections an account's hub (or `cm team-task`, for an
 //! agent on this computer) hands over: `task` for a member's run, `crew` for a goal's lead.
 
+mod board_words;
 mod card;
 pub(super) mod files;
 mod lead;
 mod lead_answers;
 mod lead_args;
+mod lead_board;
 mod lead_decide;
 mod lead_goals;
 mod lead_more;
 mod lead_schema;
 pub(super) mod member;
+mod member_board;
 mod member_schema;
+mod report_board;
 
 use std::sync::Arc;
 
@@ -48,9 +52,9 @@ const TASK_AT_ONCE: usize = 4;
 const TASK_SETTINGS: Settings = Settings {
     name: "cm-task",
     instructions: "These tools connect you with the crew you do this task for. Call report once \
-        when the task is done or cannot be done, ask instead of guessing, wait for what is outside \
-        your work, and note where you are after steps that matter. End your turn after report, \
-        ask or wait.",
+        when the task is done or cannot be done, ask instead of guessing, use the board for what \
+        teammates must know, wait for what is outside your work, and note where you are after \
+        steps that matter. End your turn after report, ask or wait.",
     max_line: 512 * 1024,
     max_calls: TASK_AT_ONCE,
     busy: "too many task tool calls at once",
@@ -70,6 +74,17 @@ const LEAD_SETTINGS: Settings = Settings {
 };
 
 impl Crew {
+    /// Whether a task's members have the board: its project's board is not off. Off once the
+    /// task or its project is gone.
+    fn has_board(&self, task: &str) -> bool {
+        let state = self.state();
+        state
+            .tasks
+            .get(task)
+            .and_then(|task| state.project(&task.project))
+            .is_some_and(|project| project.view.board != cm_proto::CrewBoardMode::Off)
+    }
+
     /// Checks a connection from `account`'s Linux to `server`; the task and its token.
     pub(crate) fn admits_task_server(
         &self,
@@ -154,7 +169,7 @@ struct TaskTools {
 #[async_trait]
 impl builtin_rpc::Tools for TaskTools {
     fn definitions(&self) -> Value {
-        member_schema::definitions_for(self.account.is_none())
+        member_schema::definitions_for(self.account.is_none(), self.crew.has_board(&self.task))
     }
 
     async fn call(&self, name: String, arguments: Value) -> Value {

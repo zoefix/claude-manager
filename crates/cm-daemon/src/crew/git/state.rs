@@ -209,6 +209,10 @@ impl Repos for LinuxRepos {
         Box::pin(self.changed(goal, task))
     }
 
+    fn behind(&self, goal: GoalGit, task: TaskGit) -> BoxFuture<'_, Result<Vec<String>, String>> {
+        Box::pin(self.behind_task(goal, task))
+    }
+
     fn standing(&self, goal: GoalGit) -> BoxFuture<'_, Result<Option<Standing>, String>> {
         Box::pin(self.standing_of(goal))
     }

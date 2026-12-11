@@ -14,6 +14,7 @@ mod copy_checks;
 mod crew;
 mod crew_answers;
 mod crew_asks;
+mod crew_board;
 mod crew_goals;
 mod crew_messages;
 mod crew_ops;
@@ -69,11 +70,14 @@ pub use conversation_labels::{ConversationLabelRecord, MAX_CONVERSATION_LABELS};
 pub use copy_checks::{CopyCheckRecord, CopyRestrictionsRecord};
 pub use crew::{CrewHandbookRecord, CrewMemberRecord, CrewProjectRecord};
 pub use crew_asks::{CrewAskRecord, CrewDecisionFilter, KEPT_CREW_ASKS};
+pub use crew_board::{
+    CrewBoardHour, CrewDeliveryRecord, CrewPostRecord, CrewThreadRecord, KEPT_CREW_POSTS,
+};
 pub use crew_goals::{CrewGoalRecord, CrewLineupRecord, CrewWorkerStateRecord};
 pub use crew_messages::{
     CrewConversion, CrewConvertedTask, CrewImageRecord, CrewMessageRecord, CrewNewsRecord,
 };
-pub use crew_ops::MAX_CREW_TASK_PATHS;
+pub use crew_ops::{CrewPathKind, MAX_CREW_TASK_PATHS};
 pub use crew_results::{CrewClosedTally, CrewFlowRecord, CrewResult};
 pub use crew_tasks::{
     CrewHistoryRecord, CrewOldWorktreeRecord, CrewTaskFilter, CrewTaskRecord, MAX_CREW_HISTORY,

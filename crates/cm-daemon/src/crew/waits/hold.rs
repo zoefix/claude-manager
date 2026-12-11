@@ -268,7 +268,13 @@ impl Crew {
     }
 
     /// Queues `text` for the task that holds the watch, and lets it go on to read it.
-    async fn go_on(&self, task: &str, watch: &str, text: String, history: String) {
+    pub(in crate::crew) async fn go_on(
+        &self,
+        task: &str,
+        watch: &str,
+        text: String,
+        history: String,
+    ) -> bool {
         let message = message_id();
         let record = CrewMessageRecord {
             id: message.clone(),
@@ -296,18 +302,19 @@ impl Crew {
                 return false;
             }
             task.live.hold = None;
-            task.live.unread.push(Unread {
+            task.push_message(Unread {
                 id: message.clone(),
                 from: CrewSpeaker::Lead,
                 text: text.clone(),
                 has_images: false,
                 stage: Stage::Held,
+                board: None,
             });
             true
         });
         if is_woken != Some(true) {
             self.forget_message(&message).await;
-            return;
+            return false;
         }
         self.note(task, CrewEventKind::Woke, None, Some(history))
             .await;
@@ -322,6 +329,7 @@ impl Crew {
         }
         self.publish_task(task);
         self.kick();
+        true
     }
 }
 
@@ -334,8 +342,9 @@ pub(super) fn free_to_wait(task: &Task) -> Result<(), ApiError> {
     } else if task
         .live
         .unread
+        // The board's digest comes with whatever wakes it.
         .iter()
-        .any(|message| message.stage == Stage::Held)
+        .any(|message| message.stage == Stage::Held && message.board.is_none())
     {
         "there are messages you have not read: end your turn to get them, and wait after that \
          if you still need to"

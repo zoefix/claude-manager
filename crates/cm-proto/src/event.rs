@@ -128,6 +128,9 @@ pub enum Event {
     /// What waits for the person in a project changed; the whole list.
     #[serde(rename = "crew.inbox")]
     CrewInbox(Box<crate::crew_overview::CrewInbox>),
+    /// Threads of a goal's board changed (`docs/crew-board.md`); each whole, with the budget.
+    #[serde(rename = "crew.board")]
+    CrewBoard(Box<crate::crew_board::CrewBoardChange>),
     /// A registered SSH server was added, changed or removed; carries the whole list.
     #[serde(rename = "sshServer.changed")]
     SshServersChanged(Vec<crate::SshServer>),
@@ -222,6 +225,7 @@ impl Event {
             | Self::CrewWatch(_)
             | Self::CrewJob(_)
             | Self::CrewInbox(_)
+            | Self::CrewBoard(_)
             | Self::SshServersChanged(_)
             | Self::DeliveryChanged(_)
             | Self::FeedbackProgress(_)

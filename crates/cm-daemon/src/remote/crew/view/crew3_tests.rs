@@ -23,6 +23,7 @@ async fn viewing() -> (Fixture, View) {
         home: PathBuf::from(sample::HOME),
         crew2: true,
         crew3: true,
+        crew4: false,
     };
     (fixture, view)
 }
@@ -208,6 +209,7 @@ async fn a_phone_with_crew2_alone_reads_none_of_it() {
     view.see(Sight {
         crew2: true,
         crew3: false,
+        crew4: false,
     });
     let task = serde_json::to_value(view.task(&local(input::task()))).expect("JSON");
     for at in [
@@ -287,4 +289,39 @@ async fn a_dashboard_reads_the_commands_words_as_untrusted() {
     assert_eq!(shown.text, "Use ~/app/db?");
     assert_eq!(shown.urgency, Some(phone::CrewUrgency::Low));
     assert_eq!(shown.by, phone::CrewSpeaker::You);
+}
+
+/// A board thread for the person and a wait for an answer (`docs/crew-board.md`): a phone given
+/// `crew4` reads them as they are, a phone with `crew3` alone as kinds it does not know.
+#[tokio::test]
+async fn only_a_phone_given_crew4_reads_the_board() {
+    let (_fixture, view) = viewing().await;
+    let item: cm_proto::CrewInboxItem = local(json!({
+        "key": "thread:h00001", "kind": "thread", "goal": "o00001", "id": "h00001",
+        "text": "權杖過期時回 401 還是 403？", "at": AT,
+    }));
+    let condition = cm_proto::CrewCondition::Answer {
+        thread: "h00001".into(),
+        from: Some("t00002".into()),
+    };
+    let older = view.inbox_item("g1a2b3", &item);
+    assert_eq!(older.kind, phone::CrewInboxKind::Unknown);
+    assert_eq!(
+        view.condition("g1a2b3", None, &condition),
+        phone::CrewCondition::Unknown
+    );
+    let view = View {
+        crew4: true,
+        ..view
+    };
+    let newer = view.inbox_item("g1a2b3", &item);
+    assert_eq!(newer.kind, phone::CrewInboxKind::Thread);
+    assert_eq!(newer.id.as_deref(), Some("h00001"));
+    assert_eq!(
+        view.condition("g1a2b3", None, &condition),
+        phone::CrewCondition::Answer {
+            thread: "h00001".into(),
+            from: Some("t00002".into()),
+        }
+    );
 }

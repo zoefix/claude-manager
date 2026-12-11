@@ -58,6 +58,8 @@ impl Crew {
             }
         });
         self.keep(id).await;
+        self.mirror_review(id, crate::crew::notices::ReviewStep::Verdict)
+            .await;
     }
 
     async fn return_fix(self: &Arc<Self>, id: &str) {
@@ -152,6 +154,10 @@ impl Crew {
                 words,
             )
             .await;
+        if sent.is_ok() {
+            self.mirror_review(reviewer, crate::crew::notices::ReviewStep::FixBack)
+                .await;
+        }
         if let Err(error) = sent {
             self.review_news(
                 fix,
@@ -172,6 +178,8 @@ impl Crew {
             }
         });
         self.keep(reviewer).await;
+        self.mirror_review(reviewer, crate::crew::notices::ReviewStep::RoundsUsed)
+            .await;
         self.review_news(
             fix,
             format!(

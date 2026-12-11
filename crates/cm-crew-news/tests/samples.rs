@@ -6,15 +6,15 @@ mod desktop;
 
 use std::collections::BTreeSet;
 
-use cm_crew_news::{Entry, Label, Part, Said, read};
-use desktop::{parts_json, reason, said_json, standing, window_name};
+use cm_crew_news::{Entry, Label, Part, Said, read, read_post};
+use desktop::{parts_json, pass_up, reason, said_json, standing, window_name};
 use pretty_assertions::assert_eq;
 use serde_json::{Value, json};
 
 const LINES: &str = include_str!("../newsLines.json");
 
 /// Every kind the desktop knows, as `newsLines.ts` names them.
-const KINDS: [&str; 35] = [
+const KINDS: [&str; 44] = [
     "question",
     "approval",
     "done",
@@ -50,6 +50,29 @@ const KINDS: [&str; 35] = [
     "userAnswered",
     "userDismissed",
     "disksLow",
+    "boardQuestion",
+    "boardPost",
+    "boardSettled",
+    "boardBraked",
+    "boardLine",
+    "boardAnswered",
+    "boardMerged",
+    "boardLanded",
+    "boardOverlap",
+];
+
+/// Every kind of Claude Manager's own board posts the desktop knows (`postLines`).
+const POST_KINDS: [&str; 10] = [
+    "postMerged",
+    "postGoalMerged",
+    "postLanded",
+    "postOverlap",
+    "postHandoff",
+    "reviewVerdict",
+    "reviewSentBack",
+    "reviewNote",
+    "reviewFixed",
+    "reviewRoundsOver",
 ];
 
 fn lines() -> Value {
@@ -142,9 +165,14 @@ fn knows_every_kind_and_every_way_the_desktop_knows() {
         }
         _ => None,
     });
+    let whys = ways(|said| match said {
+        Said::BoardQuestion { why, .. } => Some(pass_up(*why)),
+        _ => None,
+    });
     assert_eq!(hows.len(), 5);
     assert_eq!(reasons.len(), 8);
     assert_eq!(windows.len(), 2);
+    assert_eq!(whys.len(), 7);
 }
 
 #[test]
@@ -295,4 +323,25 @@ fn reads_a_title_as_javascript_does() {
         })
     );
     assert!(review.parts.is_empty());
+}
+
+#[test]
+fn reads_each_post_of_claude_manager_as_it_writes_it() {
+    let lines = lines();
+    let posts = lines["posts"].as_array().expect("posts");
+    let mut kinds = BTreeSet::new();
+    for case in posts {
+        let name = case["name"].as_str().expect("name");
+        let entry = read_post(case["text"].as_str().expect("text"));
+        let said = entry.said.as_ref().unwrap_or_else(|| panic!("{name}"));
+        assert_eq!(said_json(said), case["said"], "{name}");
+        assert_eq!(parts_json(&entry.parts), case["parts"], "{name}");
+        assert!(!entry.original.contains(" (t0000"), "{name}");
+        kinds.insert(said_json(said)["kind"].as_str().unwrap_or("").to_owned());
+    }
+    let known: BTreeSet<String> = POST_KINDS.iter().map(|kind| (*kind).to_owned()).collect();
+    assert_eq!(kinds, known);
+    let other = read_post("Something new on the board.");
+    assert_eq!(other.said, None);
+    assert_eq!(other.original, "Something new on the board.");
 }

@@ -26,6 +26,7 @@ async fn viewing(crew2: bool) -> (Fixture, View) {
         home: PathBuf::from(sample::HOME),
         crew2,
         crew3: false,
+        crew4: false,
     };
     (fixture, view)
 }

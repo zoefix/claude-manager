@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::chat::{ChatRef, ClaudeEngine};
 use crate::crew_asks::CrewAsk;
+use crate::crew_board::CrewBoardMode;
 use crate::crew_handin::CrewHandInCommands;
 use crate::crew_tasks::{CrewShortage, CrewWiderFolder};
 use crate::team_quota::TeamQuotaReading;
@@ -114,6 +115,15 @@ pub struct CrewProject {
     #[serde(default = "open_goals")]
     #[cfg_attr(feature = "ts", ts(as = "Option<u32>", optional))]
     pub max_open_goals: u32,
+    /// 討論板 (`docs/crew-board.md`): on unless the person changed it; always sent.
+    #[serde(default)]
+    #[cfg_attr(feature = "ts", ts(as = "Option<CrewBoardMode>", optional))]
+    pub board: CrewBoardMode,
+    /// Files beyond [`crate::DEFAULT_CREW_BOARD_IGNORED`] that never count as a task's change on
+    /// the board (lock and generated files), relative to the repository. The person's only.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[cfg_attr(feature = "ts", ts(optional, as = "Option<Vec<String>>"))]
+    pub board_ignored: Vec<String>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 }
@@ -685,6 +695,13 @@ pub struct UpdateCrewProject {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub max_open_goals: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub board: Option<CrewBoardMode>,
+    /// At most [`crate::MAX_CREW_BOARD_IGNORED`]; empty: none beyond the usual ones.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub board_ignored: Option<Vec<String>>,
 }
 
 /// A member card as the person or a lineup writes it.

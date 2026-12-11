@@ -76,6 +76,7 @@ impl Crew {
         self.apply_with(id, Event::Stop(stop), |task| task.live.reported = None)
             .await?;
         self.tell_to_end(id);
+        self.board_withdraw(id).await;
         self.note(id, CrewEventKind::Stopped, Some(by.speaker()), None)
             .await;
         match by {
@@ -171,6 +172,8 @@ impl Crew {
             self.reopened(id);
         }
         self.tell_to_end(id);
+        // Another member's conversation knows nothing of what it was asked.
+        self.board_withdraw(id).await;
         self.note(id, CrewEventKind::Moved, Some(by.speaker()), Some(name))
             .await;
         self.pass().await;
