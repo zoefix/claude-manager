@@ -9,6 +9,10 @@
 //! is redrawn, or else its fresh bottom rows when the module's `is_fresh_enough` accepts them.
 //! What each parser needs of them, and how soon after a resize it has it, is in RESIZE.md.
 //!
+//! While a phone has the terminal it is as narrow as 30 columns, and the CLI wraps what the app
+//! sees on one row: a refusal under `⎿`, a model's description or its version. Those parsers
+//! also read the wrapped form (`tests/narrow.rs`), beyond their originals.
+//!
 //! A client that draws the terminal itself, as the phone does, is sent
 //! `Screen::snapshot_within` and then the output, feeds both to a `Screen` of its own and draws
 //! it from `Screen::rows` and `Screen::cursor`.

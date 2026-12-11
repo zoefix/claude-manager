@@ -42,8 +42,40 @@ fn is_on_or_off(rest: &str) -> bool {
     })
 }
 
+/// Where a refusal from `start` to the end of its row at `end` ends with the rows that go on
+/// with it, and its text: Claude Code indents a message it wraps under where the message starts
+/// (past `⎿`), as it does at a phone's narrow width, so a row that starts at least that far in
+/// goes on with it, until a blank row or the CLI's frame. A refusal at the start of its row has
+/// none.
+fn continued(screen: &str, start: usize, end: usize) -> (usize, String) {
+    let row_start = screen[..start].rfind('\n').map_or(0, |at| at + 1);
+    let column = screen[row_start..start].chars().count();
+    let mut text = js_text::trim(&screen[start..end]).to_owned();
+    let mut end = end;
+    while column > 0 && end < screen.len() {
+        let next_start = end + 1;
+        let next_end = screen[next_start..]
+            .find('\n')
+            .map_or(screen.len(), |at| next_start + at);
+        let row = &screen[next_start..next_end];
+        let indent = row
+            .chars()
+            .take_while(|character| *character == ' ')
+            .count();
+        let rest = js_text::trim(row);
+        let is_frame = rest.starts_with(['⎿', '❯', '│', '╰', '╭', '─', '>']);
+        if indent < column || rest.is_empty() || is_frame {
+            break;
+        }
+        text.push(' ');
+        text.push_str(rest);
+        end = next_end;
+    }
+    (end, text)
+}
+
 /// The lines where the CLI turned `/fast` down, "Fast mode unavailable: …", "Fast mode
-/// requires …", each trimmed.
+/// requires …", each trimmed, with the rows a narrow terminal wrapped it onto.
 pub fn fast_refusals(screen: &str) -> Vec<String> {
     let mut refusals = Vec::new();
     let mut at = 0;
@@ -58,7 +90,8 @@ pub fn fast_refusals(screen: &str) -> Vec<String> {
             let end = rest
                 .find('\n')
                 .map_or(screen.len(), |line| found.end() + line);
-            refusals.push(js_text::trim(&screen[found.start()..end]).to_owned());
+            let (end, text) = continued(screen, found.start(), end);
+            refusals.push(text);
             at = end;
         } else {
             // As a regex engine moves on: one character past where this try started.
@@ -183,6 +216,23 @@ mod tests {
         );
         assert_eq!(fast_refusals("Fast mode ONE more"), ["Fast mode ONE more"]);
         assert_eq!(fast_refusals("Fast mode  spaced"), Vec::<String>::new());
+    }
+
+    #[test]
+    fn reads_a_refusal_a_narrow_terminal_wrapped_under_itself() {
+        let screen = "❯ /fast on\n⎿  Fast mode unavailable: Fast\n   mode has been disabled by\n   your organization\n\n❯ ";
+        assert_eq!(
+            fast_refusals(screen),
+            ["Fast mode unavailable: Fast mode has been disabled by your organization"]
+        );
+        // What comes after, less indented or the CLI's own frame, is not part of it.
+        let screen = "⎿  Fast mode requires credits.\n  ⎿  Fast mode ON\nnext";
+        assert_eq!(fast_refusals(screen), ["Fast mode requires credits."]);
+        assert_eq!(
+            fast_refusals("Fast mode requires\n   credits"),
+            ["Fast mode requires"],
+            "one at the start of its row has nothing under it"
+        );
     }
 
     // switchFast's tests, as the tail before the switch and the one it waits on.
