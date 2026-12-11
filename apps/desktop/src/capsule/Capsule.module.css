@@ -1,0 +1,283 @@
+/*
+ * The capsule: a pill of thick floating glass filling the window but for room for its shadow.
+ * It grows in once, then only its content changes; a finished session fades away before the
+ * shell hides the window.
+ */
+.pill {
+  position: absolute;
+  inset: 8px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 18px 0 8px;
+  border-radius: var(--radius-control);
+  background: var(--capsule-glass);
+  box-shadow: var(--capsule-ring), var(--floating-edge), var(--capsule-shadow);
+  color: var(--color-text);
+  font: var(--weight-medium) var(--text-body) / 1 var(--font-ui);
+  white-space: nowrap;
+  transform-origin: center bottom;
+  animation: var(--motion-pop-in);
+  animation-duration: var(--duration-panel);
+}
+
+/* The window's whole page: a finished pill fades out with it. */
+.stage {
+  position: absolute;
+  inset: 0;
+}
+
+/* Done or dropped: a moment to read it, then it leaves. */
+.stage[data-phase="done"] {
+  animation: var(--motion-fade-out);
+  animation-duration: var(--duration-long);
+  animation-delay: 650ms;
+}
+
+.stage[data-phase="cancelled"] {
+  animation: var(--motion-fade-out);
+  animation-duration: var(--duration-panel);
+  animation-delay: 250ms;
+}
+
+/* Nothing to keep: said for a moment, gone before the shell hides the window. */
+.stage[data-phase="failed"] {
+  animation: var(--motion-fade-out);
+  animation-duration: var(--duration-long);
+  animation-delay: 2000ms;
+}
+
+.badge {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  transition:
+    background-color var(--duration-short) var(--ease),
+    color var(--duration-short) var(--ease);
+}
+
+/* Recording: the one solid accent, so it reads as live at a glance. */
+.badge[data-tone="live"] {
+  background: var(--color-accent-fill);
+  color: var(--color-accent-text);
+  box-shadow: 0 0 0 3px var(--color-accent-tint);
+}
+
+.badge[data-tone="work"] {
+  background: var(--color-accent-tint);
+  color: var(--color-accent-ink);
+}
+
+.badge[data-tone="work"] > svg {
+  animation: var(--motion-breathe);
+}
+
+.badge[data-tone="quiet"] {
+  background: var(--color-control);
+  color: var(--color-text-secondary);
+}
+
+.badge[data-tone="warn"] {
+  background: var(--color-tint-warn);
+  color: var(--color-warn);
+}
+
+.badge[data-tone="ok"] {
+  background: var(--color-tint-ok);
+  color: var(--color-ok);
+}
+
+.text,
+.waiting,
+.status {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-weight: var(--weight-regular);
+  line-height: 1.3;
+  animation: var(--motion-fade-in);
+}
+
+.text {
+  color: var(--color-text);
+}
+
+.waiting {
+  color: var(--color-text-secondary);
+}
+
+.status {
+  flex: 0 1 auto;
+  font-weight: var(--weight-medium);
+}
+
+.failure {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 1.3;
+  animation: var(--motion-fade-in);
+}
+
+.meta {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--color-text-tertiary);
+  font: var(--weight-regular) var(--text-secondary) / 1 var(--font-ui);
+}
+
+.time {
+  color: var(--color-text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.rule {
+  width: 1px;
+  height: 12px;
+  background: var(--color-separator);
+}
+
+.tag {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding: 3px 8px;
+  border-radius: var(--radius-control);
+  background: var(--color-tint-warn);
+  color: var(--color-warn);
+  font: var(--weight-medium) var(--text-caption) / 1 var(--font-ui);
+}
+
+/* The failure card: what happened, the words that would otherwise be lost, and two buttons. */
+.card {
+  position: absolute;
+  inset: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px 14px 12px;
+  border-radius: var(--radius-card);
+  background: var(--capsule-glass);
+  box-shadow: var(--capsule-ring), var(--floating-edge), var(--capsule-shadow);
+  transform-origin: center bottom;
+  animation: var(--motion-pop-in);
+  animation-duration: var(--duration-panel);
+}
+
+.head {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.alert {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--color-tint-warn);
+  color: var(--color-warn);
+}
+
+.titles {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  padding-top: 5px;
+}
+
+.title {
+  color: var(--color-text);
+  font: var(--weight-semibold) var(--text-body) / var(--leading-body) var(--font-ui);
+}
+
+.hint {
+  color: var(--color-text-secondary);
+  font: var(--weight-regular) var(--text-secondary) / var(--leading-secondary) var(--font-ui);
+  text-wrap: pretty;
+}
+
+.result {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  padding: 8px 10px;
+  border-radius: var(--radius-field);
+  background: var(--color-control);
+  color: var(--color-text);
+  font: var(--weight-regular) var(--text-body) / var(--leading-body) var(--font-ui);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  -webkit-user-select: text;
+  user-select: text;
+  cursor: text;
+}
+
+/* An overlay-like bar, as macOS draws it, rather than the engine's own gutter. */
+.result::-webkit-scrollbar {
+  width: 11px;
+}
+
+.result::-webkit-scrollbar-thumb {
+  border: 3px solid transparent;
+  border-radius: var(--radius-control);
+  background: light-dark(rgba(0, 0, 0, 0.22), rgba(255, 255, 255, 0.24));
+  background-clip: padding-box;
+}
+
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: auto;
+}
+
+.button {
+  height: var(--control);
+  padding: 0 14px;
+  border: 0;
+  border-radius: var(--radius-control);
+  outline: none;
+  background: var(--color-control);
+  color: var(--color-text);
+  font: var(--weight-medium) var(--text-body) / 1 var(--font-ui);
+  cursor: default;
+  transition:
+    background-color var(--duration-micro) var(--ease),
+    filter var(--duration-micro) var(--ease);
+}
+
+.button:hover {
+  background: var(--color-control-hover);
+}
+
+.button:active {
+  background: var(--color-control-pressed);
+}
+
+.button[data-primary] {
+  background: var(--color-accent-fill);
+  color: var(--color-accent-text);
+  box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.25);
+}
+
+.button[data-primary]:hover {
+  filter: brightness(1.07);
+}
+
+.button[data-primary]:active {
+  filter: brightness(0.92);
+}
+
+.button:focus-visible {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 2px;
+}

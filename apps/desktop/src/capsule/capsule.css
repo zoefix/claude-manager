@@ -1,0 +1,63 @@
+/*
+ * The capsule window's page: transparent, the window's size, nothing to scroll or select but the
+ * failure card's text. The window never takes the focus, so the page is only "unseen" while hidden.
+ */
+:root {
+  /* Thick floating glass: nothing of the page lies under the capsule to blur, only other apps. */
+  --capsule-glass: var(--color-floating-thick);
+  --capsule-ring: inset 0 0 0 0.5px light-dark(rgba(0, 0, 0, 0.1), rgba(255, 255, 255, 0.13));
+  --capsule-shadow:
+    0 2px 6px -1px light-dark(rgba(16, 24, 40, 0.2), rgba(0, 0, 0, 0.5)),
+    0 0 1px light-dark(rgba(16, 24, 40, 0.12), rgba(0, 0, 0, 0.4));
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  background: transparent;
+}
+
+body {
+  color: var(--color-text);
+  font: var(--weight-regular) var(--text-body) / var(--leading-body) var(--font-ui);
+  -webkit-font-smoothing: antialiased;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-user-select: none;
+  user-select: none;
+  cursor: default;
+}
+
+#capsule {
+  position: fixed;
+  inset: 0;
+}
+
+/* The browser preview: the shell's window, drawn over a wallpaper at the screen's bottom centre. */
+:root[data-preview] body {
+  background:
+    radial-gradient(55% 75% at 12% 18%, var(--wallpaper-b) 0%, transparent 62%),
+    radial-gradient(45% 65% at 88% 22%, var(--wallpaper-d) 0%, transparent 60%),
+    radial-gradient(70% 80% at 62% 105%, var(--wallpaper-c) 0%, transparent 66%), var(--wallpaper-a);
+}
+
+:root[data-preview] #capsule {
+  inset: auto auto 48px 50%;
+  width: 360px;
+  height: 64px;
+  transform: translateX(-50%);
+  outline: 1px dashed light-dark(rgba(0, 0, 0, 0.12), rgba(255, 255, 255, 0.12));
+}
+
+:root[data-preview][data-card] #capsule {
+  width: 420px;
+  height: 220px;
+}

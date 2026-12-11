@@ -1,0 +1,21 @@
+/*
+ * Short text reads from its start; once it outgrows the line its end stays in view and what no
+ * longer fits leaves at the start, faded rather than cut.
+ */
+.line {
+  display: flex;
+  justify-content: flex-start;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.line[data-cut] {
+  justify-content: flex-end;
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 32px);
+  mask-image: linear-gradient(to right, transparent, #000 32px);
+}
+
+.words {
+  flex: none;
+}

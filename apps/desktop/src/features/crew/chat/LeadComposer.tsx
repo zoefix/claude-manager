@@ -37,6 +37,7 @@ import usage from '@/features/claudeChat/UsageMeter.module.css';
 import { useFieldLayout } from '@/features/claudeChat/useFieldLayout';
 import { useSendHold } from '@/features/claudeChat/useSendHold';
 import * as daemon from '@/features/claudeChat/viewer/daemonChat';
+import { VoiceMic } from '@/features/voice/VoiceMic';
 import type { CrewGoal, CrewProject } from '@/ipc/types';
 import { announce } from '@/ui/LiveRegion';
 import { showToast } from '@/ui/Toast';
@@ -351,6 +352,7 @@ export function LeadComposer({
                 onPaste={onPaste}
               />
             </div>
+            <VoiceMic draftKey={key} field={field} onPut={insertText} />
             {target.kind === 'chat' && isWorking && !hasDraft && !sendHold.isHolding && (
               <StopWithTasks goal={target.goal} />
             )}

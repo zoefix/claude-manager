@@ -46,11 +46,13 @@ export default defineConfig({
   },
   build: {
     target: 'safari18',
-    // Each Linux window of Claude Desktop is a window of its own that loads desktop.html.
+    // Each Linux window of Claude Desktop is a window of its own that loads desktop.html; voice
+    // input's floating capsule loads capsule.html.
     rolldownOptions: {
       input: {
         main: fileURLToPath(new URL('./index.html', import.meta.url)),
         desktop: fileURLToPath(new URL('./desktop.html', import.meta.url)),
+        capsule: fileURLToPath(new URL('./capsule.html', import.meta.url)),
       },
     },
   },

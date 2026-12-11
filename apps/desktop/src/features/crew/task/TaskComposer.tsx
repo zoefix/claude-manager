@@ -7,6 +7,7 @@ import {
   type RefObject,
   useEffect,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
 } from 'react';
@@ -25,6 +26,7 @@ import { ICON } from '@/features/claudeChat/kit/icons';
 import { imageUrl } from '@/features/claudeChat/kit/imageBlobs';
 import { isComposing } from '@/features/claudeChat/kit/isComposing';
 import { useFieldLayout } from '@/features/claudeChat/useFieldLayout';
+import { VoiceMic } from '@/features/voice/VoiceMic';
 import type { CrewTask } from '@/ipc/types';
 import { shortcutLabel } from '@/lib/platform';
 import { spacedName, tightenPunctuation } from '@/lib/quotes';
@@ -103,6 +105,14 @@ export function TaskComposer({
   }, [isSettling]);
 
   const focusField = () => fieldRef.current?.focus({ preventScroll: true });
+  // Where the caret goes once dictated text is in the field.
+  const caret = useRef<number | null>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs whenever the text changes.
+  useLayoutEffect(() => {
+    const at = caret.current;
+    caret.current = null;
+    if (at !== null) fieldRef.current?.setSelectionRange(at, at);
+  }, [text]);
 
   const addImages = (files: readonly Blob[], unreadable = 0, others = 0) => {
     const { accepted, tooLarge, unsupported } = screenImages(files);
@@ -287,6 +297,14 @@ export function TaskComposer({
               onPaste={onPaste}
             />
           </div>
+          <VoiceMic
+            draftKey={key}
+            field={fieldRef}
+            onPut={(next) => {
+              caret.current = next.caret;
+              setDraftText(key, next.text);
+            }}
+          />
           <SteerControls action={action} choices={choices} />
           {isDropping && (text !== '' || images.length > 0) && (
             <span className={chat.dropHint} aria-hidden="true">

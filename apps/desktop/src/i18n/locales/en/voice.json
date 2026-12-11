@@ -1,0 +1,66 @@
+{
+  "voice": {
+    "hotkey": {
+      "left": "Left {key}",
+      "right": "Right {key}"
+    },
+    "mic": {
+      "start": "Voice input",
+      "stop": "Stop and polish",
+      "working": "Finishing up",
+      "cancelHint": "Esc to cancel",
+      "denied": "Microphone not allowed",
+      "deniedHint": "Click to open the system settings",
+      "busy": "Voice input in progress",
+      "windows": {
+        "deniedHint": "Click to open Windows Settings"
+      }
+    },
+    "phase": {
+      "recording": "Listening",
+      "transcribing": "Recognizing",
+      "polishing": "Polishing",
+      "inserting": "Inserting",
+      "cancelled": "Cancelled"
+    },
+    "escCancel": "Esc to cancel",
+    "announce": {
+      "recording": "Recording started",
+      "cancelled": "Voice input cancelled",
+      "inserted": "Dictated text inserted"
+    },
+    "notice": {
+      "notPolished": "Inserted as heard, not polished",
+      "noBox": "No message box to put it in",
+      "readOnly": "The message box is read-only right now",
+      "tooLong": "Too long for the message box",
+      "copy": "Copy",
+      "copied": "Copied",
+      "stored": "Put in the message box of the tab it was started from"
+    },
+    "failure": {
+      "microphoneRequested": "Allow the microphone, then press again",
+      "microphoneDenied": "Microphone access is off",
+      "microphoneMissing": "No microphone found",
+      "microphoneSilent": "The microphone picks up nothing",
+      "microphoneFailed": "Recording failed",
+      "secureInput": "A password field has the focus, so nothing was pasted",
+      "elevatedTarget": "That window runs as administrator, so nothing was pasted",
+      "targetGone": "The original window is gone, so nothing was pasted",
+      "accessibilityDenied": "Pasting needs Accessibility access",
+      "pasteFailed": "Pasting failed",
+      "generic": "Voice input failed",
+      "openSettings": "Open settings",
+      "windows": {
+        "openSettings": "Open Windows Settings"
+      }
+    },
+    "capsule": {
+      "label": "Voice input",
+      "pasted": "Pasted",
+      "notPolished": "Not polished: {reason}",
+      "copy": "Copy",
+      "close": "Close"
+    }
+  }
+}
