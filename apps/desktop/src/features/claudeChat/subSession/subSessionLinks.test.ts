@@ -75,3 +75,42 @@ describe('the link to the parent across launches', () => {
     expect(links).not.toContain('child-0');
   });
 });
+
+describe('a sub-session put back nested after its page loaded again', () => {
+  /** The window's tabs as the background service gave them back: nested, without titles. */
+  function putBack(): { parent: string; child: string } {
+    followSubSessions();
+    keepLink(CHILD, { parent: PARENT, title: 'Fix login', at: 1 });
+    const parent = terminal().openTab(1, 'claude', '/work/app', { chat: true });
+    const child = terminal().openTab(1, 'claude', '/work/app', { chat: true, parent });
+    return { parent, child };
+  }
+
+  it('gets its title back from its link, which keeps it', () => {
+    const { parent, child } = putBack();
+    sessionIn(child, CHILD);
+    expect(useSubSessionStore.getState().titles[child]).toBe('Fix login');
+    sessionIn(parent, PARENT);
+    expect(useSubSessionStore.getState().titles[child]).toBe('Fix login');
+    expect(useSubSessionStore.getState().links[CHILD]?.title).toBe('Fix login');
+  });
+
+  it('keeps its title when both sessions are heard at once, the parent first', () => {
+    const { parent, child } = putBack();
+    showChat(parent, { sessionId: null });
+    showChat(child, { sessionId: null });
+    useChatStore.setState((state) => {
+      const next = { ...state.chats };
+      for (const [tabId, sessionId] of [
+        [parent, PARENT],
+        [child, CHILD],
+      ] as const) {
+        const chat = next[tabId];
+        if (chat) next[tabId] = { ...chat, sessionId };
+      }
+      return { chats: next };
+    });
+    expect(useSubSessionStore.getState().titles[child]).toBe('Fix login');
+    expect(useSubSessionStore.getState().links[CHILD]?.title).toBe('Fix login');
+  });
+});

@@ -1,6 +1,6 @@
 // What follows sub-sessions as they live: the link to the parent kept by the CLI's session ids
-// once both are known, and a tab nested again when its session was linked before (taken up from
-// history after a launch).
+// once both are known, a tab nested again when its session was linked before (taken up from
+// history after a launch), and the title of one put back nested after its page loaded again.
 import { type TerminalTab, useTerminalStore } from '@/features/terminal/terminalStore';
 import { useChatStore } from '../chatStore';
 import { conversationTitle } from './subSessionActions';
@@ -24,10 +24,20 @@ function carriedId(child: TerminalTab, session: string, previous: string | null)
   return child.newSession && child.newSession !== session ? child.newSession : null;
 }
 
+/** The title kept with `session`'s link, for a tab that has none (its page loaded again). */
+function nameFromLink(tabId: string, session: string): void {
+  const { links, titles } = useSubSessionStore.getState();
+  const title = links[session]?.title;
+  if (!titles[tabId] && title) nameSubSession(tabId, title);
+}
+
 function link(child: TerminalTab, parent: string, previous: string | null = null): void {
   const childSession = chats()[child.id]?.sessionId;
   const parentSession = chats()[parent]?.sessionId;
-  if (!childSession || !parentSession) return;
+  if (!childSession) return;
+  // Before the link is kept again, which would otherwise keep where it works as its title.
+  nameFromLink(child.id, childSession);
+  if (!parentSession) return;
   const id = carriedId(child, childSession, previous);
   keepLink(childSession, {
     parent: parentSession,
