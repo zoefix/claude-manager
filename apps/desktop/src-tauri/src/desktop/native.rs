@@ -91,6 +91,13 @@ pub(super) enum Drag {
 /// main thread.
 pub(super) type BeforeShowing = Box<dyn FnOnce(&WebviewWindow) + Send>;
 
+/// A window [`create`] opened.
+pub(super) struct Made {
+    pub(super) window: WebviewWindow,
+    /// It has the focus already, perhaps taken before any of its events were heard.
+    pub(super) is_focused: bool,
+}
+
 /// Opens the window of `toplevel` at `size` (Linux's, fitted to the screen of `near` or of the
 /// main window) with the focus when `focus`, otherwise shown behind and asking for attention;
 /// its events go to `events`. It closes only through [`destroy`]: a close request goes to
@@ -106,7 +113,7 @@ pub(super) fn create(
     focus: bool,
     events: mpsc::UnboundedSender<NativeEvent>,
     before_showing: BeforeShowing,
-) -> tauri::Result<WebviewWindow> {
+) -> tauri::Result<Made> {
     let main = crate::window::main_window(app);
     let monitor = monitor_near(app, near.or(main.as_ref()));
     let (width, height) = fit(monitor.as_ref(), width, height.saturating_add(TOP_INSET));
@@ -203,7 +210,18 @@ pub(super) fn create(
             ask_for_attention(&window);
         }
     }
-    Ok(window)
+    let is_focused = is_focused_as_made(&window);
+    Ok(Made { window, is_focused })
+}
+
+/// macOS shows a window as it makes it and, while this app is the active one, gives it the
+/// focus there and then, before the listener [`create`] adds is in place on the main thread:
+/// that focus event may reach nobody. The main thread answers this after adding the listener,
+/// taking both in the order sent, so a focus taken before shows here and any change after
+/// reaches the listener, which may hear that same focus too: the engine takes it as no change.
+/// Windows shows the window only once the listener is there.
+fn is_focused_as_made(window: &WebviewWindow) -> bool {
+    cfg!(not(windows)) && crate::focus::has_focus(&window.as_ref().window())
 }
 
 /// The frame's invisible resize borders lie outside Linux's size: a window as wide or tall as

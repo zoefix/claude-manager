@@ -13,7 +13,7 @@ use super::ending::stalled;
 use super::{End, Session, Shown};
 use crate::desktop::engine::{Effect, Native, PageMessage};
 use crate::desktop::files::Shares;
-use crate::desktop::native;
+use crate::desktop::native::{self, Made};
 use crate::desktop::open_path::{self, Opening};
 use crate::desktop::status::{DesktopStatus, Phase};
 use crate::streams::{send_bytes, send_json};
@@ -167,7 +167,7 @@ impl Session {
             self.before_showing(),
         );
         match created {
-            Ok(window) => {
+            Ok(Made { window, is_focused }) => {
                 // A switch while no window was open reached nobody; the new window knows.
                 let theme = window.theme().unwrap_or_else(|_| native::system_theme());
                 self.engine.appearance(theme == Theme::Dark);
@@ -179,6 +179,12 @@ impl Session {
                         held_limits: None,
                     },
                 );
+                // A focus it took as it was made, which no event told: Linux hears it before
+                // the window's first configure.
+                if is_focused {
+                    self.engine.focus(toplevel, true);
+                    self.last_focused = Some(toplevel);
+                }
                 self.read_state(toplevel);
                 self.schedule_output_check();
             }

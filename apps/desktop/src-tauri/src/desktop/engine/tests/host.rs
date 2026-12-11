@@ -128,6 +128,70 @@ async fn copies_and_opens_links_only_right_after_the_persons_input() {
     assert!(linux.effects().is_empty(), "too long after the input");
 }
 
+/// Calls `focus` by hand, as `Session::create_window` does for a window that has the focus as
+/// it is made: before the window's first configure.
+#[tokio::test(start_paused = true)]
+async fn a_window_with_the_focus_as_it_is_made_has_it_in_linux() {
+    let mut linux = Linux::new();
+    linux.engine.opened(Instant::now());
+    linux.send(&window(1, Role::Toplevel, None, 0, 0)).unwrap();
+    assert!(matches!(
+        linux.effects()[..],
+        [
+            Effect::Native(1, Native::Create { focus: true, .. }),
+            Effect::Running
+        ]
+    ));
+    linux.engine.focus(1, true);
+    // As `Session::read_state` builds it: activated while the engine has the window focused.
+    let made = NativeState {
+        activated: linux.engine.focused() == Some(1),
+        ..state(800, 600)
+    };
+    linux.engine.native_state(1, made, Instant::now());
+    assert_eq!(
+        linux.guest(),
+        [
+            ToGuest::KeyboardFocus { id: Some(1) },
+            ToGuest::Configure {
+                id: 1,
+                width: 800,
+                height: 600,
+                activated: true,
+                maximized: false,
+                fullscreen: false
+            }
+        ]
+    );
+    linux
+        .input(1, json!([{"type": "key", "code": 46, "pressed": true}]))
+        .unwrap();
+    linux.effects();
+    linux
+        .send(&ToHost::Clipboard {
+            text: "copied".to_owned(),
+        })
+        .unwrap();
+    assert_eq!(linux.effects(), [Effect::Clipboard("copied".to_owned())]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_window_made_in_front_keeps_the_focus_the_one_behind_lost() {
+    let mut linux = Linux::new();
+    linux.open(1);
+    linux.engine.focus(1, true);
+    linux.effects();
+    linux.send(&window(2, Role::Toplevel, None, 0, 0)).unwrap();
+    assert!(matches!(
+        linux.effects()[..],
+        [Effect::Native(2, Native::Create { focus: true, .. })]
+    ));
+    linux.engine.focus(2, true);
+    linux.engine.focus(1, false);
+    assert_eq!(linux.guest(), [ToGuest::KeyboardFocus { id: Some(2) }]);
+    assert_eq!(linux.engine.focused(), Some(2));
+}
+
 #[tokio::test(start_paused = true)]
 async fn pastes_with_the_held_ctrl_and_lets_go_of_keys_with_the_focus() {
     let text = || {
