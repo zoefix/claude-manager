@@ -39,6 +39,7 @@ export function GroupHead({
   tone = 'quiet',
   face,
   aside,
+  note,
   check,
   controls,
   onToggle,
@@ -54,8 +55,10 @@ export function GroupHead({
   isOpen: boolean;
   tone?: HeadTone;
   face?: ReactNode;
-  /** A quiet word before the count, such as how many stopped. */
+  /** A word before the count, such as how many stopped. */
   aside?: string | undefined;
+  /** A quieter one, such as how many subagents run. */
+  note?: string | undefined;
   check?: HeadCheck | undefined;
   onToggle: () => void;
 }) {
@@ -76,6 +79,7 @@ export function GroupHead({
           <ChevronRight className={styles.chevron} aria-hidden="true" />
           {face ?? <span className={styles.dot} aria-hidden="true" />}
           <span className={styles.name}>{name}</span>
+          {note && <span className={styles.note}>{note}</span>}
           {aside && <span className={styles.aside}>{aside}</span>}
           <span className={styles.count}>{count}</span>
         </button>

@@ -30,6 +30,8 @@ pub(super) struct Extra {
     pub(super) for_lead: Option<String>,
     /// Said once in the goal: kept only when that key was not said before.
     pub(super) once: Option<String>,
+    /// A member without MCP wrote it as a `CM-POST` line.
+    pub(super) from_text: bool,
 }
 
 /// The goal a post is for, and its author, as they are now.
@@ -56,11 +58,20 @@ pub(super) enum Named {
 }
 
 impl Crew {
+    /// `from_text`: read out of a `CM-POST` line; only a warning or an answer.
     pub(super) async fn post_as_member(
         self: &Arc<Self>,
         task: &str,
         post: NewPost,
+        from_text: bool,
     ) -> Result<Posted, ApiError> {
+        if from_text && !matches!(post.kind, CrewPostKind::Warning | CrewPostKind::Answer) {
+            return Err(invalid(
+                "kind",
+                "from_text",
+                "a CM-POST line is a warning or an answer",
+            ));
+        }
         self.check()?;
         let goal = {
             let state = self.state();
@@ -70,8 +81,12 @@ impl Crew {
             }
             found.goal.clone()
         };
+        let extra = Extra {
+            from_text,
+            ..Extra::default()
+        };
         let posted = self
-            .post_in(&goal, Party::Task(task.to_owned()), post, Extra::default())
+            .post_in(&goal, Party::Task(task.to_owned()), post, extra)
             .await?;
         posted.ok_or_else(said_before)
     }
@@ -111,6 +126,7 @@ impl Crew {
             fact: system.fact,
             for_lead: system.for_lead,
             once: system.once,
+            from_text: false,
         };
         self.post_in(&system.goal, Party::System, post, extra).await
     }

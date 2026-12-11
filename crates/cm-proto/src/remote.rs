@@ -535,6 +535,12 @@ pub enum RemoteAction {
     TerminalSend,
     /// Pressed Control-C in a conversation's terminal.
     TerminalInterrupt,
+    /// Posted on a goal's board.
+    CrewBoardPost,
+    /// Decided, closed, reopened or passed up a thread of a goal's board.
+    CrewBoardSettle,
+    /// Woke a task to answer a thread of a goal's board.
+    CrewBoardWake,
 }
 
 /// Something about a phone and the member's account the person should know: a phone signed in

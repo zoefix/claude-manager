@@ -74,4 +74,9 @@ board?: CrewBoardMode,
  * Files beyond [`crate::DEFAULT_CREW_BOARD_IGNORED`] that never count as a task's change on
  * the board (lock and generated files), relative to the repository. The person's only.
  */
-boardIgnored?: Array<string>, createdAt: string, updatedAt: string, };
+boardIgnored?: Array<string>, 
+/**
+ * The verifier card a task is verified by when 駕駛員 names none (`docs/crew-board.md`
+ * 〈驗證員〉): a card's id. The person's only.
+ */
+defaultVerifier?: string, createdAt: string, updatedAt: string, };

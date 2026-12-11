@@ -111,6 +111,7 @@ mod tests {
             paths: Vec::new(),
             text: text.into(),
             fact: None,
+            is_from_text: false,
             at: Timestamp::UNIX_EPOCH,
         }
     }

@@ -10,6 +10,7 @@ mod diff_page;
 mod errors;
 mod feed;
 mod fit;
+mod fourth;
 mod images;
 mod kind;
 mod look;

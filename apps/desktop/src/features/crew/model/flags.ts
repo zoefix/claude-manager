@@ -1,15 +1,17 @@
 // What a task's row marks beside its line (docs/crew.md): a version of one spec, a review's
-// verdict, how its report stands, where it was forked from, silence, a build in line, a
+// verdict, how far its verification went, how its report stands, where it was forked from, silence, a build in line, a
 // restricted sandbox and warnings about its scope.
 import type { TFunction } from 'i18next';
 import type { CrewReview, CrewTask } from '@/ipc/types';
 import { nestQuotes, wrapperIn } from '@/lib/quotes';
 import { answerWait } from '../board/boardModel';
+import { verifyStateWords } from '../verify/verifyWords';
 import { oneLine, type WordContext } from './taskWords';
 
 export type FlagKind =
   | 'variant'
   | 'review'
+  | 'verify'
   | 'standing'
   | 'fork'
   | 'quiet'
@@ -158,6 +160,11 @@ export function flagsOf(task: CrewTask, context: FlagContext, t: TFunction): Tas
     });
   }
   if (review) flags.push(reviewFlag(review, context, t));
+  const verified = task.verification ? verifyStateWords(task.verification, t) : null;
+  if (verified) {
+    const { text, detail, tone } = verified;
+    flags.push({ kind: 'verify', text, detail, tone });
+  }
   flags.push(standingFlag(task, t));
   flags.push(boardFlag(task, t));
   if (forkedFrom !== undefined) {

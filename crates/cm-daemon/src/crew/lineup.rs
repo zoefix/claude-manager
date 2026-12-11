@@ -47,6 +47,9 @@ pub(super) struct ProposedCard {
     seats: Option<u32>,
     #[serde(default)]
     note: Option<String>,
+    /// It verifies others' work once done (〈驗證員〉); left out keeps the card's own.
+    #[serde(default)]
+    verifier: Option<bool>,
 }
 
 /// A proposal as the store keeps it.
@@ -123,6 +126,7 @@ impl Crew {
                 engine,
                 spec_template: None,
                 handbook_sections: None,
+                is_verifier: card.verifier,
             };
             // Checked as it will be when it is applied.
             validate::member(

@@ -62,6 +62,10 @@ use super::crew::{
     StopCrewGoal, StopCrewTask, UnfollowCrewTask, UnwatchCrew, UpdateCrewGoal, UpdateCrewMember,
     UpdateCrewProject, WatchCrew,
 };
+use super::crew::{
+    CrewBoard, CrewBoardQuery, CrewThread, GetCrewThread, PostCrewBoard, SettleCrewThread,
+    WakeCrewThread,
+};
 use super::event::Watching;
 use super::granted::Granted;
 use super::list::{
@@ -376,6 +380,19 @@ methods! {
     /// What the person decided of a project's, in pages; `crew3`.
     CrewDecisions = "crew.decisions": CrewDecisionsQuery => CrewDecisions, needs VIEW,
         counts REQUEST;
+    /// A page of a goal's board; `crew4`.
+    CrewBoard = "crew.board": CrewBoardQuery => CrewBoard, needs VIEW, counts REQUEST;
+    /// A thread whole; what was on its way to the person in it is read. `crew4`.
+    CrewThread = "crew.thread": GetCrewThread => CrewThread, needs VIEW, counts REQUEST;
+    /// The person posts on a goal's board; `crew4`.
+    PostCrewBoard = "crew.boardPost": PostCrewBoard => CrewThread, needs COMMAND_CREW,
+        counts SPEAK;
+    /// Decide, close, reopen or pass up a thread; `crew4`.
+    SettleCrewThread = "crew.boardSettle": SettleCrewThread => CrewThread, needs COMMAND_CREW,
+        counts SPEAK;
+    /// Wake the task a thread waits on to answer it; `crew4`.
+    WakeCrewThread = "crew.boardWake": WakeCrewThread => CrewThread, needs COMMAND_CREW,
+        counts SPEAK;
 }
 
 #[cfg(test)]

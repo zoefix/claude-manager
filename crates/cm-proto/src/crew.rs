@@ -124,6 +124,11 @@ pub struct CrewProject {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[cfg_attr(feature = "ts", ts(optional, as = "Option<Vec<String>>"))]
     pub board_ignored: Vec<String>,
+    /// The verifier card a task is verified by when 駕駛員 names none (`docs/crew-board.md`
+    /// 〈驗證員〉): a card's id. The person's only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub default_verifier: Option<String>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 }
@@ -187,6 +192,10 @@ pub struct CrewMember {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[cfg_attr(feature = "ts", ts(optional, as = "Option<Vec<String>>"))]
     pub handbook_sections: Vec<String>,
+    /// It verifies other members' work (`docs/crew-board.md`〈驗證員〉).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[cfg_attr(feature = "ts", ts(as = "Option<bool>", optional))]
+    pub is_verifier: bool,
 }
 
 /// How many tasks that need one scarce thing run at once (「建置 3」).
@@ -702,6 +711,10 @@ pub struct UpdateCrewProject {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub board_ignored: Option<Vec<String>>,
+    /// A verifier card's id; empty: none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub default_verifier: Option<String>,
 }
 
 /// A member card as the person or a lineup writes it.
@@ -746,6 +759,10 @@ pub struct NewCrewMember {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub handbook_sections: Option<Vec<String>>,
+    /// Absent: what the card had (a new card: no).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub is_verifier: Option<bool>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

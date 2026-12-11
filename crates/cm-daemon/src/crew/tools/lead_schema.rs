@@ -70,6 +70,7 @@ pub(super) fn definitions() -> Value {
                             "tier": {"type": "string", "description": "A speed its model lists, or default; instead of the card's."},
                             "ref": {"type": "string", "description": "The project's own number for it, e.g. an issue."},
                             "first": {"type": "boolean", "description": "Ahead of everything that waits."},
+                            "verify": {"type": ["string", "boolean"], "description": "A verifier card to verify it once done, or false; default: the project's."},
                         },
                         "required": ["title", "spec"],
                         "additionalProperties": false,
@@ -167,7 +168,7 @@ pub(super) fn definitions() -> Value {
         ),
         tool(
             "propose_lineup",
-            "Shows the person a card with the members the goal needs; they apply, edit or dismiss it and you hear which. A card with a member's name changes that member.",
+            "Shows the person a card with the members the goal needs; they apply, edit or dismiss it and you hear which. A card with a member's name changes that member. Mark one verifier per 2 to 4 working members.",
             json!({
                 "intro": {"type": "string", "description": "One or two sentences, in the person's language."},
                 "cards": {
@@ -186,6 +187,7 @@ pub(super) fn definitions() -> Value {
                             "tier": text(),
                             "seats": {"type": "integer", "minimum": 1, "maximum": 256},
                             "note": {"type": "string", "description": "What to know when handing it work."},
+                            "verifier": {"type": "boolean"},
                         },
                         "required": ["name", "worker", "reason"],
                         "additionalProperties": false,

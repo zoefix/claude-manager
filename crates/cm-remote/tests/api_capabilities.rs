@@ -471,6 +471,21 @@ fn rows(method: Method) -> Vec<Row> {
         Method::CrewBatch => batch_rows(),
         Method::ChatSetting => setting_rows(),
         Method::BranchChat => branch_rows(),
+        Method::CrewBoard | Method::CrewThread => crew4_rows(vec![given(
+            method.name(),
+            method,
+            sound(method),
+            Expect::Needs(&[View], Some("crew")),
+        )]),
+        // What the person says on the board reaches members as a message would.
+        Method::PostCrewBoard | Method::SettleCrewThread | Method::WakeCrewThread => {
+            crew4_rows(vec![given(
+                method.name(),
+                method,
+                sound(method),
+                Expect::Needs(SEND_ANSWER_FULL, Some("crew")),
+            )])
+        }
         Method::CrewHandover | Method::CrewFlow | Method::CrewDecisions => crew3_rows(vec![given(
             method.name(),
             method,
@@ -675,6 +690,17 @@ fn crew3_rows(rows: Vec<Row>) -> Vec<Row> {
         .iter()
         .filter(|row| matches!(row.expect, Expect::Needs(..)))
         .map(|row| not_given(row, "crew3"))
+        .collect();
+    all.extend(rows);
+    all
+}
+
+/// `rows`, each also sent from a session not given `crew4`, refused for it.
+fn crew4_rows(rows: Vec<Row>) -> Vec<Row> {
+    let mut all: Vec<Row> = rows
+        .iter()
+        .filter(|row| matches!(row.expect, Expect::Needs(..)))
+        .map(|row| not_given(row, "crew4"))
         .collect();
     all.extend(rows);
     all

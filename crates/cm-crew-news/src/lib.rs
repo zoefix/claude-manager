@@ -12,8 +12,11 @@ mod named;
 mod posts;
 mod readers;
 mod said;
+mod verify;
 
-pub use said::{Files, PassUp, Rest, Role, Said, Standing, StopReason, Variant, Verdict, Window};
+pub use said::{
+    Files, PassUp, Rest, Role, Said, Standing, StopReason, Variant, Verdict, VerifyStep, Window,
+};
 
 use std::sync::LazyLock;
 

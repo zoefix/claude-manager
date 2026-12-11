@@ -23,7 +23,7 @@ use cm_proto::{
 pub(super) use self::batch::Besides;
 pub(super) use self::claim::Claim;
 pub(super) use self::close::Ended;
-pub(super) use self::hand_out::NewTask;
+pub(super) use self::hand_out::{Draft, NewTask, rank_of};
 pub(super) use self::list::Query;
 pub(super) use self::sweep::Sweeps;
 pub(super) use self::update::Change;

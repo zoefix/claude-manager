@@ -37,6 +37,9 @@ static LEFT: LazyLock<Regex> = LazyLock::new(|| {
 });
 static TASK_ID: LazyLock<Regex> = LazyLock::new(|| pattern(r" \(t[a-z0-9]{4,5}\)$"));
 
+/// Said of a post read from a member's last words (`CM-POST`).
+const FROM_TEXT: &str = "Read from the member's text, not posted with the tool.";
+
 /// Who a question was meant for when the daemon does not know.
 const OWNER: &str = "its owner";
 
@@ -49,6 +52,7 @@ pub(crate) fn said(line: &str) -> Option<(Said, Option<String>)> {
             role: Role::of(member),
             why: PassUp::Named,
             meant_for: None,
+            is_from_text: false,
         };
         return Some((said, None));
     }
@@ -65,6 +69,7 @@ pub(crate) fn said(line: &str) -> Option<(Said, Option<String>)> {
         let said = Said::BoardPost {
             member: member.into(),
             role: Role::of(member),
+            is_from_text: false,
             left: None,
         };
         return Some((said, None));
@@ -98,6 +103,15 @@ pub(crate) fn said(line: &str) -> Option<(Said, Option<String>)> {
 
 /// A line of the daemon's own that says more of a board question or post.
 pub(crate) fn read_line(said: &mut Said, line: &str) -> bool {
+    if line == FROM_TEXT {
+        if let Said::BoardQuestion { is_from_text, .. } | Said::BoardPost { is_from_text, .. } =
+            said
+        {
+            *is_from_text = true;
+            return true;
+        }
+        return false;
+    }
     match said {
         Said::BoardQuestion { why, meant_for, .. } => {
             if let Some(found) = MEANT.captures(line) {

@@ -26,4 +26,8 @@ dashboardCommand?: string, leadsOpenGoals?: boolean, maxOpenGoals?: number, boar
 /**
  * At most [`crate::MAX_CREW_BOARD_IGNORED`]; empty: none beyond the usual ones.
  */
-boardIgnored?: Array<string>, };
+boardIgnored?: Array<string>, 
+/**
+ * A verifier card's id; empty: none.
+ */
+defaultVerifier?: string, };

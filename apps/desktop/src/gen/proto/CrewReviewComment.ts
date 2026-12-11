@@ -8,4 +8,14 @@ file: string, line?: number, text: string,
 /**
  * A test that fails because of it.
  */
-test?: string, };
+test?: string, 
+/**
+ * A verifier's evidence: the command it ran and what that printed, at most
+ * [`MAX_CREW_EVIDENCE_CHARS`].
+ */
+evidence?: string, 
+/**
+ * 未證實: a verifier found no evidence for it, so it does not go back to the author.
+ * `unproven` reads as it too: the member tools' word.
+ */
+isUnproven?: boolean, };

@@ -55,4 +55,8 @@ specTemplate?: Array<string>,
 /**
  * `##` sections of the handbook that go with its tasks.
  */
-handbookSections?: Array<string>, };
+handbookSections?: Array<string>, 
+/**
+ * It verifies other members' work (`docs/crew-board.md`〈驗證員〉).
+ */
+isVerifier?: boolean, };

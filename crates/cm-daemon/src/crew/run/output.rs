@@ -120,8 +120,10 @@ impl Crew {
                 {
                     self.keep(id).await;
                 }
+                self.heard_agents(id, &items);
                 self.record_items(id, items);
             }
+            Output::Agents(agents) => self.said_agents(id, agents),
             Output::Activity { kind, text } => {
                 self.edit_run(id, run, |run| run.is_in_turn = true);
                 self.answered_there(id).await;

@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import type { CrewTask } from '@/ipc/types';
 import { useListMotion } from '@/lib/motion/useListMotion';
 import { useFormat } from '@/lib/useFormat';
+import { agentsOf } from '../agents/fields';
 import { isTrouble, type RailGroup, type SharedRow, type StatusGroupId } from '../model/rail';
 import type { RailEntry } from '../model/railList';
 import { markOf } from '../model/selection';
@@ -67,6 +68,7 @@ export function OpenTasks({
     const stopped =
       group.by === 'member' ? group.tasks.filter((task) => task.state === 'stopped').length : 0;
     const [first] = group.tasks;
+    const agents = group.tasks.reduce((sum, task) => sum + (agentsOf(task)?.running ?? 0), 0);
     const tone: HeadTone =
       group.by !== 'status'
         ? 'quiet'
@@ -79,15 +81,18 @@ export function OpenTasks({
       <GroupHead
         id={group.key}
         name={name}
-        label={
+        label={[
           stopped > 0
             ? t('crewRail.group.labelStopped', {
                 group: name,
                 count: group.tasks.length,
                 stopped,
               })
-            : t('crewRail.group.label', { group: name, count: group.tasks.length })
-        }
+            : t('crewRail.group.label', { group: name, count: group.tasks.length }),
+          agents > 0 ? t('crew.agents.running', { count: agents }) : null,
+        ]
+          .filter(Boolean)
+          .join(t('common.listSeparator'))}
         count={format.number(group.tasks.length)}
         isOpen={isOpen}
         tone={tone}
@@ -111,6 +116,9 @@ export function OpenTasks({
           )
         }
         aside={stopped > 0 ? t('crewRail.group.stopped', { count: stopped }) : undefined}
+        note={
+          agents > 0 ? t('crew.agents.groupAside', { count: format.number(agents) }) : undefined
+        }
         check={
           selection.isOn
             ? {

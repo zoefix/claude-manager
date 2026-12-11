@@ -490,6 +490,7 @@
         "keptAsked": "關閉時要求保留",
         "locked": "工作資料夾被 git worktree lock 鎖住，所以留著",
         "paused": "所有工作都已暫停，恢復前不會合併",
+        "verifying": "驗證員還沒給出結論：等它，或收掉驗證的審查任務再合併",
         "closing": "Claude Manager 正在結束，現在不會合併",
         "handedAlready": "已經交給專案佇列了，等佇列處理，或撤回交件",
         "asksFirst": "這個專案交件前要先問你，等你來交件"
@@ -837,6 +838,14 @@
       "userAnswered": "你回答了駕駛員的問題",
       "userDismissed": "你略過了駕駛員的問題",
       "disksLow": "工作會用到的磁碟快滿了（剩不到 20 GB，也不到一成），還沒有工作因此停下",
+      "verify": {
+        "started": "{verifier}正在驗證「{title}」（第 {round} 輪，最多 3 輪）",
+        "waiting": "「{title}」在等驗證員{verifier}，它目前沒有空位",
+        "passed": "{verifier}驗證「{title}」通過",
+        "sentBack": "{verifier}把「{title}」連同意見退回給{member}（第 {round} 輪，最多 3 輪）",
+        "toLead": "{verifier}對「{title}」的驗證需要駕駛員判斷"
+      },
+      "noProgress": "「{member}」在「{title}」連續 {turns} 輪沒有改檔、提交或回報",
       "board": {
         "question": "{member}在討論板上問駕駛員",
         "owner": "負責的成員",
@@ -998,7 +1007,9 @@
       },
       "post": {
         "to": "送給",
-        "toAll": "送給全體"
+        "toAll": "送給全體",
+        "fromText": "從文字讀出",
+        "fromTextTip": "它沒有討論板工具：這則是從它最後一則訊息的文字讀出來的"
       },
       "stage": {
         "pending": "待送",
@@ -1147,6 +1158,102 @@
         "body": "這一小時已用滿 {limit} 次回合，{time} 恢復。",
         "view": "看討論"
       }
+    },
+    "verify": {
+      "short": {
+        "waiting": "等它有空",
+        "verifying": "驗證中",
+        "passed": "驗證通過",
+        "sentBack": "退回修改，第 {round}／{max} 輪",
+        "pilot": "交給駕駛員"
+      },
+      "comment": {
+        "evidence": "證據",
+        "unproven": "未證實",
+        "unprovenTip": "驗證員沒有附證據：不會自動退回給作者"
+      },
+      "sameFamily": "驗證員和作者用同一個模型家族；換一個家族能抓到更多問題",
+      "someone": "驗證員",
+      "card": {
+        "switch": "驗證員",
+        "about": "駕駛員派的任務做完後，由它在獨立的 worktree 實際跑測試與建置；沒有證據的問題不能退回。",
+        "mark": "驗證員",
+        "markTip": "驗證其他成員做完的任務"
+      },
+      "setting": {
+        "title": "預設驗證員",
+        "none": "不指定",
+        "about": "駕駛員派工時沒有點名驗證員，就由這張卡驗證；選「不指定」時，沒點名的任務不驗證。",
+        "noCards": "在陣容把成員設成驗證員後就能選"
+      },
+      "state": {
+        "waiting": "等「{name}」驗證",
+        "verifying": "「{name}」驗證中",
+        "passed": "驗證通過",
+        "sentBack": "退回修改，第 {round}／{max} 輪",
+        "pilot": "驗證交給駕駛員"
+      },
+      "detail": {
+        "waiting": "做完了，「{name}」有空就開始驗證",
+        "verifying": "「{name}」在獨立的 worktree 檢查它最新的提交",
+        "passed": "「{name}」驗證通過，等駕駛員合併",
+        "sentBack": "「{name}」把意見退回給它修改；退回 {max} 輪還沒通過就交給駕駛員",
+        "pilot": "退回 {max} 輪還沒通過，交給駕駛員決定"
+      },
+      "by": "由「{name}」驗證",
+      "byDefault": "由「{name}」驗證（專案預設）",
+      "after": "做完後由「{name}」驗證",
+      "afterDefault": "做完後由「{name}」驗證（專案預設）",
+      "openReview": "看驗證任務",
+      "openThread": "看討論",
+      "none": {
+        "label": "不驗證",
+        "declined": "駕駛員指定不驗",
+        "review": "審查任務不再驗證",
+        "no_branch": "它沒有自己的分支",
+        "no_verifier": "沒有點名，也沒有預設驗證員"
+      },
+      "noneLine": "不驗證：{reason}",
+      "call": {
+        "one": "驗證：{name}",
+        "oneDefault": "驗證：{name}（專案預設）",
+        "each": "「{title}」由「{name}」驗證",
+        "eachNone": "「{title}」不驗證：{reason}",
+        "noneBare": "不驗證",
+        "eachNoneBare": "「{title}」不驗證"
+      },
+      "hint": {
+        "add": "建議配一位驗證員：每 2–4 位做事的成員配一位",
+        "more": "驗證員偏少：{working} 位做事的成員建議配 {min} 位",
+        "fewer": "驗證員偏多：每 2–4 位做事的成員配一位就夠",
+        "addButton": "加驗證員"
+      }
+    },
+    "agents": {
+      "short": {
+        "running": "執行 {count}",
+        "done": "完成 {count}",
+        "failed": "失敗 {count}"
+      },
+      "running": "{count, plural, other {# 個子代理執行中}}",
+      "done": "{count, plural, other {# 個完成}}",
+      "failed": "{count, plural, other {# 個失敗}}",
+      "allDone": "{count, plural, other {# 個子代理已完成}}",
+      "allFailed": "{count, plural, other {# 個子代理失敗}}",
+      "listLabel": "「{title}」的子代理",
+      "more": "顯示全部（{count}）",
+      "less": "收起",
+      "older": "{count, plural, other {還有 # 個較早結束的沒有列出}}",
+      "steps": "{count, plural, other {# 步}}",
+      "state": {
+        "running": "執行中",
+        "done": "完成",
+        "failed": "失敗"
+      },
+      "background": "背景",
+      "backgroundTip": "在背景執行，它的任務不必等它",
+      "groupAside": "子代理 {count}",
+      "untitled": "子代理"
     }
   }
 }

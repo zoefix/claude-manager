@@ -283,6 +283,7 @@ mod tests {
             due_at: None,
             due_left: None,
             created_at: jiff::Timestamp::UNIX_EPOCH,
+            from_text: false,
         }
     }
 

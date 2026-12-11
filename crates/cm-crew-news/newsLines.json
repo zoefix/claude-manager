@@ -1005,6 +1005,122 @@
           "text": "這串討論已經交給駕駛員。"
         }
       ]
+    },
+    {
+      "name": "verify_started",
+      "text": "審查 is verifying “登入頁表單樣式” (t00002), round 1 of 3.\nNext: nothing; its verdict comes as news.",
+      "said": {
+        "kind": "verify",
+        "step": "started",
+        "verifier": "審查",
+        "title": "登入頁表單樣式",
+        "round": 1
+      },
+      "parts": []
+    },
+    {
+      "name": "verify_waiting",
+      "text": "“登入頁表單樣式” (t00002) waits for its verifier 審查, which has no free seat; nobody else takes it.\nNext: nothing; it starts once 審查 has a seat.",
+      "said": {
+        "kind": "verify",
+        "step": "waiting",
+        "verifier": "審查",
+        "title": "登入頁表單樣式"
+      },
+      "parts": []
+    },
+    {
+      "name": "verify_passed",
+      "text": "審查 verified “登入頁表單樣式” (t00002): ready.\nNext: merge it.",
+      "said": {
+        "kind": "verify",
+        "step": "passed",
+        "verifier": "審查",
+        "title": "登入頁表單樣式"
+      },
+      "parts": []
+    },
+    {
+      "name": "verify_sent_back",
+      "text": "審查 sent “登入頁表單樣式” (t00002) back to 前端 with its comments, round 2 of 3.\nNext: nothing; the fix goes back to 審查.",
+      "said": {
+        "kind": "verify",
+        "step": "sent_back",
+        "verifier": "審查",
+        "title": "登入頁表單樣式",
+        "member": "前端",
+        "round": 2
+      },
+      "parts": []
+    },
+    {
+      "name": "verify_to_lead",
+      "text": "審查's verification of “登入頁表單樣式” (t00002) needs your judgment.\nNext: read it and its review, then merge it, send it more or close it.",
+      "said": {
+        "kind": "verify",
+        "step": "to_lead",
+        "verifier": "審查",
+        "title": "登入頁表單樣式"
+      },
+      "parts": []
+    },
+    {
+      "name": "no_progress",
+      "text": "後端 has gone 3 turns on “第三方登入” (t00004) without changing a file, committing or reporting.\nIts last step:\n<data 0123456789ab>\ncargo test -p auth\n</data 0123456789ab>\nNext: read it, send it what it needs, move it, or stop it.",
+      "said": {
+        "kind": "noProgress",
+        "member": "後端",
+        "title": "第三方登入",
+        "turns": 3
+      },
+      "parts": [
+        {
+          "label": "step",
+          "text": "cargo test -p auth"
+        }
+      ]
+    },
+    {
+      "name": "no_progress_quiet",
+      "text": "後端 has gone 4 turns on “第三方登入” (t00004) without changing a file, committing or reporting.\nNext: read it, send it what it needs, move it, or stop it.",
+      "said": {
+        "kind": "noProgress",
+        "member": "後端",
+        "title": "第三方登入",
+        "turns": 4
+      },
+      "parts": []
+    },
+    {
+      "name": "board_question_from_text",
+      "text": "前端 (t00002) asks you on the board:\n<data 0123456789ab>\n權杖過期時回 401 還是 403？\n</data 0123456789ab>\nRead from the member's text, not posted with the tool.\nNext: answer it with board (op post, kind answer, thread h00001), or settle it with a decision.",
+      "said": {
+        "kind": "boardQuestion",
+        "member": "前端",
+        "why": "named",
+        "fromText": true
+      },
+      "parts": [
+        {
+          "label": "question",
+          "text": "權杖過期時回 401 還是 403？"
+        }
+      ]
+    },
+    {
+      "name": "board_post_from_text",
+      "text": "後端 (t00003) posts on the board for you:\n<data 0123456789ab>\n/auth/refresh 的回傳改成 {token, expiresAt}，舊的 expires_in 拿掉了。\n</data 0123456789ab>\nRead from the member's text, not posted with the tool.\nNext: nothing, unless it needs you; a decision on the board reaches everyone it names.",
+      "said": {
+        "kind": "boardPost",
+        "member": "後端",
+        "fromText": true
+      },
+      "parts": [
+        {
+          "label": "post",
+          "text": "/auth/refresh 的回傳改成 {token, expiresAt}，舊的 expires_in 拿掉了。"
+        }
+      ]
     }
   ],
   "posts": [

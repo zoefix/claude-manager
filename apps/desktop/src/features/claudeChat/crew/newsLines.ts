@@ -7,6 +7,7 @@
 import { BOARD_LINE, BOARD_READERS, POST_READERS, readBoardLine } from './boardReaders';
 import { at, ID, namedCount, READERS, REVIEW } from './newsReaders';
 import type { NewsEntry, NewsLabel, NewsLines, NewsPart, NewsSaid } from './newsTypes';
+import { VERIFY_READERS } from './verifyReaders';
 
 export { namedCount } from './newsReaders';
 export type * from './newsTypes';
@@ -140,7 +141,12 @@ function entryOf(pieces: readonly Piece[]): NewsEntry {
     said = { kind: 'review', title: at(review, 1) };
     if (at(review, 2)) parts.push({ label: null, text: at(review, 2) });
   } else {
-    for (const [pattern, read] of [...READERS, ...POST_READERS, ...BOARD_READERS]) {
+    for (const [pattern, read] of [
+      ...READERS,
+      ...POST_READERS,
+      ...VERIFY_READERS,
+      ...BOARD_READERS,
+    ]) {
       const match = pattern.exec(head.text);
       said = match ? read(match) : null;
       if (said) break;

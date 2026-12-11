@@ -189,6 +189,9 @@ const ACTIONS: &[(&str, RemoteAction)] = &[
     ("terminalKeys", RemoteAction::TerminalKeys),
     ("terminalSend", RemoteAction::TerminalSend),
     ("terminalInterrupt", RemoteAction::TerminalInterrupt),
+    ("crewBoardPost", RemoteAction::CrewBoardPost),
+    ("crewBoardSettle", RemoteAction::CrewBoardSettle),
+    ("crewBoardWake", RemoteAction::CrewBoardWake),
 ];
 
 /// The codes of [`ACTIONS`], to read from the log.
@@ -316,6 +319,9 @@ mod tests {
             "terminalKeys",
             "terminalSend",
             "terminalInterrupt",
+            "crewBoardPost",
+            "crewBoardSettle",
+            "crewBoardWake",
         ] {
             let mut done = record(Entry::Paired, Some(phone), RemoteOutcome::Succeeded);
             done.action = code.to_owned();

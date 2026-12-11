@@ -109,6 +109,12 @@ fn body(method: Method) -> Option<Value> {
         Method::CrewHandover | Method::CrewFlow => json!({ "goal": GOAL }),
         Method::CrewDecisions => json!({ "project": PROJECT, "text": "database" }),
         Method::CrewDashboard => json!({ "project": PROJECT }),
+        Method::CrewBoard => json!({ "goal": GOAL }),
+        Method::CrewThread | Method::WakeCrewThread => json!({ "thread": "h0123456789ab" }),
+        Method::PostCrewBoard => {
+            json!({ "goal": GOAL, "kind": "question", "isToLead": true, "text": "Who owns auth?" })
+        }
+        Method::SettleCrewThread => json!({ "thread": "h0123456789ab", "to": "closed" }),
         _ => return None,
     })
 }
@@ -148,8 +154,8 @@ async fn switches(api: &mut Api, can_send: bool, can_answer: bool, can_use_full_
 /// Calls each method of 協作: a phone with `granted` is refused exactly those that need more, for
 /// the first it lacks, and reaches the crew with the others.
 async fn each_method_asks_for_its_switches(api: &mut Api, granted: &[PhoneCapability]) {
-    // As the third phone version asks: what only `crew3` reads is read too.
-    let asked = json!({ "chat": { "protocol": 1 }, "features": ["crew2", "crew3"] });
+    // As the fourth phone version asks: what only `crew3` and `crew4` read is read too.
+    let asked = json!({ "chat": { "protocol": 1 }, "features": ["crew2", "crew3", "crew4"] });
     api.call("computer.get", asked).await.expect("described");
     for (method, body) in methods() {
         // A phone may ask 120 times a minute.

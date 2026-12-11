@@ -145,6 +145,7 @@ pub(crate) fn task(id: &str, goal: &str, state: &str) -> CrewTaskRecord {
         review: None,
         standing: None,
         hand_in: None,
+        verification: None,
     }
 }
 
@@ -278,6 +279,7 @@ fn a_tasks_changes_texts_and_history_are_kept() {
     changed.state = "done".into();
     changed.outcome = Some("succeeded".into());
     changed.started_at = Some(at(9));
+    changed.verification = Some(r#"{"state":"passed","member":"maaaab"}"#.into());
     store.save_crew_task(&changed).unwrap();
     assert_eq!(store.crew_task("taaaaa").unwrap().unwrap(), changed);
     store.set_crew_task_report("taaaaa", "report").unwrap();

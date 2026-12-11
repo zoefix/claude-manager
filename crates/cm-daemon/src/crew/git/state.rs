@@ -213,6 +213,10 @@ impl Repos for LinuxRepos {
         Box::pin(self.behind_task(goal, task))
     }
 
+    fn mark(&self, goal: GoalGit, task: TaskGit) -> BoxFuture<'_, Result<Option<String>, String>> {
+        Box::pin(self.mark_of(goal, task))
+    }
+
     fn standing(&self, goal: GoalGit) -> BoxFuture<'_, Result<Option<Standing>, String>> {
         Box::pin(self.standing_of(goal))
     }

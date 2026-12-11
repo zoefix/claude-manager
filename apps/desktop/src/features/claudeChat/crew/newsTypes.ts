@@ -133,8 +133,10 @@ export type NewsSaid =
       role?: NewsRole;
       why: NewsPassUp;
       meantFor?: string;
+      /** Read from the member's last words, not posted with the tool. */
+      fromText?: boolean;
     }
-  | { kind: 'boardPost'; member: string; role?: NewsRole; left?: number }
+  | { kind: 'boardPost'; member: string; role?: NewsRole; left?: number; fromText?: boolean }
   | { kind: 'boardAnswered'; member: string; role?: NewsRole }
   | { kind: 'boardSettled'; names: string[]; count: number }
   | { kind: 'boardBraked'; turns: number; until: string }
@@ -148,7 +150,20 @@ export type NewsSaid =
   | { kind: 'reviewVerdict'; reviewer: string; title: string; verdict?: string; round: number }
   | { kind: 'reviewSentBack'; title: string; comments: number; reviewer: string; round: number }
   | { kind: 'reviewNote' | 'reviewFixed'; title: string; reviewer: string; round: number }
-  | { kind: 'reviewRoundsOver'; title: string; reviewer: string };
+  | { kind: 'reviewRoundsOver'; title: string; reviewer: string }
+  | {
+      kind: 'verify';
+      step: NewsVerifyStep;
+      verifier: string;
+      title: string;
+      /** `sent_back`: the author it went back to. */
+      member?: string;
+      round?: number;
+    }
+  | { kind: 'noProgress'; member: string; title: string; turns: number };
+
+/** How far a task's verification is (`docs/crew-board.md`〈驗證員〉). */
+export type NewsVerifyStep = 'started' | 'waiting' | 'passed' | 'sent_back' | 'to_lead';
 
 /** Files a board post names: the first ones, and how many more. */
 export interface NewsFiles {

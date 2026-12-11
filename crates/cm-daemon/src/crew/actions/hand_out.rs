@@ -15,6 +15,7 @@ use crate::crew::board::{Live, Task};
 use crate::crew::directory::sections::{missing_parts, sections};
 use crate::crew::directory::validate::{self, invalid};
 use crate::crew::ids;
+use crate::crew::review::VerifyArg;
 use crate::crew::{Crew, State};
 
 const MAX_PER_MINUTE: usize = 60;
@@ -60,15 +61,19 @@ pub(in crate::crew) struct NewTask {
     /// Ahead of everything that waits.
     #[serde(default)]
     pub(in crate::crew) first: bool,
+    /// Who verifies it once it is done: a verifier card, or `false` for nobody; the project's
+    /// default verifier when left out.
+    #[serde(default)]
+    pub(in crate::crew) verify: Option<VerifyArg>,
 }
 
 /// A task ready to be added.
-pub(super) struct Draft {
-    pub(super) task: Task,
+pub(in crate::crew) struct Draft {
+    pub(in crate::crew) task: Task,
     /// The spec it is handed with.
-    pub(super) spec: String,
+    pub(in crate::crew) spec: String,
     /// What `start` is to warn the lead of.
-    pub(super) warnings: Vec<String>,
+    pub(in crate::crew) warnings: Vec<String>,
 }
 
 impl Crew {
@@ -121,8 +126,10 @@ impl Crew {
         };
         let named = section_names(&new.sections)?;
         let has_tier = new.tier.is_some();
+        let verify = new.verify.clone();
         let id = self.new_task_id().await?;
         let mut task = self.new_task(goal, id, new)?;
+        task.verification = Some(self.verifier_for(&task, verify.as_ref(), review.is_some())?);
         let mut handed = spec.to_owned();
         let mut warnings = Vec::new();
         if let Some(review) = review {
@@ -155,7 +162,11 @@ impl Crew {
     }
 
     /// Adds drafted tasks, all or none, and tells of them.
-    pub(super) async fn add(&self, drafts: Vec<Draft>, by: CrewSpeaker) -> Result<(), ApiError> {
+    pub(in crate::crew) async fn add(
+        &self,
+        drafts: Vec<Draft>,
+        by: CrewSpeaker,
+    ) -> Result<(), ApiError> {
         let records: Vec<_> = drafts
             .iter()
             .map(|draft| (draft.task.record(), draft.spec.clone()))
@@ -341,11 +352,12 @@ impl Crew {
             review: None,
             standing: None,
             hand_in: None,
+            verification: None,
             live: Live::default(),
         })
     }
 
-    pub(super) async fn new_task_id(&self) -> Result<String, ApiError> {
+    pub(in crate::crew) async fn new_task_id(&self) -> Result<String, ApiError> {
         for _ in 0..8 {
             let id = ids::short(b't', |id| self.state().tasks.contains_key(id))?;
             let wanted = id.clone();
@@ -362,7 +374,7 @@ impl Crew {
 }
 
 /// Behind every task there is, or ahead of them all.
-pub(super) fn rank_of(state: &State, is_first: bool) -> i64 {
+pub(in crate::crew) fn rank_of(state: &State, is_first: bool) -> i64 {
     if is_first {
         return first_rank(state);
     }

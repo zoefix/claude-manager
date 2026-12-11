@@ -12,6 +12,7 @@ mod lead_decide;
 mod lead_goals;
 mod lead_more;
 mod lead_schema;
+mod lead_verify;
 pub(super) mod member;
 mod member_board;
 mod member_schema;

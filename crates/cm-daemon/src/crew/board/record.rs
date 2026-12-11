@@ -78,6 +78,7 @@ impl Task {
             review: record.review.as_deref().and_then(from_json),
             standing: record.standing.as_deref().and_then(from_word),
             hand_in: record.hand_in.as_deref().and_then(from_json),
+            verification: record.verification.as_deref().and_then(from_json),
             live: Live::default(),
         })
     }
@@ -124,6 +125,7 @@ impl Task {
             review: self.review.as_ref().map(json),
             standing: self.standing.as_ref().map(word),
             hand_in: self.hand_in.as_ref().map(json),
+            verification: self.verification.as_ref().map(json),
         }
     }
 }
@@ -178,6 +180,7 @@ pub(in crate::crew) mod tests {
             review: None,
             standing: None,
             hand_in: None,
+            verification: None,
             live: Live::default(),
         }
     }
@@ -195,6 +198,9 @@ pub(in crate::crew) mod tests {
         kept.scope = vec!["src/auth".into()];
         kept.standing = Some(cm_proto::CrewStanding::Unverified);
         kept.forked_from = Some("tbbbbb".into());
+        kept.verification = Some(crate::crew::review::Verify::skipped(
+            cm_proto::CrewVerifySkip::Declined,
+        ));
         let back = Task::from_record(kept.record()).unwrap();
         assert_eq!(back.record(), kept.record());
         let mut broken = kept.record();

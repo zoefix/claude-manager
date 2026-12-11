@@ -7,6 +7,7 @@ use pretty_assertions::assert_eq;
 use serde_json::Value;
 
 use super::*;
+use crate::crew::news::VerifyStep;
 use crate::crew::threads::BoardNews;
 
 const LINES: &str = include_str!("../../../../../cm-crew-news/newsLines.json");
@@ -464,6 +465,7 @@ fn samples() -> Vec<(&'static str, News)> {
                     meant_for_name: Some("文件".into()),
                     text: Q2.into(),
                     paths: Vec::new(),
+                    from_text: false,
                 },
             },
         ),
@@ -477,10 +479,20 @@ fn samples() -> Vec<(&'static str, News)> {
                     from_name: "Claude Manager".into(),
                     text: "這串討論已經交給駕駛員。".into(),
                     paths: Vec::new(),
+                    from_text: false,
                     owners_left: 0,
                 },
             },
         ),
+        ("verify_started", verify(VerifyStep::Started, 1)),
+        ("verify_waiting", verify(VerifyStep::Waiting, 0)),
+        ("verify_passed", verify(VerifyStep::Passed, 1)),
+        ("verify_sent_back", verify(VerifyStep::SentBack, 2)),
+        ("verify_to_lead", verify(VerifyStep::ToLead, 3)),
+        ("no_progress", no_progress(3, Some("cargo test -p auth"))),
+        ("no_progress_quiet", no_progress(4, None)),
+        ("board_question_from_text", from_text(passed_up(CrewPassUp::Named, "t00002", "前端", None, Q1, &[], "h00001"))),
+        ("board_post_from_text", from_text(warned("t00003", "後端", "/auth/refresh 的回傳改成 {token, expiresAt}，舊的 expires_in 拿掉了。", &[], 0))),
     ]
 }
 
@@ -489,6 +501,42 @@ fn line(text: &str) -> News {
     News::Board {
         board: BoardNews::Line { text: text.into() },
     }
+}
+
+fn verify(step: VerifyStep, round: u32) -> News {
+    News::Verify {
+        task: "t00002".into(),
+        title: "登入頁表單樣式".into(),
+        member: "前端".into(),
+        verifier: "審查".into(),
+        step,
+        round,
+        review: Some("t00014".into()),
+    }
+}
+
+fn no_progress(turns: u32, last_tool: Option<&str>) -> News {
+    News::NoProgress {
+        task: "t00004".into(),
+        title: "第三方登入".into(),
+        member: "後端".into(),
+        turns,
+        last_tool: last_tool.map(str::to_owned),
+    }
+}
+
+/// The same news of a post read from a member's last words.
+fn from_text(news: News) -> News {
+    let News::Board { mut board } = news else {
+        return news;
+    };
+    match &mut board {
+        BoardNews::PassedUp { from_text, .. } | BoardNews::Warned { from_text, .. } => {
+            *from_text = true;
+        }
+        _ => {}
+    }
+    News::Board { board }
 }
 
 const Q1: &str = "權杖過期時回 401 還是 403？";
@@ -516,6 +564,7 @@ fn passed_up(
             meant_for_name: meant.map(|(_, name)| name.into()),
             text: text.into(),
             paths: texts(paths),
+            from_text: false,
         },
     }
 }
@@ -529,6 +578,7 @@ fn warned(from: &str, from_name: &str, text: &str, paths: &[&str], owners_left: 
             from_name: from_name.into(),
             text: text.into(),
             paths: texts(paths),
+            from_text: false,
             owners_left,
         },
     }

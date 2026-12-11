@@ -4,6 +4,7 @@
 import type { ToolChild } from '../chatModel';
 import { answerOf } from './answer';
 import { boardCallOf, boardCardKind } from './boardCall';
+import { type StartVerify, startVerify } from './startVerify';
 
 export const CREW_TOOLS = [
   'members',
@@ -121,11 +122,14 @@ export interface StartedTask {
   member: string;
   /** Why this one was not started. */
   problem: string | null;
+  /** Who verifies it once it is done; null where the call does not say. */
+  verify: StartVerify | null;
 }
 
 /** The tasks a `start` call asked for, each with the one it became. */
 export function startedTasks(item: ToolChild): StartedTask[] {
-  const { tasks } = record(item.input) ?? {};
+  const call = record(item.input);
+  const tasks = call?.tasks;
   const asked = (Array.isArray(tasks) ? tasks : [item.input]).map(record);
   const answers = entriesOf(item.output, ['tasks', 'started', 'results']);
   return asked.flatMap((fields, at) => {
@@ -139,6 +143,7 @@ export function startedTasks(item: ToolChild): StartedTask[] {
         title,
         member: text(fields?.member) || text(answer?.member),
         problem: problem || null,
+        verify: problem ? null : startVerify(fields, call, answer),
       },
     ];
   });

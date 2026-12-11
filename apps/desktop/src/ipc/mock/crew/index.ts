@@ -7,6 +7,7 @@ import { opsHandlers } from './opsHandlers';
 import { crewIds, goalIds } from './samples';
 import { showcase } from './showcase';
 import { CrewState, type Handlers, refused } from './state';
+import { showVerify, verifyFromUrl } from './verifySamples';
 import { workHandlers } from './work';
 
 /** `?crewOps`: the preview with tasks and settings in every state of 協作. */
@@ -23,6 +24,7 @@ export class MockCrew extends CrewState {
     super(runtime);
     if (opsFromUrl()) this.showOps();
     if (boardFromUrl()) this.showBoard();
+    if (verifyFromUrl()) showVerify(this);
   }
 
   /** For tests and the preview (`?crewBoard`): the sample board, once. */

@@ -490,6 +490,7 @@
         "keptAsked": "閉じるときに残すよう指定されました",
         "locked": "作業フォルダが git worktree lock でロックされているため、残しています",
         "paused": "すべての作業が一時停止中のため、再開するまでマージしません",
+        "verifying": "検証担当がまだ結論を出していません。待つか、検証のレビューを閉じてからマージしてください",
         "closing": "Claude Manager が終了中のため、今はマージしません",
         "handedAlready": "すでにプロジェクトのキューに提出済みです。キューを待つか、提出を取り下げてください",
         "asksFirst": "このプロジェクトは提出の前に確認するため、あなたの提出を待っています"
@@ -837,6 +838,14 @@
       "userAnswered": "パイロットの質問に答えました",
       "userDismissed": "パイロットの質問を見送りました",
       "disksLow": "作業で使うディスクの空きが少なくなっています（20 GB 未満かつ容量の 1 割未満）。これで止まっている作業はありません",
+      "verify": {
+        "started": "{verifier}が「{title}」を検証しています（{round} 回目／最大 3 回）",
+        "waiting": "「{title}」は検証担当の{verifier}を待っています（空きがありません）",
+        "passed": "{verifier}が「{title}」の検証を通しました",
+        "sentBack": "{verifier}が「{title}」を指摘とともに{member}に戻しました（{round} 回目／最大 3 回）",
+        "toLead": "{verifier}による「{title}」の検証は、パイロットの判断が必要です"
+      },
+      "noProgress": "「{member}」は「{title}」で {turns} ターン続けて、ファイルの変更・コミット・報告をしていません",
       "board": {
         "question": "{member}が掲示板でパイロットに質問しています",
         "owner": "担当のメンバー",
@@ -998,7 +1007,9 @@
       },
       "post": {
         "to": "宛先",
-        "toAll": "全員宛て"
+        "toAll": "全員宛て",
+        "fromText": "テキストから読み取り",
+        "fromTextTip": "掲示板ツールがないため、最後のメッセージの文章から読み取った書き込みです"
       },
       "stage": {
         "pending": "未送信",
@@ -1147,6 +1158,102 @@
         "body": "この 1 時間のターン {limit} 回を使い切りました。{time} に戻ります。",
         "view": "掲示板を見る"
       }
+    },
+    "verify": {
+      "short": {
+        "waiting": "空き待ち",
+        "verifying": "検証中",
+        "passed": "検証済み",
+        "sentBack": "差し戻し：{round}／{max} 回目",
+        "pilot": "パイロットに任せました"
+      },
+      "comment": {
+        "evidence": "証拠",
+        "unproven": "未確認",
+        "unprovenTip": "検証担当が証拠を付けていないため、作成者には自動で差し戻されません"
+      },
+      "sameFamily": "検証担当が作成者と同じモデルファミリーです。別のファミリーのほうが多くの問題に気づけます",
+      "someone": "検証担当",
+      "card": {
+        "switch": "検証担当",
+        "about": "パイロットが割り当てたタスクが終わると、このカードが専用の worktree でテストとビルドを実際に実行します。証拠のない問題は差し戻せません。",
+        "mark": "検証担当",
+        "markTip": "ほかのメンバーが終えたタスクを検証します"
+      },
+      "setting": {
+        "title": "既定の検証担当",
+        "none": "指定しない",
+        "about": "パイロットが検証担当を指名しなかったタスクは、このカードが検証します。「指定しない」では検証しません。",
+        "noCards": "メンバー一覧で検証担当に設定すると選べます"
+      },
+      "state": {
+        "waiting": "「{name}」の検証待ち",
+        "verifying": "「{name}」が検証中",
+        "passed": "検証済み",
+        "sentBack": "差し戻し：{round}／{max} 回目",
+        "pilot": "検証をパイロットに任せました"
+      },
+      "detail": {
+        "waiting": "完了しました。「{name}」の手が空きしだい検証します",
+        "verifying": "「{name}」が専用の worktree で最新のコミットを確認しています",
+        "passed": "「{name}」の検証を通りました。次はパイロットがマージします",
+        "sentBack": "「{name}」が指摘を差し戻しました。{max} 回で通らなければパイロットが判断します",
+        "pilot": "{max} 回差し戻しても通らなかったため、パイロットが判断します"
+      },
+      "by": "「{name}」が検証",
+      "byDefault": "「{name}」が検証（プロジェクトの既定）",
+      "after": "完了後に「{name}」が検証",
+      "afterDefault": "完了後に「{name}」が検証（プロジェクトの既定）",
+      "openReview": "検証タスクを見る",
+      "openThread": "スレッドを見る",
+      "none": {
+        "label": "検証なし",
+        "declined": "パイロットが検証しないと指定しました",
+        "review": "レビュータスクは検証しません",
+        "no_branch": "自分のブランチがありません",
+        "no_verifier": "指名も既定の検証担当もありません"
+      },
+      "noneLine": "検証なし：{reason}",
+      "call": {
+        "one": "検証：{name}",
+        "oneDefault": "検証：{name}（プロジェクトの既定）",
+        "each": "「{title}」は「{name}」が検証",
+        "eachNone": "「{title}」は検証なし：{reason}",
+        "noneBare": "検証なし",
+        "eachNoneBare": "「{title}」は検証なし"
+      },
+      "hint": {
+        "add": "検証担当を 1 人加えましょう：作業するメンバー 2〜4 人に 1 人が目安です",
+        "more": "検証担当が少なめです：作業するメンバー {working} 人なら {min} 人が目安です",
+        "fewer": "検証担当が多めです：作業するメンバー 2〜4 人に 1 人で足ります",
+        "addButton": "検証担当を追加"
+      }
+    },
+    "agents": {
+      "short": {
+        "running": "実行中 {count}",
+        "done": "完了 {count}",
+        "failed": "失敗 {count}"
+      },
+      "running": "サブエージェント {count} 件が実行中",
+      "done": "{count} 件完了",
+      "failed": "{count} 件失敗",
+      "allDone": "サブエージェント {count} 件が完了",
+      "allFailed": "サブエージェント {count} 件が失敗",
+      "listLabel": "「{title}」のサブエージェント",
+      "more": "すべて表示（{count}）",
+      "less": "閉じる",
+      "older": "以前に終わった {count} 件は表示していません",
+      "steps": "{count} ステップ",
+      "state": {
+        "running": "実行中",
+        "done": "完了",
+        "failed": "失敗"
+      },
+      "background": "バックグラウンド",
+      "backgroundTip": "バックグラウンドで実行中で、タスクはこれを待ちません",
+      "groupAside": "サブエージェント {count}",
+      "untitled": "サブエージェント"
     }
   }
 }

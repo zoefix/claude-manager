@@ -108,6 +108,12 @@ pub(crate) enum Action {
     CrewApproveAlways,
     /// Had a project's dashboard command run sooner.
     CrewDashboard,
+    /// Posted on a goal's board.
+    CrewBoardPost,
+    /// Decided, closed, reopened or passed up a thread of a goal's board.
+    CrewBoardSettle,
+    /// Woke a task to answer a thread of a goal's board.
+    CrewBoardWake,
     /// Opened a conversation's terminal.
     TerminalOpen,
     /// Closed a conversation's terminal, or the computer ended it.
@@ -175,6 +181,9 @@ impl Action {
             Self::CrewAgent => "crewAgent",
             Self::CrewApproveAlways => "crewApproveAlways",
             Self::CrewDashboard => "crewDashboard",
+            Self::CrewBoardPost => "crewBoardPost",
+            Self::CrewBoardSettle => "crewBoardSettle",
+            Self::CrewBoardWake => "crewBoardWake",
             Self::TerminalOpen => "terminalOpen",
             Self::TerminalClose => "terminalClose",
             Self::TerminalKeys => "terminalKeys",

@@ -115,6 +115,16 @@ mod tests {
         ] {
             assert_eq!(serves(method), is_given, "{method:?}");
         }
+        let is_given = FEATURES.contains(&PhoneFeature::Crew4);
+        for method in [
+            Method::CrewBoard,
+            Method::CrewThread,
+            Method::PostCrewBoard,
+            Method::SettleCrewThread,
+            Method::WakeCrewThread,
+        ] {
+            assert_eq!(serves(method), is_given, "{method:?}");
+        }
         assert_eq!(
             not_yet(),
             ApiError::Unsupported {

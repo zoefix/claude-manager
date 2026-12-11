@@ -54,5 +54,24 @@ words! {
         Ended,
         /// `crew2`: part of the job still runs: try again.
         Active,
+        /// `crew4`: nobody owns the paths a question names: name a task, or ask 駕駛員.
+        NoOwner,
+        /// `crew4`: the paths name too much of the repository to find an owner.
+        TooWide,
+        /// `crew4`: the poster has as many open questions as it may.
+        TooManyQuestions,
+        /// `crew4`: the goal's board took as many posts this hour as it may.
+        TooManyPosts,
+        /// `crew4`: the thread holds no question a task could answer.
+        NoQuestion,
+        /// `crew4`: not the poster's to do.
+        NotYours,
+        /// `crew4`: the thread, or what it asked, is closed.
+        Closed,
+        /// `crew4`: the task waits for its verifier's verdict: wait for it, or close the
+        /// verification review to merge without it.
+        Verifying,
+        /// `crew4`: a comment marked unproven never goes back to its author.
+        Unproven,
     }
 }

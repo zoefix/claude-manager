@@ -12,6 +12,7 @@ mod head;
 mod hunks;
 mod land;
 mod leftovers;
+mod mark;
 mod merge;
 mod moving;
 mod place;
@@ -238,6 +239,9 @@ pub(super) trait Repos: Trees + Send + Sync {
     /// The files the goal's branch changed since it and the task's branch last met: what the
     /// task has not taken in. None without a branch of its own.
     fn behind(&self, goal: GoalGit, task: TaskGit) -> BoxFuture<'_, Result<Vec<String>, String>>;
+    /// A mark of where the task's worktree stands, its commit and what is not committed: another
+    /// one means it changed. `None` without a worktree; no Linux is started for it.
+    fn mark(&self, goal: GoalGit, task: TaskGit) -> BoxFuture<'_, Result<Option<String>, String>>;
     fn land(&self, goal: GoalGit) -> BoxFuture<'_, Result<Landed, String>>;
     /// Who commits in `worktree` as `worker`, when git there does not know: for its program.
     fn identity(

@@ -13,11 +13,14 @@
 //! that asked for [`PhoneFeature::Crew2`](crate::api::PhoneFeature); [`ForOlderPhone`] makes
 //! the rest of what any other phone reads as it was. What its third version added is marked
 //! `crew3` likewise: [`ForCrew2Phone`] makes what a phone with `crew2` alone reads as it read it
-//! before, and the computer applies both, that one first.
+//! before, and the computer applies both, that one first. What its fourth version added, the
+//! board ([`board`]), is marked `crew4`: the computer leaves it out for a phone without it.
 
 mod agents;
+mod board;
 mod checks;
 mod checks3;
+mod checks4;
 mod command;
 mod crew3;
 mod dashboard;
@@ -54,6 +57,7 @@ mod worktrees;
 pub(crate) use validate::{goal as check_goal, task as check_task};
 
 pub use agents::*;
+pub use board::*;
 pub use command::{CrewCommandText, mark_hidden};
 pub use crew3::ForCrew2Phone;
 pub use dashboard::*;

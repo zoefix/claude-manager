@@ -124,6 +124,33 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* How many subagents run under the group's tasks: quiet, a breathing dot before it. */
+.note {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  margin-left: auto;
+  color: var(--crew-text-4);
+  font-weight: 500;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.note::before {
+  content: "";
+  width: 5px;
+  height: 5px;
+  border-radius: 99px;
+  background: var(--crew-live);
+  animation: var(--motion-breathe);
+}
+
+.note + .aside {
+  margin-left: 6px;
+}
+
+.note + .count,
 .aside + .count {
   margin-left: 0;
 }
@@ -139,7 +166,8 @@
     transition: none;
   }
 
-  .check {
+  .check,
+  .note::before {
     animation: none;
   }
 }

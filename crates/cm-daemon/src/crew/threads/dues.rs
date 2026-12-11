@@ -336,6 +336,7 @@ impl Crew {
             meant_for_name,
             text: question.text.clone(),
             paths: paths_of(question),
+            from_text: question.from_text,
         };
         self.tell(&question.goal, News::Board { board: news }, true)
             .await;

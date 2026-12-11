@@ -1,0 +1,31 @@
+/* A quiet line under a lineup, as the notes under a task are. */
+.hint {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  min-width: 0;
+  margin: 0;
+  padding: 2px 2px 0;
+  color: var(--crew-text-3);
+  font-size: 12px;
+  line-height: 17px;
+}
+
+.icon {
+  flex: none;
+  width: 13px;
+  height: 13px;
+  margin-top: 2px;
+  color: var(--crew-text-4);
+}
+
+.words {
+  flex: 1;
+  min-width: 0;
+  text-wrap: pretty;
+}
+
+.hint .add {
+  flex: none;
+  line-height: 17px;
+}

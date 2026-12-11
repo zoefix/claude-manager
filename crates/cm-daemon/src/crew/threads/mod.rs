@@ -57,7 +57,18 @@ impl Crew {
         task: &str,
         post: NewPost,
     ) -> Result<Posted, ApiError> {
-        self.post_as_member(task, post).await
+        self.post_as_member(task, post, false).await
+    }
+
+    /// A post a member without MCP wrote as a `CM-POST` line, read out of its last message
+    /// (agent D): a `warning` or an `answer` only, refused otherwise (`kind`, `from_text`); else
+    /// as [`Self::board_post`]. It is kept and shown as read out of text.
+    pub(crate) async fn board_post_from_text(
+        self: &Arc<Self>,
+        task: &str,
+        post: NewPost,
+    ) -> Result<Posted, ApiError> {
+        self.post_as_member(task, post, true).await
     }
 
     /// A member's `read`: at most [`MAX_READ_POSTS`] posts or [`MAX_READ_BYTES`]; `Unread`

@@ -1,6 +1,8 @@
 //! What the desktop's `newsLines.ts` makes of the same news, as `newsLines.json` writes it.
 
-use cm_crew_news::{Files, Label, Part, PassUp, Rest, Role, Said, Standing, StopReason, Window};
+use cm_crew_news::{
+    Files, Label, Part, PassUp, Rest, Role, Said, Standing, StopReason, VerifyStep, Window,
+};
 use serde_json::{Map, Value, json};
 
 fn object(kind: &str, fields: Vec<(&str, Option<Value>)>) -> Value {
@@ -202,6 +204,7 @@ pub fn said_json(said: &Said) -> Value {
             role,
             why,
             meant_for,
+            is_from_text,
         } => object(
             "boardQuestion",
             vec![
@@ -209,14 +212,49 @@ pub fn said_json(said: &Said) -> Value {
                 ("role", role.map(role_name).map(Value::from)),
                 ("why", some(pass_up(*why))),
                 ("meantFor", meant_for.clone().map(Value::from)),
+                ("fromText", is_from_text.then_some(Value::from(true))),
             ],
         ),
-        Said::BoardPost { member, role, left } => object(
+        Said::BoardPost {
+            member,
+            role,
+            is_from_text,
+            left,
+        } => object(
             "boardPost",
             vec![
                 ("member", some(member.as_str())),
                 ("role", role.map(role_name).map(Value::from)),
                 ("left", left.map(Value::from)),
+                ("fromText", is_from_text.then_some(Value::from(true))),
+            ],
+        ),
+        Said::Verify {
+            step,
+            verifier,
+            title,
+            member,
+            round,
+        } => object(
+            "verify",
+            vec![
+                ("step", some(verify_step(*step))),
+                ("verifier", some(verifier.as_str())),
+                ("title", some(title.as_str())),
+                ("member", member.clone().map(Value::from)),
+                ("round", round.map(Value::from)),
+            ],
+        ),
+        Said::NoProgress {
+            member,
+            title,
+            turns,
+        } => object(
+            "noProgress",
+            vec![
+                ("member", some(member.as_str())),
+                ("title", some(title.as_str())),
+                ("turns", some(*turns)),
             ],
         ),
         Said::BoardSettled { names, count } => object(
@@ -333,6 +371,16 @@ fn reviewed(kind: &str, title: &str, reviewer: &str, round: Option<u32>) -> Valu
             ("round", round.map(Value::from)),
         ],
     )
+}
+
+fn verify_step(step: VerifyStep) -> &'static str {
+    match step {
+        VerifyStep::Started => "started",
+        VerifyStep::Waiting => "waiting",
+        VerifyStep::Passed => "passed",
+        VerifyStep::SentBack => "sent_back",
+        VerifyStep::ToLead => "to_lead",
+    }
 }
 
 fn role_name(role: Role) -> &'static str {

@@ -122,6 +122,7 @@ pub(crate) fn post_from_row(row: &Row<'_>) -> rusqlite::Result<CrewPostRecord> {
         due_at: optional_timestamp(row, "due_at")?,
         due_left: row.get("due_left")?,
         created_at: timestamp(row, "created_at")?,
+        from_text: row.get("from_text")?,
     })
 }
 

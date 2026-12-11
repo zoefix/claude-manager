@@ -27,6 +27,17 @@ fn paths_part(paths: &[String], data: &dyn Fn(&str) -> String) -> String {
     format!("\nPaths:\n{}", data(&paths.join("\n")))
 }
 
+/// Said of a post read from a member's last words (`CM-POST`) rather than posted with the tool.
+const FROM_TEXT: &str = "Read from the member's text, not posted with the tool.";
+
+fn text_line(from_text: bool) -> String {
+    if from_text {
+        format!("\n{FROM_TEXT}")
+    } else {
+        String::new()
+    }
+}
+
 /// Why a question is 駕駛員's, when it was not asked of it.
 fn why_line(why: CrewPassUp, meant: &str) -> Option<String> {
     match why {
@@ -59,6 +70,7 @@ pub(super) fn entry(
             meant_for_name,
             text,
             paths,
+            from_text,
             ..
         } => {
             let meant = match (meant_for_name.as_deref(), meant_for.as_deref()) {
@@ -75,10 +87,11 @@ pub(super) fn entry(
                 _ => String::new(),
             };
             format!(
-                "{} asks you on the board:\n{}{}{why_line}\nNext: answer it with board (op post, kind answer, thread {thread}), or settle it with a decision.{instead}",
+                "{} asks you on the board:\n{}{}{why_line}{}\nNext: answer it with board (op post, kind answer, thread {thread}), or settle it with a decision.{instead}",
                 who(from_name, from.as_deref()),
                 data(&cut(text)),
                 paths_part(paths, data),
+                text_line(*from_text),
             )
         }
         BoardNews::Answered {
@@ -98,6 +111,7 @@ pub(super) fn entry(
             text,
             paths,
             owners_left,
+            from_text,
             ..
         } => {
             let left = if *owners_left > 0 {
@@ -108,10 +122,11 @@ pub(super) fn entry(
                 String::new()
             };
             format!(
-                "{} posts on the board for you:\n{}{}{left}\nNext: nothing, unless it needs you; a decision on the board reaches everyone it names.",
+                "{} posts on the board for you:\n{}{}{left}{}\nNext: nothing, unless it needs you; a decision on the board reaches everyone it names.",
                 who(from_name, from.as_deref()),
                 data(&cut(text)),
                 paths_part(paths, data),
+                text_line(*from_text),
             )
         }
         BoardNews::WarnedSettled { tasks, names, .. } => {

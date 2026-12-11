@@ -5,7 +5,7 @@ import { renderWithProviders } from '@/test/renderWithProviders';
 import { crewMock } from '../crewTestKit';
 import { resetReplies } from '../rail/inbox/useReplies';
 import { ThreadView } from './ThreadView';
-import { GOAL, last, PROJECT, withBoard } from './testKit';
+import { GOAL, last, PROJECT, sampleBoard, sampleThreads, withBoard } from './testKit';
 
 let dispose: (() => void) | null = null;
 afterEach(() => {
@@ -199,4 +199,33 @@ describe('a thread at the side', () => {
     expect(within(closed).queryByRole('textbox')).toBeNull();
     expect(within(closed).getByRole('button', { name: '重開' })).toBeInTheDocument();
   });
+});
+
+it('says quietly that a post was read from a member’s text', async () => {
+  const { connection, crew } = crewMock();
+  dispose = connection.dispose;
+  const threads = sampleThreads();
+  const asked = threads.find((one) => one.id === 'h1ask');
+  if (asked?.posts[0]) Object.assign(asked.posts[0], { isFromText: true });
+  withBoard(connection, sampleBoard(threads));
+  const project = (crew.handlers()['crew.projects'](null as never) as CrewProject[]).find(
+    (one) => one.id === PROJECT,
+  ) as CrewProject;
+  renderWithProviders(
+    <ThreadView
+      project={project}
+      goal={undefined}
+      thread="h1ask"
+      backTo="討論"
+      onBack={() => {}}
+      onOpenTask={() => {}}
+    />,
+    { connection },
+  );
+  const [post] = await within(await view()).findAllByRole('article');
+  expect(within(post as HTMLElement).getByText('從文字讀出')).toHaveAttribute(
+    'title',
+    '它沒有討論板工具：這則是從它最後一則訊息的文字讀出來的',
+  );
+  expect(post).toHaveAccessibleName(/^前端，問，從文字讀出，/);
 });

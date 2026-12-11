@@ -209,6 +209,8 @@ impl Crew {
         .ok_or_else(|| task_not_found(id))?
         .map_err(|error| refused(&error))?;
         self.keep(id).await;
+        // A verification's author says how far it is (`review::verify`).
+        self.verify_follows(id).await;
         self.publish_dependents(id);
         if self.edit(id, |task| task.variant.is_some()) == Some(true) {
             self.variant_changed(id);

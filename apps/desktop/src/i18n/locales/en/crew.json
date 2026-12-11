@@ -490,6 +490,7 @@
         "keptAsked": "Kept, as asked when it was closed",
         "locked": "Its work folder is locked (git worktree lock), so it stays",
         "paused": "All work is paused; nothing merges until it resumes",
+        "verifying": "Its verifier hasn’t given its verdict yet: wait for it, or close the verification review to merge without it",
         "closing": "Claude Manager is quitting; nothing merges now",
         "handedAlready": "It’s already handed in to the project’s queue; wait for the queue, or withdraw it",
         "asksFirst": "This project asks before handing in, so it waits for you to hand it in"
@@ -837,6 +838,14 @@
       "userAnswered": "You answered the pilot’s question",
       "userDismissed": "You dismissed the pilot’s question",
       "disksLow": "Disks the work lands on are nearly full (under 20 GB and a tenth free); no work waits for them",
+      "verify": {
+        "started": "{verifier} is verifying “{title}” (round {round} of 3)",
+        "waiting": "“{title}” waits for its verifier {verifier}, which has no free seat",
+        "passed": "{verifier} verified “{title}”: ready",
+        "sentBack": "{verifier} sent “{title}” back to {member} with comments (round {round} of 3)",
+        "toLead": "{verifier}’s verification of “{title}” needs the pilot’s judgment"
+      },
+      "noProgress": "{member} has gone {turns} turns on “{title}” without changing a file, committing or reporting",
       "board": {
         "question": "On the board, {member} asked the pilot",
         "owner": "its owner",
@@ -998,7 +1007,9 @@
       },
       "post": {
         "to": "Sent to",
-        "toAll": "Sent to everyone"
+        "toAll": "Sent to everyone",
+        "fromText": "Read from text",
+        "fromTextTip": "It has no board tool: this post was read from the text of its last message"
       },
       "stage": {
         "pending": "not sent yet",
@@ -1147,6 +1158,102 @@
         "body": "It used all {limit} turns this hour; members are reached again at {time}.",
         "view": "View board"
       }
+    },
+    "verify": {
+      "short": {
+        "waiting": "waiting for it to be free",
+        "verifying": "verifying",
+        "passed": "verified",
+        "sentBack": "sent back, round {round} of {max}",
+        "pilot": "went to the pilot"
+      },
+      "comment": {
+        "evidence": "Evidence",
+        "unproven": "Unproven",
+        "unprovenTip": "The verifier gave no evidence: it isn’t sent back to the author by itself"
+      },
+      "sameFamily": "The verifier uses the same model family as the author; another family catches more",
+      "someone": "the verifier",
+      "card": {
+        "switch": "Verifier",
+        "about": "When a task the pilot gave out is done, this card runs the tests and builds in a worktree of its own; it can’t send back a problem it has no evidence for.",
+        "mark": "Verifier",
+        "markTip": "Verifies other members’ finished tasks"
+      },
+      "setting": {
+        "title": "Default verifier",
+        "none": "None",
+        "about": "When the pilot names no verifier for a task, this card verifies it; with None, such tasks aren’t verified.",
+        "noCards": "Make a member a verifier in the lineup to choose it here"
+      },
+      "state": {
+        "waiting": "Waiting for {name} to verify",
+        "verifying": "{name} is verifying",
+        "passed": "Verified",
+        "sentBack": "Sent back, round {round} of {max}",
+        "pilot": "Verification went to the pilot"
+      },
+      "detail": {
+        "waiting": "It’s done; {name} verifies it once free",
+        "verifying": "{name} checks its latest commit in a worktree of its own",
+        "passed": "{name} verified it; the pilot merges it next",
+        "sentBack": "{name} sent comments back for it to fix; after {max} rounds the pilot decides",
+        "pilot": "Not verified after {max} rounds; the pilot decides"
+      },
+      "by": "Verified by {name}",
+      "byDefault": "Verified by {name}, the project’s default",
+      "after": "{name} verifies it when it’s done",
+      "afterDefault": "{name}, the project’s default, verifies it when it’s done",
+      "openReview": "View verification task",
+      "openThread": "View thread",
+      "none": {
+        "label": "Not verified",
+        "declined": "the pilot chose not to",
+        "review": "review tasks aren’t verified",
+        "no_branch": "it has no branch of its own",
+        "no_verifier": "no verifier named and no default"
+      },
+      "noneLine": "Not verified: {reason}",
+      "call": {
+        "one": "Verified by {name}",
+        "oneDefault": "Verified by {name}, the project’s default",
+        "each": "“{title}” verified by {name}",
+        "eachNone": "“{title}” not verified: {reason}",
+        "noneBare": "Not verified",
+        "eachNoneBare": "“{title}” not verified"
+      },
+      "hint": {
+        "add": "Add a verifier: one for every 2–4 working members",
+        "more": "Few verifiers: {working} working members call for {min}",
+        "fewer": "Many verifiers: one for every 2–4 working members is enough",
+        "addButton": "Add verifier"
+      }
+    },
+    "agents": {
+      "short": {
+        "running": "running {count}",
+        "done": "done {count}",
+        "failed": "failed {count}"
+      },
+      "running": "{count, plural, one {# subagent running} other {# subagents running}}",
+      "done": "{count} done",
+      "failed": "{count} failed",
+      "allDone": "{count, plural, one {# subagent done} other {# subagents done}}",
+      "allFailed": "{count, plural, one {# subagent failed} other {# subagents failed}}",
+      "listLabel": "Subagents of “{title}”",
+      "more": "Show all ({count})",
+      "less": "Show fewer",
+      "older": "{count, plural, one {# earlier one isn’t listed} other {# earlier ones aren’t listed}}",
+      "steps": "{count, plural, one {# step} other {# steps}}",
+      "state": {
+        "running": "Running",
+        "done": "Done",
+        "failed": "Failed"
+      },
+      "background": "Background",
+      "backgroundTip": "Runs in the background; its task doesn’t wait for it",
+      "groupAside": "Subagents {count}",
+      "untitled": "Subagent"
     }
   }
 }

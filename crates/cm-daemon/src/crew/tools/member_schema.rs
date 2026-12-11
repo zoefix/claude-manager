@@ -68,7 +68,7 @@ pub(super) fn definitions() -> Value {
                 "report": {"type": "string", "description": "The full report, in Markdown."},
                 "files": {"type": "array", "items": text(), "description": "Files to open, in the project, not a worktree (copy into .claude/crew-files/<task>/); not code you changed."},
                 "verdict": {"type": "string", "enum": ["ready", "fix_then_merge"], "description": "Of a review."},
-                "comments": {"type": "array", "maxItems": 50, "description": "Of a review: what to fix.", "items": {"type": "object", "properties": {"file": text(), "line": {"type": "integer"}, "text": text(), "test": {"type": "string", "description": "A test that fails for it."}}, "required": ["file", "text"], "additionalProperties": false}},
+                "comments": {"type": "array", "maxItems": 50, "description": "Of a review: what to fix.", "items": {"type": "object", "properties": {"file": text(), "line": {"type": "integer"}, "text": text(), "test": {"type": "string", "description": "A test that fails for it."}, "evidence": {"type": "string", "description": "A command you ran and its output."}, "unproven": {"type": "boolean"}}, "required": ["file", "text"], "additionalProperties": false}},
             }),
             &["standing", "conclusion"],
         ),

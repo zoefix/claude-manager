@@ -164,6 +164,24 @@ describe('a project’s settings', () => {
       client.call('crew.updateProject', { project, maxOpenGoals: 0 }),
     ).rejects.toMatchObject({ apiError: { params: range } });
   });
+
+  it('keeps its default verifier, a card of its own, until it is cleared', async () => {
+    const { client } = connect();
+    const { members } = await client.call('crew.updateProject', { project });
+    const card = members.find((member) => !member.isLead);
+    if (!card) throw new Error('a member card');
+    const chosen = await client.call('crew.updateProject', { project, defaultVerifier: card.id });
+    expect(chosen.defaultVerifier).toBe(card.id);
+    const kept = await client.call('crew.updateProject', { project, name: 'kept' });
+    expect(kept.defaultVerifier).toBe(card.id);
+    await expect(
+      client.call('crew.updateProject', { project, defaultVerifier: 'mzzzzz' }),
+    ).rejects.toMatchObject({
+      apiError: { params: { field: 'defaultVerifier', reason: 'unknown' } },
+    });
+    const cleared = await client.call('crew.updateProject', { project, defaultVerifier: '' });
+    expect(cleared.defaultVerifier).toBeUndefined();
+  });
 });
 
 describe('a goal’s handover page', () => {

@@ -80,6 +80,11 @@ impl Places {
         cut_text(&self.words(text), most)
     }
 
+    /// [`Self::said`], saying how long all of it is when it is cut.
+    pub(crate) fn said_text(&self, text: &str, most: usize) -> CrewText {
+        cut_text(&self.output(text), most)
+    }
+
     /// [`Self::plain`], saying how long all of it is when it is cut.
     pub(crate) fn program(&self, text: &str, most: usize) -> CrewText {
         cut_text(&self.plain_words(text), most)

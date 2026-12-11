@@ -4,6 +4,7 @@ import type { ChatItem, ChatStatus, ItemBody } from '@/gen/proto';
 import type { CrewTask } from '../../types';
 import { boardFromUrl } from './boardSamples';
 import { LEAD_SESSION } from './samples';
+import { verifyFromUrl, verifyStartCall } from './verifySamples';
 
 const MINUTE = 60_000;
 
@@ -58,6 +59,12 @@ function ran(call: string, command: string, output: string): ItemBody {
 }
 
 const task = (id: string, title: string, member: string) => ({ id, title, member });
+
+/** `?crewVerify`: a `start` that names who verifies. */
+function verifyStart(): Line {
+  const { input, output } = verifyStartCall();
+  return [57.3, called('c-start-verify', 'start', input, output)];
+}
 
 /** News as the daemon types it in for 駕駛員 (`crew/news/text.rs`). */
 const NEWS = `[Crew update]
@@ -193,6 +200,7 @@ function signInLines(): Line[] {
       },
     ],
     [57.4, called('c-send', 'send', { task: 't00003', text: '先把 main 合進來再繼續' }, {})],
+    ...(verifyFromUrl() ? [verifyStart()] : []),
     [57.2, ended(22, 420)],
     [
       50,

@@ -104,6 +104,7 @@ impl Crew {
         self.grants.revoke_task(id);
         self.flush_transcript(id).await;
         tracing::debug!(task = id, end = name(&end), "a run of the crew ended");
+        self.ended_agents(id);
         if self.is_closing() {
             // It goes on when the next daemon starts.
             self.keep(id).await;
@@ -112,6 +113,7 @@ impl Crew {
         // Whoever goes on begins a new conversation, whatever became of the task.
         if matches!(end, End::Anew { .. }) {
             self.edit(id, |task| task.session = None);
+            self.agents_anew(id);
         }
         // What an end says of its worker holds whatever became of the task.
         match &end {
@@ -128,6 +130,8 @@ impl Crew {
         if !self.commit_reported(id) {
             self.count_changes(id);
             self.record_paths(id).await;
+            // Its verifier takes its branch as it is (`review::verify`).
+            self.verify_later(id);
         }
         // One this run's end freed lets a task waiting for it start; not one that just was
         // refused one.
@@ -178,6 +182,8 @@ impl Crew {
             }
             crew.count_changes(&task.id);
             crew.record_paths(&task.id).await;
+            // Its verifier takes what it committed (`review::verify`).
+            crew.verify_later(&task.id);
         });
         true
     }

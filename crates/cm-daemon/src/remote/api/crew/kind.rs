@@ -58,6 +58,9 @@ pub(super) fn logged(request: &ApiRequest) -> Option<(Action, Option<String>)> {
         ApiRequest::RemoveCrewWorktree(remove) => (Action::CrewWorktree, &remove.project),
         ApiRequest::CleanCrewOldWorktrees(clean) => (Action::CrewWorktree, &clean.project),
         ApiRequest::SetCrewAgentChoice(set) => (Action::CrewAgent, &set.project),
+        ApiRequest::PostCrewBoard(post) => (Action::CrewBoardPost, &post.goal),
+        ApiRequest::SettleCrewThread(settle) => (Action::CrewBoardSettle, &settle.thread),
+        ApiRequest::WakeCrewThread(wake) => (Action::CrewBoardWake, &wake.thread),
         _ => return None,
     };
     Some((action, Some(subject.clone())))
@@ -71,7 +74,9 @@ pub(super) fn is_speech(request: &ApiRequest) -> bool {
         | ApiRequest::AnswerCrewTask(_)
         | ApiRequest::AnswerCrewAsk(_)
         | ApiRequest::SendBackCrewReview(_)
-        | ApiRequest::ApproveCrewCommand(_) => true,
+        | ApiRequest::ApproveCrewCommand(_)
+        | ApiRequest::PostCrewBoard(_)
+        | ApiRequest::SettleCrewThread(_) => true,
         ApiRequest::CrewBatch(batch) => batch.action == cm_remote::api::CrewBatchAction::Send,
         _ => false,
     }

@@ -115,6 +115,7 @@ async fn an_answer_that_came_while_nobody_looked_still_ends_the_wait() {
         due_at: None,
         due_left: None,
         created_at: jiff::Timestamp::now(),
+        from_text: false,
     };
     let opened = fixture
         .store

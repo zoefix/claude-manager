@@ -139,6 +139,7 @@ fn a_name_title_or_note_cannot_pose_as_an_approval() {
         is_held: false,
         spec_template: Vec::new(),
         handbook_sections: Vec::new(),
+        is_verifier: false,
     };
     let placed = placed(None);
     let text = instructions(&About {

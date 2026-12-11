@@ -180,3 +180,23 @@ describe('the pin above the box', () => {
     view.unmount();
   });
 });
+
+describe('a lineup’s verifiers', () => {
+  it('are asked for, one for every 2–4 working members, and one is added on request', async () => {
+    const view = open();
+    const box = await card();
+    expect(within(box).getByText('建議配一位驗證員：每 2–4 位做事的成員配一位')).toBeVisible();
+    await view.user.click(within(box).getByRole('button', { name: '加驗證員' }));
+    const added = row(box, '驗證員');
+    expect(within(added).getAllByText('驗證員')).toHaveLength(2);
+    expect(within(box).getByText(/^驗證員偏少：\d+ 位做事的成員建議配 2 位$/)).toBeVisible();
+    view.unmount();
+  });
+
+  it('are not asked for on a lineup that cannot be changed, but said', async () => {
+    open(lineupIds.pending, true);
+    const box = await card();
+    expect(within(box).getByText(/建議配一位驗證員/)).toBeVisible();
+    expect(within(box).queryByRole('button', { name: '加驗證員' })).toBeNull();
+  });
+});

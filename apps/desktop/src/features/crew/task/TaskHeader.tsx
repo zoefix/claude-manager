@@ -7,6 +7,8 @@ import type { ChatPane } from '@/features/claudeChat/chatModel';
 import { useCrewTask } from '@/ipc/crewQueries';
 import type { CrewProject, CrewTask } from '@/ipc/types';
 import { IconButton } from '@/ui/IconButton';
+import { agentsOf } from '../agents/fields';
+import { TaskAgents } from '../agents/TaskAgents';
 import { needsAuthorization } from '../model/engines';
 import { taskLine } from '../model/taskWords';
 import { isAccount } from '../model/workers';
@@ -68,6 +70,7 @@ export function TaskHeader({
   const runs = useRunsWith({ ...task, tier: task.tier ?? detail?.tier });
   const tier = runs.speed;
   const who = [task.memberName, task.workerName].filter(Boolean).join(' · ');
+  const agents = agentsOf(task);
   return (
     <header className={styles.header} data-at={at} data-reviewing={changes?.isShown || undefined}>
       <div className={styles.bar}>
@@ -147,6 +150,7 @@ export function TaskHeader({
       </div>
       {/* Reviewing the lines, the room goes to them; the notes are one step back. */}
       {!changes?.isShown && <TaskNotes project={project} task={task} onOpen={onOpen} />}
+      {!changes?.isShown && agents && <TaskAgents task={task} agents={agents} place="details" />}
       <ActionRow project={project} task={task} actions={actions} onOpen={onOpen} />
     </header>
   );

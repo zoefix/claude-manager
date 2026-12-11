@@ -4,6 +4,7 @@
 pub mod chat;
 pub mod crew;
 pub mod crew3;
+pub mod crew4;
 pub mod list;
 pub mod terminal;
 
@@ -226,6 +227,7 @@ pub fn sound_requests() -> Vec<ApiRequest> {
     requests.extend(chat::sound_requests());
     requests.extend(terminal::sound_requests());
     requests.extend(crew3::sound_requests());
+    requests.extend(crew4::sound_requests());
     requests.sort_by_key(|request| {
         cm_remote::api::Method::ALL
             .iter()

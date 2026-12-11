@@ -12,7 +12,7 @@ use pretty_assertions::assert_eq;
 use serde_json::{Value, json};
 
 use super::merged::Telling;
-use super::{ReviewStep, words};
+use super::{ReviewStep, Turned, words};
 use crate::crew::board::Task;
 use crate::crew::tests::play::Played;
 use crate::crew::tests::{Fixture, fixture};
@@ -503,6 +503,8 @@ async fn a_review_s_rounds_are_one_thread_that_reaches_nobody() {
         line: Some(3),
         text: "Off by one.".into(),
         test: None,
+        evidence: None,
+        is_unproven: false,
     };
     let sent = crew
         .plan_review(
@@ -742,4 +744,89 @@ async fn tasks_of_monitored_accounts_are_never_told_by_themselves() {
         task.session = None;
     });
     assert!(crew.plan_handoffs(&watched).await.is_empty());
+}
+
+/// Sends the working task a message it reads when its turn ends, and ends the turn without a
+/// report: the message makes it go on.
+async fn idle_turn(fixture: &Fixture, task: &str, run: &mut Played) {
+    fixture
+        .lead("send", json!({"task": task, "text": "Go on."}))
+        .await
+        .unwrap();
+    run.turn_ended("Still reading.").await;
+    run.message().await;
+}
+
+/// Waits until the pilot's news holds `words`, or for a while when `is_there` is false.
+async fn news_has(fixture: &Fixture, words: &str, is_there: bool) -> bool {
+    for _ in 0..200 {
+        if fixture.news().contains(words) {
+            return true;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+    }
+    if is_there {
+        panic!("no news with {words}: {}", fixture.news());
+    }
+    false
+}
+
+#[tokio::test(start_paused = true)]
+async fn turns_that_get_nowhere_tell_the_pilot_once_a_stall() {
+    let fixture = fixture().await;
+    let (task, mut run) = fixture.playing("Codex").await;
+    let stalled = format!("({task}) without changing a file");
+    // The first turn is where it starts from; three more get nowhere.
+    for _ in 0..3 {
+        idle_turn(&fixture, &task, &mut run).await;
+    }
+    assert!(!news_has(&fixture, &stalled, false).await, "not yet");
+    idle_turn(&fixture, &task, &mut run).await;
+    assert!(news_has(&fixture, &stalled, true).await);
+    // It wakes the pilot, with what else came within a few seconds.
+    tokio::time::sleep(std::time::Duration::from_secs(4)).await;
+    assert!(fixture.leads.woken.lock().unwrap().contains(&fixture.goal));
+    fixture.read_news().await;
+
+    // Once a stall.
+    idle_turn(&fixture, &task, &mut run).await;
+    assert!(!news_has(&fixture, &stalled, false).await);
+
+    // A changed file starts the count again.
+    fixture
+        .places
+        .marks
+        .lock()
+        .unwrap()
+        .insert(task.clone(), "moved".into());
+    idle_turn(&fixture, &task, &mut run).await;
+    for _ in 0..2 {
+        idle_turn(&fixture, &task, &mut run).await;
+    }
+    assert!(!news_has(&fixture, &stalled, false).await);
+    idle_turn(&fixture, &task, &mut run).await;
+    assert!(news_has(&fixture, &stalled, true).await, "a new stall");
+}
+
+#[tokio::test(start_paused = true)]
+async fn turns_that_end_while_all_is_paused_do_not_count() {
+    let fixture = fixture().await;
+    let (task, _run) = fixture.playing("Codex").await;
+    fixture.crew.state().paused = Some(Timestamp::now());
+    for _ in 0..5 {
+        fixture.crew.notice_turn(&task, Some(Turned::Went));
+    }
+    tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    assert_eq!(fixture.crew.idle_turns(&task), None);
+    fixture.crew.state().paused = None;
+    for turned in [Some(Turned::Went), Some(Turned::Went), None] {
+        fixture.crew.notice_turn(&task, turned);
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    assert_eq!(
+        fixture.crew.idle_turns(&task),
+        Some(1),
+        "a turn that does not go on"
+    );
 }

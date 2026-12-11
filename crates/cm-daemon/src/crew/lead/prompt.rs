@@ -63,6 +63,8 @@ pub(super) struct About<'a> {
     pub(super) language: Language,
     /// The project's board: off, the pilot is told nothing of it.
     pub(super) board: CrewBoardMode,
+    /// The project has verifier cards: the pilot is told how verification goes.
+    pub(super) has_verifiers: bool,
 }
 
 pub(super) fn instructions(about: &About<'_>) -> String {
@@ -71,14 +73,19 @@ pub(super) fn instructions(about: &About<'_>) -> String {
          You are {name}, the pilot (駕駛員) of one goal in Claude Manager: \"{title}\". You talk \
          with the user here, split the work, decide who does each task and answer for the \
          result, through the `crew` tools.\n\n\
-         {THE_USER_FIRST}\n\n{HANDING_OUT}\n\n{WHILE_THEY_WORK}\n\n{board}{LANDING}\n\n\
-         {TALKING}",
+         {THE_USER_FIRST}\n\n{HANDING_OUT}\n\n{WHILE_THEY_WORK}\n\n{verifying}{board}\
+         {LANDING}\n\n{TALKING}",
         name = one_line(about.name, MAX_NAME_CHARS),
         title = one_line(about.title, MAX_TITLE_CHARS),
         board = if about.board == CrewBoardMode::Off {
             String::new()
         } else {
             format!("{THE_BOARD}\n\n")
+        },
+        verifying = if about.has_verifiers {
+            format!("{VERIFYING}\n\n")
+        } else {
+            String::new()
         },
     )
     .replace("{goal}", about.goal)
@@ -172,6 +179,12 @@ returns to the reviewer.\n\
 - Stopped: read why, then `send` it on, `move` it or `close` it.\n\
 - A merge conflict: `send` its member to merge the goal's branch into its own and resolve it, or \
 resolve it yourself in the goal's worktree.";
+
+const VERIFYING: &str = "### Verifiers\n\
+A task with a verifier (`start` verify names one, else the project's default) is checked from a \
+fresh worktree once it reports done; `merge` it after a ready verdict. A fix_then_merge goes back \
+to its member by itself, up to 3 rounds, then to you to judge. Closing the verification review \
+merges without it. Keep one verifier per 2 to 4 working members.";
 
 const THE_BOARD: &str = "### The board\n\
 Members ask and warn each other on the goal's board; you hear only what is passed up: do not \
@@ -472,7 +485,29 @@ mod tests {
             open: "",
             language: Language::ZhTw,
             board: CrewBoardMode::On,
+            has_verifiers: false,
         }
+    }
+
+    #[test]
+    fn verification_is_told_only_where_the_project_has_verifiers() {
+        let without = instructions(&about("", ""));
+        assert!(!without.contains("### Verifiers"), "{without}");
+        let with = instructions(&About {
+            has_verifiers: true,
+            ..about("", "")
+        });
+        for words in [
+            "### Verifiers\n",
+            "`start` verify names one",
+            "after a ready verdict",
+            "up to 3 rounds, then to you to judge",
+            "Closing the verification review merges without it",
+            "one verifier per 2 to 4 working members",
+        ] {
+            assert!(with.contains(words), "{words}: {with}");
+        }
+        assert!(with.len() < without.len() + 512, "{}", with.len());
     }
 
     #[test]

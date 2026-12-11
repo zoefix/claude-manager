@@ -3,7 +3,7 @@
 
 use cm_proto::{
     ApiError, CrewOutcome, CrewReportCard, CrewReviewComment, CrewStanding, CrewVerdict,
-    MAX_CREW_COMMENT_CHARS, MAX_CREW_CONCLUSION_CHARS, MAX_CREW_EVIDENCE,
+    MAX_CREW_COMMENT_CHARS, MAX_CREW_CONCLUSION_CHARS, MAX_CREW_EVIDENCE, MAX_CREW_EVIDENCE_CHARS,
     MAX_CREW_REPORT_LINE_CHARS, MAX_CREW_REVIEW_COMMENTS,
 };
 use jiff::Timestamp;
@@ -232,11 +232,29 @@ fn comments(comments: Vec<CrewReviewComment>) -> Result<Vec<CrewReviewComment>, 
                     format!("each comment says what to fix, in at most {MAX_CREW_COMMENT_CHARS} characters"),
                 ));
             }
+            let evidence = comment
+                .evidence
+                .as_deref()
+                .map(|evidence| validate::text("comments", evidence, MAX_CREW_EVIDENCE_CHARS * 4))
+                .transpose()?
+                .filter(|evidence| !evidence.is_empty());
+            if evidence
+                .as_ref()
+                .is_some_and(|evidence| evidence.chars().count() > MAX_CREW_EVIDENCE_CHARS)
+            {
+                return Err(invalid(
+                    "comments",
+                    "invalid",
+                    format!("a comment's evidence is at most {MAX_CREW_EVIDENCE_CHARS} characters: keep the lines that show it"),
+                ));
+            }
             Ok(CrewReviewComment {
                 file,
                 line: comment.line,
                 text,
                 test,
+                evidence,
+                is_unproven: comment.is_unproven,
             })
         })
         .collect()

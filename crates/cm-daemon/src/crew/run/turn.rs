@@ -8,11 +8,13 @@ use cm_proto::{
     CrewStopReason, CrewTaskState, TeamMemberRef,
 };
 
+use super::posts;
 use super::report::{self, Said};
 use crate::crew::Crew;
 use crate::crew::board::state::Event;
 use crate::crew::board::{Stage, Task};
 use crate::crew::engine::{Input, Message, cause_of};
+use crate::crew::notices::Turned;
 use crate::crew::prompt;
 
 /// Most of a turn's last words kept.
@@ -84,6 +86,19 @@ fn then(task: &Task, is_braked: bool) -> Then {
     }
 }
 
+/// What the turn came to, for the count of turns that get nowhere; `None` when it does not
+/// go on working.
+fn progress_of(then: &Then, has_reported: bool) -> Option<Turned> {
+    match then {
+        Then::Settle { .. } => Some(Turned::Reported),
+        Then::Deliver { .. } | Then::Nothing | Then::Nudge if has_reported => {
+            Some(Turned::Reported)
+        }
+        Then::Deliver { .. } | Then::Nothing | Then::Nudge => Some(Turned::Went),
+        Then::Rest | Then::Quiet => None,
+    }
+}
+
 impl Crew {
     pub(super) async fn turn_ended(self: &Arc<Self>, id: &str, run: u64, text: Option<String>) {
         self.edit_run(id, run, |run| run.is_in_turn = false);
@@ -93,15 +108,31 @@ impl Crew {
             self.edit(id, |task| task.live.last_words = Some(words));
         }
         self.save_turn(id);
-        let said = text.as_deref().and_then(report::read);
+        // Board posts in its words come out before its report is read in them.
+        let written = text
+            .as_deref()
+            .filter(|_| self.posts_in_words(id))
+            .map(posts::read);
+        let words = written
+            .as_ref()
+            .map(|read| read.rest.as_str())
+            .or(text.as_deref());
+        let said = words.and_then(report::read);
+        if let Some(written) = &written {
+            let has_report = matches!(said, Some(Said::Report(_)));
+            self.post_written(id, written, has_report).await;
+        }
         let is_unread = said == Some(Said::Unread);
         if let Some(said) = said {
             self.said_in_words(id, said).await;
         }
         let is_braked = self.is_board_braked_for(id);
-        let Some(then) = self.edit(id, |task| then(task, is_braked)) else {
+        let Some((then, has_reported)) = self.edit(id, |task| {
+            (then(task, is_braked), task.live.reported.is_some())
+        }) else {
             return;
         };
+        self.notice_turn(id, progress_of(&then, has_reported));
         match then {
             Then::Deliver { is_board } => {
                 if is_board {

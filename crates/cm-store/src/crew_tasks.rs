@@ -63,6 +63,8 @@ pub struct CrewTaskRecord {
     pub standing: Option<String>,
     /// JSON the daemon writes.
     pub hand_in: Option<String>,
+    /// JSON the daemon writes: who verifies it and how far that got.
+    pub verification: Option<String>,
 }
 
 /// A task of before the rewrite: the ids made since have five characters after the `t`.
@@ -113,7 +115,7 @@ pub(crate) const COLUMNS: &str = "seq, id, goal_id, project_id, title, reference
     worker, worker_name, model, effort, tier, state, rank, question, stop, outcome, summary, \
     closed, changes, depends_on, uses, workspace, branch, base, worktree, session, \
     has_transcript, is_read_only, created_at, started_at, settled_at, since, scope, variant, \
-    forked_from, review, standing, hand_in";
+    forked_from, review, standing, hand_in, verification";
 
 impl Store {
     /// Every task that is not closed, oldest first.
@@ -347,7 +349,7 @@ impl Store {
              base = ?22, worktree = ?23, session = ?24, \
              has_transcript = ?25, started_at = ?26, settled_at = ?27, since = ?28, \
              scope = ?29, variant = ?30, forked_from = ?31, review = ?32, standing = ?33, \
-             hand_in = ?34 WHERE id = ?1",
+             hand_in = ?34, verification = ?35 WHERE id = ?1",
             params![
                 task.id,
                 task.title,
@@ -383,6 +385,7 @@ impl Store {
                 task.review,
                 task.standing,
                 task.hand_in,
+                task.verification,
             ],
         )?;
         Ok(())
@@ -535,7 +538,7 @@ pub(crate) fn insert_task(
         &format!(
             "INSERT INTO crew_tasks ({COLUMNS}) VALUES (NULL, ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, \
              ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, \
-             ?26, ?27, ?28, ?29, ?30, ?31, ?32, ?33, ?34, ?35, ?36, ?37, ?38, ?39)"
+             ?26, ?27, ?28, ?29, ?30, ?31, ?32, ?33, ?34, ?35, ?36, ?37, ?38, ?39, ?40)"
         ),
         params![
             task.id,
@@ -577,6 +580,7 @@ pub(crate) fn insert_task(
             task.review,
             task.standing,
             task.hand_in,
+            task.verification,
         ],
     )?;
     let seq = tx.last_insert_rowid();
@@ -629,6 +633,7 @@ pub(crate) fn task_from_row(row: &Row<'_>) -> rusqlite::Result<CrewTaskRecord> {
         review: row.get("review")?,
         standing: row.get("standing")?,
         hand_in: row.get("hand_in")?,
+        verification: row.get("verification")?,
     })
 }
 

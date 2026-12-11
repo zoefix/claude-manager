@@ -15,6 +15,7 @@ mod overlaps;
 mod review;
 #[cfg(test)]
 mod samples;
+mod stalls;
 #[cfg(test)]
 mod tests;
 mod words;
@@ -25,6 +26,7 @@ use cm_proto::{CrewBoardFact, CrewBoardMode, CrewPostFact};
 
 pub(in crate::crew) use self::ignored::Ignored;
 pub(in crate::crew) use self::review::ReviewStep;
+pub(in crate::crew) use self::stalls::{Stalls, Turned};
 
 use super::Crew;
 use super::threads::{Posted, SystemPost};

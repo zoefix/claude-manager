@@ -215,6 +215,11 @@ describe('news in the person’s language', () => {
       ],
     ],
     ['board_question_person', ['你在討論板上問駕駛員', '原本問的是文件，但它現在沒辦法回答']],
+    ['verify_sent_back', ['審查把「登入頁表單樣式」連同意見退回給前端（第 2 輪，最多 3 輪）']],
+    ['verify_waiting', ['「登入頁表單樣式」在等驗證員審查，它目前沒有空位']],
+    ['verify_passed', ['審查驗證「登入頁表單樣式」通過']],
+    ['verify_to_lead', ['審查對「登入頁表單樣式」的驗證需要駕駛員判斷']],
+    ['no_progress', ['「後端」在「第三方登入」連續 3 輪沒有改檔、提交或回報']],
     ['board_post_system', ['系統在討論板上發了一則只給駕駛員的貼文']],
     [
       'board_braked',

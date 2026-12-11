@@ -156,6 +156,7 @@ mod tests {
             created_at: now
                 .checked_sub(SignedDuration::from_secs(seconds_ago))
                 .unwrap(),
+            from_text: false,
         }
     }
 

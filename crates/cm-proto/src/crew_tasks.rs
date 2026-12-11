@@ -8,7 +8,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::chat::ChatRef;
 use crate::crew::is_short;
-use crate::crew_board::CrewTaskBoard;
+use crate::crew_agents::CrewAgents;
+use crate::crew_board::{CrewTaskBoard, CrewVerification};
 use crate::crew_handin::CrewHandIn;
 use crate::crew_overview::{CrewToolCall, CrewVariant};
 use crate::crew_report::{CrewReportCard, CrewReview, CrewStanding};
@@ -211,6 +212,14 @@ pub struct CrewTask {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub board: Option<CrewTaskBoard>,
+    /// Who verifies its work and how far that is (`docs/crew-board.md`〈驗證員〉).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub verification: Option<CrewVerification>,
+    /// The subagents its program started in its current run; none when it started none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub agents: Option<CrewAgents>,
 }
 
 #[expect(

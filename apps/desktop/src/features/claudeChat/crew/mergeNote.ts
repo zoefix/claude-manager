@@ -18,6 +18,8 @@ const WHOLE = {
   'its worktree is kept, as asked': 'keptAsked',
   'its worktree is locked (git worktree lock); it stays': 'locked',
   'all work is paused; nothing merges until it is resumed': 'paused',
+  'its verifier has not given its verdict yet: wait for it, or close the verification review to merge without it':
+    'verifying',
   'Claude Manager is closing; nothing merges now': 'closing',
   "it is handed in to the project's queue already; wait for the queue, or withdraw it":
     'handedAlready',

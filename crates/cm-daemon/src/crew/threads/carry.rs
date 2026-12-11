@@ -73,6 +73,7 @@ impl Crew {
             due_at: None,
             due_left: plan.is_timed.then_some(UNANSWERED_MS),
             created_at: now,
+            from_text: extra.from_text,
         };
         let deliveries = deliveries_of(&plan, &post_id, context.lead_name.clone(), now);
         let kept = (opened.clone(), record.clone(), extra.once.clone());
@@ -199,6 +200,7 @@ impl Crew {
                     meant_for_name,
                     text: record.text.clone(),
                     paths,
+                    from_text: record.from_text,
                 };
                 (Some(news), true)
             }
@@ -221,6 +223,7 @@ impl Crew {
                     text: record.text.clone(),
                     paths,
                     owners_left: *owners_left,
+                    from_text: record.from_text,
                 };
                 (Some(news), false)
             }

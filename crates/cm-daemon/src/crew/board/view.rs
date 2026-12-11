@@ -100,6 +100,11 @@ impl Task {
             build_queue: *build_queue,
             is_restricted: *is_restricted,
             board: about.board,
+            verification: self
+                .verification
+                .as_ref()
+                .map(crate::crew::review::Verify::view),
+            agents: self.live.agents.view(),
         }
     }
 

@@ -69,6 +69,8 @@ pub(super) struct Task {
     /// Where its latest report said the work stands.
     pub(super) standing: Option<CrewStanding>,
     pub(super) hand_in: Option<CrewHandIn>,
+    /// Who verifies it and how far that got; none for tasks of before.
+    pub(super) verification: Option<crate::crew::review::Verify>,
     pub(super) live: Live,
 }
 
@@ -136,6 +138,8 @@ pub(super) struct Live {
     /// What of the board its conversation was last told (`prompt::board_brief`): a resume
     /// tells it again only once that changed.
     pub(super) briefed: Option<u64>,
+    /// The subagents its program started, while the daemon lives.
+    pub(super) agents: super::run::Agents,
 }
 
 /// An external condition a task waits for (`waits`).

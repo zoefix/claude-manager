@@ -6,6 +6,7 @@ import type { CrewBoardMode, CrewProject } from '@/ipc/types';
 import { SegmentedControl } from '@/ui/SegmentedControl';
 import type { CrewEdits } from '../lineup/edits/useCrewEdits';
 import { InfoTip } from '../ui/InfoTip';
+import { VerifierSetting } from '../verify/VerifierSetting';
 import styles from './BoardSetting.module.css';
 import { IgnoredFilesSheet } from './IgnoredFilesSheet';
 
@@ -13,7 +14,8 @@ const MODES: readonly CrewBoardMode[] = ['on', 'lead_only', 'off'];
 
 /**
  * 討論板: whether members talk to each other on the goal's board, reach 駕駛員 only, or have no
- * board; and the files that never count as a task's change there.
+ * board; the files that never count as a task's change there; and the card that verifies the
+ * tasks 駕駛員 names no verifier for.
  */
 export function BoardSetting({ project, edits }: { project: CrewProject; edits: CrewEdits }) {
   const { t } = useTranslation();
@@ -47,6 +49,7 @@ export function BoardSetting({ project, edits }: { project: CrewProject; edits: 
         </span>
         <ChevronRight className={styles.chevron} aria-hidden="true" />
       </Button>
+      <VerifierSetting project={project} edits={edits} />
       {isEditing && (
         <IgnoredFilesSheet
           project={project}

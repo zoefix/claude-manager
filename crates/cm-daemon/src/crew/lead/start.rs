@@ -291,6 +291,7 @@ impl Leads {
                 open: &plan.open,
                 language: self.core.language(),
                 board: self.core.board_mode(&goal.project),
+                has_verifiers: self.core.has_verifiers(&goal.project),
             }),
             env: code_mode.env(),
             person: PersonMessages::AtOnce,

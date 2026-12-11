@@ -24,6 +24,8 @@ pub(crate) enum Own {
     Overdue,
     /// Another goal's lead opened the goal.
     NewGoal,
+    /// A thread of the goal's board is handed to the person.
+    Thread,
 }
 
 /// The line for `message` in `language`; `computer` is the name to show.
@@ -153,6 +155,12 @@ impl Language {
                 "驾驶员开了新目标",
                 "パイロットが新しいゴールを作りました",
                 "A pilot opened a new goal",
+            ],
+            Own::Thread => [
+                "有一串討論交給你決定",
+                "有一串讨论交给你决定",
+                "掲示板のスレッドがあなたの判断を待っています",
+                "A board thread is handed to you to decide",
             ],
         };
         self.pick(words).to_owned()

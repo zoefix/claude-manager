@@ -6,6 +6,8 @@ import { SeatsStepper } from '../lineup/SeatsStepper';
 import { workerKey } from '../model/workers';
 import { MemberAvatar } from '../people/MemberAvatar';
 import { WorkerFace } from '../people/WorkerFace';
+import { verifiesAfter } from '../verify/balance';
+import { VerifierMark } from '../verify/VerifierMark';
 import { changesOf, type DraftCard } from './draft';
 import styles from './LineupCard.module.css';
 import { WorkerMenu } from './WorkerMenu';
@@ -61,6 +63,7 @@ export function LineupRow({
         <div className={styles.text}>
           <span className={styles.name}>
             <span className={styles.nameText}>{member.name}</span>
+            {verifiesAfter(member, before) && <VerifierMark />}
             {before && <span className={styles.change}>{t('crewLineup.lineup.change')}</span>}
           </span>
           {card.reason && (

@@ -635,7 +635,24 @@
   - 收件匣的 `CrewInboxKind::Thread`：討論板的一串在等使用者（`goal`、`id`＝串、`task`＝開串的成員、`title`＝目標的標題、`text`＝第一則貼文）。手機只說有一串討論在等，看與回覆要到電腦上。
   - 條件的 `CrewCondition::Answer{thread, from?}`：成員用 `wait{answer}` 等討論板的回答（`thread` 裁到名稱的長度；`from` 是被問的任務，沒有是駕駛員）。
   - 降級：沒拿到 `crew4` 的手機（只有 `crew3`，或只有 `crew2`）把這兩種讀成 `unknown`：`view/inbox.rs` 經 `CrewInboxKind::for_crew3_phone`，`view/notes.rs` 的條件直接給 `unknown`；`ForCrew2Phone::for_crew2_phone` 也把兩者併成 `unknown`。收件匣的件數照樣對得上，其他位元組不變（`crew3_tests.rs` 的 `only_a_phone_given_crew4_reads_the_board`）。
-  - 不送的：任務的 `board` 標記、交接頁的 `threads` 與 `decisions`、專案的 `board` 與 `boardIgnored`；`crew.updateProject` 不收討論板的設定（只在電腦改）；聊天合約的 `CrewCall` 還沒有 `board` 工具。在手機看討論板與回覆是第二期（`docs/crew-board.md`〈分期〉）。
+  - 不送的：交接頁的 `threads` 與 `decisions`、專案的 `board` 與 `boardIgnored`（模式在 `crew.board` 的 `budget.mode`）；`crew.updateProject` 不收討論板的設定（只在電腦改）；聊天合約的 `CrewCall` 還沒有 `board` 工具。
+- **討論板第二期（`crew4`，2026-12-11）**：看與回覆討論板、收尾、叫醒，和任務的討論標記與驗證。型別在 `cm-remote` 的 `api/crew/board.rs`（欄位與字值同 `cm-proto` 的 `crew_board.rs`；手機寬鬆讀，不認得的字值是 `unknown`），檢查在 `checks4.rs`；電腦端在 `remote/api/crew/fourth.rs`（請求）、`remote/crew/view/board.rs`（手機的樣子）、`feed.rs`（事件）。`served.rs` 只在五個方法都做好時給 `Crew4`。
+  - 方法（都只收拿到 `crew4` 的工作階段，其他回 `unsupported{crew4}`；格式不合回 `invalid{field}`，在檢查 `crew4` 之前）：
+
+    | 方法 | 請求 → 回答 | 開關 | 計次 | 稽核 |
+    |---|---|---|---|---|
+    | `crew.board` | `CrewBoardQuery{goal, filter?: {kind?, member?}, after?}` → `CrewBoard{project, goal, threads, decisions, budget, next?}` | 看 | 一般 | — |
+    | `crew.thread` | `GetCrewThread{thread}` → `CrewThread`；給使用者的貼文記成已讀 | 看 | 一般 | — |
+    | `crew.boardPost` | `PostCrewBoard{goal, thread?, kind, to?, isToLead?, isToAll?, paths?, text}` → 那一串 | 四個全開 | 送 | `crewBoardPost`（目標） |
+    | `crew.boardSettle` | `SettleCrewThread{thread, to: decided｜closed｜open｜lead, text?}` → 那一串 | 四個全開 | 送 | `crewBoardSettle`（串） |
+    | `crew.boardWake` | `WakeCrewThread{thread}` → 那一串 | 四個全開 | 送 | `crewBoardWake`（串） |
+
+  - 手機的檢查（電腦照 App 的路再檢查一次，`crew::handlers` 的同一組呼叫）：串的代號是 `h` 加 12 個小寫十六進位字；`kind` 只能是 `question`、`answer`、`warning`、`decision`（`claim`、`system` 回 `invalid{kind}`）；`answer` 要 `thread`；`isToAll` 只配 `warning`、`decision`；`to` 最多 4 個任務、不重複；`paths` 最多 20 個，相對於儲存庫（開頭 `/`、`~`、磁碟代號、`\`、`..` 段都回 `invalid{paths}`），每個 ≤ 512 位元組；`text` 非空白、≤ 2,000 字、沒有控制字元（換行與 tab 可以）；`to: decided` 要 `text`；`filter.member` 是卡的代號；`after` 是電腦的游標（一行、≤ 2 KiB）。文字送進電腦前照 `said` 清理（與 `crew.send` 同），像機密的照 App 回 `crew{secret}`。
+  - 手機的樣子：貼文是模型的話，地方照手機讀法、像機密的行換成「…」；卡名一行、≤ 256 位元組；路徑相對於儲存庫，在外面的只剩最後一段；系統貼文的 `fact.title` 一行。`crew.board` 一頁最多 50 串，每串只帶開串那則與最新一則（`CREW_THREAD_PREVIEW_POSTS`），每則 ≤ 1 KiB（`total` 說原長），`more` 是沒帶的則數；`decisions` 最多 20 則，同樣 ≤ 1 KiB。放不下 128 KiB 時從尾端少給串（`next` 改成最後一串的游標，與電腦同格式 `<毫秒>:<串>`），再不夠從最舊的決定拿掉。`crew.thread`、動作的回答、事件的串是整串，每則 ≤ 8 KiB；放不下 256 KiB 時保留開串那則、從其後最舊的拿掉，`more` 說幾則。
+  - 事件：協作串流的 `CrewChange::Board{board: CrewBoardChange{project, goal, threads, budget}}`（`kind: "board"`），只給在 `crew.watch` 且有 `crew4` 的工作階段。每串變了各送一則、`threads` 只有那一串（整串，同上）；只有預算變時 `threads` 是空的。依串（只有預算時依目標）保留最新的，每秒最多一次，同其他變化。
+  - 任務：`CrewTask.board`（`{owed?, warnings?, asked?}`，都是 0 時沒有）與 `CrewTask.verification`（`{state, member?, memberName?, chosen?, skip?, review?, round?, roundLimit?, isSameFamily?}`；`roundLimit` 是交給駕駛員前的輪數 3，沒人驗證時沒有）只給 `crew4`；只有 `crew3` 或更舊的手機兩者都沒有（`ForCrew2Phone` 也拿掉）。
+  - 拒絕：`crew{reason, field?}`。討論板加的字值（只有 `crew4` 會遇到，舊手機讀成 `unknown`）：`no_owner`（問題的路徑沒有擁有者，點名任務或駕駛員）、`too_wide`、`too_many_questions`、`too_many_posts`、`no_question`（串裡沒有可叫醒來答的問題）、`not_yours`、`closed`；驗證的 `verifying`（合併要等驗證員的結論）、`unproven`（沒有證據的意見不退回）。狀態變了、討論板關著、任務收掉了都是 `not_now`，手機重讀那一串；`too_long` 是 `tooLarge{field, limit}`；串或任務不存在等其他原因是 `invalid{field}`（`thread`、`to`、`answer`、`kind`、`paths`、`after`）。
+  - 推播：一串開始等你（收件匣多一項 `thread`）時推一次，`CrewGoal` 的 need `thread`（碼 21，`push-format.md`；舊手機讀成 `Other`），標題是目標，fallback「有一串討論交給你決定」，不帶貼文；那個目標沒有串在等你時收回；跟著「需要我時」（`needsYou`）。依收件匣事件判斷（`push/crew.rs` 的 `inbox`），daemon 啟動前就在等的不推。
 
 ## 第三期契約（2026-12-09）
 

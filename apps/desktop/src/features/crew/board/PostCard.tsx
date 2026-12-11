@@ -59,7 +59,8 @@ function Recipients({ post }: { post: CrewPost }) {
 
 /**
  * One post of a thread as a card: who wrote it, its kind, the task it came from, its words as
- * they were written (data, never the person's), the paths it names and how far it got.
+ * they were written (data, never the person's), the paths it names and how far it got. One a
+ * member without the board's tool wrote in its last message says it was read from that text.
  */
 export function PostCard({
   post,
@@ -79,14 +80,20 @@ export function PostCard({
   const who = posterName(post.by, t);
   const from = post.by.kind === 'task' && post.by.task ? taskOf(post.by.task) : undefined;
   const subject = subjectOf(post);
+  const fromText = post.isFromText === true;
   return (
     <article
       className={styles.post}
       data-kind={post.kind}
       data-by={post.by.kind}
-      aria-label={[who, t(`crew.board.kinds.${post.kind}`), when.clock(post.at)].join(
-        t('common.listSeparator'),
-      )}
+      aria-label={[
+        who,
+        t(`crew.board.kinds.${post.kind}`),
+        fromText ? t('crew.board.post.fromText') : null,
+        when.clock(post.at),
+      ]
+        .filter(Boolean)
+        .join(t('common.listSeparator'))}
     >
       <header className={styles.head}>
         <PosterFace project={project} goal={goal} poster={post.by} size={22} />
@@ -100,6 +107,11 @@ export function PostCard({
           >
             {from.title}
           </Button>
+        )}
+        {fromText && (
+          <span className={styles.fromText} title={t('crew.board.post.fromTextTip')}>
+            {t('crew.board.post.fromText')}
+          </span>
         )}
         <time className={styles.time} dateTime={post.at}>
           {when.clock(post.at)}

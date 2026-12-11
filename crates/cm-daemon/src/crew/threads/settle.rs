@@ -128,6 +128,7 @@ impl Crew {
                         meant_for_name: None,
                         text: first.text.clone(),
                         paths: super::record::paths_of(first),
+                        from_text: first.from_text,
                     };
                     self.tell(&found.goal, News::Board { board: news }, true)
                         .await;
@@ -287,6 +288,7 @@ impl Crew {
             due_at: None,
             due_left: None,
             created_at: now,
+            from_text: false,
         };
         let opened = thread.clone();
         // Without a key to say once, it is always kept.

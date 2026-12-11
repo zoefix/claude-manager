@@ -323,7 +323,10 @@
           "terminalClose": "Closed the terminal",
           "terminalKeys": "Pressed keys in the terminal",
           "terminalSend": "Sent text to the terminal",
-          "terminalInterrupt": "Interrupted in the terminal"
+          "terminalInterrupt": "Interrupted in the terminal",
+          "crewBoardPost": "Posted on a goal’s board",
+          "crewBoardSettle": "Decided, closed, reopened or handed on a board thread",
+          "crewBoardWake": "Woke a member to answer on the board"
         }
       },
       "remove": {

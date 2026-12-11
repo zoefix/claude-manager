@@ -212,8 +212,16 @@ export function roleOf(name: string): NewsRole | undefined {
   }
 }
 
+/** Said of a post read from a member's last words (`CM-POST`). */
+const FROM_TEXT = "Read from the member's text, not posted with the tool.";
+
 /** A line of the daemon's own that says more of a board question or post. */
 export function readBoardLine(said: NewsSaid, line: string): boolean {
+  if (line === FROM_TEXT) {
+    if (said.kind !== 'boardQuestion' && said.kind !== 'boardPost') return false;
+    said.fromText = true;
+    return true;
+  }
   if (said.kind === 'boardQuestion') {
     const meant = BOARD_MEANT.exec(line);
     const why = BOARD_WHY[meant ? at(meant, 2) : line];

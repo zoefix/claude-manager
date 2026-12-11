@@ -772,6 +772,9 @@ export const REMOTE_ACTIONS = allOf<Proto.RemoteAction>()([
   'terminalKeys',
   'terminalSend',
   'terminalInterrupt',
+  'crewBoardPost',
+  'crewBoardSettle',
+  'crewBoardWake',
 ]);
 
 export const ERROR_CODES = allOf<Proto.ErrorCode>()([

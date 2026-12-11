@@ -171,11 +171,13 @@ pub enum PushCrewNeed {
     Report,
     /// A lineup waits for the person.
     Lineup,
+    /// `crew4`: a thread of the goal's board is handed to the person to decide.
+    Thread,
     /// One a newer computer added, by its code.
     Other(u8),
 }
 
-const NEEDS: [PushCrewNeed; 20] = [
+const NEEDS: [PushCrewNeed; 21] = [
     PushCrewNeed::Question,
     PushCrewNeed::Worker,
     PushCrewNeed::TaskFolder,
@@ -196,6 +198,7 @@ const NEEDS: [PushCrewNeed; 20] = [
     PushCrewNeed::Card,
     PushCrewNeed::Report,
     PushCrewNeed::Lineup,
+    PushCrewNeed::Thread,
 ];
 
 impl PushCrewNeed {

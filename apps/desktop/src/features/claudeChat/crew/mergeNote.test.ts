@@ -25,6 +25,7 @@ it.each([
   [notes.keptAsked, '關閉時要求保留'],
   [notes.locked, '工作資料夾被 git worktree lock 鎖住，所以留著'],
   [notes.paused, '所有工作都已暫停，恢復前不會合併'],
+  [notes.verifying, '驗證員還沒給出結論：等它，或收掉驗證的審查任務再合併'],
   [notes.closing, 'Claude Manager 正在結束，現在不會合併'],
   [notes.handedAlready, '已經交給專案佇列了，等佇列處理，或撤回交件'],
   [notes.asksFirst, '這個專案交件前要先問你，等你來交件'],

@@ -11,13 +11,17 @@ import { openChanges } from '../changes/changesStore';
 import { TalkButton } from '../ui/TalkButton';
 import { useCrewNav } from '../useCrewNav';
 import { useRefusal } from '../useRefusal';
+import { Evidence } from '../verify/Evidence';
 import styles from './ReviewFindings.module.css';
 
-const all = (comments: readonly CrewReviewComment[]) => new Set(comments.map((_, index) => index));
+/** The comments that go back unless unpicked: those with evidence; 未證實 ones are picked by hand. */
+const all = (comments: readonly CrewReviewComment[]) =>
+  new Set(comments.flatMap((comment, index) => (comment.isUnproven ? [] : [index])));
 
 /**
- * A review's verdict and comments, each opening its line in the changes it reviewed, and the way
- * back to the author with those picked.
+ * A review's verdict and comments, each opening its line in the changes it reviewed, with the
+ * verifier's evidence or 未證實 where it has none, and the way back to the author with those
+ * picked.
  */
 export function ReviewFindings({
   task,
@@ -115,24 +119,35 @@ export function ReviewFindings({
                   />
                 )}
                 <div className={styles.words}>
-                  <button
-                    type="button"
-                    className={styles.place}
-                    title={
-                      comment.line === undefined
-                        ? t('crewTask.report.openChanges')
-                        : t('crewTask.report.seeAt', { file: comment.file, line: comment.line })
-                    }
-                    onClick={() => show(comment)}
-                  >
-                    {place}
-                  </button>
+                  <span className={styles.placeRow}>
+                    <button
+                      type="button"
+                      className={styles.place}
+                      title={
+                        comment.line === undefined
+                          ? t('crewTask.report.openChanges')
+                          : t('crewTask.report.seeAt', { file: comment.file, line: comment.line })
+                      }
+                      onClick={() => show(comment)}
+                    >
+                      {place}
+                    </button>
+                    {comment.isUnproven && (
+                      <span
+                        className={styles.unproven}
+                        title={t('crew.verify.comment.unprovenTip')}
+                      >
+                        {t('crew.verify.comment.unproven')}
+                      </span>
+                    )}
+                  </span>
                   <p className={styles.text}>{comment.text}</p>
                   {comment.test && (
                     <p className={styles.test}>
                       {t('crewTask.review.test', { test: comment.test })}
                     </p>
                   )}
+                  {comment.evidence && <Evidence text={comment.evidence} />}
                 </div>
               </li>
             );

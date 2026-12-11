@@ -18,6 +18,7 @@ use crate::crew::directory::validate::{self, invalid};
 use crate::crew::git::TaskGit;
 use crate::crew::news::text::boundary;
 use crate::crew::persist::refused;
+use crate::crew::review::Verify;
 
 impl Crew {
     pub(in crate::crew) async fn fork_task(
@@ -155,6 +156,8 @@ impl Crew {
             review: None,
             standing: None,
             hand_in: None,
+            // New work: verified as the original was to be.
+            verification: original.verification.as_ref().map(Verify::anew),
             live: Live::default(),
             ..original.clone()
         })

@@ -1,6 +1,8 @@
 //! What the lead does next with a done task, as the facts have it.
 
-use cm_proto::{CrewOutcome, CrewStanding, CrewTaskState, CrewVerdict, MAX_CREW_REVIEW_ROUNDS};
+use cm_proto::{
+    CrewOutcome, CrewStanding, CrewTaskState, CrewVerdict, CrewVerifyState, MAX_CREW_REVIEW_ROUNDS,
+};
 
 use crate::crew::Crew;
 use crate::crew::board::Task;
@@ -14,10 +16,22 @@ impl Crew {
             return "Next: read it.".to_owned();
         };
         if let Some(review) = &task.review {
+            let is_verifying = state
+                .tasks
+                .get(&review.of)
+                .and_then(|author| author.verification.as_ref())
+                .is_some_and(|verify| verify.review.as_deref() == Some(id));
+            if is_verifying {
+                return "Next: nothing: Claude Manager takes its verdict to its author, or to you."
+                    .to_owned();
+            }
             return of_review(id, &review.of, verdict.or(review.verdict));
         }
         if let Some(next) = of_standing(task) {
             return next.to_owned();
+        }
+        if let Some(next) = task.verification.as_ref().and_then(of_verification) {
+            return next;
         }
         let reviewers: Vec<&Task> = state
             .tasks
@@ -80,6 +94,28 @@ fn of_review(review: &str, of: &str, verdict: Option<CrewVerdict>) -> String {
              and close this review as accepted."
         ),
     }
+}
+
+/// What its verifier still does, or did that 駕駛員 is to act on.
+fn of_verification(verify: &super::Verify) -> Option<String> {
+    let name = verify.member_name.as_deref().unwrap_or("its verifier");
+    let review = verify.review.as_deref().unwrap_or("its review");
+    Some(match verify.state {
+        CrewVerifyState::Pending | CrewVerifyState::Waiting | CrewVerifyState::Verifying => {
+            format!(
+                "Next: verifier {name} checks it ({review}): wait for its verdict before you merge."
+            )
+        }
+        CrewVerifyState::SentBack => format!(
+            "Next: verifier {name}'s comments went back to it; its fix goes back to {name} by \
+             itself."
+        ),
+        CrewVerifyState::WithLead => format!(
+            "Next: verifier {name} has had its say ({review}): read it and the work yourself, then \
+             merge it or send it more."
+        ),
+        CrewVerifyState::Passed | CrewVerifyState::Skipped => return None,
+    })
 }
 
 /// A report that says it is not done says what comes next by itself.

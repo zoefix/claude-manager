@@ -26,4 +26,8 @@ specTemplate?: Array<string>,
 /**
  * Absent: what the card had.
  */
-handbookSections?: Array<string>, };
+handbookSections?: Array<string>, 
+/**
+ * Absent: what the card had (a new card: no).
+ */
+isVerifier?: boolean, };

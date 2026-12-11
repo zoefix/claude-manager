@@ -14,7 +14,7 @@ use crate::crew::news::News;
 use crate::crew::news::text::boundary;
 
 /// The author's task as its reviewers are told of it.
-struct Fix {
+pub(super) struct Fix {
     id: String,
     goal: String,
     title: String,
@@ -25,6 +25,8 @@ struct Fix {
 impl Crew {
     /// Called from inside async chains: the work goes on by itself.
     pub(in crate::crew) fn review_after_done(&self, task: &str) {
+        // Its verifier takes it once its run ended (`verify`).
+        self.verify_later(task);
         let Some(crew) = self.arc() else { return };
         let (task, work) = (task.to_owned(), Arc::clone(&crew));
         crew.spawn(async move { work.review_settled(&task).await });
@@ -33,7 +35,25 @@ impl Crew {
     async fn review_settled(self: &Arc<Self>, id: &str) {
         let _turn = self.reviews.turn.lock().await;
         self.keep_verdict(id).await;
+        self.verify_verdict(id).await;
         self.return_fix(id).await;
+    }
+
+    /// The task as its reviewers are told of it.
+    pub(super) fn fix_of(&self, id: &str) -> Option<Fix> {
+        let state = self.state();
+        let task = state.tasks.get(id)?;
+        let range = match (&task.base, &task.branch) {
+            (Some(base), Some(branch)) => format!("git diff {base}...{branch}"),
+            _ => "its work".to_owned(),
+        };
+        Some(Fix {
+            id: id.to_owned(),
+            goal: task.goal.clone(),
+            title: task.title.clone(),
+            range,
+            said: task.summary.clone(),
+        })
     }
 
     async fn keep_verdict(&self, id: &str) {
@@ -81,11 +101,18 @@ impl Crew {
                         (Some(base), Some(branch)) => format!("git diff {base}...{branch}"),
                         _ => "its work".to_owned(),
                     };
+                    // Its verifier's rounds go once its run ended (`verify`).
+                    let verifier = task
+                        .verification
+                        .as_ref()
+                        .and_then(|verify| verify.review.clone());
                     let reviewers: Vec<(String, CrewReview)> = state
                         .tasks
                         .values()
                         .filter(|other| {
-                            other.goal == task.goal && other.state != CrewTaskState::Closed
+                            other.goal == task.goal
+                                && other.state != CrewTaskState::Closed
+                                && verifier.as_deref() != Some(other.id.as_str())
                         })
                         .filter_map(|other| {
                             let review = other.review.clone()?;
@@ -108,15 +135,21 @@ impl Crew {
         };
         for (reviewer, review) in reviewers {
             if review.round < MAX_CREW_REVIEW_ROUNDS {
-                self.ask_again(&fix, &reviewer, review).await;
+                self.ask_again(&fix, &reviewer, review, None).await;
             } else {
                 self.rounds_used(&fix, &reviewer).await;
             }
         }
     }
 
-    /// The reviewer looks at the fix.
-    async fn ask_again(self: &Arc<Self>, fix: &Fix, reviewer: &str, review: CrewReview) {
+    /// The reviewer looks at the fix; `extra` is said after the usual.
+    pub(super) async fn ask_again(
+        self: &Arc<Self>,
+        fix: &Fix,
+        reviewer: &str,
+        review: CrewReview,
+        extra: Option<&str>,
+    ) {
         let round = review.round + 1;
         let said = match self.report_card(&fix.id).await {
             Ok(Some(card)) => Some(card.conclusion),
@@ -127,6 +160,10 @@ impl Crew {
              {MAX_CREW_REVIEW_ROUNDS}). Look again ({}) and report your verdict and comments.",
             fix.range
         );
+        if let Some(extra) = extra {
+            text.push(' ');
+            text.push_str(extra);
+        }
         if let Some(said) = said {
             let boundary = boundary();
             let said = not_a_notice(&said).replace(&boundary, "·");

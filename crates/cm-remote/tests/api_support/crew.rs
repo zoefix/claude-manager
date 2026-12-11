@@ -306,6 +306,7 @@ pub fn answer_json(method: Method) -> Value {
         Method::FinishCrewImage => json!({ "id": "i_1" }),
         _ => crew2_answer_json(method.name())
             .or_else(|| super::crew3::answer_json(method.name()))
+            .or_else(|| super::crew4::answer_json(method.name()))
             .unwrap_or_else(|| json!({})),
     }
 }

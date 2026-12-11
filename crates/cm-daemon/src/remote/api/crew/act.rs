@@ -59,6 +59,11 @@ pub(super) async fn carry_out(
             .unwrap_or_else(|| Err(unexpected())),
         // A read that has the command run sooner.
         ApiRequest::CrewDashboard(query) => super::third::dashboard(&view, query).await,
+        ApiRequest::PostCrewBoard(_)
+        | ApiRequest::SettleCrewThread(_)
+        | ApiRequest::WakeCrewThread(_) => super::fourth::carry_out(&view, request)
+            .await
+            .unwrap_or_else(|| Err(unexpected())),
         _ => project(crews, &view, request).await,
     }
 }
@@ -310,6 +315,7 @@ async fn project(
                     // The board's settings are the computer's only (`docs/crew-board.md`).
                     board: None,
                     board_ignored: None,
+                    default_verifier: None,
                 })
                 .await
                 .map_err(local_error)?;

@@ -492,6 +492,7 @@ fn task(
         review: None,
         standing: None,
         hand_in: None,
+        verification: None,
     };
     let message = job
         .pending_message

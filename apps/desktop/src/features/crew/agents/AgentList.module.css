@@ -1,0 +1,193 @@
+/* The subagents one per line, under the strip: what each is, what it does now, how long. */
+.box {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 4px 0 2px;
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.list[data-capped] {
+  max-height: min(36vh, 300px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.item {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  min-width: 0;
+  padding: 3px 0;
+  color: var(--crew-text-2);
+  font-size: 12px;
+  line-height: 17px;
+  animation: var(--motion-row-in);
+}
+
+.icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 13px;
+  height: 17px;
+  color: var(--crew-text-4);
+}
+
+.icon :global(.lucide) {
+  width: 12px;
+  height: 12px;
+  stroke-width: 2.4;
+}
+
+.item[data-state="running"] .icon {
+  color: var(--crew-live-ink);
+}
+
+.item[data-state="done"] .icon {
+  color: var(--crew-ok-ink);
+}
+
+.item[data-state="failed"] .icon {
+  color: var(--crew-danger-ink);
+}
+
+.main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.top {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+.title {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--crew-text);
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* An ended one steps back behind those at work. */
+.item:not([data-state="running"]) .title {
+  color: var(--crew-text-2);
+  font-weight: 400;
+}
+
+.elapsed {
+  flex: none;
+  margin-left: auto;
+  padding-left: 6px;
+  color: var(--crew-text-4);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* What it is, how far it went and what it does now: one quiet line under its title. */
+.below {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  color: var(--crew-text-4);
+  font-size: 11px;
+  line-height: 16px;
+  white-space: nowrap;
+}
+
+.chip {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 9.5em;
+  height: 15px;
+  overflow: hidden;
+  padding: 0 5px;
+  border-radius: 5px;
+  background: var(--crew-well);
+  color: var(--crew-text-3);
+  font: 500 10.5px / 15px var(--font-ui);
+  text-overflow: ellipsis;
+}
+
+.steps {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.now {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--crew-text-3);
+  text-overflow: ellipsis;
+}
+
+.now::before {
+  content: "·";
+  margin-right: 5px;
+  color: var(--crew-text-4);
+}
+
+.foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 10px;
+  padding-left: 20px;
+}
+
+.all {
+  height: 22px;
+  margin-left: -5px;
+  padding: 0 5px;
+  border: none;
+  border-radius: 6px;
+  outline: none;
+  background: none;
+  color: var(--crew-live-ink, var(--color-link));
+  font: 560 11.5px / 22px var(--font-ui);
+  cursor: default;
+}
+
+.all:hover {
+  background: var(--crew-card-2, var(--color-fill-hover));
+}
+
+.all:focus-visible {
+  outline: 3px solid var(--color-focus);
+}
+
+.older {
+  color: var(--crew-text-4);
+  font-size: 11px;
+}
+
+@container (max-width: 240px) {
+  .chip {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .item {
+    animation: none;
+  }
+}

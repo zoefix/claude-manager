@@ -1,0 +1,39 @@
+/* A row of the board's group in 專案設定, as its other rows are. */
+.setting {
+  border-top: 1px solid var(--color-separator);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 46px;
+  padding: 7px 9px 7px 13px;
+}
+
+.name {
+  flex: 1 1 auto;
+  min-width: 0;
+  color: var(--color-text);
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+}
+
+.select {
+  flex: none;
+  min-width: 0;
+}
+
+.select > button {
+  min-height: 26px;
+  max-width: 200px;
+  font-size: 12.5px;
+}
+
+.hint {
+  margin: -6px 0 0;
+  padding: 0 13px 10px;
+  color: var(--color-text-tertiary);
+  font-size: var(--text-secondary);
+  line-height: 1.4;
+}

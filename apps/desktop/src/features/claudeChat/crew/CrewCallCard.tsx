@@ -23,6 +23,7 @@ import {
 } from './crewTools';
 import { crewStepTitle } from './crewWords';
 import { mergeNote } from './mergeNote';
+import { startVerifyLines } from './startVerify';
 
 /** Files a conflict names before it says how many more. */
 const MAX_FILES = 4;
@@ -56,6 +57,14 @@ function StartCard({ tool }: { tool: ToolItem }) {
           <TaskChip key={at} {...task} />
         ))}
       </Chips>
+      {startVerifyLines(
+        tasks.filter((task) => task.problem === null),
+        t,
+      ).map((line) => (
+        <p key={line} className={styles.note} data-verify="">
+          {line}
+        </p>
+      ))}
     </Card>
   );
 }

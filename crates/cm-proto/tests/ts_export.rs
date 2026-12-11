@@ -450,6 +450,13 @@ fn exports_typescript_bindings() {
     export::<cm_proto::SettleCrewThread>(&config, write);
     export::<cm_proto::CrewBoardChange>(&config, write);
     export::<cm_proto::CrewTaskBoard>(&config, write);
+    export::<cm_proto::CrewVerifyState>(&config, write);
+    export::<cm_proto::CrewVerifyChoice>(&config, write);
+    export::<cm_proto::CrewVerifySkip>(&config, write);
+    export::<cm_proto::CrewVerification>(&config, write);
+    export::<cm_proto::CrewAgentState>(&config, write);
+    export::<cm_proto::CrewAgent>(&config, write);
+    export::<cm_proto::CrewAgents>(&config, write);
     export::<cm_proto::CrewBatchAction>(&config, write);
     export::<cm_proto::CrewBatch>(&config, write);
     export::<cm_proto::CrewBatchOutcome>(&config, write);

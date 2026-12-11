@@ -38,7 +38,8 @@ impl Crew {
         sent
     }
 
-    async fn send_review(
+    /// Without the review's turn: the caller holds it.
+    pub(super) async fn send_review(
         self: &Arc<Self>,
         params: &SendBackCrewReview,
         note: Option<&str>,
@@ -125,13 +126,16 @@ impl Crew {
     }
 }
 
-/// The comments at `wanted` (0 first), or all of them.
+/// The comments at `wanted` (0 first), or all of them; never one a verifier could not show.
 fn chosen<'a>(
     comments: &'a [CrewReviewComment],
     wanted: &[u32],
 ) -> Result<Vec<&'a CrewReviewComment>, ApiError> {
     if wanted.is_empty() {
-        return Ok(comments.iter().collect());
+        return Ok(comments
+            .iter()
+            .filter(|comment| !comment.is_unproven)
+            .collect());
     }
     let mut places: Vec<usize> = wanted
         .iter()
@@ -142,9 +146,17 @@ fn chosen<'a>(
     places
         .into_iter()
         .map(|place| {
-            comments
+            let comment = comments
                 .get(place)
-                .ok_or_else(|| invalid("comments", "range", "that review has no such comment"))
+                .ok_or_else(|| invalid("comments", "range", "that review has no such comment"))?;
+            if comment.is_unproven {
+                return Err(invalid(
+                    "comments",
+                    "unproven",
+                    "that comment is unproven: it does not go back to the author",
+                ));
+            }
+            Ok(comment)
         })
         .collect()
 }
@@ -218,6 +230,9 @@ fn entry(number: usize, comment: &CrewReviewComment, boundary: &str) -> String {
     if let Some(test) = &comment.test {
         entry.push_str(&format!("\n   Failing test: {test}"));
     }
+    if let Some(evidence) = &comment.evidence {
+        entry.push_str(&format!("\n   Evidence: {evidence}"));
+    }
     let mut entry = not_a_notice(&entry).replace(boundary, "·");
     if entry.len() >= PART_BYTES {
         let mut end = PART_BYTES - 16;
@@ -242,6 +257,8 @@ mod tests {
             line: Some(3),
             text: text.into(),
             test: None,
+            evidence: None,
+            is_unproven: false,
         }
     }
 
@@ -259,6 +276,18 @@ mod tests {
         assert_eq!(texts(&[]).unwrap(), ["a", "b", "c"]);
         assert_eq!(texts(&[2, 0, 2]).unwrap(), ["a", "c"]);
         assert!(texts(&[3]).is_err());
+    }
+
+    #[test]
+    fn an_unproven_comment_never_goes_back() {
+        let mut unproven = comment("b");
+        unproven.is_unproven = true;
+        let comments = [comment("a"), unproven];
+        let all = chosen(&comments, &[]).unwrap();
+        assert_eq!(all.len(), 1);
+        assert_eq!(all[0].text, "a");
+        let error = chosen(&comments, &[1]).unwrap_err();
+        assert_eq!(error.param("reason"), Some("unproven"));
     }
 
     #[test]

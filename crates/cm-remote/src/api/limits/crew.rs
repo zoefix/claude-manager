@@ -86,3 +86,22 @@ pub const CREW_HANDOVER_NOTE_BYTES: usize = 4 * 1024;
 pub const MAX_CREW_METRICS: usize = 12;
 /// What `crew.decisions` looks for.
 pub const MAX_CREW_DECISION_QUERY_CHARS: usize = 200;
+
+// The board (`crew4`, `docs/crew-board.md`).
+/// A post's text as `crew.thread` and the `crew.board` event carry it: the computer's own limit
+/// is [`MAX_CREW_POST_CHARS`] characters.
+pub const CREW_POST_BYTES: usize = 8 * 1024;
+/// A post's text on a page of `crew.board`, and a pinned decision's.
+pub const CREW_POST_PREVIEW_BYTES: usize = 1024;
+/// What the person writes in one post or decision.
+pub const MAX_CREW_POST_CHARS: usize = 2_000;
+/// Paths one post names, each relative to the repository.
+pub const MAX_CREW_POST_PATHS: usize = 20;
+/// Tasks one post of the person's names.
+pub const MAX_CREW_POST_NAMED: usize = 4;
+/// Threads on one page of `crew.board`.
+pub const MAX_CREW_BOARD_THREADS: usize = 50;
+/// Pinned decisions a page of `crew.board` carries, the newest first.
+pub const MAX_CREW_BOARD_DECISIONS: usize = 20;
+/// Posts of a thread on a page of `crew.board`: the one that opened it and the latest.
+pub const CREW_THREAD_PREVIEW_POSTS: usize = 2;

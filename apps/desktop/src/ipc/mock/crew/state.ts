@@ -41,6 +41,7 @@ import {
   sampleWorkers,
   workerKey,
 } from './samples';
+import { withAgents } from './subagentSamples';
 import { agentTranscript } from './transcriptSamples';
 import { MockTranscripts } from './transcripts';
 
@@ -153,7 +154,7 @@ export class CrewState {
     this.delays = new GoalDelays(runtime, (goal) => this.changedGoal(goal));
     this.projects = sampleProjects(now);
     this.goals = sampleGoals(now);
-    this.tasks = sampleTasks(now);
+    this.tasks = withAgents(sampleTasks(now), now);
     this.workers = sampleWorkers(now);
     this.lineups = sampleLineups(now, this.workers);
     this.decisions = sampleDecisions(now);
@@ -392,7 +393,7 @@ export class CrewState {
     }
     const worker = this.workers.find((each) => workerKey(each.worker) === workerKey(card.worker));
     if (!worker) throw missing('worker');
-    const { avatar, seats, ...rest } = card;
+    const { avatar, seats, isVerifier, ...rest } = card;
     return {
       ...rest,
       id,
@@ -401,6 +402,8 @@ export class CrewState {
       workerName: worker.name,
       seats: seats ?? before?.seats ?? 1,
       ...(before?.isHeld ? { isHeld: true } : {}),
+      // Left out keeps what the card had, as the daemon does.
+      ...((isVerifier ?? before?.isVerifier) ? { isVerifier: true } : {}),
     };
   }
 

@@ -49,6 +49,7 @@
   "goesOn": "a message came for it meanwhile: it goes on with that",
   "keptAsked": "its worktree is kept, as asked",
   "locked": "its worktree is locked (git worktree lock); it stays",
+  "verifying": "its verifier has not given its verdict yet: wait for it, or close the verification review to merge without it",
   "paused": "all work is paused; nothing merges until it is resumed",
   "closing": "Claude Manager is closing; nothing merges now",
   "handedAlready": "it is handed in to the project's queue already; wait for the queue, or withdraw it",

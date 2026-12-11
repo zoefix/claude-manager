@@ -8,6 +8,8 @@
 //! - a member of some project newly cannot work at all;
 //! - 駕駛員 finished a turn that read the person's words, and nobody saw it;
 //! - a goal asks the person something, or a lineup waits ([`super::crew_decisions`]);
+//! - a thread of a goal's board is handed to the person (`crew.inbox`'s `thread`): told once
+//!   for each new one, never with what was posted, taken down once none waits;
 //! - something serious went wrong ([`super::crew_alerts`]);
 //! - settled: take down what went out.
 //!
@@ -16,12 +18,12 @@
 //!
 //! What needs the person must still do so five seconds later, as a conversation's does.
 
-use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 use std::time::Duration;
 
 use cm_proto::{
-    CrewGoal, CrewGoalState, CrewLineup, CrewNext, CrewTask, CrewWorker, CrewWorkerState,
-    TeamMemberRef,
+    CrewGoal, CrewGoalState, CrewInbox, CrewInboxKind, CrewLineup, CrewNext, CrewTask, CrewWorker,
+    CrewWorkerState, TeamMemberRef,
 };
 use cm_remote::api::CrewGoalNeed;
 use jiff::Timestamp;
@@ -49,6 +51,8 @@ pub(crate) enum Subject {
     /// What the goal asks, beside what it waits for: questions, a card in its lead's chat,
     /// lineups.
     Decision(String),
+    /// Threads of the goal's board handed to the person.
+    Thread(String),
     Alert(Alert),
 }
 
@@ -61,6 +65,7 @@ impl Subject {
             Self::Reply(id) => ("reply", id.clone()),
             Self::Worker(worker) => ("worker", worker.key()),
             Self::Decision(id) => ("decision", id.clone()),
+            Self::Thread(id) => ("thread", id.clone()),
             Self::Alert(alert) => ("alert", alert.key()),
         };
         let mut hash = Sha256::new();
@@ -90,6 +95,8 @@ pub(crate) enum News {
     /// 駕駛員 of the goal finished a turn that read the person's words.
     Answered(String),
     Lineup(Box<CrewLineup>),
+    /// What waits for the person in a project, whole.
+    Inbox(Box<CrewInbox>),
     Alert(Alert),
     /// Some were missed.
     Lagged,
@@ -135,6 +142,8 @@ pub(crate) struct CrewPolicy {
     /// Goals whose 駕駛員 answered, and their projects.
     replied: HashMap<String, String>,
     decisions: Decisions,
+    /// Of each goal, its project and the board threads handed to the person.
+    threads: HashMap<String, (String, BTreeSet<String>)>,
     alerts: Alerts,
     workers: Option<HashMap<TeamMemberRef, CrewWorkerState>>,
     checks: BTreeMap<Subject, Instant>,
@@ -154,6 +163,7 @@ impl Default for CrewPolicy {
             before: Told::new(),
             replied: HashMap::new(),
             decisions: Decisions::default(),
+            threads: HashMap::new(),
             alerts: Alerts::default(),
             workers: None,
             checks: BTreeMap::new(),
@@ -293,6 +303,7 @@ impl CrewPolicy {
             .chain(self.replied.keys())
             .chain(self.told_goals.keys())
             .chain(self.decisions.goals().map(|(goal, _)| goal))
+            .chain(self.threads.keys())
             .filter(|id| is_gone(id))
             .cloned()
             .collect();
@@ -315,6 +326,9 @@ impl CrewPolicy {
         }
         if self.decisions.remove(id) {
             settled.push(Subject::Decision(id.to_owned()));
+        }
+        if self.threads.remove(id).is_some() {
+            settled.push(Subject::Thread(id.to_owned()));
         }
         for subject in &settled {
             self.checks.remove(subject);
@@ -382,6 +396,50 @@ impl CrewPolicy {
         }
     }
 
+    /// What waits for the person in a project changed: a thread newly handed to them is told,
+    /// and a goal none waits in any more settles. Threads that waited before the daemon started
+    /// are no news.
+    pub(crate) fn inbox(&mut self, inbox: &CrewInbox, now: Instant) -> Vec<Subject> {
+        let mut found: HashMap<String, Vec<(String, Timestamp)>> = HashMap::new();
+        for item in &inbox.items {
+            if let (CrewInboxKind::Thread, Some(goal)) = (item.kind, &item.goal) {
+                found
+                    .entry(goal.clone())
+                    .or_default()
+                    .push((item.key.clone(), item.at));
+            }
+        }
+        let goals: BTreeSet<String> = self
+            .threads
+            .iter()
+            .filter(|(_, (project, _))| *project == inbox.project)
+            .map(|(goal, _)| goal.clone())
+            .chain(found.keys().cloned())
+            .collect();
+        let mut settled = Vec::new();
+        for goal in goals {
+            let subject = Subject::Thread(goal.clone());
+            let now_waiting = found.remove(&goal).unwrap_or_default();
+            let before = self.threads.remove(&goal).map(|(_, keys)| keys);
+            if now_waiting.is_empty() {
+                if before.is_some() {
+                    self.checks.remove(&subject);
+                    settled.push(subject);
+                }
+                continue;
+            }
+            let is_new = now_waiting.iter().any(|(key, at)| {
+                *at >= self.started && before.as_ref().is_none_or(|before| !before.contains(key))
+            });
+            if is_new {
+                self.checks.insert(subject, now + NEEDS_YOU_AFTER);
+            }
+            let keys = now_waiting.into_iter().map(|(key, _)| key).collect();
+            self.threads.insert(goal, (inbox.project.clone(), keys));
+        }
+        settled
+    }
+
     pub(crate) fn alert(&mut self, alert: Alert, now: Instant) {
         if self.alerts.is_news(alert, now) {
             self.checks
@@ -436,9 +494,11 @@ impl CrewPolicy {
             self.checks.remove(subject);
         }
         let of_goals = self.goals.iter().map(|(id, (_, of))| (id, of));
+        let of_threads = self.threads.iter().map(|(id, (of, _))| (id, of));
         let gone: HashSet<String> = of_goals
             .chain(&self.replied)
             .chain(self.decisions.goals())
+            .chain(of_threads)
             .filter(|(_, of)| *of == project)
             .map(|(id, _)| id.clone())
             .collect();
@@ -483,6 +543,7 @@ impl CrewPolicy {
                     Subject::Worker(_)
                     | Subject::Reply(_)
                     | Subject::Decision(_)
+                    | Subject::Thread(_)
                     | Subject::Alert(_) => self.still_holds(subject),
                 }
             })
@@ -495,6 +556,7 @@ impl CrewPolicy {
             Subject::Task(id) => self.tasks.contains_key(id),
             Subject::Goal(id) => self.goals.contains_key(id),
             Subject::Decision(id) => self.decisions.has(id),
+            Subject::Thread(id) => self.threads.contains_key(id),
             Subject::Reply(_) | Subject::Alert(_) => true,
             Subject::Worker(worker) => self
                 .workers

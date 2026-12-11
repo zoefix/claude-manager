@@ -220,6 +220,9 @@ pub(crate) enum BoardNews {
         meant_for_name: Option<String>,
         text: String,
         paths: Vec<String>,
+        /// A member without MCP wrote it as a `CM-POST` line.
+        #[serde(default)]
+        from_text: bool,
     },
     /// A member's post that reached 駕駛員 only: a warning in `lead_only`, a post in a thread
     /// with 駕駛員, a warning with more owners than it may reach.
@@ -232,6 +235,9 @@ pub(crate) enum BoardNews {
         paths: Vec<String>,
         /// Owners found by its paths that it did not go to: past 6.
         owners_left: usize,
+        /// A member without MCP wrote it as a `CM-POST` line.
+        #[serde(default)]
+        from_text: bool,
     },
     /// An answer to a question 駕駛員 asked on the board. Wakes it: it asked because it needs it.
     Answered {

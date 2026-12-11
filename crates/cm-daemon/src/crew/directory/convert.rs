@@ -31,6 +31,7 @@ pub(in crate::crew) fn project(record: CrewProjectRecord, handbook: CrewHandbook
         max_open_goals: DEFAULT_CREW_OPEN_GOALS,
         board: cm_proto::CrewBoardMode::On,
         board_ignored: Vec::new(),
+        default_verifier: None,
         created_at: record.created_at,
         updated_at: record.updated_at,
     };
@@ -68,6 +69,7 @@ fn member(record: CrewMemberRecord) -> CrewMember {
         is_held: record.is_held,
         spec_template: Vec::new(),
         handbook_sections: Vec::new(),
+        is_verifier: false,
     };
     settings::restore_template(&mut member, record.template.as_deref());
     member

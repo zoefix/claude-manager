@@ -148,11 +148,15 @@ pub enum Said {
         why: PassUp,
         /// The task it was meant for, when another one was.
         meant_for: Option<String>,
+        /// Read from the member's last words, not posted with the tool.
+        is_from_text: bool,
     },
     /// A member's board post that reached the pilot only; its words are the first part.
     BoardPost {
         member: String,
         role: Option<Role>,
+        /// Read from the member's last words, not posted with the tool.
+        is_from_text: bool,
         /// Owners of its paths beyond those a post may reach, who were not told.
         left: Option<u32>,
     },
@@ -248,6 +252,34 @@ pub enum Said {
         title: String,
         reviewer: String,
     },
+    /// Where a task's verification is: who verifies it, and in which round.
+    Verify {
+        step: VerifyStep,
+        verifier: String,
+        title: String,
+        /// `sent_back`: the author it went back to.
+        member: Option<String>,
+        round: Option<u32>,
+    },
+    /// A member went `turns` turns on a task without changing a file, committing or reporting;
+    /// its last step, when known, is the part labelled `step`.
+    NoProgress {
+        member: String,
+        title: String,
+        turns: u32,
+    },
+}
+
+/// How far a task's verification is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum VerifyStep {
+    Started,
+    /// Waiting for the verifier's free seat.
+    Waiting,
+    Passed,
+    SentBack,
+    /// Its rounds are used up: the pilot judges it.
+    ToLead,
 }
 
 /// Files a post names: the first ones, and how many more.

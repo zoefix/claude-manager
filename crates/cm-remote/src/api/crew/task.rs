@@ -6,6 +6,7 @@ use std::fmt;
 use cm_chat_proto::{ChatRef, Timestamp};
 use serde::{Deserialize, Serialize};
 
+use super::board::{CrewTaskBoard, CrewVerification};
 use super::command::CrewCommandText;
 use super::goal::CrewWiderFolder;
 use super::inbox::CrewPassedOn;
@@ -140,6 +141,13 @@ pub struct CrewTask {
     /// `crew3`: what its work came to, once it is done.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub result: Option<CrewTaskResult>,
+    /// `crew4`: what waits on the board for it, or for its answer; absent when nothing does.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub board: Option<CrewTaskBoard>,
+    /// `crew4`: who verifies its work and how far that is; absent for a task nobody was to
+    /// verify.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub verification: Option<CrewVerification>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

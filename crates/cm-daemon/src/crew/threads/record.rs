@@ -126,6 +126,7 @@ pub(super) fn post_view(post: &CrewPostRecord, deliveries: &[CrewDeliveryRecord]
         paths: paths_of(post),
         text: post.text.clone(),
         fact: post.fact.as_deref().and_then(from_json::<CrewPostFact>),
+        is_from_text: post.from_text,
         at: post.created_at,
     }
 }

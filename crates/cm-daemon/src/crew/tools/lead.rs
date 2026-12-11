@@ -16,6 +16,7 @@ use super::lead_args::{
     Tasks, Update, read,
 };
 use super::lead_more::{Target, of, target};
+use super::lead_verify as verify;
 use super::unknown_tool;
 use crate::crew::Crew;
 use crate::crew::actions::{Besides, By, Change, NewTask, Query};
@@ -283,6 +284,10 @@ impl Lead<'_> {
             }
         }
         self.crew.pass().await;
+        let has_verifiers = self
+            .crew
+            .project(&self.project()?)
+            .is_ok_and(|project| project.view.members.iter().any(|member| member.is_verifier));
         let mut rows = Vec::with_capacity(items.len());
         let mut tasks = Vec::with_capacity(items.len());
         for ((item, title), made) in items.into_iter().zip(titles).zip(&made) {
@@ -294,6 +299,14 @@ impl Lead<'_> {
                     // Owners are found by scope only where members post to each other.
                     if self.crew.goal_board(self.goal) == cm_proto::CrewBoardMode::On {
                         warnings.extend(answers::scope_warning(&task).map(str::to_owned));
+                    }
+                    if let Some(verification) = &task.verification {
+                        if let Some(line) = verify::verify_line(verification, has_verifiers) {
+                            row["verify"] = json!(line);
+                        }
+                        // The app's card shows who verifies it from this.
+                        row["verification"] = json!(verification);
+                        warnings.extend(verify::same_family(verification));
                     }
                     if !warnings.is_empty() {
                         row["warnings"] = json!(warnings);

@@ -2,6 +2,7 @@
 //! it. No path of this computer, worktree, host, address or credential is among the fields; words
 //! go through [`text::Places`] and are cut to a phone's limits.
 
+mod board;
 pub(crate) mod folder;
 mod goal;
 mod inbox;

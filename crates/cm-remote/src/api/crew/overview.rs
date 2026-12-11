@@ -4,6 +4,7 @@
 use cm_chat_proto::Timestamp;
 use serde::{Deserialize, Serialize};
 
+use super::board::CrewBoardChange;
 use super::goal::CrewGoal;
 use super::project::{CrewMemberDraft, CrewProject, NewCrewMember};
 use super::task::CrewTask;
@@ -122,6 +123,10 @@ pub enum CrewChange {
     /// `crew2`: a project's background jobs changed: read `crew.jobs` again.
     Job {
         project: String,
+    },
+    /// `crew4`: a thread of a goal's board changed, or only its budget.
+    Board {
+        board: Box<CrewBoardChange>,
     },
     /// Too much changed to say: read the overview again.
     Reload,

@@ -231,6 +231,10 @@ pub struct CrewPost {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub fact: Option<CrewPostFact>,
+    /// Read from a member's last words (`CM-POST`), not posted with the tool.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[cfg_attr(feature = "ts", ts(as = "Option<bool>", optional))]
+    pub is_from_text: bool,
     pub at: Timestamp,
 }
 
@@ -426,6 +430,90 @@ impl CrewTaskBoard {
     }
 }
 
+/// How far a task's verification is (`docs/crew-board.md`〈驗證員〉). A word a reader does not
+/// know reads as the task not being verified.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "snake_case")]
+pub enum CrewVerifyState {
+    /// It is to be verified once it reports done.
+    Pending,
+    /// It reported done; its verifier card has no free seat yet. Nobody else takes it.
+    Waiting,
+    /// Its verifier reviews it: `review` is that task.
+    Verifying,
+    /// Its verifier said `ready`.
+    Passed,
+    /// Its verifier said `fix_then_merge`: the comments went back to its author, `round` of 3.
+    SentBack,
+    /// Three rounds went by: 駕駛員 judges it.
+    WithLead,
+    /// Nobody verifies it: `skip` says why.
+    Skipped,
+}
+
+/// How its verifier was chosen.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "snake_case")]
+pub enum CrewVerifyChoice {
+    /// 駕駛員 named it in `start`.
+    Named,
+    /// The project's default verifier.
+    Default,
+}
+
+/// Why nobody verifies a task.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "snake_case")]
+pub enum CrewVerifySkip {
+    /// 駕駛員 said `verify: false`.
+    Declined,
+    /// It is a review itself.
+    Review,
+    /// It has no branch of its own to verify (`workspace: goal`).
+    NoBranch,
+    /// 駕駛員 named none and the project has no default verifier.
+    NoVerifier,
+}
+
+/// Who verifies a task's work, and how far that is.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct CrewVerification {
+    pub state: CrewVerifyState,
+    /// The verifier card, while it is there.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub member: Option<String>,
+    /// That card's name when it was chosen.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub member_name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub chosen: Option<CrewVerifyChoice>,
+    /// `skipped`: why.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub skip: Option<CrewVerifySkip>,
+    /// The verification review under way, or the last one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub review: Option<String>,
+    /// The round it is in or last had, 1 to [`crate::MAX_CREW_REVIEW_ROUNDS`]; 0 before any.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    #[cfg_attr(feature = "ts", ts(as = "Option<u32>", optional))]
+    pub round: u32,
+    /// Its verifier works with the same model family as its author: a different one catches
+    /// more.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[cfg_attr(feature = "ts", ts(as = "Option<bool>", optional))]
+    pub is_same_family: bool,
+}
+
 #[expect(
     clippy::trivially_copy_pass_by_ref,
     reason = "serde passes a reference"
@@ -465,6 +553,7 @@ mod tests {
             paths: vec!["src/api.rs".into()],
             text: "API 改了".into(),
             fact: None,
+            is_from_text: false,
             at: Timestamp::UNIX_EPOCH,
         };
         assert_eq!(
@@ -489,6 +578,31 @@ mod tests {
         assert!(read.is_to_all);
         let wrong = json!({"goal": "g", "kind": "decision", "text": "x", "approve": true});
         assert!(serde_json::from_value::<PostCrewBoard>(wrong).is_err());
+    }
+
+    #[test]
+    fn a_verification_says_only_what_it_has() {
+        let waiting = CrewVerification {
+            state: CrewVerifyState::SentBack,
+            member: Some("m3back".into()),
+            member_name: Some("審查".into()),
+            chosen: Some(CrewVerifyChoice::Default),
+            skip: None,
+            review: Some("t00014".into()),
+            round: 2,
+            is_same_family: true,
+        };
+        assert_eq!(
+            serde_json::to_value(&waiting).unwrap(),
+            json!({
+                "state": "sent_back", "member": "m3back", "memberName": "審查",
+                "chosen": "default", "review": "t00014", "round": 2, "isSameFamily": true,
+            })
+        );
+        let skipped: CrewVerification =
+            serde_json::from_value(json!({"state": "skipped", "skip": "no_branch"})).unwrap();
+        assert_eq!(skipped.skip, Some(CrewVerifySkip::NoBranch));
+        assert_eq!(skipped.round, 0);
     }
 
     #[test]

@@ -6,6 +6,9 @@ mod send_back;
 mod settled;
 #[cfg(test)]
 mod tests;
+mod verify;
+
+pub(super) use self::verify::{VERIFYING, Verify, VerifyArg};
 
 use cm_proto::{ApiError, CrewReportCard, CrewReview, CrewTaskState};
 

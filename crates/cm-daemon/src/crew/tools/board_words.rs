@@ -203,6 +203,10 @@ pub(super) fn post_row(post: &CrewPost, data: &Data) -> Value {
         row.insert("paths".into(), json!(post.paths));
     }
     row.insert("text".into(), json!(data.mark(&post.text)));
+    // Read out of its author's last words: it may say less than it meant.
+    if post.is_from_text {
+        row.insert("from_text".into(), json!(true));
+    }
     row.insert("at".into(), json!(post.at));
     Value::Object(row)
 }
@@ -281,6 +285,19 @@ mod tests {
             "secret"
         );
         assert_eq!(checked_text(Some(" API 改了 ")).unwrap(), "API 改了");
+    }
+
+    #[test]
+    fn a_post_read_from_text_says_so() {
+        let mut post: CrewPost = serde_json::from_value(json!({
+            "id": "p1", "thread": "h1", "kind": "warning", "by": {"kind": "task", "task": "t00001"},
+            "text": "API 改了", "at": "2026-12-11T08:00:00Z",
+        }))
+        .unwrap();
+        let data = Data::new();
+        assert_eq!(post_row(&post, &data).get("from_text"), None);
+        post.is_from_text = true;
+        assert_eq!(post_row(&post, &data)["from_text"], json!(true));
     }
 
     #[test]

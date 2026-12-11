@@ -229,6 +229,7 @@ fn post(id: &str, kind: &str, text: &str) -> CrewPostRecord {
         due_at: None,
         due_left: None,
         created_at: Timestamp::UNIX_EPOCH,
+        from_text: false,
     }
 }
 

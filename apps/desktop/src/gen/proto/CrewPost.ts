@@ -23,4 +23,8 @@ paths?: Array<string>, text: string,
 /**
  * `system`: what it tells of.
  */
-fact?: CrewPostFact, at: string, };
+fact?: CrewPostFact, 
+/**
+ * Read from a member's last words (`CM-POST`), not posted with the tool.
+ */
+isFromText?: boolean, at: string, };

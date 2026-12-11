@@ -1,8 +1,14 @@
 //! One run of an engine on a task (`docs/crew.md`〈執行〉): getting its place ready, starting or
 //! resuming its conversation, and following it until it ends.
 
+mod agents;
+#[cfg(test)]
+mod agents_tests;
 mod end;
 mod output;
+mod posts;
+#[cfg(test)]
+mod posts_tests;
 pub(super) mod report;
 mod signs;
 mod turn;
@@ -17,6 +23,7 @@ use jiff::Timestamp;
 use tokio::sync::mpsc;
 use tokio::time::Instant;
 
+pub(in crate::crew) use self::agents::{Agents, of_panel};
 use super::Crew;
 use super::board::{Run, Stage, Task};
 use super::engine::{End, Engine, Input, Message, RunSpec, Start, ToolsGrant};
@@ -106,6 +113,7 @@ impl Crew {
             });
             run
         };
+        self.agents_of_run(id);
         let crew = Arc::clone(self);
         let id = id.to_owned();
         self.spawn(async move { crew.follow_run(&id, run, engine, inputs).await });

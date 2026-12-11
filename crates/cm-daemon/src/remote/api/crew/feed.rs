@@ -50,6 +50,10 @@ enum Key {
     Inbox(String),
     Watch(String),
     Job(String),
+    /// A thread of a goal's board.
+    Thread(String),
+    /// Only a goal's board budget.
+    Budget(String),
 }
 
 type Changes = BTreeMap<Key, CrewChange>;
@@ -204,6 +208,7 @@ impl State {
             | CrewChange::Inbox { project: of }
             | CrewChange::Watch { project: of }
             | CrewChange::Job { project: of } => of != project,
+            CrewChange::Board { board } => board.project != project,
             _ => true,
         };
         self.pending.retain(|_, change| is_other(change));
@@ -348,6 +353,26 @@ impl State {
                     project: job.project,
                 },
             ),
+            // `crew4`: each thread that changed on its own, as `crew.thread` gives it.
+            Event::CrewBoard(change) if view.crew4 => {
+                for mut said in view.board_changes(&change) {
+                    let key = match said.threads.pop() {
+                        Some(thread) => {
+                            let thread = super::fourth::fit_thread(thread);
+                            let key = Key::Thread(thread.id.clone());
+                            said.threads.push(thread);
+                            key
+                        }
+                        None => Key::Budget(said.goal.clone()),
+                    };
+                    self.hold(
+                        key,
+                        CrewChange::Board {
+                            board: Box::new(said),
+                        },
+                    );
+                }
+            }
             // Which sign-in an account works with may have changed.
             Event::InstanceChanged(_) | Event::InstanceStatus(_) if self.workers.is_some() => {
                 self.say_workers(view);

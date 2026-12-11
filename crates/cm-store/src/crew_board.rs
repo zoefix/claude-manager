@@ -52,6 +52,8 @@ pub struct CrewPostRecord {
     /// A question to a task: the milliseconds of its recipient's working time left.
     pub due_left: Option<i64>,
     pub created_at: Timestamp,
+    /// A member without MCP wrote it as a `CM-POST` line, read out of its text.
+    pub from_text: bool,
 }
 
 /// How far a post got to one recipient: a task id, `:lead` or `:you`.
@@ -102,7 +104,8 @@ pub struct CrewSaidBefore;
 pub(crate) const THREAD_COLUMNS: &str = "id, goal_id, kind, state, passed_up, is_for_you, \
     can_wake, member_posts, created_at, updated_at";
 pub(crate) const POST_COLUMNS: &str = "seq, id, thread_id, goal_id, kind, author, author_task, \
-    author_member, author_name, is_to_all, paths, text, fact, due_at, due_left, created_at";
+    author_member, author_name, is_to_all, paths, text, fact, due_at, due_left, created_at, \
+    from_text";
 pub(crate) const DELIVERY_COLUMNS: &str = "post_id, recipient, recipient_name, stage, changed_at";
 
 impl Store {
@@ -155,7 +158,8 @@ impl Store {
         tx.execute(
             "INSERT INTO crew_posts (id, thread_id, goal_id, kind, author, author_task, \
              author_member, author_name, is_to_all, paths, text, fact, due_at, due_left, \
-             created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)",
+             created_at, from_text) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, \
+             ?13, ?14, ?15, ?16)",
             params![
                 post.id,
                 post.thread,
@@ -172,6 +176,7 @@ impl Store {
                 post.due_at.map(millis),
                 post.due_left,
                 millis(post.created_at),
+                post.from_text,
             ],
         )?;
         for delivery in deliveries {

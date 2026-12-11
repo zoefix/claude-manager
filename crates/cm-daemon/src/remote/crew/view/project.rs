@@ -34,6 +34,8 @@ impl View {
             // The board's settings are the computer's only (`docs/crew-board.md`).
             board: _,
             board_ignored: _,
+            // The computer's only, like the board's settings.
+            default_verifier: _,
         } = project;
         let places = self.places();
         // What runs on this computer is shown verbatim, and set only there.
@@ -142,6 +144,8 @@ fn member(member: &cm_proto::CrewMember, places: &Places) -> phone::CrewMember {
         is_held,
         spec_template,
         handbook_sections,
+        // Read on a task's `verification`, not on its card (`docs/crew-board.md`〈驗證員〉).
+        is_verifier: _,
     } = member;
     phone::CrewMember {
         id: id.clone(),
@@ -234,6 +238,7 @@ pub(crate) fn new_member(card: phone::NewCrewMember) -> Option<cm_proto::NewCrew
         // Absent: the card keeps its own.
         spec_template,
         handbook_sections,
+        is_verifier: None,
     })
 }
 
@@ -252,6 +257,7 @@ pub(super) fn draft(card: &cm_proto::NewCrewMember, places: &Places) -> phone::C
         engine,
         spec_template: _,
         handbook_sections: _,
+        is_verifier: _,
     } = card;
     phone::CrewMemberDraft {
         name: name_of(name),

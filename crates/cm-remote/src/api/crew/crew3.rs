@@ -127,6 +127,8 @@ impl ForCrew2Phone for CrewQuestion {
 impl ForCrew2Phone for CrewTask {
     fn for_crew2_phone(&mut self) {
         self.result = None;
+        self.board = None;
+        self.verification = None;
         if let Some(question) = &mut self.question {
             question.for_crew2_phone();
         }
@@ -313,6 +315,8 @@ impl ForCrew2Phone for CrewChange {
             | Self::Inbox { .. }
             | Self::Watch { .. }
             | Self::Job { .. }
+            // Sent only to a phone given `crew4`.
+            | Self::Board { .. }
             | Self::Reload
             | Self::Unknown => {}
         }

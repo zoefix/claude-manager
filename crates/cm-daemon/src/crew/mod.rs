@@ -269,6 +269,8 @@ pub(crate) struct Crew {
     digests: digest::Digests,
     inboxes: inbox::Inboxes,
     scopes: scope::Scopes,
+    /// Turns in a row each task went on without getting anywhere.
+    stalls: notices::Stalls,
     /// Goals whose 駕駛員 finished a turn that read the person's words.
     answered: tokio::sync::broadcast::Sender<String>,
 }
@@ -336,6 +338,7 @@ impl Crew {
             digests: digest::Digests::default(),
             inboxes: inbox::Inboxes::default(),
             scopes: scope::Scopes::default(),
+            stalls: notices::Stalls::default(),
             answered: tokio::sync::broadcast::channel(64).0,
         })
     }
@@ -468,6 +471,8 @@ impl Crew {
         self.recall_hand_in_asks().await?;
         self.load_board().await?;
         self.resume_after_restart().await;
+        // What its verifiers were to be given when it stopped (`review::verify`).
+        self.start_verifying();
         // Their leads were told when it happened.
         self.knows_stuck(None);
         Ok(())

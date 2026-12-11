@@ -10,6 +10,7 @@ import {
   MessagesSquare,
   SearchCheck,
   ShieldAlert,
+  ShieldCheck,
   SquaresIntersect,
   TriangleAlert,
   Zap,
@@ -29,6 +30,7 @@ import type { TaskTime } from './useTaskTime';
 const FLAG_ICONS: Readonly<Record<FlagKind, LucideIcon>> = {
   variant: Copy,
   review: SearchCheck,
+  verify: ShieldCheck,
   standing: MessageCircleQuestion,
   fork: GitFork,
   quiet: Hourglass,

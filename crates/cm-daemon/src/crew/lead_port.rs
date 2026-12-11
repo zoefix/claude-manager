@@ -94,6 +94,11 @@ pub(crate) trait CrewForLead: Send + Sync {
     fn board_mode(&self, _project: &str) -> cm_proto::CrewBoardMode {
         cm_proto::CrewBoardMode::On
     }
+    /// Whether the project has verifier cards (`docs/crew-board.md`〈驗證員〉): the pilot hears
+    /// how verification goes only then.
+    fn has_verifiers(&self, _project: &str) -> bool {
+        false
+    }
     /// Members, capacities and what is under way, worded for the instructions.
     fn brief(&self, goal: &str) -> String;
     /// The language the person reads Claude Manager in (`crew::language`).

@@ -22,6 +22,7 @@ mod components;
 mod conversation_index;
 mod conversations;
 mod crew;
+mod crew_agents;
 mod crew_asks;
 mod crew_board;
 mod crew_dashboard;
@@ -151,6 +152,9 @@ pub use crew::{
     OpenCrewGoal, SendCrewGoal, SetCrewHandbook, SetCrewMemberImage, StartCrewGoal, UpdateCrewGoal,
     UpdateCrewMember, UpdateCrewProject, is_crew_member_id, is_crew_project_id,
 };
+pub use crew_agents::{
+    CrewAgent, CrewAgentState, CrewAgents, MAX_CREW_AGENT_ITEMS, MAX_CREW_AGENT_TITLE_CHARS,
+};
 pub use crew_asks::{
     AnswerCrewAsk, ApproveCrewCommand, CrewAsk, CrewAskKind, CrewAskTarget, CrewDecision,
     CrewDecisionPage, CrewDecisionsQuery, CrewDueReminder, CrewDueStage, CrewUrgency,
@@ -163,7 +167,8 @@ pub use crew_board::{
     CREW_BOARD_TURNS_PER_HOUR, CrewBoard, CrewBoardBudget, CrewBoardChange, CrewBoardFact,
     CrewBoardFilter, CrewBoardMode, CrewBoardQuery, CrewPassUp, CrewPost, CrewPostFact,
     CrewPostKind, CrewPostStage, CrewPostTo, CrewPoster, CrewPosterKind, CrewSettleTo,
-    CrewTaskBoard, CrewThread, CrewThreadState, CrewThreadTarget, DEFAULT_CREW_BOARD_IGNORED,
+    CrewTaskBoard, CrewThread, CrewThreadState, CrewThreadTarget, CrewVerification,
+    CrewVerifyChoice, CrewVerifySkip, CrewVerifyState, DEFAULT_CREW_BOARD_IGNORED,
     MAX_CREW_BOARD_IGNORED, MAX_CREW_BOARD_PAGE, MAX_CREW_BOARD_POSTS, MAX_CREW_OPEN_QUESTIONS,
     MAX_CREW_POST_CHARS, MAX_CREW_POST_NAMED, MAX_CREW_POST_PATHS, MAX_CREW_POST_RECIPIENTS,
     MAX_CREW_POSTS_PER_HOUR, MAX_CREW_THREAD_MEMBER_POSTS, PostCrewBoard, SettleCrewThread,
@@ -209,7 +214,7 @@ pub use crew_overview::{
 };
 pub use crew_report::{
     CrewReportCard, CrewReview, CrewReviewComment, CrewStanding, CrewVerdict,
-    MAX_CREW_COMMENT_CHARS, MAX_CREW_CONCLUSION_CHARS, MAX_CREW_EVIDENCE,
+    MAX_CREW_COMMENT_CHARS, MAX_CREW_CONCLUSION_CHARS, MAX_CREW_EVIDENCE, MAX_CREW_EVIDENCE_CHARS,
     MAX_CREW_REPORT_LINE_CHARS, MAX_CREW_REVIEW_COMMENTS, MAX_CREW_REVIEW_ROUNDS,
     SendBackCrewReview,
 };

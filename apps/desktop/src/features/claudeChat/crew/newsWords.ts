@@ -16,7 +16,7 @@ export function newsSentences(
   /** Names stand apart from Chinese and Japanese words; a title's own quotes step down. */
   const named = (values: Record<string, unknown>) => {
     const put: Record<string, unknown> = { ...values };
-    for (const key of ['member', 'who', 'window', 'time', 'resets', 'branch', 'into']) {
+    for (const key of ['member', 'who', 'verifier', 'window', 'time', 'resets', 'branch', 'into']) {
       const value = put[key];
       if (typeof value === 'string') put[key] = spacedName(value);
     }
@@ -189,6 +189,29 @@ export function newsSentences(
         return [
           t('crew.news.board.post', named({ member: writer(said) })),
           ...(said.left ? [t('crew.news.board.left', { count: said.left })] : []),
+        ];
+      case 'verify': {
+        const values = named({
+          verifier: said.verifier,
+          title: said.title,
+          ...(said.member ? { member: said.member } : {}),
+          round: said.round ?? 0,
+        });
+        const step = {
+          started: 'started',
+          waiting: 'waiting',
+          passed: 'passed',
+          sent_back: 'sentBack',
+          to_lead: 'toLead',
+        } as const;
+        return [t(`crew.news.verify.${step[said.step]}`, values)];
+      }
+      case 'noProgress':
+        return [
+          t(
+            'crew.news.noProgress',
+            named({ member: said.member, title: said.title, turns: said.turns }),
+          ),
         ];
       case 'boardAnswered':
         return [t('crew.news.board.answered', named({ member: writer(said) }))];

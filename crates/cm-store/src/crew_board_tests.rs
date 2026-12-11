@@ -37,6 +37,7 @@ fn post(id: &str, thread: &str, kind: &str, text: &str, seconds: i64) -> CrewPos
         due_at: None,
         due_left: None,
         created_at: at(seconds),
+        from_text: false,
     }
 }
 
@@ -104,6 +105,7 @@ fn a_post_is_kept_with_its_thread_and_recipients() {
     assert_eq!(kept.member_posts, 1);
     let mut answer = post("pp02", "hh01", "answer", "Use email.", 3);
     answer.author_task = Some("tbbbbb".into());
+    answer.from_text = true;
     let answered = CrewThreadChange {
         member_posts: CrewMemberPosts::AddOne,
         ..to("answered")
@@ -135,6 +137,11 @@ fn a_post_is_kept_with_its_thread_and_recipients() {
         ["pp01", "pp02"]
     );
     assert!(posts[0].seq < posts[1].seq);
+    assert_eq!(
+        (posts[0].from_text, posts[1].from_text),
+        (false, true),
+        "read out of a CM-POST line"
+    );
 
     let waiting = store.crew_waiting_deliveries("tbbbbb").unwrap();
     assert_eq!(waiting.len(), 1);
