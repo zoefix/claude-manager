@@ -293,6 +293,7 @@ mod tests {
             model: None,
             effort: None,
             is_resumed: true,
+            reads_models: true,
             is_fork: false,
             request_prefix: String::new(),
             person: Default::default(),

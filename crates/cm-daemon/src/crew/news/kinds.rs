@@ -1,10 +1,38 @@
 //! The things 駕駛員 is told of, and what of each is kept.
 
+use cm_proto::CrewMergeResult;
+use cm_proto::CrewRuleState;
 use cm_store::CrewNewsRecord;
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
+use crate::crew::allow::ToldScript;
 use crate::crew::board::record::json;
+
+/// What holds a task's conversation in its terminal, as 駕駛員 is told of it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(in crate::crew) enum Held {
+    /// A menu of Claude Code's own, which Esc closes.
+    Menu,
+    /// What only the person answers there.
+    Person,
+}
+
+/// How soon 駕駛員 hears a kind of news (`docs/crew.md`〈規則〉 7), its project's pace being N
+/// minutes ([`News::tier`] places each kind).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub(super) enum Tier {
+    /// At once, also in the middle of a turn: the person answered or paused, a task stopped or
+    /// can go no further. The lead's own merges that end late, and a stuck terminal, are such.
+    Now,
+    /// A member's question or a command to approve: together, one message every `min(2, N)`
+    /// minutes at most.
+    Asks,
+    /// Reports, what it watches, jobs that ended, and the rest: together, one message every N
+    /// minutes at most.
+    Reports,
+}
 
 /// One thing to tell 駕駛員.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -25,6 +53,12 @@ pub(in crate::crew) enum News {
         /// What the command does, in the member's words.
         #[serde(default)]
         summary: Option<String>,
+        /// Claude Code's terminal has long held its conversation with it.
+        #[serde(default)]
+        held: Option<Held>,
+        /// The project's script the command runs, as it was read.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        script: Option<ToldScript>,
     },
     Done {
         task: String,
@@ -83,6 +117,16 @@ pub(in crate::crew) enum News {
         #[serde(default)]
         others: Vec<String>,
     },
+    /// A worker the goal heard rests or cannot work can again.
+    MemberBack {
+        worker: String,
+        members: Vec<String>,
+        /// Its tasks here that wait or work.
+        tasks: Vec<String>,
+        /// The model family whose limit it was.
+        #[serde(default)]
+        family: Option<String>,
+    },
     Lineup {
         applied: bool,
         cards: Vec<String>,
@@ -111,6 +155,12 @@ pub(in crate::crew) enum News {
         is_cancelled: bool,
         detail: Option<String>,
         note: Option<String>,
+        /// Of one that goes on: how many times it held so far.
+        #[serde(default)]
+        times: Option<u32>,
+        /// What became of the words it sends as it holds.
+        #[serde(default)]
+        sent: Option<Sent>,
     },
     /// The project's queue merged or rejected a task that was handed in.
     HandIn {
@@ -119,6 +169,22 @@ pub(in crate::crew) enum News {
         merged: bool,
         reason: Option<String>,
         commit: Option<String>,
+    },
+    /// A rejected hand-in went back to its member by itself, the `round`th time.
+    HandInReturned {
+        task: String,
+        title: String,
+        member: String,
+        round: u32,
+        reason: String,
+    },
+    /// A rejected hand-in that did not go back to its member: the lead's to see to.
+    HandInKept {
+        task: String,
+        title: String,
+        member: String,
+        reason: String,
+        why: KeptWhy,
     },
     /// The person took a hand-in back, or the queue's merge cannot be taken in here yet.
     HandInNote {
@@ -210,6 +276,75 @@ pub(in crate::crew) enum News {
         /// One a line: where, and how much is free; names are data.
         disks: Vec<String>,
     },
+    /// A merge of the lead's it did not hear all of: it went on in the background after it
+    /// answered, or its answer did not reach the lead.
+    Merges {
+        /// Those the lead did not hear of, in the order it asked.
+        tasks: Vec<MergedTask>,
+        /// It answered with the others first.
+        #[serde(default)]
+        is_rest: bool,
+        /// What to do next, as the results have it.
+        next: String,
+    },
+    /// The person confirmed, declined or revoked a rule 駕駛員 proposed.
+    RuleDecided {
+        rule: String,
+        /// As 駕駛員 wrote it: `prefix:cargo test`.
+        written: String,
+        /// Where it is now: `active`, `declined` or `revoked`.
+        state: CrewRuleState,
+    },
+}
+
+/// How one task of a merge went.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub(in crate::crew) struct MergedTask {
+    pub(in crate::crew) task: String,
+    /// None when the task could not be read.
+    #[serde(default)]
+    pub(in crate::crew) title: Option<String>,
+    pub(in crate::crew) result: CrewMergeResult,
+    /// In conflict.
+    #[serde(default)]
+    pub(in crate::crew) files: Vec<String>,
+    /// Why it was not merged, or what stayed behind.
+    #[serde(default)]
+    pub(in crate::crew) reason: Option<String>,
+    #[serde(default)]
+    pub(in crate::crew) commit: Option<String>,
+}
+
+impl MergedTask {
+    /// Its work is in the goal's branch, or it had none.
+    pub(in crate::crew) fn is_in(&self) -> bool {
+        matches!(
+            self.result,
+            CrewMergeResult::Merged | CrewMergeResult::Nothing
+        )
+    }
+}
+
+/// What became of the words a watch of the lead's sends a task as it holds.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub(in crate::crew) enum Sent {
+    To { task: String, title: String },
+    Not { task: String, why: String },
+}
+
+/// Why a rejected hand-in did not go back to its member.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(in crate::crew) enum KeptWhy {
+    /// It went back as often as it may.
+    Rounds,
+    /// Its member card is not in the project any more.
+    Gone,
+    /// Its member's account cannot work now.
+    Unavailable,
+    /// The message could not reach it.
+    Failed,
 }
 
 impl News {
@@ -220,11 +355,14 @@ impl News {
             Self::Stopped { .. } => "stopped",
             Self::Stuck { .. } => "stuck",
             Self::MemberUnavailable { .. } => "member_unavailable",
+            Self::MemberBack { .. } => "member_back",
             Self::Lineup { .. } => "lineup",
             Self::Paused { .. } => "paused",
             Self::JobEnded { .. } => "job_ended",
             Self::Watch { .. } => "watch",
             Self::HandIn { .. } => "hand_in",
+            Self::HandInReturned { .. } => "hand_in_returned",
+            Self::HandInKept { .. } => "hand_in_kept",
             Self::HandInNote { .. } => "hand_in_note",
             Self::Silent { .. } => "silent",
             Self::Quota { .. } => "quota",
@@ -237,6 +375,8 @@ impl News {
             Self::MovedIn { .. } => "moved_in",
             Self::Converted { .. } => "converted",
             Self::DisksLow { .. } => "disks_low",
+            Self::Merges { .. } => "merges",
+            Self::RuleDecided { .. } => "rule_decided",
         }
     }
 
@@ -247,6 +387,8 @@ impl News {
             | Self::Stopped { task, .. }
             | Self::Stuck { task, .. }
             | Self::HandIn { task, .. }
+            | Self::HandInReturned { task, .. }
+            | Self::HandInKept { task, .. }
             | Self::HandInNote { task, .. }
             | Self::Silent { task, .. }
             | Self::Review { task, .. }
@@ -256,19 +398,50 @@ impl News {
         }
     }
 
-    /// Whether it reaches the lead during its turn; the rest comes as one once the turn ends.
-    pub(super) fn is_urgent(&self) -> bool {
-        matches!(
-            self,
-            Self::Question { .. }
-                | Self::Stopped { .. }
-                | Self::Stuck { .. }
-                | Self::UserAnswered { .. }
-                | Self::Lineup { .. }
-                | Self::Paused { .. }
-                | Self::JobEnded { .. }
-                | Self::Watch { .. }
-        )
+    /// How soon the lead hears of it. Every kind is placed here, a new one too: what cannot
+    /// wait, even in the middle of a long turn, is `Now`; what asks the lead to decide, `Asks`;
+    /// everything else, `Reports`.
+    pub(super) fn tier(&self) -> Tier {
+        match self {
+            Self::UserAnswered { .. }
+            | Self::Lineup { .. }
+            | Self::Paused { .. }
+            | Self::Stopped { .. }
+            | Self::Stuck { .. }
+            | Self::Merges { .. }
+            | Self::HandInKept { .. }
+            | Self::Question { held: Some(_), .. } => Tier::Now,
+            Self::Question { .. } => Tier::Asks,
+            Self::Done { .. }
+            | Self::Watch { .. }
+            | Self::JobEnded { .. }
+            | Self::HandIn { .. }
+            | Self::HandInNote { .. }
+            | Self::Review { .. }
+            | Self::Variants { .. }
+            | Self::OutsideScope { .. }
+            | Self::Silent { .. }
+            | Self::MemberUnavailable { .. }
+            | Self::Quota { .. }
+            | Self::QuotaRunsOut { .. }
+            | Self::ChatsBusy { .. }
+            | Self::MovedIn { .. }
+            | Self::Converted { .. }
+            | Self::DisksLow { .. }
+            | Self::HandInReturned { .. }
+            | Self::MemberBack { .. }
+            | Self::RuleDecided { .. } => Tier::Reports,
+        }
+    }
+
+    /// Whether it reaches the lead during its turn when the project tells news as it comes (its
+    /// pace at 0, as before there were tiers): the rest waits for the turn to end.
+    pub(super) fn is_urgent_untiered(&self) -> bool {
+        self.tier() != Tier::Reports
+            || matches!(
+                self,
+                Self::JobEnded { .. } | Self::Watch { times: None, .. }
+            )
     }
 
     pub(in crate::crew) fn record(&self, goal: &str, wakes: bool) -> CrewNewsRecord {

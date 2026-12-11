@@ -8,12 +8,17 @@ mod lead_answers;
 mod lead_args;
 mod lead_decide;
 mod lead_goals;
+mod lead_held;
+mod lead_merge;
 mod lead_more;
+mod lead_read;
+mod lead_rules;
 mod lead_schema;
 pub(super) mod member;
 mod member_schema;
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use async_trait::async_trait;
 use cm_model::InstanceId;
@@ -23,8 +28,9 @@ use tokio_util::sync::CancellationToken;
 
 use super::Crew;
 use super::grants::{Grants, LeadAdmission};
+use super::limits::{Line, NoSlot};
 use crate::mcp::GuestPipe;
-use crate::mcp::builtin_rpc::{self, Settings};
+use crate::mcp::builtin_rpc::{self, Progress, Settings};
 
 /// A member's run connects to `builtin:task/<task>/<token>`.
 pub(crate) const TASK_SERVER_PREFIX: &str = "builtin:task/";
@@ -37,11 +43,21 @@ pub(crate) const LEAD_SERVER_PREFIX: &str = "builtin:crew/lead/";
 pub(crate) const LEAD_SERVER_NAME: &str = "crew";
 pub(crate) const LEAD_ALLOW_RULE: &str = "mcp__crew";
 
+#[cfg(all(test, unix))]
+pub(super) use self::lead_merge::BUDGET as MERGE_BUDGET;
+
 const CLOSED: &str = "this run is over, so its tools are closed; whoever goes on has its own";
 
-/// Most of a goal's lead calls in a minute, and under way at once over all its connections.
+/// Most of a goal's lead calls in a minute; under way at once over all its connections, and
+/// waiting their turn past those.
 const LEAD_PER_MINUTE: usize = 120;
-const LEAD_AT_ONCE: usize = 8;
+const LEAD_LINE: Line = Line {
+    at_once: 8,
+    waiting: 24,
+    wait: Duration::from_secs(30),
+};
+/// One connection's calls, those that wait their turn too.
+const LEAD_CALLS: usize = 32;
 const PROPOSALS_PER_MINUTE: usize = 4;
 const TASK_AT_ONCE: usize = 4;
 
@@ -65,8 +81,9 @@ const LEAD_SETTINGS: Settings = Settings {
         instructions.",
     // Twenty specs of 32 KiB, each byte at most six once escaped.
     max_line: 4 * 1024 * 1024,
-    max_calls: LEAD_AT_ONCE,
-    busy: "too many crew tool calls at once",
+    max_calls: LEAD_CALLS,
+    busy: "at most 32 crew calls at once on one connection: this one did not run. Call it again \
+        once some have answered; read takes up to 10 tasks in one call",
 };
 
 impl Crew {
@@ -157,7 +174,7 @@ impl builtin_rpc::Tools for TaskTools {
         member_schema::definitions_for(self.account.is_none())
     }
 
-    async fn call(&self, name: String, arguments: Value) -> Value {
+    async fn call(&self, name: String, arguments: Value, _: Progress) -> Value {
         let grants = &self.crew.grants;
         let admitted = grants
             .admits_task(&self.task, &self.token, self.account)
@@ -190,12 +207,14 @@ struct LeadTools {
 }
 
 impl LeadTools {
-    /// Room for one more call of the goal's, held until its work is done.
-    fn admit(&self, name: &str) -> Result<OwnedSemaphorePermit, String> {
+    /// Room for one more call of the goal's, held until its work is done; one that finds none
+    /// waits its turn a while.
+    async fn admit(&self, name: &str) -> Result<OwnedSemaphorePermit, String> {
         let limits = &self.crew.limits;
         let slot = limits
-            .slot(&format!("lead {}", self.goal), LEAD_AT_ONCE)
-            .ok_or_else(|| LEAD_SETTINGS.busy.to_owned())?;
+            .slot_in_line(&format!("lead {}", self.goal), LEAD_LINE)
+            .await
+            .map_err(no_room)?;
         if !limits.within(&format!("lead {}", self.goal), LEAD_PER_MINUTE) {
             return Err(format!(
                 "at most {LEAD_PER_MINUTE} crew calls a minute for one goal; wait a minute, and ask for more at once (tasks lists 100)"
@@ -218,13 +237,13 @@ impl builtin_rpc::Tools for LeadTools {
         lead_schema::definitions()
     }
 
-    async fn call(&self, name: String, arguments: Value) -> Value {
+    async fn call(&self, name: String, arguments: Value, progress: Progress) -> Value {
         if !self.crew.grants.is_lead(&self.token) {
             return builtin_rpc::answer(Err(
                 "this conversation is no longer the goal's pilot; its tools are closed".to_owned(),
             ));
         }
-        let slot = match self.admit(&name) {
+        let slot = match self.admit(&name).await {
             Ok(slot) => slot,
             Err(refused) => return builtin_rpc::answer(Err(refused)),
         };
@@ -232,10 +251,34 @@ impl builtin_rpc::Tools for LeadTools {
         let (goal, token) = (self.goal.clone(), self.token.clone());
         let work = async move {
             let _slot = slot;
-            lead::call(&crew, &goal, &token, &name, arguments).await
+            lead::call(&crew, (&goal, &token), &name, arguments, progress).await
         };
         builtin_rpc::answer(done(self.crew.finish(work).await))
     }
+}
+
+/// Why a lead call did not run, and what to do instead.
+fn no_room(why: NoSlot) -> String {
+    let Line {
+        at_once,
+        waiting,
+        wait,
+    } = LEAD_LINE;
+    let why = match why {
+        NoSlot::LineFull => {
+            format!(
+                "at most {at_once} crew calls run at once for one goal and {waiting} more wait their turn"
+            )
+        }
+        NoSlot::TooLong => format!(
+            "this call waited {} seconds for one of the {at_once} crew calls that run at once for one goal",
+            wait.as_secs()
+        ),
+    };
+    format!(
+        "{why}: this one did not run. Call it again once some have answered; read takes up to {} tasks in one call",
+        lead_read::MAX_READ
+    )
 }
 
 fn done(answered: Option<Result<Value, String>>) -> Result<Value, String> {
@@ -281,7 +324,19 @@ impl Crew {
         name: &str,
         arguments: Value,
     ) -> Result<Value, String> {
-        lead::call(self, goal, "", name, arguments).await
+        self.call_lead_tool_heard(goal, name, arguments, Progress::none())
+            .await
+    }
+
+    /// The same, of a call whose client hears how far it is. Tests only.
+    pub(super) async fn call_lead_tool_heard(
+        self: &Arc<Self>,
+        goal: &str,
+        name: &str,
+        arguments: Value,
+        progress: Progress,
+    ) -> Result<Value, String> {
+        lead::call(self, (goal, ""), name, arguments, progress).await
     }
 
     /// The same, of a turn that asked for it earlier. Tests only.
@@ -292,6 +347,21 @@ impl Crew {
         arguments: Value,
         call: super::stops::Call,
     ) -> Result<Value, String> {
-        lead::call_as(self, (goal, ""), name, arguments, call).await
+        lead::call_as(self, (goal, ""), name, arguments, (call, Progress::none())).await
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 09JFB2J1.
+    #[test]
+    fn a_connections_refusal_names_its_numbers() {
+        assert_eq!(LEAD_CALLS, LEAD_LINE.at_once + LEAD_LINE.waiting);
+        let busy = LEAD_SETTINGS.busy;
+        assert!(busy.contains(&format!("at most {LEAD_CALLS} ")), "{busy}");
+        let read = format!("up to {} tasks", lead_read::MAX_READ);
+        assert!(busy.contains(&read), "{busy}");
     }
 }

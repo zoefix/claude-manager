@@ -88,6 +88,25 @@ describe('交接頁', () => {
     view.unmount();
   });
 
+  // 09JFB2J1, SRPTGR5E.
+  it('lists what members wait for and the hand-ins under way', async () => {
+    const view = await open(goalIds.signIn, (crew) => crew.showOps());
+    const sheet = await showHandover(view);
+    const section = (name: string) =>
+      within(sheet).getByRole('region', { name: new RegExp(`^${name}`) });
+    await within(sheet).findByRole('region', { name: '交接筆記' });
+    const waits = section('成員在等');
+    expect(waits).toHaveTextContent('等設計稿匯出後切圖');
+    expect(waits).toHaveTextContent('等設計稿');
+    const handIns = section('交件中');
+    expect(handIns).toHaveTextContent('忘記密碼信件範本');
+    expect(handIns).toHaveTextContent('已交件，排第 2，MQ-142');
+    await view.user.click(within(handIns).getByRole('button', { name: /^忘記密碼信件範本，/ }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: '交接頁' })).toBeNull());
+    await findTask('忘記密碼信件範本');
+    view.unmount();
+  });
+
   it('lists the goal’s open tasks by how they stand, each opening', async () => {
     const view = await open(goalIds.signIn);
     const sheet = await showHandover(view);

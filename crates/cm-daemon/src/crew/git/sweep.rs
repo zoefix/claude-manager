@@ -136,7 +136,7 @@ pub(super) fn goals_worktree<'g>(
 }
 
 /// `cm-…-<task>`, or with the number an old one got when that was taken.
-fn is_named_after(worktree: &Path, task: &str) -> bool {
+pub(super) fn is_named_after(worktree: &Path, task: &str) -> bool {
     let Some(name) = worktree.file_name().and_then(|name| name.to_str()) else {
         return false;
     };

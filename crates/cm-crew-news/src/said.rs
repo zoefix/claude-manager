@@ -16,6 +16,11 @@ pub enum Said {
         member: String,
         title: String,
     },
+    /// Another member asks to run the command asked just before it.
+    ApprovalSame {
+        member: String,
+        title: String,
+    },
     /// A member reports on a task.
     Done {
         how: Standing,
@@ -52,6 +57,11 @@ pub enum Said {
     Unavailable {
         rest: Rest,
     },
+    /// An account, or one model family of it, that rested or could not work can again; `count`
+    /// of the goal's tasks on it go on.
+    MemberBack {
+        rest: Rest,
+    },
     /// The person applied the pilot's lineup: the cards it set.
     LineupApplied {
         cards: Vec<String>,
@@ -72,6 +82,14 @@ pub enum Said {
     WatchMet,
     WatchCancelled,
     WatchMissed,
+    /// A watch that goes on held again: `count` times so far.
+    WatchAgain {
+        count: u32,
+    },
+    /// A watch that went on ended as its time ran out, having held `count` times.
+    WatchEnded {
+        count: u32,
+    },
     /// The project's queue merged a task's hand-in, as `commit` when it says.
     HandInMerged {
         title: String,
@@ -79,6 +97,22 @@ pub enum Said {
     },
     HandInRejected {
         title: String,
+    },
+    /// The queue rejected it, and it went back to its member by itself: the `round`th time of
+    /// at most `of`.
+    HandInReturned {
+        title: String,
+        member: String,
+        round: u32,
+        of: u32,
+    },
+    /// The queue rejected it, and it did not go back to its member; `times` it went back
+    /// already, when that is why.
+    HandInKept {
+        title: String,
+        member: String,
+        why: Kept,
+        times: Option<u32>,
     },
     HandInWithdrawn {
         title: String,
@@ -140,6 +174,25 @@ pub enum Said {
     UserAnswered,
     UserDismissed,
     DisksLow,
+    /// A merge of the pilot's that it did not hear all of: `merged` of the `count` tasks told
+    /// went in; the others came in its answer first when `is_rest`, else its answer was lost.
+    Merges {
+        merged: u32,
+        count: u32,
+        is_rest: bool,
+    },
+    /// The person decided on a rule of the pilot's; the rule is the first part.
+    RuleDecided {
+        rule: String,
+        decision: RuleDecision,
+    },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum RuleDecision {
+    Confirmed,
+    Declined,
+    Revoked,
 }
 
 /// How a member's report says the task stands.
@@ -168,6 +221,19 @@ pub enum StopReason {
     /// Claude Manager was updated.
     Update,
     Other,
+}
+
+/// Why a rejected hand-in did not go back to its member.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Kept {
+    /// It went back as often as it may.
+    Rounds,
+    /// Its member card left the project.
+    Gone,
+    /// Its member's account cannot work now.
+    Unavailable,
+    /// The message could not reach it.
+    Failed,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

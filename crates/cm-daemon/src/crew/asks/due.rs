@@ -49,7 +49,10 @@ impl Crew {
                 }
                 tokio::select! {
                     () = shutdown.cancelled() => return,
-                    () = crew.remind_due(Timestamp::now()) => {}
+                    () = async {
+                        crew.remind_due(Timestamp::now()).await;
+                        crew.remind_held(Timestamp::now()).await;
+                    } => {}
                 }
             }
         });

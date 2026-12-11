@@ -158,6 +158,31 @@ describe('交件、權限、機器與儀表板', () => {
     view.unmount();
   });
 
+  it('clears closed tasks’ worktrees after asking, and says what stayed', async () => {
+    const view = await open({ showOps: true });
+    const client = view.connection.client;
+    await client.call('crew.handIn', { task: 'th0001', step: 'mark_merged' });
+    const { items } = await client.call('crew.worktrees', { project: crewIds.app });
+    const merged = items.filter((item) => item.state === 'merged').length;
+    expect(merged).toBeGreaterThan(0);
+    await view.user.click(view.row(/^工作樹/));
+    const sheet = await screen.findByRole('dialog', { name: '工作樹' });
+    await view.user.click(within(sheet).getByRole('button', { name: '清掉…' }));
+    const ask = await screen.findByRole('alertdialog', { name: '清掉已關閉任務的工作樹？' });
+    expect(ask).toHaveTextContent('特意保留的');
+    await view.user.click(within(ask).getByRole('button', { name: '清掉' }));
+    await waitFor(() =>
+      expect(view.call).toHaveBeenCalledWith('crew.clearClosedWorktrees', {
+        project: crewIds.app,
+      }),
+    );
+    expect(
+      await within(sheet).findByText(new RegExp(`^已移除 ${merged} 個工作樹。`)),
+    ).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    view.unmount();
+  });
+
   it('says that a worktree stayed when the daemon would not remove it', async () => {
     const view = await open({ showOps: true });
     await view.user.click(view.row(/^工作樹/));

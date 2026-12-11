@@ -19,7 +19,7 @@ use crate::crew::lead_port::CrewForLead;
 use crate::crew::tests::{Fixture, fixture};
 
 /// Takes what is handed in, noting what it was given.
-const TAKES: &str = r#"printf '%s %s %s' "$CM_TASK_ID" "$CM_BRANCH" "$CM_COMMIT" > "$CM_PROJECT_DIR/handed"; echo '{"id":"mq-1"}'"#;
+pub(super) const TAKES: &str = r#"printf '%s %s %s' "$CM_TASK_ID" "$CM_BRANCH" "$CM_COMMIT" > "$CM_PROJECT_DIR/handed"; echo '{"id":"mq-1"}'"#;
 /// Says what the test wrote.
 pub(super) const STATUS: &str = r#"/bin/cat "$CM_PROJECT_DIR/status""#;
 
@@ -73,7 +73,7 @@ pub(super) async fn merged_done(fixture: &Fixture) -> (String, Value) {
     (task, answer["results"][0].clone())
 }
 
-async fn merge(fixture: &Fixture, task: &str) -> Value {
+pub(super) async fn merge(fixture: &Fixture, task: &str) -> Value {
     let answer = fixture
         .lead("merge", json!({"tasks": [task]}))
         .await
@@ -295,6 +295,8 @@ async fn a_rejection_ends_not_waiting_for_it() {
         step(&fixture, &task, each, TeamActor::User).await.unwrap();
     }
     assert!(!fixture.view(&task).await.hand_in.unwrap().is_released);
+    // Its member reworks it.
+    assert_eq!(fixture.engines.next().await.spec.task, task);
 
     // What comes to depend on it now waits for the rework.
     fixture

@@ -276,6 +276,7 @@ async fn a_question_sent_past_the_plugin_waits_in_the_terminal_and_is_answered_t
         Some(ChatNeed::Terminal {
             reason: AttentionReason::Question,
             is_expired: false,
+            prompt: None,
         })
     );
     let now = chat_now(computer.data(), &chat).await.unwrap().unwrap();

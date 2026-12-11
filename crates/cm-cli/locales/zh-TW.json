@@ -193,6 +193,7 @@
   "notice.crew_quota_high": "協作裡有帳號或 agent 的額度快用完了，目前新任務照常開始。",
   "notice.crew_ask_due": "協作裡有駕駛員的問題快到或已過期限，請到 App 的「協作」回答。",
   "notice.crew_lead_nearly_full": "有個目標的駕駛員額度快用完了，又沒有其他駕駛員卡能接手。可以在 App 的「協作」裡加一張或空出一張駕駛員卡。",
+  "notice.crew_terminal_waits": "協作裡有成員的對話在終端機裡等你很久了（選單、權限或只有你能回答的提示）。請到 App 的「協作」打開這個任務。",
   "guard.none": "Claude Manager 還沒有從共用儲存庫拿掉任何東西。",
   "guard.kind.config": "拿掉了 git 設定 {details}",
   "guard.kind.hook": "移走了 git hook {details}",

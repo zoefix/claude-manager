@@ -6,7 +6,7 @@ use std::path::PathBuf;
 
 use cm_proto::{
     CrewCondition, CrewTaskState, CrewWaitReason, CrewWatch, CrewWatchState,
-    DEFAULT_CREW_WATCH_HOURS, MAX_CREW_WATCHES, UpdateCrewProject,
+    DEFAULT_CREW_WATCH_HOURS, DEFAULT_CREW_WATCHES, UpdateCrewProject,
 };
 use jiff::{SignedDuration, Timestamp};
 use pretty_assertions::assert_eq;
@@ -45,7 +45,7 @@ pub(super) async fn held(fixture: &Fixture, task: &str) {
         .await;
 }
 
-fn id_of(answer: &Value) -> String {
+pub(super) fn id_of(answer: &Value) -> String {
     answer["id"]
         .as_str()
         .unwrap_or_else(|| panic!("{answer}"))
@@ -347,7 +347,7 @@ async fn a_pid_wait_takes_only_a_process_of_the_askers_own_host_job() {
 }
 
 /// A watch of the lead sees what its account has shared with it.
-async fn led_by_boss(fixture: &Fixture) {
+pub(super) async fn led_by_boss(fixture: &Fixture) {
     let led = LeadUpdate {
         lead: Some(fixture.account),
         ..LeadUpdate::default()
@@ -560,13 +560,14 @@ async fn a_member_waits_for_any_of_several_files() {
     assert!(error.contains("at most 8"), "{error}");
 }
 
+/// 09JFB2J1: a member's wait takes none of the pilot's room, which is the project's default.
 #[tokio::test(start_paused = true)]
 async fn members_waits_leave_the_leads_room_and_the_lead_sees_and_cancels_them() {
     let fixture = shared().await;
     led_by_boss(&fixture).await;
-    for _ in 0..MAX_CREW_WATCHES {
+    for minutes in 0..DEFAULT_CREW_WATCHES {
         fixture
-            .lead("watch", json!({"after_minutes": 30}))
+            .lead("watch", json!({"after_minutes": 30 + minutes}))
             .await
             .unwrap();
     }
@@ -594,7 +595,10 @@ async fn members_waits_leave_the_leads_room_and_the_lead_sees_and_cancels_them()
     held(&fixture, &task).await;
     let listed = fixture.lead("watch", json!({"op": "list"})).await.unwrap();
     let rows = listed["watches"].as_array().unwrap();
-    assert_eq!(rows.len(), MAX_CREW_WATCHES + 1);
+    assert_eq!(
+        rows.len(),
+        usize::try_from(DEFAULT_CREW_WATCHES).unwrap() + 1
+    );
     let wait = rows
         .iter()
         .find(|row| row["task"] == task.as_str())

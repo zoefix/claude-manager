@@ -96,6 +96,7 @@ mod tests {
         ChatNeed::Terminal {
             reason: AttentionReason::Menu,
             is_expired: false,
+            prompt: None,
         }
     }
 
@@ -114,6 +115,7 @@ mod tests {
         let question = ChatNeed::Terminal {
             reason: AttentionReason::Question,
             is_expired: false,
+            prompt: None,
         };
         assert!(watch.noted(Some(&question)), "a question is no menu");
         assert_eq!(watch.due(Duration::ZERO), None);

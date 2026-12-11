@@ -245,7 +245,7 @@ impl builtin_rpc::Tools for Session {
         definitions::definitions()
     }
 
-    async fn call(&self, name: String, arguments: Value) -> Value {
+    async fn call(&self, name: String, arguments: Value, _: builtin_rpc::Progress) -> Value {
         let started = Instant::now();
         // The name came from Linux: only known ones reach the log.
         let tool = definitions::NAMES

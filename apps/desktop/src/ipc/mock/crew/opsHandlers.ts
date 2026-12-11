@@ -1,8 +1,8 @@
 // The mock's answers on the inbox, a goal's flow, batches, forks, hand-ins, worktrees, waits,
-// jobs, machines, handover pages, asks, approvals and reviews (docs/crew.md). The refusal
-// reasons are those the daemon uses.
+// jobs, machines, handover pages, asks and reviews (docs/crew.md); approvals are
+// `approvals.ts`'s. The refusal reasons are those the daemon uses.
 import { toApiError } from '../../errors';
-import type { CrewGoal, CrewTask } from '../../types';
+import type { CrewGoal, CrewKeptWorktree, CrewTask } from '../../types';
 import { decisionsOf, recordDecision } from './decisions';
 import { withDisks } from './disks';
 import { handoverOf, keepAnswer } from './handover';
@@ -121,6 +121,11 @@ export function opsHandlers(crew: CrewState) {
         throw refused('invalid_request', 'it is not handed in', { reason: 'no_hand_in' });
       }
       const at = crew.runtime.timestamp();
+      if (step === 'check') {
+        // The queue says nothing new here: only when it looked changes.
+        handIn.checkedAt = at;
+        return crew.changed(task);
+      }
       handIn.at = at;
       switch (step) {
         case 'withdraw':
@@ -159,6 +164,20 @@ export function opsHandlers(crew: CrewState) {
       crew.removedWorktrees.add(path);
       return worktreesOf(crew, project);
     },
+    'crew.clearClosedWorktrees': ({ project }) => {
+      const kept: CrewKeptWorktree[] = [];
+      let removed = 0;
+      for (const item of worktreesOf(crew, project).items) {
+        if (item.state === 'merged') {
+          crew.removedWorktrees.add(item.path);
+          removed += 1;
+        } else if (item.state === 'kept' && item.task) {
+          const title = item.title ?? item.task;
+          kept.push({ path: item.path, task: item.task, title, why: 'kept' });
+        }
+      }
+      return { removed, kept, keptTotal: kept.length, worktrees: worktreesOf(crew, project) };
+    },
     'crew.watches': ({ project }) => copy(crew.watches.filter((each) => each.project === project)),
     'crew.cancelWatch': ({ watch: id }) => {
       const watch = crew.watches.find((each) => each.id === id);
@@ -193,19 +212,6 @@ export function opsHandlers(crew: CrewState) {
     },
     'crew.dismissAsk': ({ goal, ask }) => withoutAsk(crew, goal, ask),
     'crew.decisions': (query) => decisionsOf(crew, query),
-    'crew.approve': ({ task: id, question, approve, always }) => {
-      const task = crew.task(id);
-      if (task.question?.id !== question) {
-        throw refused('conflict', 'the question was answered already', { reason: 'answered' });
-      }
-      if (task.question.kind !== 'command') {
-        throw refused('invalid_request', 'it asks for no command', { reason: 'not_a_command' });
-      }
-      if (always && !approve) {
-        throw refused('invalid_request', 'always goes only with approve', { field: 'always' });
-      }
-      return crew.goOn(task);
-    },
     'crew.sendBack': ({ task: id }) => {
       const review = crew.task(id);
       if (!review.review) {

@@ -11,6 +11,7 @@ import {
 import styles from './InboxCard.module.css';
 import { ApprovalAsk, HandInAsk, QuestionAsk } from './MemberCards';
 import { NewGoalCard } from './NewGoalCard';
+import { RuleCard } from './RuleCard';
 
 function Body(props: CardProps) {
   switch (props.item.kind) {
@@ -38,6 +39,8 @@ function Body(props: CardProps) {
       return <OrgSettingsCard {...props} />;
     case 'new_goal':
       return <NewGoalCard {...props} />;
+    case 'rule':
+      return <RuleCard {...props} />;
   }
 }
 
@@ -47,10 +50,13 @@ export function InboxCard(props: CardProps) {
   const { item, task, setting } = props;
   const about = task?.title ?? setting.goalOf(item.goal)?.title ?? item.worker?.name ?? item.title;
   const kind = t(`crewRail.tray.kinds.${item.kind}`);
+  const { selection } = setting;
+  const isPicked = item.kind === 'approval' && task !== undefined && selection.ids.has(task.id);
   return (
     <article
       className={styles.card}
       data-kind={item.kind}
+      data-picked={(selection.isOn && isPicked) || undefined}
       aria-label={about ? t('crewRail.tray.card', { kind, about }) : kind}
     >
       <Body {...props} />

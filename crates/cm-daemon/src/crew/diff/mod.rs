@@ -130,6 +130,7 @@ mod tests {
             is_released: false,
             at: Timestamp::now(),
             checked_at: None,
+            returned: 0,
         });
         let handed = Compare::Upto {
             head: "def5678".into(),

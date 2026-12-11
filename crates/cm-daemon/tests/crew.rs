@@ -10,10 +10,11 @@ use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use cm_client::Client;
 use cm_proto::{
-    AddCrewMember, CrewGoalState, CrewMemberTarget, CrewProject, CrewProjectTarget, CrewTasksQuery,
-    DeleteInstance, Event, GiveCrewFolder, NewCrewMember, NewCrewProject, SetCrewHandbook,
-    SetCrewMemberImage, SetFolderReadOnly, StartCrewGoal, TeamActor, TeamMemberRef, TeamRoleAvatar,
-    method,
+    AddCrewMember, ApproveCrewCommands, CrewApprovalTarget, CrewCommandScriptQuery, CrewGoalState,
+    CrewMemberTarget, CrewProject, CrewProjectTarget, CrewRuleDecision, CrewRuleHitsQuery,
+    CrewTasksQuery, DecideCrewRule, DeleteInstance, ErrorCode, Event, GiveCrewFolder,
+    NewCrewMember, NewCrewProject, SetCrewHandbook, SetCrewMemberImage, SetFolderReadOnly,
+    StartCrewGoal, TeamActor, TeamMemberRef, TeamRoleAvatar, method,
 };
 use common::{TestDaemon, canonical, create_instance, eventually, next_event, project_dir, share};
 
@@ -171,6 +172,7 @@ async fn a_project_its_cards_and_goals_are_kept() {
             images: Vec::new(),
             folder: None,
             lead: None,
+            base: None,
         })
         .await
         .unwrap();
@@ -261,4 +263,84 @@ async fn a_project_its_cards_and_goals_are_kept() {
             .unwrap()
             .is_empty()
     );
+}
+
+/// SRPTGR5E: fewer approvals' methods answer through the protocol; what they decide is played
+/// in the crew's own tests.
+#[tokio::test]
+async fn the_methods_of_fewer_approvals_answer_through_the_protocol() {
+    let daemon = TestDaemon::start().await;
+    let client = daemon.client().await;
+    let boss = create_instance(&client, "Boss", None).await.instance.id;
+    let folder = project_dir();
+    share(&client, folder.path(), boss).await;
+    let path = canonical(folder.path()).display().to_string();
+    let made = project(&client, &path, boss).await;
+    let goal = client
+        .call::<method::CrewStartGoal>(StartCrewGoal {
+            project: made.id.clone(),
+            text: "Ship it".into(),
+            images: Vec::new(),
+            folder: None,
+            lead: None,
+            base: None,
+        })
+        .await
+        .unwrap();
+    let hits = client
+        .call::<method::CrewRuleHitsGet>(CrewRuleHitsQuery {
+            goal: goal.id.clone(),
+            rule: None,
+            limit: None,
+        })
+        .await
+        .unwrap();
+    assert!(hits.is_empty());
+    let deciding = client
+        .call::<method::CrewDecideRule>(DecideCrewRule {
+            goal: goal.id.clone(),
+            rule: "r0a1b2c3d4e5f".into(),
+            decision: CrewRuleDecision::Confirm,
+        })
+        .await
+        .unwrap_err();
+    assert_eq!(deciding.code, ErrorCode::NotFound);
+    let script = client
+        .call::<method::CrewCommandScriptGet>(CrewCommandScriptQuery {
+            task: "t00001".into(),
+            question: "q1".into(),
+        })
+        .await
+        .unwrap_err();
+    assert_eq!(script.code, ErrorCode::NotFound);
+    let too_many = client
+        .call::<method::CrewApproveCommands>(ApproveCrewCommands {
+            items: (0..51)
+                .map(|at| CrewApprovalTarget {
+                    task: format!("t{at:05}"),
+                    question: "q1".into(),
+                })
+                .collect(),
+            approve: true,
+            note: None,
+            always: false,
+        })
+        .await
+        .unwrap_err();
+    assert_eq!(too_many.code, ErrorCode::InvalidRequest);
+    let gone = client
+        .call::<method::CrewApproveCommands>(ApproveCrewCommands {
+            items: vec![CrewApprovalTarget {
+                task: "t00001".into(),
+                question: "q1".into(),
+            }],
+            approve: false,
+            note: None,
+            always: false,
+        })
+        .await
+        .unwrap();
+    assert_eq!(gone.len(), 1);
+    assert_eq!(gone[0].id, "t00001");
+    assert!(gone[0].task.is_none() && gone[0].error.is_some());
 }

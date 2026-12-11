@@ -12,7 +12,10 @@ use crate::api::codec::{DecodeError, PhoneRequest, parse};
 use crate::api::computer::PhoneFeature;
 use crate::api::error::ApiError;
 use crate::api::granted::Granted;
-use crate::api::limits::{MAX_CREW_DECISION_QUERY_CHARS, MAX_CREW_LINE_BYTES, MAX_CREW_OPEN_GOALS};
+use crate::api::limits::{
+    MAX_CREW_DECISION_QUERY_CHARS, MAX_CREW_LEAD_WATCHES, MAX_CREW_LINE_BYTES, MAX_CREW_OPEN_GOALS,
+    MIN_CREW_LEAD_WATCHES,
+};
 
 /// What `unsupported` names for a session not given `crew3`.
 const CREW3: &str = "crew3";
@@ -59,7 +62,9 @@ impl PhoneRequest for UpdateCrewProject {
         let update: Self = parse(body)?;
         project_update(&update)?;
         crew3_only(
-            update.leads_open_goals.is_some() || update.max_open_goals.is_some(),
+            update.leads_open_goals.is_some()
+                || update.max_open_goals.is_some()
+                || update.max_watches.is_some(),
             granted,
         )?;
         check(
@@ -67,6 +72,12 @@ impl PhoneRequest for UpdateCrewProject {
                 .max_open_goals
                 .is_none_or(|most| (1..=MAX_CREW_OPEN_GOALS).contains(&most)),
             "maxOpenGoals",
+        )?;
+        check(
+            update
+                .max_watches
+                .is_none_or(|most| (MIN_CREW_LEAD_WATCHES..=MAX_CREW_LEAD_WATCHES).contains(&most)),
+            "maxWatches",
         )?;
         Ok(update)
     }

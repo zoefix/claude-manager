@@ -8,11 +8,16 @@
 mod check;
 mod condition;
 mod hold;
+mod met;
 pub(in crate::crew) mod paths;
 mod prepare;
 #[cfg(all(test, unix))]
 mod races;
-mod roots;
+mod repeat;
+#[cfg(all(test, unix))]
+mod repeat_tests;
+pub(in crate::crew) mod roots;
+mod send;
 #[cfg(all(test, unix))]
 mod tests;
 mod tools;
@@ -26,6 +31,7 @@ use serde::Deserialize;
 use self::check::ReadTo;
 use self::condition::Fields;
 pub(in crate::crew) use self::condition::words as condition_words;
+use self::send::ThenSendArgs;
 use super::Crew;
 use super::directory::project_not_found;
 
@@ -56,9 +62,11 @@ pub(super) struct WatchArgs {
     /// `add` (the default), `list` or `cancel`.
     #[serde(default)]
     pub(super) op: Option<String>,
-    /// With `cancel`.
+    /// With `cancel`: one, or several in `ids`.
     #[serde(default)]
     pub(super) id: Option<String>,
+    #[serde(default)]
+    pub(super) ids: Vec<String>,
     #[serde(default)]
     pub(super) label: Option<String>,
     /// RFC 3339.
@@ -82,6 +90,14 @@ pub(super) struct WatchArgs {
     /// Until it is given up on.
     #[serde(default)]
     pub(super) hours: Option<u32>,
+    /// A file, files or a log: it goes on after it holds, told at most every `every_minutes`.
+    #[serde(default)]
+    pub(super) repeat: bool,
+    #[serde(default)]
+    pub(super) every_minutes: Option<u32>,
+    /// Sent to a task of the goal, as the lead's words, each time it holds.
+    #[serde(default)]
+    pub(super) then_send: Option<ThenSendArgs>,
 }
 
 /// A member's `wait`. Exactly one condition.

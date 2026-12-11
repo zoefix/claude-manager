@@ -30,6 +30,7 @@ impl Task {
             is_restricted,
             overlaps,
             outside_scope,
+            held,
             ..
         } = &self.live;
         let is_waiting = self.state == CrewTaskState::Waiting;
@@ -90,6 +91,10 @@ impl Task {
             last_output_at: last_output_at.filter(|_| is_working),
             build_queue: *build_queue,
             is_restricted: *is_restricted,
+            held_since: held
+                .as_ref()
+                .filter(|_| run.is_some())
+                .map(|held| held.since),
         }
     }
 
@@ -158,6 +163,8 @@ mod tests {
                 kind: None,
                 summary: None,
                 passed_on: None,
+                reminded: None,
+                script: None,
             });
             task.view(about).next
         };

@@ -31,6 +31,7 @@ use self::text::Places;
 use crate::crew::Crew;
 
 pub(crate) use goal::need_of;
+pub(crate) use inbox::shows_on_phones;
 pub(crate) use project::new_member;
 pub(crate) use work::{diff_file_id, job_from, worktree_id};
 pub(crate) use worker::host_usage;

@@ -52,15 +52,37 @@ impl Crew {
     }
 
     /// Claude Code asks the person in a way of its own and holds its turn until they answer
-    /// there.
+    /// there. The same wait said again keeps its question, which says what it shows now.
     pub(super) async fn needs_person(
         self: &Arc<Self>,
         id: &str,
         kind: CrewQuestionKind,
         text: &str,
+        options: Vec<String>,
     ) {
+        let text = crate::team::live::bound::text(text, cm_proto::MAX_CREW_MESSAGE_BYTES);
+        let kept = self.edit(id, |task| {
+            let is_open = task.state == CrewTaskState::Asking;
+            let question = task
+                .question
+                .as_mut()
+                .filter(|question| is_open && question.kind == Some(kind))?;
+            let is_changed = question.text != text || question.options != options;
+            question.text.clone_from(&text);
+            question.options.clone_from(&options);
+            task.live.is_held_open = true;
+            Some(is_changed)
+        });
+        match kept.flatten() {
+            Some(true) => {
+                self.keep(id).await;
+                return;
+            }
+            Some(false) => return,
+            None => {}
+        }
         if !self
-            .asked_itself(id, text, Vec::new(), CrewQuestionTo::You, true)
+            .asked_itself(id, &text, options, CrewQuestionTo::You, true)
             .await
         {
             return;

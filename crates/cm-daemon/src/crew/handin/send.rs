@@ -8,6 +8,7 @@ use cm_proto::{CrewEventKind, CrewHandIn, CrewHandInState};
 use jiff::Timestamp;
 use tokio_util::sync::CancellationToken;
 
+use super::back::Rejecter;
 use super::command::{self, Failed, Ran, Run};
 use super::output;
 use crate::crew::Crew;
@@ -34,7 +35,7 @@ impl Crew {
             .hand_in_commands(id)
             .is_none_or(|commands| commands.status.is_none());
         let at = Timestamp::now();
-        let hand_in = CrewHandIn {
+        let mut hand_in = CrewHandIn {
             state: CrewHandInState::Sending,
             id: None,
             position: None,
@@ -45,11 +46,14 @@ impl Crew {
             is_released: false,
             at,
             checked_at: None,
+            returned: 0,
         };
         // In one step with the look, so that no message gets between them.
         let is_taken = self.edit(id, |task| {
             let is_free = !claim.heard(task);
             if is_free {
+                // Rejections that went back to its member count over all its hand-ins.
+                hand_in.returned = task.hand_in.as_ref().map_or(0, |before| before.returned);
                 task.hand_in = Some(hand_in);
             }
             is_free
@@ -121,7 +125,10 @@ impl Crew {
                 .await;
                 self.hand_ins.wake.notify_one();
             }
-            Err(reason) => self.reject_hand_in(id, at, &reason, true).await,
+            Err(reason) => {
+                self.reject_hand_in(id, at, Some(&reason), Rejecter::Command)
+                    .await;
+            }
         }
     }
 

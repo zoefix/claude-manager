@@ -52,6 +52,7 @@ export function inboxOf(crew: CrewState, project: string): CrewInbox {
         ...(question.options ? { options: [...question.options] } : {}),
         ...(question.summary ? { summary: question.summary } : {}),
         ...(question.passedOn ? { passedOn: structuredClone(question.passedOn) } : {}),
+        ...(question.script ? { script: structuredClone(question.script) } : {}),
         id: question.id,
         at: question.passedOn?.at ?? question.at,
       });
@@ -103,6 +104,19 @@ export function inboxOf(crew: CrewState, project: string): CrewInbox {
     }
     if (goal.cardSince) {
       items.push({ ...of, key: `card:${goal.id}`, kind: 'chat_card', at: goal.cardSince });
+    }
+    for (const rule of goal.rules ?? []) {
+      if (rule.state !== 'proposed') continue;
+      items.push({
+        ...of,
+        key: `rule:${goal.id}:${rule.id}`,
+        kind: 'rule',
+        id: rule.id,
+        rule: structuredClone(rule),
+        text: rule.reason ?? rule.value,
+        detail: `${rule.kind}:${rule.value}`,
+        at: rule.proposedAt,
+      });
     }
     // A project with a hand-in command lands no goal.
     const asks = view?.askBeforeLanding && !view.handIn;

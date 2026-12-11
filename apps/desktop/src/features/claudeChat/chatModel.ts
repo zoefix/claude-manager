@@ -1,6 +1,6 @@
 // What the chat view reads of a tab's conversation (`ChatState`), made from what the daemon sends
 // (`viewer/toChatState.ts`), and the shapes of its items.
-import type { ClaudeEngine } from '@/ipc/types';
+import type { ClaudeEngine, TerminalPrompt } from '@/ipc/types';
 import type { PendingImage } from './composerFiles';
 import type { McpServerState } from './mcp/mcpProtocol';
 import type { ModelChoice } from './modelCatalog';
@@ -326,6 +326,8 @@ export interface ChatState {
    * waited there. Closing it with Esc chooses nothing (`terminalMenu.ts`).
    */
   terminalMenu: boolean;
+  /** What that menu shows, once the daemon read it off the screen; null while unknown. */
+  terminalPrompt: TerminalPrompt | null;
   /** What the terminal shows under its logo from the settings' `companyAnnouncements`; null for none. */
   companyAnnouncements: CompanyAnnouncements | null;
   /** The linked worktree the session's directory is in; null in none and in the folder's own checkout. */
@@ -409,6 +411,7 @@ export const INITIAL_CHAT: ChatState = {
   org: EMPTY_ORG_STATUS,
   attention: null,
   terminalMenu: false,
+  terminalPrompt: null,
   companyAnnouncements: null,
   worktree: null,
   baseRef: null,

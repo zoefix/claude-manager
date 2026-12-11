@@ -1,7 +1,7 @@
 import lines from '@newsLines';
 import { describe, expect, it } from 'vitest';
 import { i18n } from '@/i18n';
-import { type NewsSaid, namedCount, newsLines } from './newsLines';
+import { type NewsLabel, type NewsSaid, namedCount, newsLines } from './newsLines';
 import { newsSentences } from './newsWords';
 
 const told = (...entries: string[]) => `${lines.head}\n${entries.join('\n\n')}\n`;
@@ -95,6 +95,8 @@ describe('news in the person’s language', () => {
     ['question', ['前端對「登入頁」有個問題']],
     ['approval', ['前端為「登入頁」請求執行指令']],
     ['approval_summary', ['前端為「登入頁」請求執行指令']],
+    ['approval_script_changed', ['前端為「登入頁」請求執行指令']],
+    ['approval_same', ['後端為「註冊頁」請求執行同一條指令']],
     ['done', ['後端回報「註冊頁」完成了', '第 1 版，共 2 版']],
     ['done_review', ['前端回報「部署」完成，但還沒驗證', '審查結論：修了再放行，2 則意見']],
     ['done_failed', ['前端回報「部署」做不到']],
@@ -112,6 +114,8 @@ describe('news in the person’s language', () => {
       'unavailable',
       ['Work（前端、後端）目前無法工作，已通知你', '它在這裡的 2 個任務會等著，之後自動接續'],
     ],
+    ['member_back', ['Work（前端、後端）又可以工作了', '它在這裡的 2 個任務會自動接續']],
+    ['member_back_family', ['Work 的 Claude/GPT 模型（前端）又可以工作了']],
     [
       'resting_family',
       [
@@ -131,6 +135,12 @@ describe('news in the person’s language', () => {
     ['moved_in', ['目標「舊目標」的駕駛員把 2 個任務移到這個目標，現在歸這裡負責']],
     ['job_exited', ['背景工作結束了，結束碼 1']],
     ['hand_in_merged', ['專案佇列已合併「登入頁」，提交 abc1234']],
+    ['hand_in_returned', ['專案佇列退回了「登入頁」的交件，已自動交回前端（第 1 次，最多 3 次）']],
+    [
+      'hand_in_kept_rounds',
+      ['專案佇列又退回了「登入頁」的交件；已自動交回前端 3 次，這次不再交回'],
+    ],
+    ['hand_in_kept_gone', ['專案佇列退回了「登入頁」的交件；前端已不在專案裡，沒有交回']],
     ['silent', ['前端在「登入頁」已經 20 分鐘沒有動靜']],
     [
       'quota_held',
@@ -155,8 +165,16 @@ describe('news in the person’s language', () => {
       ],
     ],
     ['chats_busy', ['協作用的對話都在使用中，3 個任務排隊等候']],
+    ['watch_met_sent', ['駕駛員在等的事發生了']],
+    ['watch_again', ['駕駛員持續在等的事發生了（目前第 3 次），會繼續等']],
+    ['watch_ended', ['駕駛員持續在等的事到了時限，不再等了，期間發生 1 次']],
     ['paused', ['你暫停了所有工作']],
     ['disks_low', ['工作會用到的磁碟快滿了（剩不到 20 GB，也不到一成），還沒有工作因此停下']],
+    ['merges_rest', ['駕駛員的合併在背景做完了：其餘 2 個任務中有 1 個已合併']],
+    ['merges_lost', ['駕駛員的合併做完了，但結果沒送到駕駛員：2 個任務中有 1 個已合併']],
+    ['rule_confirmed', ['你確認了駕駛員提議的免問規則，這個目標的成員跑它涵蓋的指令不用再問']],
+    ['rule_declined', ['你沒有採用駕駛員提議的免問規則']],
+    ['rule_revoked', ['你撤銷了一條免問規則，它涵蓋的指令會重新問你']],
   ])('%s', (name, sentences) => {
     expect(newsSentences(said(name), t, clock)).toEqual(sentences);
   });
@@ -164,6 +182,23 @@ describe('news in the person’s language', () => {
   it('sets a Latin name apart and steps a title’s own quotes down', () => {
     const asked: NewsSaid = { kind: 'question', member: 'Codex', title: '改「登入」頁' };
     expect(newsSentences(asked, t, clock)).toEqual(['Codex 對「改『登入』頁」有個問題']);
+  });
+
+  // SRPTGR5E: a watch sends the pilot's words as it holds; the person reads where they went.
+  it('names each kind of words that came with the news in every language', () => {
+    const labels = new Set(
+      lines.entries.flatMap((entry) =>
+        entry.parts.flatMap((part) => (part.label ? [part.label as NewsLabel] : [])),
+      ),
+    );
+    expect(labels).toContain('sentTo');
+    expect(labels).toContain('notSent');
+    for (const language of ['en', 'zh-TW', 'zh-CN', 'ja']) {
+      const each = i18n.getFixedT(language);
+      for (const label of labels) {
+        expect(each(`crew.news.label.${label}`), `${language} ${label}`).not.toMatch(/crew\.news/);
+      }
+    }
   });
 
   it('has a sentence for every kind the daemon says', () => {

@@ -16,6 +16,9 @@ const MAX_ADVICE_BYTES: usize = 4 * 1024;
 
 impl Lead<'_> {
     pub(super) async fn answer_any(&self, mut answer: Answer) -> Result<Value, ApiError> {
+        if let Some(rule) = answer.rule.take() {
+            return self.answer_rule(&answer, &rule).await;
+        }
         match answer.decisions.take() {
             Some(decisions) => self.decide_many(&answer, decisions).await,
             None => self.answer(answer).await,
@@ -97,6 +100,7 @@ impl Lead<'_> {
             always: decision.always,
             to_person: decision.to_person,
             decisions: None,
+            rule: None,
         };
         let said = self.answer(answer).await?;
         if said["answered"] == json!(false) {

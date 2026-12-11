@@ -151,9 +151,24 @@ fn is_unseen(character: char) -> bool {
 /// The member's tool call whose `command` is what it asks to have approved.
 pub(crate) const ASK_CALL: &str = "mcp__task__ask";
 
+/// How long an approval holds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(in crate::crew) enum Held {
+    Once,
+    /// For the same command until the task closes.
+    Task,
+    /// In the goal, for the same command while its script stays as it is now.
+    Script,
+    /// Asked to hold, but the script it runs could not be read: this once.
+    Unchecked,
+}
+
+/// What approves by a rule, as its notice names it.
+pub(super) const BY_RULE: &str = "A rule the person confirmed";
+
 /// Who decided, as a decision names them: first as it is written. The pilot's second name is how
 /// decisions read while the role was called lead; a member's transcript may still hold it.
-fn deciders(by: CrewSpeaker) -> &'static [&'static str] {
+pub(super) fn deciders(by: CrewSpeaker) -> &'static [&'static str] {
     match by {
         CrewSpeaker::Lead => &["The pilot (駕駛員)", "The lead (監工)"],
         CrewSpeaker::You | CrewSpeaker::Member => &["The person"],
@@ -165,7 +180,7 @@ fn heading(by: CrewSpeaker, is_approved: bool) -> String {
     heading_of(deciders(by)[0], is_approved)
 }
 
-fn heading_of(who: &str, is_approved: bool) -> String {
+pub(super) fn heading_of(who: &str, is_approved: bool) -> String {
     let (mark, did) = if is_approved {
         ("[Claude Manager approval]", "approved")
     } else {
@@ -181,24 +196,31 @@ pub(super) fn decision(
     is_approved: bool,
     note: Option<&str>,
 ) -> String {
-    decided(command, by, is_approved, false, note)
+    decided(command, by, is_approved, Held::Once, note)
 }
 
-/// An approval of `command`; `for_task`: it holds for the same command until the task closes.
-pub(super) fn approval(
-    command: &str,
-    by: CrewSpeaker,
-    for_task: bool,
-    note: Option<&str>,
-) -> String {
-    decided(command, by, true, for_task, note)
+/// An approval of `command`, which holds as `held` says.
+pub(super) fn approval(command: &str, by: CrewSpeaker, held: Held, note: Option<&str>) -> String {
+    decided(command, by, true, held, note)
 }
 
-/// `command`, approved for the rest of the task, asked for again.
-pub(super) fn approved_again(command: &str, by: CrewSpeaker) -> String {
+/// `command`, approved for the rest of the task or as its script is in the goal, asked for
+/// again.
+pub(super) fn approved_again(command: &str, by: CrewSpeaker, held: Held) -> String {
+    let how = if held == Held::Script {
+        "It was approved in this goal, and its script is the same as then."
+    } else {
+        "It was approved for the rest of this task."
+    };
+    format!("{} {how} {RUN_ONCE}\n{command}", heading(by, true))
+}
+
+/// `command`, which rule `rule` covers, as `written`.
+pub(in crate::crew) fn approved_by_rule(command: &str, rule: &str, written: &str) -> String {
     format!(
-        "{} It was approved for the rest of this task. {RUN_ONCE}\n{command}",
-        heading(by, true)
+        "{} It is rule {rule}: {}. {RUN_ONCE}\n{command}",
+        heading_of(BY_RULE, true),
+        not_a_notice(written)
     )
 }
 
@@ -209,7 +231,7 @@ fn decided(
     command: &str,
     by: CrewSpeaker,
     is_approved: bool,
-    is_for_task: bool,
+    held: Held,
     note: Option<&str>,
 ) -> String {
     let heading = heading(by, is_approved);
@@ -220,52 +242,25 @@ fn decided(
          report that it is needed:"
     };
     let mut text = format!("{heading} {then}\n{command}");
-    if is_for_task {
-        text.push_str(
+    text.push_str(match held {
+        Held::Once => "",
+        Held::Task => {
             "\nWhen you need it again in this task, ask again with the same command, character \
-             for character: it is approved at once.",
-        );
-    }
+             for character: it is approved at once."
+        }
+        Held::Script => {
+            "\nWhen it is needed again in this goal, ask again with the same command, character \
+             for character: while its script stays as it is now, it is approved at once."
+        }
+        Held::Unchecked => {
+            "\nThis approves it once only: the script it runs could not be read, so the same \
+             command is asked about again."
+        }
+    });
     if let Some(note) = note {
         text.push_str(&format!("\nNote from them:\n{}", not_a_notice(note)));
     }
     text
-}
-
-/// What a phone is shown of `text` that holds a command a member asked to run, when it holds
-/// one: the computer alone shows commands.
-pub(crate) fn without_command(text: &str) -> Option<String> {
-    let asked = without_asked(text);
-    without_decided(asked.as_deref().unwrap_or(text)).or(asked)
-}
-
-/// The news 駕駛員 has of a command asked for, without the block that holds it.
-fn without_asked(text: &str) -> Option<String> {
-    // As `news::text` words a command's question.
-    const BEFORE: &str = "). Read it whole:\n<data ";
-    let mut shown = String::new();
-    let mut rest = text;
-    while let Some((before, after)) = rest.split_once(BEFORE) {
-        shown.push_str(before);
-        shown.push_str("). The command shows at the computer only.");
-        // Only the block's own random mark ends it; a text cut short may have no end.
-        rest = after
-            .split_once(">\n")
-            .and_then(|(mark, block)| block.split_once(&format!("\n</data {mark}>")))
-            .map_or("", |(_, after)| after);
-    }
-    (!shown.is_empty()).then(|| shown + rest)
-}
-
-/// A decision on one: who decided what, without the command or anything after it.
-fn without_decided(text: &str) -> Option<String> {
-    let (at, found) = [CrewSpeaker::Lead, CrewSpeaker::You]
-        .into_iter()
-        .flat_map(deciders)
-        .flat_map(|who| [true, false].map(|is_approved| heading_of(who, is_approved)))
-        .filter_map(|heading| Some((text.find(&heading)?, heading)))
-        .min_by_key(|(at, _)| *at)?;
-    Some(format!("{}{found}", &text[..at]))
 }
 
 #[cfg(test)]
@@ -387,30 +382,5 @@ mod tests {
         let text = decision("git push", CrewSpeaker::You, false, None);
         assert!(text.starts_with("[Claude Manager refusal] The person refused"));
         assert!(!text.contains("[Claude Manager approval]"));
-    }
-
-    #[test]
-    fn a_decision_is_told_apart_from_its_command() {
-        for (by, who) in [
-            (CrewSpeaker::Lead, "The pilot (駕駛員)"),
-            (CrewSpeaker::You, "The person"),
-        ] {
-            for (is_approved, did) in [(true, "approved"), (false, "refused")] {
-                let text = decision("git push", by, is_approved, Some("then say so"));
-                let cut = without_command(&format!("From the pilot: {text}")).unwrap();
-                assert!(cut.starts_with("From the pilot: [Claude Manager "), "{cut}");
-                let end = format!("] {who} {did} the command you asked about.");
-                assert!(cut.ends_with(&end), "{cut}");
-            }
-        }
-        let earlier = "[Claude Manager approval] The lead (監工) approved the command you asked \
-                       about. Run it once, exactly as you asked it:\ngit push --force";
-        assert_eq!(
-            without_command(earlier).as_deref(),
-            Some("[Claude Manager approval] The lead (監工) approved the command you asked about."),
-            "a decision from before the role was renamed keeps its command at the computer"
-        );
-        assert_eq!(without_command("May I git push?"), None);
-        assert_eq!(without_command(NOT_APPROVED), None);
     }
 }

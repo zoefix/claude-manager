@@ -99,6 +99,7 @@ pub(crate) fn notice(texts: Texts, notice: &Notice) -> &'static str {
         NoticeCode::CrewQuotaNearlyFull => "notice.crew_quota_high",
         NoticeCode::CrewAskDue => "notice.crew_ask_due",
         NoticeCode::CrewLeadNearlyFull => "notice.crew_lead_nearly_full",
+        NoticeCode::CrewTerminalWaits => "notice.crew_terminal_waits",
     })
 }
 

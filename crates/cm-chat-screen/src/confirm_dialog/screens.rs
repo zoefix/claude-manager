@@ -2,15 +2,15 @@
 
 use super::{DialogAction, dialog_at_bottom, effort_decision};
 
-pub(super) fn rule() -> String {
+pub(crate) fn rule() -> String {
     format!(" {}", "─".repeat(120))
 }
 
-pub(super) fn joined(rows: &[String]) -> String {
+pub(crate) fn joined(rows: &[String]) -> String {
     rows.join("\n")
 }
 
-pub(super) fn prompt() -> Vec<String> {
+pub(crate) fn prompt() -> Vec<String> {
     vec![
         rule(),
         " ❯ ".into(),
@@ -20,7 +20,7 @@ pub(super) fn prompt() -> Vec<String> {
 }
 
 /// The CLI's dialog as 2.1.327 draws it, under the rule, at the bottom of the terminal.
-pub(super) fn effort_dialog(level: &str) -> Vec<String> {
+pub(crate) fn effort_dialog(level: &str) -> Vec<String> {
     vec![
         " ⎿  OK".into(),
         String::new(),
@@ -39,7 +39,7 @@ pub(super) fn effort_dialog(level: &str) -> Vec<String> {
     ]
 }
 
-pub(super) fn permission() -> Vec<String> {
+pub(crate) fn permission() -> Vec<String> {
     vec![
         rule(),
         " Bash command".into(),
@@ -54,7 +54,7 @@ pub(super) fn permission() -> Vec<String> {
 }
 
 /// What Claude wrote when asked to quote the dialog: the same words, above the prompt box.
-pub(super) fn quoted() -> Vec<String> {
+pub(crate) fn quoted() -> Vec<String> {
     let mut rows: Vec<String> = [
         " ● The dialog reads:",
         "   Change effort level?",
@@ -69,7 +69,7 @@ pub(super) fn quoted() -> Vec<String> {
     rows
 }
 
-pub(super) fn model_dialog() -> Vec<String> {
+pub(crate) fn model_dialog() -> Vec<String> {
     vec![
         rule(),
         " Switch model?".into(),
@@ -80,10 +80,10 @@ pub(super) fn model_dialog() -> Vec<String> {
     ]
 }
 
-pub(super) fn dialog_of(rows: &[String]) -> Vec<String> {
+pub(crate) fn dialog_of(rows: &[String]) -> Vec<String> {
     dialog_at_bottom(&joined(rows)).unwrap_or_default()
 }
 
-pub(super) fn effort_low(dialog: &[String]) -> Option<DialogAction> {
+pub(crate) fn effort_low(dialog: &[String]) -> Option<DialogAction> {
     effort_decision(dialog, "low")
 }

@@ -1,0 +1,114 @@
+/* Where a goal starts: a quiet line above a new goal's box, and a chip in the goal's head. */
+.picker {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  margin-top: 2px;
+  animation: var(--motion-rise-in);
+}
+
+.lead {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  color: var(--crew-text-3);
+  font-size: 12.5px;
+}
+
+.select {
+  min-width: 0;
+  outline: none;
+}
+
+.select > button {
+  max-width: 260px;
+  height: 28px;
+  padding-inline: 10px 6px;
+  border-radius: 8px;
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--crew-line-2);
+  color: var(--crew-text-2);
+  font: 400 12.5px / 1 var(--font-mono);
+}
+
+.select > button[data-hovered],
+.select > button[data-pressed] {
+  background: color-mix(in srgb, var(--crew-text) 5%, transparent);
+}
+
+.select > button[data-focus-visible] {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 1px;
+}
+
+.chip {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  max-width: 200px;
+  height: 28px;
+  padding: 0 8px 0 10px;
+  border: none;
+  border-radius: 8px;
+  outline: none;
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--crew-line-2);
+  color: var(--crew-text-2);
+  font: 400 12px / 1 var(--font-mono);
+  cursor: default;
+  transition: background-color var(--duration-micro) var(--ease);
+}
+
+.chip[data-made] {
+  padding-right: 10px;
+  box-shadow: none;
+  color: var(--crew-text-3);
+}
+
+.chip[data-hovered],
+.chip[data-pressed] {
+  background: color-mix(in srgb, var(--crew-text) 5%, transparent);
+}
+
+.chip[data-focus-visible] {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 1px;
+}
+
+.chip[data-disabled] {
+  opacity: 0.6;
+}
+
+.name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chevron {
+  flex: none;
+  color: var(--crew-text-4);
+}
+
+@container goal-head (width < 640px) {
+  .chip {
+    width: 28px;
+    padding: 0;
+    justify-content: center;
+  }
+
+  .name,
+  .chevron {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .picker {
+    animation: none;
+  }
+}

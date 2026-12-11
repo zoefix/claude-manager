@@ -4,7 +4,7 @@ mod account;
 pub(super) mod convert;
 pub(super) mod edit;
 pub(super) mod picture;
-mod read_folders;
+pub(super) mod read_folders;
 pub(super) mod sections;
 mod settings;
 pub(super) mod validate;

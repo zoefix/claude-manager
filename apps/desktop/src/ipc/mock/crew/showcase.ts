@@ -2,6 +2,7 @@
 // leaves out, so that they can be designed and tested (docs/crew.md). The samples stay as they
 // are without it.
 import type { CrewTask, CrewWatch } from '../../types';
+import { scriptQuestion, showApprovals } from './approvalSamples';
 import { sampleCard } from './opsSamples';
 import { crewIds, FOLDER, goalIds } from './samples';
 import type { CrewState } from './state';
@@ -184,6 +185,13 @@ export function showcase(crew: CrewState): void {
     },
   });
 
+  // A command whose script changed since it was approved in the goal.
+  add('th0014', '登入頁檢查腳本', crewIds.frontend, 5, {
+    state: 'asking',
+    next: 'you',
+    question: scriptQuestion(at(2)),
+  });
+
   // Variants, a review with comments, and a fork.
   for (const [id, index, summary] of [
     ['th0010', 1, '方向一：單欄表單，變更最少。'],
@@ -296,6 +304,8 @@ export function showcase(crew: CrewState): void {
       },
     ];
   }
+
+  showApprovals(crew, at);
 
   crew.changedProject(project);
   for (const task of crew.tasks) {

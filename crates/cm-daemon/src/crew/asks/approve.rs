@@ -1,6 +1,7 @@
 //! Approving or refusing the command a member asked to run: `crew.approve`, and the lead's
 //! `answer` with `approve`. Both show the whole command; no other words answer it. An approval
-//! may hold for the same command until the task closes (`always`).
+//! may hold for the same command until the task closes (`always`), and one of a project's script
+//! in the goal while the script stays the same; a restart keeps both.
 
 use std::sync::Arc;
 
@@ -12,8 +13,9 @@ use cm_store::CrewAskRecord;
 use jiff::Timestamp;
 use serde_json::json;
 
-use super::notice;
+use super::notice::{self, Held};
 use crate::crew::Crew;
+use crate::crew::allow::runs_script;
 use crate::crew::directory::validate::{self, invalid};
 use crate::crew::messages::{Decision, answered_already};
 use crate::crew::persist::task_not_found;
@@ -95,15 +97,25 @@ impl Crew {
                  them, or deny it",
             ));
         }
-        let (text, decision) = match (params.approve, params.always) {
-            (false, _) => (
+        // A script holds by what it is now; one that cannot be read, this once only.
+        let held = match (params.always, &question.script) {
+            (false, _) => Held::Once,
+            (true, Some(_)) => Held::Script,
+            (true, None) if runs_script(&command) => Held::Unchecked,
+            (true, None) => Held::Task,
+        };
+        let (text, decision) = if params.approve {
+            (
+                notice::approval(&command, by, held, note.as_deref()),
+                Decision::Approved {
+                    for_task: held == Held::Task,
+                },
+            )
+        } else {
+            (
                 notice::decision(&command, by, false, note.as_deref()),
                 Decision::Refused,
-            ),
-            (true, for_task) => (
-                notice::approval(&command, by, for_task, note.as_deref()),
-                Decision::Approved { for_task },
-            ),
+            )
         };
         let words = match &note {
             Some(note) => format!("{command}\n{note}"),
@@ -112,6 +124,18 @@ impl Crew {
         let sent = self
             .answer_command(&params.task, by, question.id, &text, decision, words)
             .await?;
+        if params.approve {
+            self.remember_approval(
+                &goal,
+                &params.task,
+                &command,
+                question.script.as_ref(),
+                by,
+                held,
+            )
+            .await;
+        }
+        let script = question.script.as_ref().map(|script| &script.sha256);
         let kept = Kept {
             goal,
             task: params.task,
@@ -121,24 +145,31 @@ impl Crew {
         };
         self.keep_decision(
             kept,
-            json!({"command": command, "note": note, "always": params.always}),
+            json!({"command": command, "note": note, "always": params.always, "script": script}),
         )
         .await;
         Ok(sent.task)
     }
 
-    /// A command approved until the task closes was asked again: approved at once, by whoever
-    /// approved it, as its history and the record of decisions say.
+    /// A command approved until the task closes, or a script approved in the goal as it is, was
+    /// asked again: approved at once, by whoever approved it, as its history and the record of
+    /// decisions say.
     pub(in crate::crew) async fn approved_again(
         &self,
         id: &str,
         command: &str,
         by: CrewSpeaker,
+        held: Held,
     ) -> Result<String, ApiError> {
         let goal = self
             .edit(id, |task| task.goal.clone())
             .ok_or_else(|| task_not_found(id))?;
-        let words = format!("{command}\n(approved before, for the rest of the task)");
+        let why = if held == Held::Script {
+            "approved before in this goal, its script the same"
+        } else {
+            "approved before, for the rest of the task"
+        };
+        let words = format!("{command}\n({why})");
         self.note(id, CrewEventKind::Approved, Some(by), Some(words))
             .await;
         let kept = Kept {
@@ -154,10 +185,10 @@ impl Crew {
         };
         self.keep_decision(kept, json!({"command": command, "again": true}))
             .await;
-        Ok(notice::approved_again(command, by))
+        Ok(notice::approved_again(command, by, held))
     }
 
-    async fn keep_decision(&self, kept: Kept, body: serde_json::Value) {
+    pub(in crate::crew) async fn keep_decision(&self, kept: Kept, body: serde_json::Value) {
         let record = CrewAskRecord {
             id: crate::team::live::token("k"),
             goal: kept.goal,
@@ -188,10 +219,10 @@ impl Crew {
 }
 
 /// What the record of decisions keeps of one.
-struct Kept {
-    goal: String,
-    task: String,
-    asked_at: Timestamp,
-    by: &'static str,
-    is_approved: bool,
+pub(in crate::crew) struct Kept {
+    pub(in crate::crew) goal: String,
+    pub(in crate::crew) task: String,
+    pub(in crate::crew) asked_at: Timestamp,
+    pub(in crate::crew) by: &'static str,
+    pub(in crate::crew) is_approved: bool,
 }

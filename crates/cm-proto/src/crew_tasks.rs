@@ -7,10 +7,11 @@ use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
 use crate::chat::ChatRef;
-use crate::crew::is_short;
+use crate::crew::{CrewProblem, is_short};
 use crate::crew_handin::CrewHandIn;
 use crate::crew_overview::{CrewToolCall, CrewVariant};
 use crate::crew_report::{CrewReportCard, CrewReview, CrewStanding};
+use crate::crew_rules::CrewScript;
 use crate::crew_waits::{CrewCondition, CrewWatch};
 use crate::team_live::{TeamDeliveryState, TeamInput};
 use crate::teams::{TeamActor, TeamMemberRef};
@@ -206,6 +207,11 @@ pub struct CrewTask {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     #[cfg_attr(feature = "ts", ts(as = "Option<bool>", optional))]
     pub is_restricted: bool,
+    /// Since when Claude Code's terminal holds its conversation (a menu of its own, or what only
+    /// the person answers there): messages to it wait until that frees up.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub held_since: Option<Timestamp>,
 }
 
 #[expect(
@@ -291,6 +297,10 @@ pub struct CrewWait {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub until: Option<Timestamp>,
+    /// `resting`: what keeps its worker from working, when that is no usage limit.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub problem: Option<CrewProblem>,
     /// `memory`: what is short.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
@@ -335,6 +345,7 @@ impl CrewWait {
             tasks: Vec::new(),
             capacity: None,
             until: None,
+            problem: None,
             short: None,
             wider: None,
             position: None,
@@ -433,6 +444,25 @@ pub struct CrewQuestion {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub passed_on: Option<CrewPassedOn>,
+    /// `kind` `permission`, `plan` or `terminal`: the latest reminder the person had of it while
+    /// it went unanswered.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub reminded: Option<CrewQuestionReminder>,
+    /// `kind` `command` that runs a script of the project: as it was read when asked
+    /// (`crew.commandScript` has its text).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub script: Option<CrewScript>,
+}
+
+/// A reminder of a question only the person answers, after it waited `minutes`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct CrewQuestionReminder {
+    pub minutes: u32,
+    pub at: Timestamp,
 }
 
 /// A command put to 駕駛員 that the person decides too: 駕駛員 passed it on with its advice, or
@@ -512,6 +542,8 @@ pub enum CrewStopCause {
     DiskFull,
     Network,
     SignedOut,
+    /// Its account's Linux has as many files open in shared folders at once as it may.
+    OpenFiles,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -789,7 +821,7 @@ pub enum CrewEventKind {
     Waits,
     /// The condition was met, or its deadline passed.
     Woke,
-    /// A review's comments went back to it.
+    /// A review's comments, or why its hand-in was rejected, went back to it.
     SentBack,
 }
 

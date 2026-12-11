@@ -12,4 +12,9 @@ images?: Array<string>, folder?: string,
 /**
  * The lead card to run it; absent: the first that can.
  */
-lead?: string, };
+lead?: string, 
+/**
+ * The local branch its branch starts from and lands in; absent: the folder's branch when
+ * its first task starts.
+ */
+base?: string, };

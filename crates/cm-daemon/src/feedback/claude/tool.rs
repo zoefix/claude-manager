@@ -78,7 +78,7 @@ impl builtin_rpc::Tools for Session {
         definitions()
     }
 
-    async fn call(&self, name: String, arguments: Value) -> Value {
+    async fn call(&self, name: String, arguments: Value, _: builtin_rpc::Progress) -> Value {
         if name != TOOL {
             return builtin_rpc::answer(Err(format!(
                 "there is no tool named {}; the only tool is {TOOL}",

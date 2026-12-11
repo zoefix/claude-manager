@@ -2,7 +2,8 @@
 
 use cm_proto::chat::ClaudeEngine;
 use cm_proto::{
-    CrewHandbook, CrewMember, CrewProject, DEFAULT_CREW_OPEN_GOALS, TeamMemberRef, TeamRoleAvatar,
+    CrewHandbook, CrewMember, CrewProject, DEFAULT_CREW_NEWS_MINUTES, DEFAULT_CREW_OPEN_GOALS,
+    DEFAULT_CREW_WATCHES, TeamMemberRef, TeamRoleAvatar,
 };
 use cm_store::{CrewHandbookRecord, CrewMemberRecord, CrewProjectRecord, TeamWorkerRecord};
 
@@ -29,6 +30,8 @@ pub(in crate::crew) fn project(record: CrewProjectRecord, handbook: CrewHandbook
         dashboard_command: None,
         leads_open_goals: true,
         max_open_goals: DEFAULT_CREW_OPEN_GOALS,
+        news_minutes: DEFAULT_CREW_NEWS_MINUTES,
+        max_watches: DEFAULT_CREW_WATCHES,
         created_at: record.created_at,
         updated_at: record.updated_at,
     };

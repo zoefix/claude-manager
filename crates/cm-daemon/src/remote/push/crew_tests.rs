@@ -111,6 +111,41 @@ fn a_command_passed_on_to_the_person_after_the_daemon_started_is_news() {
     assert_eq!(policy.due(now + NOW), [self::task()]);
 }
 
+/// X8DD9AT2: what Claude Code's terminal holds goes out again with each reminder of it, once
+/// each, and not again after a restart.
+#[test]
+fn each_reminder_of_a_question_the_terminal_holds_is_told_once() {
+    let reminded = |minutes: u32, at: &str| {
+        let mut task = asks("q1");
+        if let Some(asked) = &mut task.question {
+            asked.reminded = Some(cm_proto::CrewQuestionReminder {
+                minutes,
+                at: at.parse().unwrap(),
+            });
+        }
+        task
+    };
+    let (mut policy, now) = (policy(), Instant::now());
+    policy.task(&asks("q1"), now);
+    assert_eq!(policy.due(now + NOW), [task()]);
+    let ten = reminded(10, "2026-11-01T00:10:00Z");
+    policy.task(&ten, now + NOW);
+    assert_eq!(policy.due(now + NOW * 2), [task()]);
+    policy.task(&ten, now + NOW * 2);
+    assert_eq!(policy.due(now + NOW * 20), [], "told already");
+    policy.task(&reminded(60, "2026-11-01T01:00:00Z"), now + NOW * 20);
+    assert_eq!(policy.due(now + NOW * 21), [task()]);
+
+    let mut again = CrewPolicy {
+        started: "2026-11-01T02:00:00Z".parse().unwrap(),
+        ..CrewPolicy::default()
+    };
+    let old = reminded(60, "2026-11-01T01:00:00Z");
+    again.seed(std::slice::from_ref(&old), &[]);
+    again.task(&old, now);
+    assert_eq!(again.due(now + NOW * 2), []);
+}
+
 fn waiting(reason: &str) -> CrewGoal {
     let mut goal = sample::goal_json(GOAL);
     goal["waiting"] = serde_json::json!({ "reason": reason });

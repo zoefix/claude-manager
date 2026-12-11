@@ -5,9 +5,12 @@
 
 mod support;
 
-use cm_chat::conversation::{CommandOutcome, CommandRefused, Observation, TerminalDialog};
+use cm_chat::conversation::{
+    CommandOutcome, CommandRefused, Interest, Observation, ScreenFact, TerminalDialog,
+};
 use cm_chat_proto::{
     AttentionReason, CannotSend, ChatCommandResult, ChatNeed, ConversationState, PermissionModeId,
+    TerminalOption, TerminalPrompt,
 };
 use pretty_assertions::assert_eq;
 use serde_json::{Value, json};
@@ -23,6 +26,7 @@ fn menu() -> Option<ChatNeed> {
     Some(ChatNeed::Terminal {
         reason: AttentionReason::Menu,
         is_expired: false,
+        prompt: None,
     })
 }
 
@@ -130,6 +134,45 @@ fn a_fill_turned_away_by_what_the_conversation_knows_is_no_menu() {
     filled(&mut switching, Some("dialog"));
     assert_eq!(queue_texts(&switching).len(), 1);
     assert_eq!(switching.conversation.menu_since(), None, "model switch");
+}
+
+fn reads_menu(harness: &Harness) -> bool {
+    let interest: Interest = harness.conversation.screen_interest();
+    interest.contains(ScreenFact::Menu)
+}
+
+/// X8DD9AT2: what the menu shows goes with the need, for those away from the terminal.
+#[test]
+fn the_menu_read_off_the_screen_goes_with_the_need_until_it_closes() {
+    let mut harness = Harness::started();
+    assert!(!reads_menu(&harness));
+    harness.send("k1", "check the login").ok();
+    filled(&mut harness, Some("dialog"));
+    assert!(reads_menu(&harness));
+    let prompt = TerminalPrompt {
+        title: "Select model".to_owned(),
+        options: vec![TerminalOption {
+            number: 1,
+            text: "Default (recommended)".to_owned(),
+            is_selected: true,
+        }],
+    };
+    harness.screen(Observation::Menu(Some(prompt.clone())));
+    let shown = Some(ChatNeed::Terminal {
+        reason: AttentionReason::Menu,
+        is_expired: false,
+        prompt: Some(prompt),
+    });
+    assert_eq!(need(&harness), shown);
+    // Turned away again, it is the same menu.
+    harness.send("k2", "and the logout").ok();
+    filled(&mut harness, Some("dialog"));
+    assert_eq!(need(&harness), shown);
+    harness.screen(Observation::Menu(None));
+    assert_eq!(need(&harness), menu());
+    harness.screen(Observation::Mode(Some(PermissionModeId::Default)));
+    assert_eq!(need(&harness), None);
+    assert!(!reads_menu(&harness));
 }
 
 #[test]

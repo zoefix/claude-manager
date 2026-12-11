@@ -235,6 +235,7 @@ impl Opening<'_> {
                 },
                 given = self.input.recv() => match given {
                     Some(Input::Message { message, .. }) => self.waiting.push_back(message),
+                    Some(Input::CloseMenu(_)) => {}
                     Some(Input::PauseSoon { .. }) => return Err(Failure::End(End::Paused)),
                     Some(Input::Stop) | None => return Err(Failure::End(End::Stopped)),
                 },

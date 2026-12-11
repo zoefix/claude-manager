@@ -148,7 +148,8 @@
         "context_full": "会話が長くなりすぎて続けられません",
         "disk_full": "ディスクの空きがありません",
         "network": "ネットワークに接続できません",
-        "signed_out": "サインアウトされました"
+        "signed_out": "サインアウトされました",
+        "open_files": "開いているファイルが多すぎます"
       }
     },
     "question": {
@@ -224,7 +225,8 @@
         "org_settings": "組織の設定",
         "lead_menu": "パイロットのメニュー",
         "new_goal": "新しいゴール",
-        "chat_card": "パイロットが待っています"
+        "chat_card": "パイロットが待っています",
+        "rule": "自動承認ルール"
       },
       "notCommand": "コマンドの実行を求めていないため、承認は不要です",
       "said": {
@@ -237,7 +239,8 @@
         "archived": "アーカイブしました",
         "unarchived": "アーカイブを取り消しました",
         "landing": "マージしています",
-        "handedIn": "提出しました"
+        "handedIn": "提出しました",
+        "approvedAlwaysScript": "承認しました。このゴールではスクリプトが変わらないかぎり承認します"
       },
       "send": "送信",
       "recommended": "おすすめ",
@@ -312,6 +315,26 @@
     "leadAsks": {
       "label": "パイロットからの質問一覧",
       "title": "パイロットからの質問"
+    },
+    "approvals": {
+      "label": "判断するコマンド",
+      "count": "{count, plural, other {うち # 件のコマンドが承認待ち}}",
+      "approve": "選択を承認",
+      "deny": "選択を拒否",
+      "approveLabel": "{count, plural, other {選択した # 件のコマンドを承認}}",
+      "denyLabel": "{count, plural, other {選択した # 件のコマンドを拒否}}",
+      "confirmTitle": "{count, plural, other {# 件のコマンドを承認しますか？}}",
+      "confirmBody": "承認すると、下のとおりに実行されます。一件ずつ確認してください。",
+      "confirmAction": "{count, plural, other {# 件を承認}}",
+      "done": {
+        "approve": "{count, plural, other {# 件のコマンドを承認しました}}",
+        "deny": "{count, plural, other {# 件のコマンドを拒否しました}}"
+      },
+      "failed": {
+        "approve": "どれも承認できませんでした",
+        "deny": "どれも拒否できませんでした"
+      },
+      "pickAll": "{count, plural, other {# 件のコマンドをまとめて決める}}"
     }
   }
 }

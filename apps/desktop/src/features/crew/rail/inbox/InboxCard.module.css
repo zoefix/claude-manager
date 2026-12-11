@@ -35,6 +35,58 @@
   outline-offset: -1px;
 }
 
+/* A card whose task is picked among others, as a picked row is tinted. */
+.card[data-picked] {
+  background: color-mix(in srgb, var(--crew-live) 10%, transparent);
+}
+
+/* The box a head picks its task by while tasks are picked, opening as a row's does. */
+.pick {
+  display: flex;
+  flex: none;
+  width: 0;
+  /* Takes the head's gap back while closed. */
+  margin-right: -7px;
+  overflow: hidden;
+  opacity: 0;
+  transition:
+    width var(--duration-short) var(--ease-out),
+    margin-right var(--duration-short) var(--ease-out),
+    opacity var(--duration-short) var(--ease-out);
+}
+
+.head[data-picking] .pick {
+  width: 16px;
+  margin-right: 0;
+  overflow: visible;
+  opacity: 1;
+}
+
+.pickBox {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  border-radius: var(--radius-chip);
+  background: var(--color-field);
+  box-shadow: inset 0 0 0 1px var(--color-border-strong);
+  color: var(--color-accent-text);
+}
+
+.pickBox :global(.lucide) {
+  width: 12px;
+  height: 12px;
+  stroke-width: 3;
+  animation: var(--motion-pop-in);
+}
+
+.head[data-picked] .pickBox {
+  background: var(--color-accent);
+  box-shadow: none;
+}
+
 .face {
   display: inline-flex;
   flex: none;
@@ -277,10 +329,73 @@
   height: 12px;
 }
 
+/* The script a command runs: whether this goal approved it as it is, and where it is. */
+.script {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+  padding: 3px 3px 3px 9px;
+  border-radius: 8px;
+  background: var(--crew-card-2);
+  color: var(--crew-text-2);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.script[data-change="new"] {
+  background: var(--crew-live-tint);
+  color: var(--crew-live-ink);
+}
+
+.script[data-change="changed"] {
+  background: var(--crew-rest-tint);
+  color: var(--crew-rest-ink);
+}
+
+.script > :global(.lucide) {
+  flex: none;
+  width: 13px;
+  height: 13px;
+}
+
+.scriptWords {
+  display: flex;
+  flex: 1;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+}
+
+.scriptChange {
+  flex: none;
+  font-weight: 600;
+}
+
+.scriptPath {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--crew-text-2);
+  font: 11.5px / 18px var(--font-mono);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.script .quiet {
+  height: 24px;
+  color: inherit;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .head,
-  .quiet {
+  .quiet,
+  .pick {
     transition: none;
+  }
+
+  .pickBox :global(.lucide) {
+    animation: none;
   }
 }
 

@@ -430,6 +430,17 @@ fn a_stop_names_its_cause_when_the_app_has_one_sentence_for_it() {
         ),
         (Reason::Exited, "it ended (exit code 1)", None),
         (Reason::ByYou, "no space left on device", None),
+        // 2147D2GJ.
+        (
+            Reason::CannotStart,
+            "git worktree list failed: fatal: failed to read .git/worktrees/cm-task-t1/commondir: Too many open files",
+            Some(Cause::OpenFiles),
+        ),
+        (
+            Reason::Exited,
+            "Error: EMFILE: too many open files, watch",
+            Some(Cause::OpenFiles),
+        ),
     ] {
         assert_eq!(cause_of(reason, detail), cause, "{detail}");
     }

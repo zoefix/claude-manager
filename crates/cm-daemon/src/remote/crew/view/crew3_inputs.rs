@@ -73,6 +73,7 @@ pub(super) fn project() -> Value {
     let mut project = serde_json::to_value(sample::project()).expect("JSON");
     project["leadsOpenGoals"] = json!(false);
     project["maxOpenGoals"] = json!(5);
+    project["maxWatches"] = json!(64);
     project["memberReadFolders"] = json!([home("Shared/docs"), home("Shared/specs")]);
     project["dashboardCommand"] = json!("./scripts/dash.sh");
     project["machineCommand"] = json!("./scripts/machines.sh");

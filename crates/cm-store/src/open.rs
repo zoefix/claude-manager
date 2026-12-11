@@ -83,6 +83,7 @@ const MIGRATIONS: &[M<'static>] = &[
     M::up(include_str!("../migrations/0068_crew_new_goal_asks.sql")),
     M::up(include_str!("../migrations/0069_remote_terminal.sql")),
     M::up(include_str!("../migrations/0070_crew_pilot_names.sql")),
+    M::up(include_str!("../migrations/0071_crew_approval_rules.sql")),
 ];
 
 const BUSY_TIMEOUT: Duration = Duration::from_millis(2000);
@@ -198,6 +199,10 @@ mod remote_terminal_migration_tests;
 #[cfg(test)]
 #[path = "pilot_names_migration_tests.rs"]
 mod pilot_names_migration_tests;
+
+#[cfg(test)]
+#[path = "approval_rules_migration_tests.rs"]
+mod approval_rules_migration_tests;
 
 impl Store {
     /// Opens (creating if needed) and upgrades the database at `path`. An existing database is
@@ -381,6 +386,7 @@ mod tests {
         M::up(include_str!("../migrations/0068_crew_new_goal_asks.sql")),
         M::up(include_str!("../migrations/0069_remote_terminal.sql")),
         M::up(include_str!("../migrations/0070_crew_pilot_names.sql")),
+        M::up(include_str!("../migrations/0071_crew_approval_rules.sql")),
         M::up("CREATE TABLE example (id INTEGER PRIMARY KEY) STRICT;"),
     ];
 

@@ -188,7 +188,7 @@ impl Store {
     }
 }
 
-fn ask_from_row(row: &Row<'_>) -> rusqlite::Result<CrewAskRecord> {
+pub(crate) fn ask_from_row(row: &Row<'_>) -> rusqlite::Result<CrewAskRecord> {
     Ok(CrewAskRecord {
         id: row.get("id")?,
         goal: row.get("goal_id")?,

@@ -75,6 +75,8 @@ impl View {
             last_output_at: _,
             build_queue: _,
             is_restricted: _,
+            // Its question says so.
+            held_since: _,
         } = task;
         phone::CrewTask {
             id: id.clone(),

@@ -171,6 +171,7 @@ Claude Code 對 `--mcp-config` 的處理（2.1.303 的程式碼與 2.1.300 實�
 - 不在目錄裡：不出現在 `mcp.list`，`mcp.add` 不接受 `crew` 這個名稱；主機上同名（`crew`、`task`）的伺服器在這些工作階段裡被取代。
 - **每個請求都檢查**：hub 要求它們時，token 必須仍有效、連線的帳號（hub 所屬的，Linux 無法冒充）必須就是那次執行的帳號；執行結束 token 即失效，任務的回答是 `this task is over, so its tools are closed`。通過後不啟動任何程式，`cm-mcp attach` 的連線由 daemon 以換行分隔的 JSON-RPC 回答（`mcp/builtin_rpc.rs`）。
 - 這台電腦上的 agent 以 `cm team-task <任務> <token>`（`team.taskTools` 串流）連同一個 `task`。
+- **進度**（`mcp/builtin_progress.rs`，daemon 自己回答的伺服器共用：`crew`、`task`、`ssh`、`cm-feedback`、`cm-pages`）：`tools/call` 帶了 `params._meta.progressToken`（字串或數字）時，工具可以回報進度（`merge` 每合完一個任務說一次）；呼叫超過 60 秒沒送任何東西時，daemon 自己送一則 `notifications/progress` 表示還活著，最多送 2 小時（跑更久的比較可能是卡住，交給客戶端自己的時限）。進度一律用請求的 token，`progress` 每則加一；回覆送出後、或呼叫被取消後不再送。被取消的呼叫不回覆（照 MCP 規範）；工具可以得知自己的回覆有沒有送出去（`merge` 靠這個補發消息）。Claude Code 等一個沒動靜的工具 30 分鐘就放棄；它的呼叫帶不帶 token 沒有實際查證，debug 記錄每次呼叫記下 `has_progress_token`（JAG18CWA）。
 - 記錄裡的 id 一律遮掉 token（`mcp/hub.rs` 的 `shown`）。
 
 ## 內建的 `ssh`（SSH 伺服器）

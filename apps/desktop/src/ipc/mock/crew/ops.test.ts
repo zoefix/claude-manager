@@ -91,6 +91,22 @@ describe('every newer state', () => {
     expect(left.items.map((item) => item.path)).not.toContain(unknown);
   });
 
+  it('clears the closed tasks’ worktrees that may go, and says why the rest stay', async () => {
+    const { client } = connect({ showcase: true });
+    await client.call('crew.handIn', { task: 'th0001', step: 'mark_merged' });
+    const { items } = await client.call('crew.worktrees', { project });
+    const merged = items.filter((item) => item.state === 'merged').map((item) => item.path);
+    expect(merged.length).toBeGreaterThan(0);
+    const kept = items.filter((item) => item.state === 'kept').map((item) => item.path);
+    const cleared = await client.call('crew.clearClosedWorktrees', { project });
+    expect(cleared.removed).toBe(merged.length);
+    expect(cleared.kept.map((each) => [each.path, each.why])).toEqual(
+      kept.map((path) => [path, 'kept']),
+    );
+    const left = cleared.worktrees.items.map((item) => item.path);
+    for (const path of merged) expect(left).not.toContain(path);
+  });
+
   it('sends a review back and takes an answer once', async () => {
     const { client } = connect({ showcase: true });
     const author = await client.call('crew.sendBack', { task: 'th0012' });
@@ -163,6 +179,34 @@ describe('a project’s settings', () => {
     await expect(
       client.call('crew.updateProject', { project, maxOpenGoals: 0 }),
     ).rejects.toMatchObject({ apiError: { params: range } });
+  });
+
+  /** 09JFB2J1, SRPTGR5E. */
+  it('keeps how often pilots hear news, from 0 to an hour', async () => {
+    const { client } = connect();
+    const atOnce = await client.call('crew.updateProject', { project, newsMinutes: 0 });
+    expect(atOnce.newsMinutes).toBe(0);
+    const hourly = await client.call('crew.updateProject', { project, newsMinutes: 60 });
+    expect(hourly.newsMinutes).toBe(60);
+    const range = { field: 'newsMinutes', reason: 'range', limit: '60' };
+    await expect(
+      client.call('crew.updateProject', { project, newsMinutes: 61 }),
+    ).rejects.toMatchObject({ apiError: { code: 'invalid_request', params: range } });
+  });
+
+  // 09JFB2J1: how many watches a goal's pilot keeps at once is the person's to set.
+  it('keeps how many watches a pilot may keep within bounds', async () => {
+    const { client } = connect();
+    for (const maxWatches of [8, 128]) {
+      const changed = await client.call('crew.updateProject', { project, maxWatches });
+      expect(changed.maxWatches).toBe(maxWatches);
+    }
+    const range = { field: 'maxWatches', reason: 'range', limit: '128' };
+    for (const maxWatches of [7, 129]) {
+      await expect(
+        client.call('crew.updateProject', { project, maxWatches }),
+      ).rejects.toMatchObject({ apiError: { code: 'invalid_request', params: range } });
+    }
   });
 });
 

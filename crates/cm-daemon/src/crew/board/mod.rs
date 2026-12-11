@@ -95,6 +95,8 @@ pub(super) struct Live {
     /// Its program asked in its own way and holds its question open, until the answer, which
     /// goes in bare, was read.
     pub(super) is_held_open: bool,
+    /// What holds its conversation in Claude Code's terminal, as its run said last.
+    pub(in crate::crew) held: Option<crate::crew::engine::TerminalHold>,
     /// That answer's message, and its words for a program that asks nothing any more.
     pub(super) held_answer: Option<(String, String)>,
     /// What it last said, for 駕駛員.

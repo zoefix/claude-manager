@@ -99,8 +99,9 @@ pub(crate) trait CrewForLead: Send + Sync {
     fn take_conversion_note(&self, goal: &str) -> Option<String>;
     /// News waiting for the goal, oldest first, as one text; the same until `told`.
     fn news(&self, goal: &str) -> Option<LeadNews>;
-    /// The part of `news` that reaches a lead during its turn.
-    fn urgent_news(&self, goal: &str) -> Option<LeadNews> {
+    /// The part of `news` that goes in now, in the middle of a turn (`is_turn_on`) or between
+    /// turns: what can wait comes at the project's pace (`crew::news`).
+    fn news_now(&self, goal: &str, _is_turn_on: bool) -> Option<LeadNews> {
         self.news(goal)
     }
     /// The goal's lead is in a turn or not, with a card waiting in it since `card_since`.

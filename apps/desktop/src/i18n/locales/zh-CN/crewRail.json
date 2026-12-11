@@ -148,7 +148,8 @@
         "context_full": "对话太长，接不下去",
         "disk_full": "磁盘空间满了",
         "network": "网络连不上",
-        "signed_out": "账号已登出"
+        "signed_out": "账号已登出",
+        "open_files": "打开的文件太多"
       }
     },
     "question": {
@@ -224,7 +225,8 @@
         "org_settings": "组织设置",
         "lead_menu": "驾驶员的菜单",
         "new_goal": "新目标",
-        "chat_card": "驾驶员在等你"
+        "chat_card": "驾驶员在等你",
+        "rule": "免问规则"
       },
       "notCommand": "它没有要运行命令，不用批准",
       "said": {
@@ -237,7 +239,8 @@
         "archived": "已归档",
         "unarchived": "已取消归档",
         "landing": "正在合并",
-        "handedIn": "已交件"
+        "handedIn": "已交件",
+        "approvedAlwaysScript": "已批准，这个目标里脚本内容不变就不再问"
       },
       "send": "发送",
       "recommended": "推荐",
@@ -312,6 +315,26 @@
     "leadAsks": {
       "label": "驾驶员的问题",
       "title": "驾驶员想问你"
+    },
+    "approvals": {
+      "label": "要决定的命令",
+      "count": "{count, plural, other {其中 # 个命令等你批准}}",
+      "approve": "批准所选",
+      "deny": "拒绝所选",
+      "approveLabel": "{count, plural, other {批准所选的 # 个命令}}",
+      "denyLabel": "{count, plural, other {拒绝所选的 # 个命令}}",
+      "confirmTitle": "{count, plural, other {批准这 # 个命令？}}",
+      "confirmBody": "批准后会照下面的样子运行，请逐条看清楚。",
+      "confirmAction": "{count, plural, other {批准 # 个}}",
+      "done": {
+        "approve": "{count, plural, other {批准了 # 个命令}}",
+        "deny": "{count, plural, other {拒绝了 # 个命令}}"
+      },
+      "failed": {
+        "approve": "一个都没有批准成功",
+        "deny": "一个都没有拒绝成功"
+      },
+      "pickAll": "{count, plural, other {一起决定 # 个命令}}"
     }
   }
 }

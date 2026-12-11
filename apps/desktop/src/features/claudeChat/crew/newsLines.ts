@@ -18,12 +18,20 @@ export type NewsLabel =
   | 'watched'
   | 'seen'
   | 'note'
+  | 'sentTo'
+  | 'notSent'
   | 'step'
   | 'files'
   | 'reason'
   | 'answer'
   | 'summary'
-  | 'disks';
+  | 'disks'
+  | 'scriptNew'
+  | 'scriptSame'
+  | 'scriptChanged'
+  | 'scriptLines'
+  | 'changes'
+  | 'rule';
 
 /** Words that came with a piece of news: a member's, a program's, the person's. */
 export interface NewsPart {
@@ -33,6 +41,8 @@ export interface NewsPart {
 }
 
 export type NewsDone = 'done' | 'unverified' | 'waiting_external' | 'needs_decision' | 'failed';
+/** Why a rejected hand-in did not go back to its member. */
+export type NewsKept = 'rounds' | 'gone' | 'unavailable' | 'failed';
 export type NewsStop =
   | 'quiet'
   | 'exited'
@@ -55,7 +65,7 @@ export interface NewsRest {
 }
 
 export type NewsSaid =
-  | { kind: 'question' | 'approval'; member: string; title: string }
+  | { kind: 'question' | 'approval' | 'approvalSame'; member: string; title: string }
   | {
       kind: 'done';
       how: NewsDone;
@@ -70,7 +80,7 @@ export type NewsSaid =
   | { kind: 'stuckGone'; title: string; member: string }
   | { kind: 'stuckDiscarded'; title: string; count: number }
   | ({ kind: 'resting'; until: string } & NewsRest)
-  | ({ kind: 'restingUnknown' | 'unavailable' } & NewsRest)
+  | ({ kind: 'restingUnknown' | 'unavailable' | 'memberBack' } & NewsRest)
   | { kind: 'lineupApplied'; cards: string }
   | {
       kind:
@@ -87,9 +97,19 @@ export type NewsSaid =
         | 'disksLow';
     }
   | { kind: 'movedIn'; title: string; count: number }
+  | { kind: 'watchAgain' | 'watchEnded'; count: number }
   | { kind: 'jobExited'; code: number }
   | { kind: 'handInMerged'; title: string; commit?: string }
   | { kind: 'handInRejected' | 'handInWithdrawn' | 'handInWaits' | 'review'; title: string }
+  | { kind: 'handInReturned'; title: string; member: string; round: number; of: number }
+  | {
+      kind: 'handInKept';
+      title: string;
+      member: string;
+      why: NewsKept;
+      /** How often it went back already, when that is why. */
+      times?: number;
+    }
   | { kind: 'silent'; member: string; title: string; minutes: number }
   | {
       kind: 'quota';
@@ -114,7 +134,14 @@ export type NewsSaid =
     }
   | { kind: 'variantsMerged' | 'variantsSettled'; title: string; count: number }
   | { kind: 'outsideScope'; member: string; title: string }
-  | { kind: 'chatsBusy'; count: number };
+  | { kind: 'chatsBusy'; count: number }
+  /** A merge of the pilot's: `merged` of the `count` tasks told went in; the others came in its
+   * answer first when `isRest`, else its answer was lost. */
+  | { kind: 'merges'; merged: number; count: number; isRest: boolean }
+  /** The person decided on a rule of 駕駛員's; the rule, as its tool writes it, comes first. */
+  | { kind: 'ruleDecided'; rule: string; decision: RuleDecision };
+
+export type RuleDecision = 'confirmed' | 'declined' | 'revoked';
 
 export interface NewsEntry {
   /** What it says; null where the daemon's words are not known here. */
@@ -140,6 +167,7 @@ const ID = 't[a-z0-9]{4,5}';
 const TITLE = `“(.*)” \\(${ID}\\)`;
 /** A task's own id, which only tools name it by. */
 const TASK_ID = new RegExp(` \\(${ID}\\)`, 'g');
+const RULE_ID = 'r[0-9a-f]+';
 
 const DONE: Record<string, NewsDone> = {
   'reports done': 'done',
@@ -147,6 +175,12 @@ const DONE: Record<string, NewsDone> = {
   'reports that it waits for something outside it': 'waiting_external',
   'reports that something must be decided first': 'needs_decision',
   'reports that it could not do': 'failed',
+};
+
+const KEPT: Record<string, NewsKept> = {
+  'its card is not in the project any more': 'gone',
+  'its account cannot work now': 'unavailable',
+  'the message could not reach it': 'failed',
 };
 
 const STOPS: Record<string, NewsStop> = {
@@ -171,6 +205,11 @@ const LABELS: Record<string, NewsLabel> = {
   'Its last step:': 'step',
   "Their answer, the person's own words:": 'answer',
   'Its summary, as the person reads it first:': 'summary',
+  'Its script, not approved before in this goal:': 'scriptNew',
+  'Its script, the same as when it was approved in this goal:': 'scriptSame',
+  'Its script, changed since it was approved in this goal:': 'scriptChanged',
+  'Its first lines:': 'scriptLines',
+  'What changed since then:': 'changes',
 };
 
 /** Where a done task's report says what, inside its members' words. */
@@ -210,6 +249,13 @@ function resting(named: string): Omit<NewsRest, 'count'> {
   };
 }
 
+const merges = (match: RegExpExecArray, isRest: boolean): NewsSaid => ({
+  kind: 'merges',
+  merged: Number(match[1]),
+  count: Number(match[2]),
+  isRest,
+});
+
 /** How many tasks a list of ids names: `t00001, t00002 and 3 more`. */
 export function namedCount(list: string): number {
   const more = / and (\d+) more$/.exec(list);
@@ -221,6 +267,10 @@ const READERS: readonly Reader[] = [
   [
     new RegExp(`^(.+?) asks to run a command for ${TITLE}\\. Read it whole:$`),
     (match) => ({ kind: 'approval', member: at(match, 1), title: at(match, 2) }),
+  ],
+  [
+    new RegExp(`^(.+?) asks to run the same command for ${TITLE}\\.$`),
+    (match) => ({ kind: 'approvalSame', member: at(match, 1), title: at(match, 2) }),
   ],
   [
     new RegExp(`^(.+?) asks about ${TITLE}:$`),
@@ -265,6 +315,10 @@ const READERS: readonly Reader[] = [
     (match) => ({ kind: 'unavailable', ...resting(at(match, 1)), count: 0 }),
   ],
   [
+    /^(.+) can work again\.$/,
+    (match) => ({ kind: 'memberBack', ...resting(at(match, 1)), count: 0 }),
+  ],
+  [
     /^The person applied your lineup\. The cards it set: (.*)\. Call members for the project's members now\.$/,
     (match) => ({ kind: 'lineupApplied', cards: at(match, 1) }),
   ],
@@ -303,6 +357,14 @@ const READERS: readonly Reader[] = [
     },
   ],
   [
+    /^What you watch \(.+\) happened, (\d+) times? so far; it goes on\.$/,
+    (match) => ({ kind: 'watchAgain', count: Number(at(match, 1)) }),
+  ],
+  [
+    /^What you watch \(.+\) ended as its time ran out; it happened (\d+) times?\.$/,
+    (match) => ({ kind: 'watchEnded', count: Number(at(match, 1)) }),
+  ],
+  [
     new RegExp(`^The project's queue merged ${TITLE}(?: as (.+))?\\.$`),
     (match) => ({
       kind: 'handInMerged',
@@ -313,6 +375,29 @@ const READERS: readonly Reader[] = [
   [
     new RegExp(`^The project's queue rejected ${TITLE}\\.$`),
     (match) => ({ kind: 'handInRejected', title: at(match, 1) }),
+  ],
+  [
+    new RegExp(
+      `^The project's queue rejected ${TITLE}, so it went back to (.+) by itself \\((\\d+) of (\\d+)\\)\\.$`,
+    ),
+    (match) => ({
+      kind: 'handInReturned',
+      title: at(match, 1),
+      member: at(match, 2),
+      round: Number(match[3]),
+      of: Number(match[4]),
+    }),
+  ],
+  [
+    new RegExp(
+      `^The project's queue rejected ${TITLE}, and it did not go back to (.+?): (it already went back (\\d+) times|.+)\\.$`,
+    ),
+    (match) => {
+      const base = { kind: 'handInKept', title: at(match, 1), member: at(match, 2) } as const;
+      if (match[4] !== undefined) return { ...base, why: 'rounds', times: Number(match[4]) };
+      const why = KEPT[at(match, 3)];
+      return why ? { ...base, why } : null;
+    },
   ],
   [
     new RegExp(`^The person withdrew ${TITLE} from the project's queue\\.$`),
@@ -384,6 +469,30 @@ const READERS: readonly Reader[] = [
     exact('Nearly full, under 20 GB and a tenth free; nothing waits for it:'),
     () => ({ kind: 'disksLow' }),
   ],
+  [
+    /^Your merge went on after it answered and is done now; merged: (\d+) of the (\d+) tasks it was still merging\.$/,
+    (match) => merges(match, true),
+  ],
+  [
+    /^Your merge is done, but its answer did not reach you; merged: (\d+) of its (\d+) tasks\.$/,
+    (match) => merges(match, false),
+  ],
+  [
+    new RegExp(
+      `^The person confirmed your rule (${RULE_ID}); members of this goal now run what it covers without asking:$`,
+    ),
+    (match) => ({ kind: 'ruleDecided', rule: at(match, 1), decision: 'confirmed' }),
+  ],
+  [
+    new RegExp(`^The person declined your rule (${RULE_ID}):$`),
+    (match) => ({ kind: 'ruleDecided', rule: at(match, 1), decision: 'declined' }),
+  ],
+  [
+    new RegExp(
+      `^The person revoked your rule (${RULE_ID}); what it covered is asked about again:$`,
+    ),
+    (match) => ({ kind: 'ruleDecided', rule: at(match, 1), decision: 'revoked' }),
+  ],
 ];
 
 /** Of a review, what Claude Manager says of it stays as it came. */
@@ -409,11 +518,15 @@ function firstLabel(said: NewsSaid): NewsLabel | null {
     case 'handInWaits':
       return 'why';
     case 'handInRejected':
+    case 'handInReturned':
+    case 'handInKept':
       return 'reason';
     case 'outsideScope':
       return 'files';
     case 'disksLow':
       return 'disks';
+    case 'ruleDecided':
+      return 'rule';
     default:
       return null;
   }
@@ -437,6 +550,11 @@ function readLine(said: NewsSaid, line: string): boolean {
     if (tasks) said.count = namedCount(at(tasks, 1));
     return tasks !== null;
   }
+  if (said.kind === 'memberBack') {
+    const tasks = /^Its tasks here go on by themselves: (.+)\.$/.exec(line);
+    if (tasks) said.count = namedCount(at(tasks, 1));
+    return tasks !== null;
+  }
   if (said.kind === 'quota') {
     if (line === 'New tasks on it wait for the reset.') said.isHeld = true;
     return (
@@ -451,6 +569,15 @@ function readLine(said: NewsSaid, line: string): boolean {
     return true;
   }
   return false;
+}
+
+/** What a watch did with 駕駛員's words: the task's title, or why they were not sent. */
+function sentPart(said: NewsSaid, line: string): NewsPart | null {
+  if (said.kind !== 'watchMet' && said.kind !== 'watchAgain') return null;
+  const to = new RegExp(`^Your message went to ${TITLE}\\.$`).exec(line);
+  if (to) return { label: 'sentTo', text: at(to, 1) };
+  const not = new RegExp(`^Your message to ${ID} was not sent: (.+)\\.$`).exec(line);
+  return not ? { label: 'notSent', text: at(not, 1) } : null;
 }
 
 /** A done task's report as its parts: its conclusion, what it says for whom. */
@@ -504,8 +631,10 @@ function entryOf(pieces: readonly Piece[]): NewsEntry {
       isAnswer = label === 'answer';
     } else if (isAnswer && /^>( |$)/.test(piece.text)) {
       answer.push(piece.text.replace(/^> ?/, ''));
-    } else if (!readLine(said, piece.text)) {
-      parts.push({ label: null, text: piece.text });
+    } else {
+      const sent = sentPart(said, piece.text);
+      if (sent) parts.push(sent);
+      else if (!readLine(said, piece.text)) parts.push({ label: null, text: piece.text });
     }
   }
   if (answer.length > 0) parts.push({ label: 'answer', text: answer.join('\n') });

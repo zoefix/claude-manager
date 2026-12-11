@@ -48,6 +48,13 @@ impl Aside {
         })
     }
 
+    /// The file in it that says it is being deleted, as `git_aside::CLEAR_AWAY` makes it.
+    fn mark(&self) -> Option<PathBuf> {
+        let name = self.path.file_name()?.to_str()?;
+        let (_, random) = name.rsplit_once('.')?;
+        Some(self.path.join(format!("{GONE_PREFIX}{random}")))
+    }
+
     /// The name it takes when not everything goes back.
     pub(crate) fn kept(&self) -> PathBuf {
         let name = self
@@ -86,9 +93,18 @@ fn suffix() -> String {
     bytes.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
+/// What a folder set aside holds, as this computer sees it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Holds {
+    Nothing,
+    Files,
+    /// Marked as being deleted: never put back.
+    Deleting,
+}
+
 /// The folders set aside in `repository`, read on this computer (no git runs here); only
 /// `worktree`'s, when given.
-async fn asides_in(repository: &Path, worktree: Option<&Path>) -> Vec<Aside> {
+async fn asides_in(repository: &Path, worktree: Option<&Path>) -> Vec<(Aside, Holds)> {
     let folder = repository.join(WORKTREES);
     let wanted = worktree.map(Path::to_owned);
     tokio::task::spawn_blocking(move || {
@@ -105,10 +121,48 @@ async fn asides_in(repository: &Path, worktree: Option<&Path>) -> Vec<Aside> {
                     .is_none_or(|wanted| aside.worktree == *wanted)
             })
             .take(MAX_ASIDES)
+            .map(|aside| {
+                let holds = holds(&aside);
+                (aside, holds)
+            })
             .collect()
     })
     .await
     .unwrap_or_default()
+}
+
+/// Blocking.
+fn holds(aside: &Aside) -> Holds {
+    if aside
+        .mark()
+        .is_some_and(|mark| std::fs::symlink_metadata(mark).is_ok())
+    {
+        return Holds::Deleting;
+    }
+    // What cannot be read may hold anything.
+    let is_empty = std::fs::read_dir(&aside.path).is_ok_and(|mut entries| entries.next().is_none());
+    if is_empty {
+        Holds::Nothing
+    } else {
+        Holds::Files
+    }
+}
+
+/// Removes the folder at `path` (on this computer) if it is empty; whether it was. One that
+/// cannot be removed yet (a program on Windows has it open) holds nothing all the same.
+async fn remove_if_empty(path: &Path) -> bool {
+    let path = path.to_owned();
+    tokio::task::spawn_blocking(move || {
+        let is_folder = std::fs::symlink_metadata(&path).is_ok_and(|about| about.is_dir());
+        let is_empty =
+            is_folder && std::fs::read_dir(&path).is_ok_and(|mut entries| entries.next().is_none());
+        if is_empty && let Err(error) = std::fs::remove_dir(&path) {
+            tracing::info!(%error, "an emptied folder of a clean-up stays for now");
+        }
+        is_empty
+    })
+    .await
+    .unwrap_or(false)
 }
 
 /// The folders in `repository`'s worktrees named `<prefix><worktree>.<random>`, of `worktree` when
@@ -148,7 +202,8 @@ fn guest(path: &Path) -> Option<String> {
 
 impl Team {
     /// What an earlier clean-up set aside of `worktree` is back in it, or why it is not.
-    /// Nothing may read the worktree as its task's work before.
+    /// Nothing may read the worktree as its task's work before, and a worktree made again at
+    /// its place is never given the files of the one before (GQQ0YZN0).
     pub(crate) async fn restore_worktree(
         &self,
         git: &Git<'_>,
@@ -157,35 +212,48 @@ impl Team {
     ) -> Result<(), String> {
         let unread = |_| "the folder of its worktree could not be read on this computer".to_owned();
         let name = worktree.file_name().unwrap_or_default().to_string_lossy();
-        let asides = || named(repository, ASIDE_PREFIX, Some(worktree));
-        if !asides().await.map_err(unread)?.is_empty() {
+        let asides = named(repository, ASIDE_PREFIX, Some(worktree));
+        if !asides.await.map_err(unread)?.is_empty() {
             let _turn = self.worktrees.cleanup(repository).await;
-            self.recover_asides(git, repository, Some(worktree)).await;
-            if !asides().await.map_err(unread)?.is_empty() {
-                return Err(format!(
-                    "a clean-up of {name} was cut short, and its files could not be put back yet; try again in a moment"
-                ));
+            self.recover_asides(git, repository, Some(worktree)).await?;
+            let left = asides_in(repository, Some(worktree)).await;
+            if let Some((aside, _)) = left.iter().find(|(_, holds)| *holds == Holds::Files) {
+                return Err(
+                    if git.find_worktree(repository, worktree).await?.is_some() {
+                        format!(
+                            "a clean-up of {name} was cut short, and its files could not be put back yet; try again in a moment"
+                        )
+                    } else {
+                        format!(
+                            "a clean-up of {name} was cut short, and what it set aside in {WORKTREES}/{} could not be deleted: delete that folder, then try again",
+                            aside.path.file_name().unwrap_or_default().to_string_lossy()
+                        )
+                    },
+                );
             }
         }
         let kept = named(repository, KEPT_PREFIX, Some(worktree));
-        match kept.await.map_err(unread)?.first() {
-            None => Ok(()),
-            Some(kept) => Err(format!(
-                "a clean-up of {name} was cut short, and some of its files are in {WORKTREES}/{}: put them back and remove that folder, then try again",
-                kept.file_name().unwrap_or_default().to_string_lossy()
-            )),
+        for kept in kept.await.map_err(unread)? {
+            if !remove_if_empty(&kept).await {
+                return Err(format!(
+                    "a clean-up of {name} was cut short, and some of its files are in {WORKTREES}/{}: put them back and remove that folder, then try again",
+                    kept.file_name().unwrap_or_default().to_string_lossy()
+                ));
+            }
         }
+        Ok(())
     }
 
     /// With the repository's clean-up turn held: puts back the files of every folder set
     /// aside whose worktree git still lists (only `worktree`'s, when given), and deletes the
-    /// folders whose worktree it no longer lists.
+    /// folders whose worktree it no longer lists, those marked as being deleted, and empty ones.
+    /// An error is git's, when it could not say which worktrees it has.
     pub(in crate::team) async fn recover_asides(
         &self,
         git: &Git<'_>,
         repository: &Path,
         worktree: Option<&Path>,
-    ) {
+    ) -> Result<(), String> {
         if worktree.is_none() {
             // Deleting them was cut short.
             let gone = named(repository, GONE_PREFIX, None)
@@ -195,20 +263,28 @@ impl Team {
                 git.clear_away(repository, &place).await;
             }
         }
-        let asides = asides_in(repository, worktree).await;
-        if asides.is_empty() {
-            return;
-        }
-        let listed = match git.worktree_paths(repository).await {
-            Ok(listed) => listed,
-            Err(problem) => {
-                tracing::warn!(%problem, "could not ask git which worktrees files set aside belong to");
-                return;
-            }
-        };
-        for aside in asides {
+        let mut listed = None;
+        for (aside, holds) in asides_in(repository, worktree).await {
             let (Some(place), Some(home)) = (guest(&aside.path), guest(&aside.worktree)) else {
                 continue;
+            };
+            match holds {
+                Holds::Nothing => {
+                    remove_if_empty(&aside.path).await;
+                    continue;
+                }
+                // Its deleting is taken up again with the repository's other leftovers.
+                Holds::Deleting => {
+                    if worktree.is_none() {
+                        git.clear_away(repository, &place).await;
+                    }
+                    continue;
+                }
+                Holds::Files => {}
+            }
+            let listed = match listed {
+                Some(ref listed) => listed,
+                None => listed.insert(git.worktree_paths(repository).await?),
             };
             if !listed.contains(&home) {
                 tracing::info!("deleting files set aside for a worktree git no longer lists");
@@ -231,113 +307,10 @@ impl Team {
                 }
             }
         }
+        Ok(())
     }
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_folder_set_aside_names_its_worktree() {
-        let worktree = Path::new("/r/.claude/worktrees/cm-lucky-t7k2a-2");
-        let aside = Aside::new(worktree).unwrap();
-        let name = aside.path.file_name().unwrap().to_str().unwrap().to_owned();
-        assert!(
-            name.starts_with(".cm-task-aside.cm-lucky-t7k2a-2."),
-            "{name}"
-        );
-        let folder = Path::new("/r/.claude/worktrees");
-        assert_eq!(Aside::of(folder, &name), Some(aside.clone()));
-        assert!(
-            aside
-                .kept()
-                .to_str()
-                .unwrap()
-                .starts_with("/r/.claude/worktrees/.cm-task-kept.cm-lucky-t7k2a-2.")
-        );
-        for other in [
-            ".cm-removing-0a1b2c",
-            ".cm-task-aside.cm-lucky",
-            ".cm-task-aside..0a1b",
-            ".cm-task-aside.other-t1.0a1b",
-            ".cm-task-aside.cm-a/b.0a1b",
-            ".cm-task-kept.cm-lucky-t1.0a1b",
-            "cm-lucky-t1",
-        ] {
-            assert_eq!(Aside::of(folder, other), None, "{other}");
-        }
-    }
-
-    #[cfg(unix)]
-    #[tokio::test]
-    async fn files_a_stopped_clean_up_left_aside_go_back_until_git_forgets_the_worktree() {
-        use crate::team::integration::tests::local::LocalLinux;
-
-        fn git(cwd: &Path, args: &[&str]) {
-            let mut command = std::process::Command::new("git");
-            command
-                .args(args)
-                .current_dir(cwd)
-                .env("GIT_CONFIG_NOSYSTEM", "1")
-                .env("GIT_CONFIG_GLOBAL", "/dev/null");
-            for (name, value) in crate::team::naming::git_identity("Test", "test") {
-                command.env(name, value);
-            }
-            let output = cm_platform::std_child_output(&mut command).unwrap();
-            assert!(output.status.success(), "git {args:?}: {output:?}");
-        }
-
-        let fixture = crate::team::tests::fixture().await;
-        let repository = fixture.root.join("repo");
-        std::fs::create_dir(&repository).unwrap();
-        git(&repository, &["init", "-q", "-b", "main"]);
-        std::fs::write(repository.join("a"), "a").unwrap();
-        git(&repository, &["add", "a"]);
-        git(&repository, &["commit", "-qm", "First"]);
-        let worktree = repository.join(WORKTREES).join("cm-work-t0001");
-        git(
-            &repository,
-            &["worktree", "add", "-q", worktree.to_str().unwrap()],
-        );
-        std::fs::write(worktree.join("new"), "kept").unwrap();
-        let linux = LocalLinux::new();
-        let git_here = Git {
-            linux: &*linux,
-            account: cm_model::InstanceId::generate(),
-            origin: "test".into(),
-        };
-        let aside = Aside::new(&worktree).unwrap();
-        let path = |path: &Path| path.to_str().unwrap().to_owned();
-        assert!(
-            git_here
-                .set_aside(&repository, &path(&worktree), &path(&aside.path))
-                .await
-        );
-        assert!(!worktree.join("new").exists());
-
-        fixture.team.put_asides_back(&git_here, &repository).await;
-        assert_eq!(
-            std::fs::read_to_string(worktree.join("new")).unwrap(),
-            "kept"
-        );
-        assert!(!aside.path.exists());
-
-        // Git no longer lists the worktree: what was set aside for it goes.
-        let aside = Aside::new(&worktree).unwrap();
-        std::fs::create_dir(&aside.path).unwrap();
-        git(
-            &repository,
-            &["worktree", "remove", "--force", worktree.to_str().unwrap()],
-        );
-        fixture.team.put_asides_back(&git_here, &repository).await;
-        // A process of its own deletes it.
-        for _ in 0..500 {
-            if !aside.path.exists() {
-                return;
-            }
-            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
-        }
-        panic!("what was set aside for a forgotten worktree stays");
-    }
-}
+#[path = "leftovers_tests.rs"]
+mod tests;

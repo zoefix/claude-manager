@@ -1,6 +1,7 @@
 // 駕駛員's `crew` tools (docs/crew.md〈駕駛員的工具〉) as its conversation holds their calls: which tool
 // a call is, what it asked for and what came of it. Whatever does not read as expected is left
 // out, so a call never breaks its row.
+import { type WrittenRule, writtenRule } from '@/features/crew/rules/ruleModel';
 import type { ToolChild } from '../chatModel';
 import { answerOf } from './answer';
 
@@ -208,6 +209,17 @@ export function tasksOfCall(item: ToolChild): string[] {
 /** The answer 駕駛員 gave, and the member a `move` names. */
 export function answerText(item: ToolChild): string {
   return text(record(item.input)?.answer) || text(record(item.input)?.text);
+}
+
+/** An `answer` about the goal's rules: one proposed, `rule` null when its kind is none known. */
+export type RuleCall = { kind: 'list' } | { kind: 'propose'; rule: WrittenRule | null };
+
+/** 駕駛員's `answer` that proposes a rule for its goal, or lists its rules with an empty one. */
+export function ruleOfCall(item: ToolChild): RuleCall | null {
+  const { rule } = record(item.input) ?? {};
+  if (typeof rule !== 'string') return null;
+  const written = rule.trim();
+  return written === '' ? { kind: 'list' } : { kind: 'propose', rule: writtenRule(written) };
 }
 
 /** A `send` that leaves its words for a task that does not work, without waking it. */

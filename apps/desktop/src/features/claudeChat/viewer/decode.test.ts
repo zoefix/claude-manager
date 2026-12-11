@@ -28,6 +28,44 @@ describe('readStatus', () => {
       });
     }
   });
+
+  // X8DD9AT2.
+  it('reads what a menu of the CLI’s own shows, leaving out what is no option', () => {
+    const need = (prompt: unknown) =>
+      readStatus({
+        state: 'needsAnswer',
+        isLive: true,
+        turnTokens: 0,
+        need: { kind: 'terminal', reason: 'menu', prompt },
+      })?.need;
+    expect(
+      need({
+        title: 'Select model',
+        options: [
+          { number: 1, text: 'Default', isSelected: true },
+          { number: 2, text: 'Haiku', isSelected: 'yes' },
+          { number: -1, text: 'Broken' },
+          'stray',
+        ],
+      }),
+    ).toEqual({
+      kind: 'terminal',
+      reason: 'menu',
+      prompt: {
+        title: 'Select model',
+        options: [
+          { number: 1, text: 'Default', isSelected: true },
+          { number: 2, text: 'Haiku' },
+        ],
+      },
+    });
+    expect(need({ title: 'Settings', options: [] })).toEqual({
+      kind: 'terminal',
+      reason: 'menu',
+      prompt: { title: 'Settings' },
+    });
+    expect(need({ options: [] })).toEqual({ kind: 'terminal', reason: 'menu' });
+  });
 });
 
 describe('a card that moved to the terminal', () => {

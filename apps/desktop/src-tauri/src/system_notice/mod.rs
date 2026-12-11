@@ -1,13 +1,15 @@
 //! System notifications for what the person should hear of even while the window is closed:
-//! this Mac running short of files it can have open at once, a crew worker's quota nearly full
-//! and a crew lead's question near or past its due time (daemon notices), and what needs them in
-//! 協作 while the app has no Dock icon to bounce (`docs/desktop.md`〈系統通知〉).
+//! this Mac running short of files it can have open at once, a crew worker's quota nearly full,
+//! a crew lead's question near or past its due time and a crew task long held in Claude Code's
+//! terminal (daemon notices), and what needs them in 協作 while the app has no Dock icon to bounce
+//! (`docs/desktop.md`〈系統通知〉).
 //! The text follows the interface language. Only the installed app on macOS shows them; the
 //! daemon never sends such a notice on Windows.
 
 mod due;
 #[cfg(target_os = "macos")]
 mod macos;
+mod terminal;
 mod text;
 
 use cm_model::Language;
@@ -36,6 +38,7 @@ pub(crate) fn note_for(event: &Event, language: Language) -> Option<SystemNote> 
         NoticeCode::OpenFilesLow => Some(text::open_files_low(&notice.params, language)),
         NoticeCode::CrewQuotaNearlyFull => Some(text::quota_nearly_full(&notice.params, language)),
         NoticeCode::CrewAskDue => Some(due::ask_due(&notice.params, language)),
+        NoticeCode::CrewTerminalWaits => Some(terminal::terminal_waits(&notice.params, language)),
         _ => None,
     }
 }

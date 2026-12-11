@@ -636,6 +636,9 @@ impl Crew {
         if question.kind == Some(CrewQuestionKind::Command) {
             return Err(needs_approval());
         }
+        if let Some(answered) = self.answer_held(&params.task, &question, &answer).await {
+            return answered;
+        }
         let is_held_open = self.edit(&params.task, |task| {
             task.usable_run().is_some() && task.live.is_held_open
         }) == Some(true);

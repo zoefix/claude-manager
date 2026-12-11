@@ -29,6 +29,7 @@ import { TaskComposer, useAnswer } from './TaskComposer';
 import { TaskHeader } from './TaskHeader';
 import styles from './TaskView.module.css';
 import { chatOf, programPrompt } from './taskModel';
+import { useHeldMenu } from './useHeldMenu';
 import { useTaskActions } from './useTaskActions';
 import { QuotaCard, WaitsCard } from './WaitsCard';
 
@@ -122,6 +123,7 @@ export function TaskView({
   const cardEdges = useScrollEdges('y');
   const chatKey = useWatchedChat(taskChatKey(task.id), chatOf(task), task.state);
   const showTerminal = useOwnTerminal(chatKey);
+  const heldMenu = useHeldMenu(chatKey);
   const view = usePaneView(chatKey, focusBox);
   const actions = useTaskActions(task);
   const answer = useAnswer(task);
@@ -276,6 +278,7 @@ export function TaskView({
                         focusBox();
                       }}
                       onShowTerminal={hasTerminal ? () => showPane(chatKey, 'terminal') : undefined}
+                      menu={hasTerminal ? heldMenu : undefined}
                     />
                   ))}
               </div>

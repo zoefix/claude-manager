@@ -243,7 +243,14 @@ fn waiting_words(task: &CrewTask) -> String {
         CrewWaitReason::Dependency => format!("waiting for {tasks}"),
         CrewWaitReason::HandIn => format!("waiting for {tasks} to be merged"),
         CrewWaitReason::Seat => "waiting for a seat".to_owned(),
-        CrewWaitReason::Resting => format!("waiting while its worker rests{until}"),
+        CrewWaitReason::Resting => match wait.problem {
+            Some(problem) => format!(
+                "waiting while its worker {} cannot work ({})",
+                task.worker_name,
+                word(&problem)
+            ),
+            None => format!("waiting while its worker {} rests{until}", task.worker_name),
+        },
         CrewWaitReason::Quota => format!("waiting, its worker's limit is nearly used{until}"),
         CrewWaitReason::Memory => "waiting for room on this computer".to_owned(),
         CrewWaitReason::Capacity => format!(

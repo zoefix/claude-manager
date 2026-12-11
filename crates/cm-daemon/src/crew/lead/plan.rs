@@ -10,11 +10,15 @@
 //! - So does a conversation the person has it leave, or whose record is too large for Claude
 //!   Code to take up again (`record`): the brief holds what that one summarized last.
 //! - Every such brief holds the goal's handover page (`crew::news`), and the note the lead
-//!   before wrote when a planned switch asked it for one (`live::planned`).
+//!   before wrote when a planned switch asked it for one (`live::planned`); after a switch
+//!   nobody planned, the latest note kept, said to be an earlier one, and what the conversation
+//!   it could not take along summarized last.
 //!
 //! The note of the conversion from the old 協作 goes along in the instructions until a turn read
 //! it. Taking a goal up begins no turn by itself unless one was cut short: the person's words, or
 //! news, do.
+
+use cm_proto::CrewHandoverNote;
 
 use super::pending::{Anew, Handover, Pending, Queued};
 use super::pick::Lead;
@@ -94,13 +98,18 @@ impl Leads {
         let from = handover.and_then(|handover| handover.from.as_ref());
         let cause = handover.and_then(|handover| handover.cause);
         let note = handover.and_then(|handover| handover.note.as_ref());
-        let brief = |page: &str| {
+        let brief = |page: &str, summary: Option<&str>, earlier: Option<&CrewHandoverNote>| {
             let from = from.filter(|from| from.account != lead.account);
-            let given = prompt::Given { page, note };
+            let given = prompt::Given {
+                page,
+                note: note.or(earlier),
+                is_earlier_note: note.is_none() && earlier.is_some(),
+            };
             prompt::brief(
                 &goal.title,
                 from.map(|from| from.card.as_str()),
                 cause,
+                summary,
                 given,
             )
         };
@@ -109,10 +118,14 @@ impl Leads {
             // written: it starts again under the same id, as things stand now. One with what a
             // conversation left summarized, or what its lead wrote, stays as it is.
             let line = pending.line.as_deref();
-            if !line.is_some_and(|line| prompt::is_anew_brief(line) || has_note(line)) {
+            let is_kept = line.is_some_and(|line| {
+                prompt::is_anew_brief(line) || has_note(line) || prompt::holds_summary(line)
+            });
+            if !is_kept {
                 let is_quiet = pending.is_quiet;
                 let page = self.core.handover_page(&goal.id).await;
-                pending.begin_with(brief(&page), true, is_quiet);
+                let earlier = self.earlier_note(&goal.id, handover).await;
+                pending.begin_with(brief(&page, None, earlier.as_ref()), true, is_quiet);
             }
             let session = match pending.anew {
                 Some(_) => new_session(),
@@ -145,7 +158,11 @@ impl Leads {
         let is_cut_short = handover.is_some_and(|handover| handover.is_interrupted);
         let page = self.core.handover_page(&goal.id).await;
         if let Some(why) = anew {
-            let given = prompt::Given { page: &page, note };
+            let given = prompt::Given {
+                page: &page,
+                note,
+                is_earlier_note: false,
+            };
             let line = self
                 .anew_brief(daemon, goal, &session, lead.account, why, given)
                 .await;
@@ -155,7 +172,10 @@ impl Leads {
             pending.begin_with(line, true, is_quiet);
         } else {
             tracing::info!(goal = goal.id, instance = %lead.account, "a goal's conversation can't come along to its new lead; it starts over from a brief");
-            pending.begin_with(brief(&page), true, !is_cut_short);
+            let summary = record::last_summary(daemon, goal, &session, lead.account).await;
+            let earlier = self.earlier_note(&goal.id, handover).await;
+            let line = brief(&page, summary.as_deref(), earlier.as_ref());
+            pending.begin_with(line, true, !is_cut_short);
         }
         if let Some(handover) = handover {
             pending.carry_first(handover.unanswered.iter().cloned().map(Queued::of));
@@ -177,4 +197,22 @@ impl Leads {
 /// Whether the brief `line` holds what the lead before wrote, which a later brief would lose.
 fn has_note(line: &str) -> bool {
     prompt::holds_given(line) && line.contains(prompt::NOTE_OPENS)
+}
+
+impl Leads {
+    /// For a switch nobody planned, which has no note of its own, the latest one kept.
+    async fn earlier_note(
+        &self,
+        goal: &str,
+        handover: Option<&Handover>,
+    ) -> Option<CrewHandoverNote> {
+        if !handover.is_some_and(|handover| handover.note.is_none()) {
+            return None;
+        }
+        let (folder, goal) = (self.folder.clone(), goal.to_owned());
+        tokio::task::spawn_blocking(move || super::notes::read(&folder, &goal).into_iter().next())
+            .await
+            .ok()
+            .flatten()
+    }
 }

@@ -132,6 +132,32 @@
   white-space: pre-wrap;
 }
 
+/* A script's changes: each line tinted by what became of it. */
+.diffLine {
+  display: block;
+  min-height: 1.5em;
+}
+
+.diffLine[data-kind="add"] {
+  background: var(--cc-diff-line-add);
+  color: var(--cc-diff-add-fg);
+}
+
+.diffLine[data-kind="del"] {
+  background: var(--cc-diff-line-del);
+  color: var(--cc-diff-del-fg);
+}
+
+.diffLine[data-kind="hunk"] {
+  color: var(--cc-text-muted);
+}
+
+.ruleKind {
+  margin-inline-end: 6px;
+  color: var(--cc-text-muted);
+  font: 600 10.5px / 1.5 var(--font-ui);
+}
+
 .more {
   color: var(--cc-text-muted);
   font-size: 12px;

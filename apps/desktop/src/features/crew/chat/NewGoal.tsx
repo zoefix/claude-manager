@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { forgetDraft } from '@/features/claudeChat/draft/draftStore';
 import type { CrewProject } from '@/ipc/types';
@@ -8,6 +8,7 @@ import { useCrewNav } from '../useCrewNav';
 import { useRefusal } from '../useRefusal';
 import conversation from './Conversation.module.css';
 import { NEW_GOAL_BOX, requestLeadFocus } from './focusLead';
+import { BasePicker } from './GoalBase';
 import { LeadComposer } from './LeadComposer';
 import styles from './NewGoal.module.css';
 import { leadCard } from './TalkRows';
@@ -29,6 +30,7 @@ export function NewGoal({
   const refuse = useRefusal();
   const draftKey = `crew-new-goal-${project.id}`;
   const start = useStartGoal(project.id, draftKey);
+  const [base, setBase] = useState<string | null>(null);
   const lead = leadCard(project, null);
   const hasFolder = project.folders.length > 0;
   const isAlone = project.members.every((member) => member.isLead === true);
@@ -62,6 +64,7 @@ export function NewGoal({
             {t('crew.newGoal.addMembers')}
           </TalkButton>
         )}
+        {missing === null && <BasePicker project={project.id} value={base} onChange={setBase} />}
       </div>
       <div className={conversation.composerSlot}>
         <LeadComposer
@@ -72,7 +75,7 @@ export function NewGoal({
             isPending: start.isPending,
             blocked: missing ? t(`crew.newGoal.${missing}Short`) : undefined,
             onStart: () =>
-              start.mutate(undefined, {
+              start.mutate(base, {
                 onSuccess: (goal) => {
                   forgetDraft(draftKey);
                   go({ goal: goal.id });

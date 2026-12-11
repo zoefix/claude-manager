@@ -14,7 +14,7 @@ use cm_proto::chat::ChatRef;
 use cm_proto::{
     CrewGoal, CrewLineup, CrewLineupQuery, CrewProject, CrewProjectTarget, CrewTask,
     CrewTaskDetail, CrewTaskState, CrewTaskTarget, CrewTasksQuery, NewCrewProject, OpenCrewGoal,
-    StartCrewGoal, method,
+    StartCrewGoal, UpdateCrewProject, method,
 };
 use serde_json::{Value, json};
 use tempfile::TempDir;
@@ -171,13 +171,24 @@ impl Whole {
         dir
     }
 
+    /// Its pilots hear each piece of news as it comes, which these tests follow, not at a pace.
     pub async fn project(&self) -> CrewProject {
-        self.cli
+        let project = self
+            .cli
             .call::<method::CrewCreateProject>(NewCrewProject {
                 name: Some("Editor".into()),
                 folders: vec![self.repo.to_str().unwrap().into()],
                 lead: Some(self.boss),
             })
+            .await
+            .unwrap();
+        let at_once = UpdateCrewProject {
+            project: project.id,
+            news_minutes: Some(0),
+            ..UpdateCrewProject::default()
+        };
+        self.cli
+            .call::<method::CrewUpdateProject>(at_once)
             .await
             .unwrap()
     }
@@ -305,6 +316,7 @@ impl Whole {
                 images: Vec::new(),
                 folder: None,
                 lead: None,
+                base: None,
             })
             .await
             .unwrap();

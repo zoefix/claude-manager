@@ -18,7 +18,7 @@ use serde::Serialize;
 use super::errors::to_phone;
 use super::fit;
 use crate::remote::crew::Crews;
-use crate::remote::crew::view::{Sight, View, words};
+use crate::remote::crew::view::{Sight, View, shows_on_phones, words};
 
 /// The answer to a read the second phone version added; `None` for any other request.
 pub(super) async fn answer(
@@ -130,6 +130,7 @@ async fn inbox(view: &View, project: &str, after: Option<&str>) -> Result<CrewIn
     let items: Vec<_> = found
         .items
         .iter()
+        .filter(|item| shows_on_phones(item))
         .take(MAX_CREW_INBOX)
         .map(|item| view.inbox_item(project, item))
         .collect();

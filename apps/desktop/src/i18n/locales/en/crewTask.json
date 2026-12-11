@@ -44,7 +44,11 @@
       "terminal": "Waiting for you in the terminal",
       "showTerminal": "Open the terminal",
       "answerOnCard": "Answer it with the card above.",
-      "answerInTerminal": "Answer it in the terminal."
+      "answerInTerminal": "Answer it in the terminal.",
+      "menu": "The terminal is stuck on a Claude Code menu",
+      "menuHint": "Messages to it wait until the menu closes. Closing only presses Esc: it picks none of the options.",
+      "closeMenu": "Close the menu",
+      "selected": "Selected"
     },
     "approval": {
       "title": "Run this command?",
@@ -69,7 +73,10 @@
       "runsBy": "{name} runs it once you approve",
       "approved": "Approved; {name} will run it",
       "approvedAlways": "Approved; {name} will run it, and the same command again in this task",
-      "denied": "Not approved; {name} won’t run it"
+      "denied": "Not approved; {name} won’t run it",
+      "alwaysScript": "Keep approving it in this goal while the script stays the same",
+      "alwaysScriptHint": "Any task of this goal runs it without asking; once the script changes, you’re asked again.",
+      "approvedAlwaysScript": "Approved; {name} will run it, and this goal’s tasks too while the script stays the same"
     },
     "handIn": {
       "action": "Hand in",
@@ -94,6 +101,7 @@
       "checked": "Last checked {time}",
       "waiting": "{count, plural, one {“{title}” waits for it to merge} other {# tasks wait for it to merge}}",
       "released": "Later tasks started without waiting for it",
+      "checkNow": "Check now",
       "dontWait": "Don’t wait",
       "dontWaitTitle": "Let later tasks start now?",
       "dontWaitBody": "They start without this hand-in’s changes.",
@@ -145,7 +153,8 @@
       "context_full": "The conversation grew too long to go on. Reassigning it starts a new one with a summary.",
       "disk_full": "The disk is full. Free some space, then press Continue.",
       "network": "The network dropped. Press Continue once it is back.",
-      "signed_out": "This account needs to sign in again. Sign in, then press Continue."
+      "signed_out": "This account needs to sign in again. Sign in, then press Continue.",
+      "open_files": "This account’s Linux has as many files open in shared folders as it may. Clear closed tasks’ folders (Project settings › Work folders) or run fewer tasks at once, then press Continue."
     },
     "fork": {
       "action": "Try another way",

@@ -10,7 +10,7 @@ use cm_proto::ApiError;
 use crate::crew::directory::validate::invalid;
 
 /// What is at a watched path now.
-pub(super) enum Looked {
+pub(in crate::crew) enum Looked {
     /// Not there (yet).
     Missing,
     NotAFile,
@@ -20,7 +20,7 @@ pub(super) enum Looked {
 }
 
 /// `text` as a path of this computer: under `base` when relative, without `..`.
-pub(super) fn absolute(text: &str, base: &Path) -> Result<PathBuf, ApiError> {
+pub(in crate::crew) fn absolute(text: &str, base: &Path) -> Result<PathBuf, ApiError> {
     let path = on_this_computer(text);
     let joined = if path.is_absolute() {
         path
@@ -49,7 +49,7 @@ fn on_this_computer(text: &str) -> PathBuf {
 }
 
 /// Whether `path`, there or not yet, lies in one of `roots` with its links followed.
-pub(super) fn is_inside(path: &Path, roots: &[PathBuf]) -> bool {
+pub(in crate::crew) fn is_inside(path: &Path, roots: &[PathBuf]) -> bool {
     real(path).is_some_and(|found| standing(roots).any(|root| found.starts_with(root)))
 }
 
@@ -81,7 +81,7 @@ pub(in crate::crew) fn real(path: &Path) -> Option<PathBuf> {
 }
 
 /// The regular file at `path` as it is now, opened without ever leaving `roots`.
-pub(super) fn look(path: &Path, roots: &[PathBuf]) -> Looked {
+pub(in crate::crew) fn look(path: &Path, roots: &[PathBuf]) -> Looked {
     // Also for what is not there: a link that leads out looks the same with and without it.
     let Some(found) = real(path) else {
         return Looked::Outside;

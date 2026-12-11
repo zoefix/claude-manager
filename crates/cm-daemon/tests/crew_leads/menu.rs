@@ -17,6 +17,12 @@ const MESSAGE: &str = "Reconnect the docs server";
 async fn a_menu_that_holds_the_leads_terminal_is_told_of_until_it_closes() {
     let crew = Crew::start(Setup::default()).await;
     let (goal, work) = crew.answered(GOAL).await;
+    // X8DD9AT2: it never opens `/model` itself, which nobody may be there to close.
+    assert!(
+        work.typed().iter().all(|typed| !typed.contains("/model")),
+        "{:?}",
+        work.typed()
+    );
     let chat = goal.chat.unwrap();
     crew.leads.time_menus(Duration::from_millis(300));
     let command: ChatCommand = serde_json::from_value(json!({

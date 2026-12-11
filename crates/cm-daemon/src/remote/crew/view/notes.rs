@@ -102,6 +102,7 @@ impl View {
             is_released,
             at,
             checked_at,
+            returned: _,
         } = hand_in;
         phone::CrewHandIn {
             state: words::hand_in_state(*state),

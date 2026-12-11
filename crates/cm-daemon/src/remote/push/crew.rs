@@ -96,8 +96,12 @@ pub(crate) enum News {
 }
 
 /// Since when the task needs the person: a command 駕駛員 had first, since it became theirs too.
+/// One that long waits in Claude Code's terminal, since it was last reminded of.
 fn need_since(task: &CrewTask) -> Timestamp {
     task.question.as_ref().map_or(task.since, |asked| {
+        if let Some(reminded) = asked.reminded {
+            return reminded.at;
+        }
         asked
             .passed_on
             .as_ref()
@@ -105,10 +109,14 @@ fn need_since(task: &CrewTask) -> Timestamp {
     })
 }
 
-/// One need of the person's: another question of the same task is another need.
+/// One need of the person's: another question of the same task is another need, and so is each
+/// reminder of one.
 pub(crate) fn need_key(task: &CrewTask) -> String {
     match &task.question {
-        Some(question) => format!("{}:{}", task.id, question.id),
+        Some(question) => match question.reminded {
+            Some(reminded) => format!("{}:{}:{}", task.id, question.id, reminded.minutes),
+            None => format!("{}:{}", task.id, question.id),
+        },
         None => format!("{}:{:?}:{}", task.id, task.state, task.since),
     }
 }

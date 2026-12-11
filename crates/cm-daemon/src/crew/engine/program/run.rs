@@ -296,6 +296,8 @@ impl<'a> Run<'a> {
                         self.message(message, interrupt).await
                     }
                     Some(Input::PauseSoon { deadline }) => self.pause(deadline),
+                    // No terminal of Claude Code's holds it.
+                    Some(Input::CloseMenu(_)) => None,
                     Some(Input::Stop) | None => Some(End::Stopped),
                 },
                 () = until(pause_at) => {

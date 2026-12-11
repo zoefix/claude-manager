@@ -4,8 +4,8 @@ use std::collections::HashSet;
 
 use cm_proto::{
     CrewAskKind, CrewGoalState, CrewGoalWaitReason, CrewInboxItem, CrewInboxKind,
-    CrewLandingProblem, CrewLandingState, CrewNext, CrewProblem, CrewTaskState, CrewUrgency,
-    CrewWaitReason, TeamMemberName, TeamMemberRef,
+    CrewLandingProblem, CrewLandingState, CrewNext, CrewProblem, CrewRuleState, CrewTaskState,
+    CrewUrgency, CrewWaitReason, TeamMemberName, TeamMemberRef,
 };
 use jiff::Timestamp;
 
@@ -49,6 +49,8 @@ fn item(key: String, kind: CrewInboxKind, at: Timestamp) -> CrewInboxItem {
         due: None,
         summary: None,
         passed_on: None,
+        script: None,
+        rule: None,
         id: None,
         folder: None,
         at,
@@ -189,6 +191,7 @@ impl State {
                         options: question.options.clone(),
                         summary: question.summary.clone(),
                         passed_on: question.passed_on.clone(),
+                        script: question.script.clone(),
                         id: Some(question.id.clone()),
                         ..about(key, kind, since)
                     }
@@ -252,6 +255,20 @@ impl State {
                 text: Some(lineup.intro.clone()),
                 id: Some(lineup.id.clone()),
                 ..of_goal(goal, key, CrewInboxKind::Lineup, lineup.at)
+            });
+        }
+        let proposed = goal
+            .rules
+            .iter()
+            .filter(|rule| rule.state == CrewRuleState::Proposed);
+        for rule in proposed {
+            let key = format!("rule:{}:{}", goal.id, rule.id);
+            of.add(CrewInboxItem {
+                text: Some(rule.reason.clone().unwrap_or_else(|| rule.value.clone())),
+                detail: Some(crate::crew::allow::written(rule)),
+                rule: Some(rule.clone()),
+                id: Some(rule.id.clone()),
+                ..of_goal(goal, key, CrewInboxKind::Rule, rule.proposed_at)
             });
         }
         if let Some(since) = goal.menu_since {

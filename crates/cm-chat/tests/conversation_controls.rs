@@ -367,6 +367,7 @@ fn leaves_a_dialog_worded_otherwise_or_open_before_the_switch_to_the_computer() 
         Some(ChatNeed::Terminal {
             reason: AttentionReason::Dialog,
             is_expired: false,
+            prompt: None,
         })
     );
     harness.screen(Observation::Dialog(None));

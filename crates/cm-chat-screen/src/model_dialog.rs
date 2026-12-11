@@ -10,7 +10,8 @@ use crate::js_text;
 /// The rows `modelDialog.ts` reads.
 pub const TAIL_ROWS: usize = 40;
 const TITLE: &str = "Select model";
-const FOOTER_END: &str = "Esc to cancel";
+/// In lower case: `Esc to cancel` until 2.1.340, `esc to cancel` since 2.1.341.
+const FOOTER_END: &str = "esc to cancel";
 
 static ROW: LazyLock<Regex> =
     LazyLock::new(|| js_text::regex(r"^[{S}]*(?:❯[{S}]*)?[0-9]+\.[{S}]+([^{S}]{D}*)$"));
@@ -43,15 +44,15 @@ pub fn is_open(tail: &str) -> bool {
 }
 
 /// Whether the dialog is what the terminal ends with: its title in `tail` and its footer, which
-/// ends `Esc to cancel`, the last row. Stricter than `is_open`, which a title left in the
-/// history above a closed dialog also passes.
+/// ends `Esc to cancel` in either case, the last row. Stricter than `is_open`, which a title left
+/// in the history above a closed dialog also passes.
 pub fn is_drawn(tail: &str) -> bool {
     let last = tail
         .split('\n')
         .rev()
         .map(js_text::trim)
         .find(|row| !row.is_empty());
-    is_open(tail) && last.is_some_and(|row| row.ends_with(FOOTER_END))
+    is_open(tail) && last.is_some_and(|row| row.to_ascii_lowercase().ends_with(FOOTER_END))
 }
 
 /// Whether a `Screen::fresh_tail` holds the dialog's title. `parse_model_dialog` reads only from
@@ -178,6 +179,53 @@ mod tests {
         assert!(is_open(closed));
         assert!(!is_drawn(closed));
         assert!(!is_drawn(" Esc to cancel"));
+    }
+
+    /// X8DD9AT2: 2.1.341 ends the dialog `s to use this session only · enter to save · esc to
+    /// cancel`. No screen of it was recorded: this one is put together from the feedback's words
+    /// and the rows of the dialog before it, the cursor on the model in use.
+    const LOWER_CASE_SCREEN: &str = "❯ /model
+
+ Select model
+ Switch between Claude models. Your pick becomes the default for new sessions. For
+ other/previous model names, specify with --model.
+
+   1. Default (recommended)    Opus 5.5 · Best for everyday, complex tasks
+   2. Opus 5.5                 For complex work and everyday tasks
+ ❯ 3. Sonnet 5.5 ✔             Most efficient for simpler tasks
+   4. Fable 5.2                For your toughest challenges
+   5. Haiku 5.5                Fastest for quick answers · $0.10/$0.50 per Mtok
+
+ ◐ Medium effort (default) ←/→ to adjust
+
+ s to use this session only · enter to save · esc to cancel";
+
+    /// X8DD9AT2.
+    #[test]
+    fn tells_a_drawn_dialog_by_its_footer_in_either_case() {
+        assert!(is_drawn(SCREEN), "until 2.1.340");
+        assert!(is_drawn(LOWER_CASE_SCREEN), "since 2.1.341");
+        assert!(is_drawn(&format!("{LOWER_CASE_SCREEN}\n\n")));
+        let closed = " Select model\n  ⎿  Kept model as Sonnet 5.5\n\n╭───╮\n│ > │\n╰───╯";
+        assert!(!is_drawn(closed));
+        assert!(!is_drawn(" esc to cancel"), "no title");
+        assert_eq!(
+            parse_model_dialog(LOWER_CASE_SCREEN),
+            [
+                choice(
+                    "opus",
+                    "Opus 5.5",
+                    Some("For complex work and everyday tasks")
+                ),
+                choice(
+                    "sonnet",
+                    "Sonnet 5.5",
+                    Some("Most efficient for simpler tasks")
+                ),
+                choice("fable", "Fable 5.2", Some("For your toughest challenges")),
+                choice("haiku", "Haiku 5.5", Some("Fastest for quick answers")),
+            ]
+        );
     }
 
     #[test]

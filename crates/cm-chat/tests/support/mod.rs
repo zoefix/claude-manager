@@ -46,6 +46,7 @@ pub fn config() -> Config {
         model: None,
         effort: Some("xhigh".to_owned()),
         is_resumed: true,
+        reads_models: true,
         is_fork: false,
         request_prefix: "t".to_owned(),
         person: PersonMessages::AfterTurn,

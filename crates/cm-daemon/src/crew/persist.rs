@@ -252,6 +252,7 @@ impl Crew {
         }
         if let Some(goal) = self.let_go(id) {
             self.recount_results(&goal).await;
+            self.forget_allowed(id).await;
         }
     }
 

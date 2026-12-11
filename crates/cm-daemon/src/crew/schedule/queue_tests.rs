@@ -58,6 +58,8 @@ fn state(seats: u32, working: usize, waiting: usize, since: Timestamp) -> State 
                 dashboard_command: None,
                 leads_open_goals: true,
                 max_open_goals: 12,
+                news_minutes: 5,
+                max_watches: 32,
                 created_at: Timestamp::UNIX_EPOCH,
                 updated_at: Timestamp::UNIX_EPOCH,
             },

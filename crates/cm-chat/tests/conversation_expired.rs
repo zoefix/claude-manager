@@ -57,6 +57,7 @@ fn moved(reason: AttentionReason) -> Option<ChatNeed> {
     Some(ChatNeed::Terminal {
         reason,
         is_expired: true,
+        prompt: None,
     })
 }
 

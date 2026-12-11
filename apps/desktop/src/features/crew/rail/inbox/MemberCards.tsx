@@ -1,10 +1,11 @@
 // What a member waits for the person on: its question, answered in one press or in their own
 // words, and a command that waits for their say.
-import { TriangleAlert } from 'lucide-react';
+import { FileCodeCorner, TriangleAlert } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import { Button } from 'react-aria-components';
 import { useTranslation } from 'react-i18next';
 import { isComposing } from '@/features/claudeChat/kit/isComposing';
+import type { CrewScript } from '@/ipc/types';
 import { spacedName } from '@/lib/quotes';
 import { TextArea } from '@/ui/TextArea';
 import { AlwaysAllow } from '../../approval/AlwaysAllow';
@@ -23,12 +24,19 @@ import { ReplyBox } from './ReplyBox';
 import { useAnswers } from './useAnswers';
 import { openReply, setDraft, useReplies } from './useReplies';
 
-function MemberHead({ item, task, setting }: CardProps) {
+/** `isPickable`: its task may be picked among others while tasks are, as its row would be. */
+function MemberHead({
+  item,
+  task,
+  setting,
+  isPickable = false,
+}: CardProps & { isPickable?: boolean }) {
   const { project, context, onOpen, selection } = setting;
   const member = context.memberOf(task?.member);
   const worker = task?.worker ?? item.worker?.worker;
   const name = task?.memberName ?? item.worker?.name ?? '';
   const id = item.task;
+  const picks = isPickable && id !== undefined && task !== undefined;
   return (
     <CardHead
       face={
@@ -42,7 +50,16 @@ function MemberHead({ item, task, setting }: CardProps) {
       about={task?.title ?? item.title}
       at={item.at}
       task={id}
-      isMarked={!selection.isOn}
+      isMarked={picks || !selection.isOn}
+      pick={
+        picks
+          ? {
+              isOn: selection.isOn,
+              isPicked: selection.ids.has(id),
+              press: (isRange) => selection.press(id, isRange),
+            }
+          : undefined
+      }
       onOpen={(at) => {
         if (id) onOpen(id, at);
       }}
@@ -149,6 +166,42 @@ function ShownCommand({ command, isFolded = false }: { command: string; isFolded
   );
 }
 
+/**
+ * Whether the script the command runs is as this goal approved it, where it is, and the way to
+ * its text and changes, which the task shows whole.
+ */
+function ScriptMark({
+  script,
+  title,
+  onLook,
+}: {
+  script: CrewScript;
+  title: string;
+  onLook: () => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <p className={styles.script} data-change={script.change}>
+      <FileCodeCorner aria-hidden="true" />
+      <span className={styles.scriptWords}>
+        <span className={styles.scriptChange}>
+          {t('crew.script.marker', { change: t(`crew.script.short.${script.change}`) })}
+        </span>
+        <code className={styles.scriptPath} title={script.path}>
+          <bdi>{script.path}</bdi>
+        </code>
+      </span>
+      <Button
+        className={styles.quiet}
+        aria-label={t('crew.script.lookFor', { title })}
+        onPress={onLook}
+      >
+        {t('crew.script.look')}
+      </Button>
+    </p>
+  );
+}
+
 export function ApprovalAsk(props: CardProps) {
   const { item, task, setting } = props;
   const { t } = useTranslation();
@@ -165,25 +218,35 @@ export function ApprovalAsk(props: CardProps) {
   const passedOn = item.passedOn ?? asked?.passedOn;
   const name = spacedName(task?.memberName ?? item.worker?.name ?? '');
   const title = task?.title ?? item.title ?? '';
+  const script = item.script ?? asked?.script;
   const decide = (approve: boolean) => {
     if (item.task && item.id) {
       void answers.decide(item.task, item.id, approve, {
         note: note.trim() || undefined,
         always: approve && always,
+        isScript: script !== undefined,
       });
     }
   };
   return (
     <>
-      <MemberHead {...props} />
+      <MemberHead {...props} isPickable />
       <CardText text={words ?? t('crewRail.tray.approvalAsk')} />
       {summary && <CommandSummary name={name} text={summary} isCompact />}
       {passedOn && <LeadAdvice passedOn={passedOn} />}
       {command && <ShownCommand command={command} isFolded={Boolean(summary)} />}
+      {script && (
+        <ScriptMark
+          script={script}
+          title={title}
+          onLook={() => item.task && setting.onOpen(item.task, 'side')}
+        />
+      )}
       <AlwaysAllow
         isSelected={always}
         isDisabled={answers.running !== null}
         isCompact
+        isScript={script !== undefined}
         onChange={setAlways}
       />
       <div className={styles.actions}>

@@ -87,16 +87,99 @@ async fn a_cancelled_call_keeps_its_slot_until_its_work_is_done() {
     for _ in 0..200 {
         tokio::task::yield_now().await;
     }
-    // Another connection of the same goal's finds no room either.
+    // Another connection of the same goal's waits its turn.
     let mut second = connect(&fixture);
     second.call(1, "members", json!({})).await;
-    let busy = second.answer().await;
-    assert!(busy.contains("too many crew tool calls"), "{busy}");
+    for _ in 0..200 {
+        tokio::task::yield_now().await;
+    }
+    assert!(second.from_tools.try_recv().is_err(), "it waits");
     drop(store);
-    tokio::time::sleep(Duration::from_millis(500)).await;
+    let answered: Value = serde_json::from_str(&second.answer().await).unwrap();
+    assert_eq!(answered["id"], 1);
+    assert_eq!(answered["result"]["isError"], false, "{answered}");
     second.call(2, "notes", json!({})).await;
     let answered = second.answer().await;
     assert!(answered.contains("mine"), "{answered}");
+}
+
+/// The text of a tool's answer, and whether it is an error.
+fn told(answer: &str) -> (String, bool) {
+    let answer: Value = serde_json::from_str(answer).unwrap();
+    let result = &answer["result"];
+    let text = result["content"][0]["text"].as_str().unwrap_or_default();
+    (text.to_owned(), result["isError"] == true)
+}
+
+/// 09JFB2J1.
+#[tokio::test(start_paused = true)]
+async fn twenty_reads_at_once_are_all_answered() {
+    let fixture = fixture().await;
+    let task = fixture.start("Front").await;
+    let store = fixture.hold_store();
+    let mut connection = connect(&fixture);
+    for id in 1..=20 {
+        connection.call(id, "read", json!({"task": task})).await;
+    }
+    for _ in 0..200 {
+        tokio::task::yield_now().await;
+    }
+    assert!(connection.from_tools.try_recv().is_err());
+    drop(store);
+    let mut ids = Vec::new();
+    for _ in 1..=20 {
+        let answer = connection.answer().await;
+        let (text, is_error) = told(&answer);
+        assert!(!is_error && text.contains("All of it."), "{answer}");
+        let answer: Value = serde_json::from_str(&answer).unwrap();
+        ids.push(answer["id"].as_u64().unwrap());
+    }
+    ids.sort_unstable();
+    assert_eq!(ids, (1..=20).collect::<Vec<u64>>());
+}
+
+/// 09JFB2J1.
+#[tokio::test(start_paused = true)]
+async fn calls_past_those_that_may_wait_are_told_they_did_not_run() {
+    let fixture = fixture().await;
+    let task = fixture.start("Front").await;
+    let store = fixture.hold_store();
+    let mut first = connect(&fixture);
+    for id in 1..=32 {
+        first.call(id, "read", json!({"task": task})).await;
+    }
+    for _ in 0..200 {
+        tokio::task::yield_now().await;
+    }
+    first.call(33, "read", json!({"task": task})).await;
+    let (text, is_error) = told(&first.answer().await);
+    assert!(is_error, "{text}");
+    assert!(
+        text.contains("at most 32 crew calls at once on one connection: this one did not run"),
+        "{text}"
+    );
+    let mut second = connect(&fixture);
+    second.call(1, "read", json!({"task": task})).await;
+    let (text, is_error) = told(&second.answer().await);
+    assert!(is_error, "{text}");
+    assert!(
+        text.contains("at most 8 crew calls run at once for one goal and 24 more wait their turn: this one did not run"),
+        "{text}"
+    );
+    assert!(
+        text.contains("read takes up to 10 tasks in one call"),
+        "{text}"
+    );
+    tokio::time::advance(Duration::from_secs(31)).await;
+    for _ in 0..24 {
+        let (text, is_error) = told(&first.answer().await);
+        assert!(is_error && text.contains("waited 30 seconds"), "{text}");
+    }
+    drop(store);
+    for _ in 0..8 {
+        let (text, is_error) = told(&first.answer().await);
+        assert!(!is_error && text.contains("All of it."), "{text}");
+    }
 }
 
 #[tokio::test(start_paused = true)]

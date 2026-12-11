@@ -1,0 +1,157 @@
+/* Of the picked tasks, the commands that wait for the person's say: amber, as their move is. */
+.strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  padding: 5px 5px 5px 9px;
+  border-radius: 10px;
+  background: var(--crew-rest-tint);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--crew-rest) 32%, transparent);
+  animation: var(--motion-rise-in);
+}
+
+.words {
+  display: inline-flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: var(--crew-rest-ink);
+  font: 600 12px / 16px var(--font-ui);
+  font-variant-numeric: tabular-nums;
+}
+
+.words :global(.lucide) {
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
+
+.buttons {
+  display: inline-flex;
+  flex: none;
+  gap: 6px;
+  margin-left: auto;
+}
+
+/* Every command to approve, whole, before the yes goes. */
+.list {
+  display: grid;
+  gap: 10px;
+  max-height: min(46vh, 360px);
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  border-radius: 6px;
+  outline: none;
+  list-style: none;
+  scrollbar-width: thin;
+}
+
+.list:focus-visible {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.line {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.lineHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+  min-width: 0;
+  font-size: 12.5px;
+  line-height: 18px;
+}
+
+.title {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--color-text);
+  font-weight: var(--weight-semibold);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.who {
+  color: var(--color-text-tertiary);
+  font-size: 12px;
+}
+
+.script {
+  padding: 0 7px;
+  border-radius: 99px;
+  background: var(--color-fill);
+  color: var(--color-text-secondary);
+  font: 600 10.5px / 17px var(--font-ui);
+  white-space: nowrap;
+}
+
+.script[data-change="new"] {
+  background: var(--color-tint-info);
+  color: var(--color-accent-ink);
+}
+
+.script[data-change="changed"] {
+  background: var(--color-tint-warn);
+  color: var(--color-warn);
+}
+
+.command {
+  max-height: 120px;
+  margin: 0;
+  padding: 7px 10px;
+  overflow: auto;
+  border-radius: var(--radius-small);
+  background: var(--color-sheet-well);
+  color: var(--color-text);
+  font: 12px / 1.55 var(--font-mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.hidden {
+  padding: 0 2px;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--color-warn-dot) 30%, transparent);
+  color: var(--color-warn);
+  font-weight: 600;
+}
+
+.warn {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 0;
+  color: var(--color-warn);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.warn :global(.lucide) {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin-top: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .strip {
+    animation: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .strip,
+  .script {
+    border: 1px solid CanvasText;
+  }
+}

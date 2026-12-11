@@ -5,14 +5,14 @@ use std::sync::Arc;
 
 use cm_proto::{
     CrewActivityKind, CrewEventKind, CrewOutcome, CrewQuestionTo, CrewSpeaker, CrewStop,
-    CrewStopReason, CrewTaskState, TeamMemberRef,
+    CrewStopCause, CrewStopReason, CrewTaskState, TeamMemberRef,
 };
 
 use super::report::{self, Said};
 use crate::crew::Crew;
 use crate::crew::board::state::Event;
 use crate::crew::board::{Stage, Task};
-use crate::crew::engine::{Input, Message, cause_of};
+use crate::crew::engine::{Input, Message, OPEN_FILES_DETAIL, cause_of};
 use crate::crew::prompt;
 
 /// Most of a turn's last words kept.
@@ -181,12 +181,20 @@ impl Crew {
         reason: CrewStopReason,
         detail: Option<String>,
     ) {
+        let cause = detail
+            .as_deref()
+            .and_then(|detail| cause_of(reason, detail));
+        // What the program said does not say what to do.
+        let detail = match (cause, detail) {
+            (Some(CrewStopCause::OpenFiles), Some(said)) => {
+                Some(format!("{OPEN_FILES_DETAIL}\n{said}"))
+            }
+            (_, detail) => detail,
+        };
         let stop = CrewStop {
             reason,
             detail: detail.clone().filter(|detail| !detail.is_empty()),
-            cause: detail
-                .as_deref()
-                .and_then(|detail| cause_of(reason, detail)),
+            cause,
         };
         if self.apply(id, Event::Stop(stop)).await.is_err() {
             return;

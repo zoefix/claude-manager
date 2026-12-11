@@ -44,7 +44,11 @@
       "terminal": "在終端機裡等你回答",
       "showTerminal": "看終端機",
       "answerOnCard": "用上面的卡片回答。",
-      "answerInTerminal": "到終端機裡回答。"
+      "answerInTerminal": "到終端機裡回答。",
+      "menu": "終端機停在 Claude Code 的選單上",
+      "menuHint": "選單關掉之前，傳給它的訊息都會等著。關閉只按 Esc，不會選任何選項。",
+      "closeMenu": "關閉選單",
+      "selected": "目前選取"
     },
     "approval": {
       "title": "要執行這個指令嗎？",
@@ -69,7 +73,10 @@
       "runsBy": "核准後由{name}執行",
       "approved": "已核准，{name}會執行",
       "approvedAlways": "已核准，{name}會執行；這個任務再跑同一條指令也直接核准",
-      "denied": "已拒絕，{name}不會執行"
+      "denied": "已拒絕，{name}不會執行",
+      "alwaysScript": "在這個目標裡，只要腳本內容不變，之後都直接核准",
+      "alwaysScriptHint": "這個目標的任務再跑這個腳本都不必問；腳本內容一改，就會再問你。",
+      "approvedAlwaysScript": "已核准，{name}會執行；這個目標裡腳本內容不變就不再問"
     },
     "handIn": {
       "action": "交件",
@@ -94,6 +101,7 @@
       "checked": "上次查看：{time}",
       "waiting": "{count, plural, =1 {「{title}」在等它併完} other {# 個任務在等它併完}}",
       "released": "後面的任務已經先開始，不再等它",
+      "checkNow": "現在查一次",
       "dontWait": "不用等",
       "dontWaitTitle": "讓後面的任務先開始？",
       "dontWaitBody": "它們開始時看不到這次交件的改動。",
@@ -145,7 +153,8 @@
       "context_full": "對話太長，原本那段接不下去了。換人會開一段新的對話，帶著目前的摘要。",
       "disk_full": "磁碟空間滿了。清出空間後按「繼續」。",
       "network": "網路中斷了。恢復後按「繼續」。",
-      "signed_out": "這個帳號要重新登入。登入後按「繼續」。"
+      "signed_out": "這個帳號要重新登入。登入後按「繼續」。",
+      "open_files": "這個帳號的 Linux 在共用資料夾裡同時開啟的檔案數到了上限。清掉已關閉任務的工作樹（專案設定 › 工作樹），或少同時跑幾個任務，再按「繼續」。"
     },
     "fork": {
       "action": "另試一版",

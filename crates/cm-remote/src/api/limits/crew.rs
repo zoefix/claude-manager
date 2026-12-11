@@ -77,6 +77,10 @@ pub const MAX_CREW_COMMAND_SUMMARY_CHARS: usize = 400;
 pub const MAX_CREW_ALWAYS_COMMANDS: usize = 32;
 /// Goals of a project its leads open none beyond, at most; the computer's default is 12.
 pub const MAX_CREW_OPEN_GOALS: u32 = 100;
+/// Watches each goal's 駕駛員 keeps pending at once, as its project may set it; the computer's
+/// default is 32.
+pub const MIN_CREW_LEAD_WATCHES: u32 = 8;
+pub const MAX_CREW_LEAD_WATCHES: u32 = 128;
 /// Folders a project's members may read without asking.
 pub const MAX_CREW_READ_FOLDERS: usize = 16;
 /// Notes a handover page holds, and one note.

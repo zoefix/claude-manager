@@ -11,6 +11,7 @@ use jiff::Timestamp;
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 
+use super::back::Rejecter;
 use super::command::{Failed, MAX_STDOUT};
 use super::settle::Settled;
 use super::{is_pending, output};
@@ -157,6 +158,14 @@ impl Crew {
             .unwrap_or(false)
     }
 
+    /// Looks at one pending hand-in now, as someone asked; the next look comes as after any.
+    pub(super) async fn check_hand_in(self: &Arc<Self>, id: &str) {
+        let has_changed = self.look_now(id).await;
+        if let Some(entry) = self.hand_ins.track().due.get_mut(id) {
+            entry.looked(has_changed, Instant::now());
+        }
+    }
+
     async fn look_now(self: &Arc<Self>, id: &str) -> bool {
         let Some(hand_in) = self.hand_in_of(id) else {
             return false;
@@ -214,10 +223,8 @@ impl Crew {
         }
         match report.state {
             CrewHandInState::Rejected => {
-                let reason = report
-                    .reason
-                    .unwrap_or_else(|| "the status command gave no reason".into());
-                self.reject_hand_in(id, at, &reason, true).await;
+                let reason = report.reason.as_deref();
+                self.reject_hand_in(id, at, reason, Rejecter::Queue).await;
                 true
             }
             CrewHandInState::Merged => {

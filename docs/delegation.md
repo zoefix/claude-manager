@@ -105,8 +105,8 @@
 - `git worktree add` 與 `git worktree remove` 最多 10 分鐘（`WORKTREE_LIMIT`）；其他 git 指令 60 秒。逾時先送 kill 再放手，不讓 git 在背景繼續寫。
 - **平行 checkout**：建 worktree 的那一個指令帶 `git -c checkout.workers=8`，不寫進任何 git 設定。
 - **排隊**：同一個儲存庫一次只建一個，整台電腦同時最多建 2 個（`MAX_MAKING`，帳號與本機 agent 合計）；依到達順序，排在前面的在等忙的儲存庫時，後面別的儲存庫可以先用空出的名額。
-- **快速清理**，全在同一個 Linux 裡：把 worktree 裡除了 `.git` 以外的東西改名搬進旁邊的 `.claude/worktrees/.cm-task-aside.<worktree 名稱>.<亂數>`；再看一次有沒有未 commit 的變更或搬開之後才寫進去的，有就全部搬回去；`git worktree remove --force` 拿掉只剩 `.git` 的 worktree（不用 `prune`，Linux 看不到使用者在共用資料夾外的 worktree，會把它們清掉）；以 `setsid -f` 另開的程序刪掉搬開的東西。搬不回去的改名成 `.cm-task-kept.<worktree>.<亂數>`，從不刪。同一個儲存庫一次只做一個清理。
-- **沒做完的清理**（`team/leftovers.rs`）：搬開之後 Linux 停了或 Claude Manager 結束，檔案留在搬開處。同一個儲存庫下一次清理開始時：git 還列著那個 worktree 就搬回去，已經不列的就刪掉。從不依時間刪。
+- **快速清理**，全在同一個 Linux 裡：把 worktree 裡除了 `.git` 以外的東西改名搬進旁邊的 `.claude/worktrees/.cm-task-aside.<worktree 名稱>.<亂數>`；再看一次有沒有未 commit 的變更或搬開之後才寫進去的，有就全部搬回去；`git worktree remove --force` 拿掉只剩 `.git` 的 worktree（不用 `prune`，Linux 看不到使用者在共用資料夾外的 worktree，會把它們清掉）；以 `setsid -f` 另開的程序刪掉搬開的東西：先改名成 `.cm-task-gone.<worktree>.<亂數>`，改名不成就隔 1 秒再試，共 3 次，還是不成就在裡面放一個 `.cm-task-gone.<亂數>` 標記、原地刪；標記最後才刪，資料夾刪不掉時每 2 秒再試，最多 5 次（GQQ0YZN0）。搬不回去的改名成 `.cm-task-kept.<worktree>.<亂數>`，從不刪；全都搬回去之後空下來的搬開處直接刪，刪不掉就留著，下次當空的刪。同一個儲存庫一次只做一個清理。
+- **沒做完的清理**（`team/leftovers.rs`）：搬開之後 Linux 停了或 Claude Manager 結束，檔案留在搬開處。同一個儲存庫下一次清理開始時：git 還列著那個 worktree 就搬回去，已經不列的就刪掉；空的在這台電腦直接刪，有標記的只刪不搬回。看 git 列不列由這台電腦讀 `.git/worktrees`（`docs/crew.md`〈git〉）。從不依時間刪。
 - daemon 不在 Mac 上對共用資料夾跑 git（`docs/git-guard.md`）。
 
 ### 固定參數的 git 指令
@@ -170,7 +170,7 @@ agent 也有即時讀數（2026-11-30，擁有者決定：有官方或本機來�
   | < 80 %（`RELEASE_PERCENT`） | 解除暫停，等著的任務自動開始；在 80～85 % 之間來回不會一下暫停一下解除 |
   | < 65 %（`CALM_PERCENT`） | 高峰結束，記一行「恢復正常」；之後再升過 70 % 算新的高峰，85 % 時會再通知一次 |
 
-- **暫停什麼**：只擋「在這台電腦的 agent 上開始一次新的執行」（新任務、做完或停下後再傳話、回答後接著做、重試、重啟後接著做都一樣）；協作的任務 `waiting`／`memory`，`short` 是 `files`（`docs/crew.md`〈規則〉），不動成員、不叫醒駕駛員。已在跑的不動。帳號 Linux 裡的工作不受影響（VM 有自己的檔案上限，見 `docs/vm.md`〈共用資料夾〉）。實作是 `crew/schedule/memory.rs` 的 `hold_agents`。
+- **暫停什麼**：只擋「在這台電腦的 agent 上開始一次新的執行」（新任務、做完或停下後再傳話、回答後接著做、重試、重啟後接著做都一樣）；協作的任務 `waiting`／`memory`，`short` 是 `files`（`docs/crew.md`〈規則〉），不動成員、不叫醒駕駛員。已在跑的不動。帳號 Linux 裡的工作不受影響（VM 有自己的檔案上限，見 `docs/vm.md`〈共用資料夾〉；用完時協作任務停下的原因是 `open_files`，見 `docs/crew.md`〈停下的原因〉）。實作是 `crew/schedule/memory.rs` 的 `hold_agents`。
 - **說明為什麼在等**：任務欄寫「這台電腦開啟的檔案快到上限，降下來就開始」，3 個以上併成一列；駕駛員在 `tasks` 看到 `short_of`。這不算「需要你」。
 - **通知**：daemon 送一次 `notice`（`open_files_low`，參數 `percent`、`open`、`limit`、`resumeBelow`、`programs`），App 的殼把它變成 macOS 的系統通知（`docs/desktop.md`〈系統通知〉）。App 沒開時只有記錄；daemon 重新啟動後，第一段高峰會再通知。
 - **診斷包**：「回報問題」多一個 `system-files.json`（`docs/feedback.md`）：最近 3 小時每分鐘的讀數、daemon 啟動以來最滿的一次與當時的前 5 名、收集當下的讀數與前 5 名。記錄裡 70 % 以上的那幾行也在診斷包的背景服務記錄裡，Mac 重開後仍查得到。

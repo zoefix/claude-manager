@@ -267,11 +267,22 @@ fn a_refusal_it_does_not_know_keeps_its_category() {
 #[test]
 fn a_conversations_new_fields_are_left_aside() {
     let status: NewStatus = new(json!({
-        "state": "failed", "isLive": false, "need": { "kind": "terminal", "reason": "menu" },
+        "state": "failed", "isLive": false,
+        "need": {
+            "kind": "terminal", "reason": "menu",
+            "prompt": { "title": "Select model", "options": [{ "number": 1, "text": "Default", "isSelected": true }] },
+        },
         "cannotSend": "notRunning",
         "engineBlock": { "account": INSTANCE, "engine": "cli", "state": "ended" },
     }));
     assert!(status.engine_block.is_some());
+    assert!(matches!(
+        &status.need,
+        Some(cm_chat_proto::ChatNeed::Terminal {
+            prompt: Some(_),
+            ..
+        })
+    ));
     let read: OldStatus = old(&status);
     assert_eq!(read.state, OldState::Failed);
     assert_eq!(

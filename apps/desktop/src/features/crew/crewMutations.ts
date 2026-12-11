@@ -12,7 +12,12 @@ export function putGoal(client: QueryClient, goal: CrewGoal): void {
   applyCrewEvent(client, { event: 'crew.goal', data: goal });
 }
 
-type GoalMethod = 'crew.openGoal' | 'crew.updateGoal' | 'crew.stopGoal' | 'crew.landGoal';
+type GoalMethod =
+  | 'crew.openGoal'
+  | 'crew.updateGoal'
+  | 'crew.stopGoal'
+  | 'crew.landGoal'
+  | 'crew.decideRule';
 
 export function useGoalChange<M extends GoalMethod>(method: M) {
   const client = useQueryClient();

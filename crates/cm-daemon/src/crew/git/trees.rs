@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use cm_proto::{CrewDiffFile, CrewDiffHunk};
 use futures::future::BoxFuture;
 
-use super::{Cleaned, GoalGit, LinuxRepos, Still, TaskGit};
+use super::{Cleaned, GoalGit, LinuxRepos, Stays, Still, TaskGit};
 
 /// What a task has to hand in.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -96,6 +96,18 @@ pub(in crate::crew) trait Trees: Send + Sync {
         removal: Removal,
         still: Still,
     ) -> BoxFuture<'_, Result<Cleaned, String>>;
+    /// Removes a closed task's worktree as `crew.clearClosedWorktrees` does, unless `still` no
+    /// longer holds once nothing can begin to use it: `None` once it is gone, or why it stays.
+    fn clear(
+        &self,
+        goal: GoalGit,
+        task: TaskGit,
+        is_merged: bool,
+        still: Still,
+    ) -> BoxFuture<'_, Result<Option<Stays>, String>>;
+    /// Has git forget the worktrees of Claude Manager's in the goal's repository whose folders
+    /// are gone, while an account of the project runs: how many.
+    fn forget_vanished(&self, goal: GoalGit) -> BoxFuture<'_, Result<usize, String>>;
     /// Keeps `want` spare worktrees in the goal's repository, making one at most per call: how
     /// many are there then.
     fn spares(&self, goal: GoalGit, want: u32) -> BoxFuture<'_, Result<u32, String>>;
@@ -141,6 +153,20 @@ impl Trees for LinuxRepos {
         still: Still,
     ) -> BoxFuture<'_, Result<Cleaned, String>> {
         Box::pin(self.remove_listed(goal, removal, still))
+    }
+
+    fn clear(
+        &self,
+        goal: GoalGit,
+        task: TaskGit,
+        is_merged: bool,
+        still: Still,
+    ) -> BoxFuture<'_, Result<Option<Stays>, String>> {
+        Box::pin(self.clear_closed(goal, task, is_merged, still))
+    }
+
+    fn forget_vanished(&self, goal: GoalGit) -> BoxFuture<'_, Result<usize, String>> {
+        Box::pin(self.forget_vanished(goal))
     }
 
     fn spares(&self, goal: GoalGit, want: u32) -> BoxFuture<'_, Result<u32, String>> {

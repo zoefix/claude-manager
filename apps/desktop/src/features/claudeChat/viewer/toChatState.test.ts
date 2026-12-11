@@ -200,6 +200,29 @@ describe('the rest of the state', () => {
     });
   });
 
+  // X8DD9AT2.
+  it('says what a menu of the CLI’s own that holds the terminal shows, while it does', () => {
+    const log = new DaemonLog();
+    const prompt = {
+      title: 'Select model',
+      options: [{ number: 1, text: 'Default (recommended)', isSelected: true }],
+    };
+    log.status = {
+      state: 'needsAnswer',
+      need: { kind: 'terminal', reason: 'menu', prompt },
+      isLive: true,
+      turnTokens: 0,
+    };
+    expect(shown(log)).toMatchObject({ terminalMenu: true, terminalPrompt: prompt });
+    log.status = {
+      state: 'needsAnswer',
+      need: { kind: 'terminal', reason: 'permission' },
+      isLive: true,
+      turnTokens: 0,
+    };
+    expect(shown(log)).toMatchObject({ terminalMenu: false, terminalPrompt: null });
+  });
+
   it('offers the CLI’s list of models until `/model` was read', () => {
     const log = new DaemonLog();
     log.controls = {

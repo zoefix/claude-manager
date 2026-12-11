@@ -89,9 +89,38 @@ pub enum ChatNeed {
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         #[cfg_attr(feature = "ts", ts(as = "Option<bool>", optional))]
         is_expired: bool,
+        /// What the menu that holds the keys (reason `menu`) shows, once read off the screen.
+        /// Older viewers leave it out.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(feature = "ts", ts(optional))]
+        prompt: Option<TerminalPrompt>,
     },
     #[serde(other)]
     Unknown,
+}
+
+/// A menu of the CLI's own as the terminal shows it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct TerminalPrompt {
+    /// Its first line; empty when none was read.
+    pub title: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[cfg_attr(feature = "ts", ts(as = "Option<Vec<TerminalOption>>", optional))]
+    pub options: Vec<TerminalOption>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct TerminalOption {
+    pub number: u8,
+    pub text: String,
+    /// The CLI's cursor is on it: Enter would pick it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[cfg_attr(feature = "ts", ts(as = "Option<bool>", optional))]
+    pub is_selected: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]

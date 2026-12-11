@@ -29,7 +29,7 @@ import styles from './InboxCard.module.css';
 import { useAnswers } from './useAnswers';
 
 /** From 駕駛員, about a goal: pressed it shows the conversation. */
-function LeadHead({
+export function LeadHead({
   item,
   setting,
   icon,

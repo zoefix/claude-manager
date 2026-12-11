@@ -6,7 +6,9 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use cm_model::InstanceId;
-use cm_proto::{ApiError, CrewActivityKind, CrewChanges, TeamChangedFile, TeamMemberRef};
+use cm_proto::{
+    ApiError, CrewActivityKind, CrewBranches, CrewChanges, TeamChangedFile, TeamMemberRef,
+};
 use futures::future::BoxFuture;
 use tokio::sync::{Semaphore, mpsc, oneshot};
 
@@ -179,6 +181,8 @@ pub(in crate::crew) struct Places {
     pub(in crate::crew) trees: super::trees::Script,
     /// The tasks whose branches hold work of their goal's that has not landed.
     pub(in crate::crew) unlanded: Mutex<Vec<String>>,
+    /// The repository's branches besides `main`, which it is on.
+    pub(in crate::crew) branches: Mutex<Vec<String>>,
 }
 
 impl Places {
@@ -220,7 +224,7 @@ impl Repos for Places {
                     repository: Some(goal.folder.clone()),
                     branch: Some(format!("cm/goal/{}", goal.id)),
                     base: Some("a".repeat(40)),
-                    work_branch: Some("main".into()),
+                    work_branch: goal.placed.work_branch.clone().or(Some("main".into())),
                     worktree: None,
                 },
                 repository: PathBuf::from(&goal.folder),
@@ -358,6 +362,21 @@ impl Repos for Places {
     ) -> BoxFuture<'_, Result<bool, String>> {
         let holds = self.unlanded.lock().unwrap().contains(&task.id);
         Box::pin(async move { Ok(holds) })
+    }
+
+    fn branches(
+        &self,
+        _folder: String,
+        _folders: Vec<String>,
+    ) -> BoxFuture<'_, Result<Option<CrewBranches>, String>> {
+        let mut branches = vec!["main".to_owned()];
+        branches.extend(self.branches.lock().unwrap().iter().cloned());
+        Box::pin(async move {
+            Ok(Some(CrewBranches {
+                current: Some("main".into()),
+                branches,
+            }))
+        })
     }
 }
 

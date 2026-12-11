@@ -184,6 +184,7 @@ fn pins_each_need_state_and_reason() {
             ChatNeed::Terminal {
                 reason: AttentionReason::Elicitation,
                 is_expired: false,
+                prompt: None,
             },
             json!({ "kind": "terminal", "reason": "elicitation" }),
         ),
@@ -191,6 +192,7 @@ fn pins_each_need_state_and_reason() {
             ChatNeed::Terminal {
                 reason: AttentionReason::Question,
                 is_expired: true,
+                prompt: None,
             },
             json!({ "kind": "terminal", "reason": "question", "isExpired": true }),
         ),

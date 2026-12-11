@@ -7,6 +7,7 @@
 //! lead step runs 駕駛員's (`lead_port`), git runs in an account's Linux (`git`).
 
 mod actions;
+mod allow;
 mod answers;
 mod asks;
 mod board;
@@ -18,6 +19,7 @@ mod directory;
 pub(crate) mod engine;
 mod folder;
 mod git;
+mod goal_base;
 mod goals;
 mod grants;
 mod handin;
@@ -80,7 +82,8 @@ use crate::store_handle::StoreHandle;
 use crate::team::{Linux, Team};
 
 pub(crate) use self::asks::cursor_after as decision_cursor;
-pub(crate) use self::asks::notice::{ASK_CALL, without_command};
+pub(crate) use self::asks::kept_back::without_command;
+pub(crate) use self::asks::notice::ASK_CALL;
 pub(crate) use self::grants::LeadAdmission;
 pub(crate) use self::tools::member::for_person as report_for_person;
 pub(crate) use self::tools::{
@@ -461,6 +464,8 @@ impl Crew {
         self.load_asks().await?;
         self.recall_waits().await?;
         self.recall_held_reports().await?;
+        self.recall_allowed().await?;
+        self.recall_rules().await?;
         self.recall_hand_in_asks().await?;
         self.resume_after_restart().await;
         // Their leads were told when it happened.

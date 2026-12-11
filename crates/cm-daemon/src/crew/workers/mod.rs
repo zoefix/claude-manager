@@ -2,12 +2,14 @@
 //! (`docs/crew.md`〈失敗〉). Their tasks wait meanwhile and go on by themselves.
 
 mod agents;
+mod back;
 mod chats;
 mod families;
 mod forecast;
 mod hold;
 mod quota;
 mod sign_in;
+mod trouble;
 mod view;
 
 use std::collections::{HashMap, HashSet};
@@ -26,6 +28,7 @@ use tokio_util::sync::CancellationToken;
 pub(crate) use self::agents::AgentReading;
 pub(crate) use self::sign_in::SignIn;
 use self::sign_in::is_persons;
+pub(in crate::crew) use self::trouble::{Recovers, trouble};
 use super::board::record::{from_word, word};
 use super::engine::ORG_SETTINGS_DETAIL;
 use super::{Crew, State};
@@ -39,6 +42,17 @@ const READ_AGAIN: SignedDuration = SignedDuration::from_mins(30);
 const FIRST_CHECK: Duration = Duration::from_secs(60);
 const LAST_CHECK: Duration = Duration::from_secs(30 * 60);
 const CHECK_EVERY: Duration = Duration::from_secs(15);
+
+/// What a 駕駛員's `wake` did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(in crate::crew) enum Wake {
+    /// One of its tasks tries now.
+    Tried,
+    /// Nothing holds it that a wake ends.
+    Nothing,
+    /// Its organization's settings were tried less than [`trouble::RETRY_EVERY`] ago.
+    TooSoon,
+}
 
 /// What else keeps tasks from starting: quota nearly used up, and conversations all in use.
 #[derive(Default)]
@@ -69,6 +83,8 @@ pub(super) enum Kind {
     Trying,
     Unavailable {
         problem: CrewProblem,
+        /// When it first could not work, this time.
+        since: Timestamp,
         check_at: Instant,
         wait: Duration,
         /// Its sign-in was seen ended: it is back as soon as that is over.
@@ -135,6 +151,7 @@ pub(super) fn recall(records: Vec<CrewWorkerStateRecord>) -> HashMap<SignIn, Wor
             } else {
                 Kind::Unavailable {
                     problem: from_word(record.problem.as_deref()?)?,
+                    since: record.since,
                     check_at: Instant::now() + FIRST_CHECK,
                     wait: FIRST_CHECK,
                     is_seen_ended: false,
@@ -306,11 +323,12 @@ impl Crew {
             let mut state = self.state();
             let kept = state.workers.get(sign_in).cloned();
             // The same trouble again after a try: told already, and checked later each time.
-            let (wait, told) = match kept {
+            let (wait, told, since) = match kept {
                 Some(Worker {
                     kind:
                         Kind::Unavailable {
                             problem: kept_problem,
+                            since,
                             wait,
                             is_trying,
                             ..
@@ -323,15 +341,16 @@ impl Crew {
                     } else {
                         wait
                     };
-                    (wait, told)
+                    (wait, told, since)
                 }
-                _ => (FIRST_CHECK, HashSet::new()),
+                _ => (FIRST_CHECK, HashSet::new(), now),
             };
             state.workers.insert(
                 sign_in.clone(),
                 Worker {
                     kind: Kind::Unavailable {
                         problem,
+                        since,
                         check_at: Instant::now() + wait,
                         wait,
                         is_seen_ended: false,
@@ -347,7 +366,7 @@ impl Crew {
                 until: None,
                 problem: Some(word(&problem)),
                 detail: Some(detail.to_owned()),
-                since: now,
+                since,
             }
         };
         if let TeamMemberRef::Account(account) = &sign_in.worker
@@ -414,15 +433,15 @@ impl Crew {
     }
 
     fn worker_held(&self, sign_in: &SignIn, is_over: impl Fn(Kind) -> bool) {
-        let was_held = {
+        let ended = {
             let mut state = self.state();
             match state.workers.get(sign_in).map(|found| found.kind) {
-                Some(kind) if is_over(kind) => state.workers.remove(sign_in).is_some(),
-                _ => false,
+                Some(kind) if is_over(kind) => state.workers.remove(sign_in),
+                _ => None,
             }
         };
-        if was_held {
-            self.forget_worker_state(sign_in);
+        if let Some(ended) = ended {
+            self.worker_back(sign_in, ended);
         }
     }
 
@@ -494,8 +513,9 @@ impl Crew {
             .cloned()
             .collect();
         for sign_in in kept {
-            if self.state().workers.remove(&sign_in).is_some() {
-                self.forget_worker_state(&sign_in);
+            let ended = self.state().workers.remove(&sign_in);
+            if let Some(ended) = ended {
+                self.worker_back(&sign_in, ended);
             }
         }
         if let TeamMemberRef::Account(account) = worker
@@ -510,8 +530,15 @@ impl Crew {
 
     /// A 駕駛員's `members` with `wake`: a worker at a usage limit is read as not yet read, and
     /// one of its tasks (one of each model family's) tries now; the rest follow once that got
-    /// somewhere. What is nearly full still holds it, and trouble stays the person's.
-    pub(in crate::crew) async fn wake_worker(self: &Arc<Self>, worker: &TeamMemberRef) -> bool {
+    /// somewhere. One whose organization's settings did not load is tried again too, at most
+    /// once in a while. What is nearly full still holds it, and other trouble stays the
+    /// person's.
+    pub(in crate::crew) async fn wake_worker(self: &Arc<Self>, worker: &TeamMemberRef) -> Wake {
+        let retried = self.retry_settings(worker);
+        if retried == Some(true) {
+            tracing::info!(worker = %worker.key(), "a 駕駛員 has a worker whose settings did not load try now");
+            self.check_workers_now().await;
+        }
         let now = Timestamp::now();
         let is_read_limited = match worker {
             TeamMemberRef::Account(account) => self.team.standing(*account).limited.is_some(),
@@ -546,7 +573,11 @@ impl Crew {
             woken
         };
         if woken.is_empty() {
-            return false;
+            return match retried {
+                Some(true) => Wake::Tried,
+                Some(false) => Wake::TooSoon,
+                None => Wake::Nothing,
+            };
         }
         tracing::info!(worker = %worker.key(), "a 駕駛員 has a resting worker try now");
         self.team.lift_readings(worker).await;
@@ -566,7 +597,7 @@ impl Crew {
         }
         self.watch_quota().await;
         self.pass().await;
-        true
+        Wake::Tried
     }
 
     /// Looks whether workers that could not work can again, and whether rests are over.
@@ -649,8 +680,11 @@ impl Crew {
             }
         }
         for worker in rested {
-            self.state().workers.remove(&worker);
-            self.forget_worker_state(&worker);
+            let ended = self.state().workers.remove(&worker);
+            match ended {
+                Some(ended) => self.worker_back(&worker, ended),
+                None => self.forget_worker_state(&worker),
+            }
         }
         for worker in due {
             let is_back = self.passes_check(&worker).await;

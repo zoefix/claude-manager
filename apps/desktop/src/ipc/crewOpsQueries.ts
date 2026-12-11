@@ -1,6 +1,6 @@
 // Reading what 協作 shows beyond goals and tasks (docs/crew.md): the inbox, a day's page, a goal's
-// flow, waits, jobs, machines, a goal's handover page, worktrees, a task's changes and what the
-// person decided. `crewEvents.ts` keeps the inbox, watches and jobs current; the rest is read
+// flow, waits, jobs, machines, a goal's handover page, worktrees, a task's changes, the script a
+// command runs, what a goal's rules let through and what the person decided. `crewEvents.ts` keeps the inbox, watches and jobs current; the rest is read
 // again as it is shown.
 import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { useDaemon } from './DaemonProvider';
@@ -132,5 +132,29 @@ export function useCrewTaskDiff(task: string, path?: string, isWanted = true) {
     queryFn: () => client.call('crew.taskDiff', path ? { task, path } : { task }),
     enabled: isWanted && task !== '',
     staleTime: 0,
+  });
+}
+
+/** The script the command of a task's open question runs, as read when the member asked. */
+export function useCrewCommandScript(task: string, question: string, isWanted = true) {
+  const client = useDaemon();
+  return useQuery({
+    queryKey: queryKeys.crewCommandScript(task, question),
+    queryFn: () => client.call('crew.commandScript', { task, question }),
+    enabled: isWanted && task !== '' && question !== '',
+    // Answered meanwhile, it is gone for good.
+    retry: false,
+  });
+}
+
+/** The commands a goal's rules let through without asking, newest first. */
+export function useCrewRuleHits(goal: string, seen: string, isWanted = true) {
+  const client = useDaemon();
+  return useQuery({
+    queryKey: queryKeys.crewRuleHits(goal, seen),
+    queryFn: () => client.call('crew.ruleHits', { goal }),
+    enabled: isWanted && goal !== '',
+    staleTime: 0,
+    placeholderData: keepPreviousData,
   });
 }

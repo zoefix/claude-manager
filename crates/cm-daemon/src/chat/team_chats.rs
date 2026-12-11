@@ -6,11 +6,13 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use cm_proto::chat::{ChatAction, ChatCommand, ChatCommandResult, SendWhen};
+use cm_chat::conversation::ViewerDesktopCommand;
+use cm_proto::chat::desktop::{ChatDesktopCommand, DesktopAction};
+use cm_proto::chat::{Capability, ChatAction, ChatCommand, ChatCommandResult, SendWhen};
 use cm_proto::{ApiError, ChatRecord};
 
 use super::runners::RunnerConfig;
-use super::service::{ChatService, Live};
+use super::service::{ChatService, Live, gone, refused};
 use super::viewers::Viewer;
 use crate::chat_host::team_owned;
 
@@ -174,6 +176,29 @@ impl ChatService {
         };
         self.command(&Viewer::daemon(), command).await?;
         Ok(())
+    }
+
+    /// Closes the menu of the CLI's own that holds `live`'s terminal with Esc, as the app's
+    /// button does: refused (`busy`) where anything else holds it, `not_found` where none does.
+    pub(crate) async fn close_menu_as_daemon(
+        &self,
+        live: &Live,
+        key: String,
+    ) -> Result<(), ApiError> {
+        let request = ViewerDesktopCommand {
+            viewer: Viewer::daemon().reference(),
+            capabilities: vec![Capability::DesktopControls],
+            command: ChatDesktopCommand {
+                chat: live.chat(),
+                key,
+                action: DesktopAction::CloseMenu,
+            },
+        };
+        match live.runner.desktop_command(request).await {
+            Ok(Ok(_)) => Ok(()),
+            Ok(Err(refusal)) => Err(refused(refusal)),
+            Err(error) => Err(gone(error)),
+        }
     }
 
     /// Stops the turn under way in `live`, if any.

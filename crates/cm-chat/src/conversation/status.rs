@@ -70,14 +70,17 @@ impl Conversation {
             Some(attention) => Some(ChatNeed::Terminal {
                 reason: reason_of(attention.reason),
                 is_expired: attention.is_expired,
+                prompt: None,
             }),
             None if self.is_dialog_waiting => Some(ChatNeed::Terminal {
                 reason: AttentionReason::Dialog,
                 is_expired: false,
+                prompt: None,
             }),
-            None => self.menu.as_ref().map(|_| ChatNeed::Terminal {
+            None => self.menu.as_ref().map(|menu| ChatNeed::Terminal {
                 reason: AttentionReason::Menu,
                 is_expired: false,
+                prompt: menu.prompt().cloned(),
             }),
         }
     }

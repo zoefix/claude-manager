@@ -60,6 +60,8 @@ pub(super) struct Opening {
     pub(super) brief: String,
     /// A lead card's name; absent: the card of the lead that opens it.
     pub(super) lead: Option<String>,
+    /// The local branch it starts from; absent: the folder's when its first task starts.
+    pub(super) base: Option<String>,
 }
 
 /// How many goals a project has open, and how many its leads may reach.
@@ -131,7 +133,7 @@ impl Crew {
         if let Some(refusal) = self.goal_room(from)?.refusal() {
             return Err(refusal);
         }
-        let (made, from_title) = {
+        let (mut made, from_title) = {
             let state = self.state();
             let goal = state.goals.get(from).ok_or_else(|| goal_not_found(from))?;
             let project = state
@@ -160,9 +162,14 @@ impl Crew {
                 folder,
                 wanted,
                 is_by_lead: true,
+                base: None,
             };
             (made, goal.title.clone())
         };
+        if let Some(base) = &opening.base {
+            let project = self.project(&made.project)?;
+            made.base = self.chosen_base(&project, &made.folder, base).await?;
+        }
         let id = self.make_goal(made).await?;
         tracing::info!(goal = %id, from, "a lead opened a goal");
         let text = super::lead::opened(&from_title, from, &brief);
@@ -185,6 +192,7 @@ impl Crew {
             goal: id.to_owned(),
             title: None,
             is_archived: Some(true),
+            base: None,
         };
         if let Err(error) = self.update_goal(archive).await {
             tracing::warn!(goal = id, code = %error.code, "could not archive a goal a lead opened");

@@ -46,6 +46,7 @@ export function newsSentences(
     switch (said.kind) {
       case 'question':
       case 'approval':
+      case 'approvalSame':
         return [t(`crew.news.${said.kind}`, named({ member: said.member, title: said.title }))];
       case 'done': {
         const verdict = said.verdict;
@@ -94,6 +95,11 @@ export function newsSentences(
           ...othersWork(said),
           ...tasksWait(said.count),
         ];
+      case 'memberBack':
+        return [
+          t('crew.news.memberBack', named({ who: rester(said) })),
+          ...(said.count > 0 ? [t('crew.news.tasksGoOn', { count: said.count })] : []),
+        ];
       case 'lineupApplied':
         return [t('crew.news.lineupApplied', { cards: listed(said.cards.split(', ')) })];
       case 'movedIn':
@@ -111,6 +117,20 @@ export function newsSentences(
       case 'handInWaits':
       case 'review':
         return [t(`crew.news.${said.kind}`, named({ title: said.title }))];
+      case 'handInReturned':
+        return [
+          t(
+            'crew.news.handInReturned',
+            named({ title: said.title, member: said.member, round: said.round, of: said.of }),
+          ),
+        ];
+      case 'handInKept':
+        return [
+          t(
+            `crew.news.handInKept.${said.why}`,
+            named({ title: said.title, member: said.member, times: said.times ?? 0 }),
+          ),
+        ];
       case 'silent':
         return [
           t(
@@ -159,6 +179,18 @@ export function newsSentences(
         return [t('crew.news.outsideScope', named({ member: said.member, title: said.title }))];
       case 'chatsBusy':
         return [t('crew.news.chatsBusy', { count: said.count })];
+      case 'merges':
+        return [
+          t(said.isRest ? 'crew.news.mergesRest' : 'crew.news.mergesLost', {
+            merged: said.merged,
+            count: said.count,
+          }),
+        ];
+      case 'ruleDecided':
+        return [t(`crew.news.ruleDecided.${said.decision}`)];
+      case 'watchAgain':
+      case 'watchEnded':
+        return [t(`crew.news.${said.kind}`, { count: said.count })];
       default:
         return [t(`crew.news.${said.kind}`)];
     }

@@ -183,6 +183,8 @@ export function toChatState(
   const turnStartedAt = status.isLive ? millis(status.turnStartedAt) : null;
   const isRunning = turnStartedAt !== null;
   const { fields } = desktop;
+  const { need } = status;
+  const menu = status.isLive && need?.kind === 'terminal' && need.reason === 'menu' ? need : null;
   return {
     ...fields,
     title: isClearing ? null : viewer.said.title,
@@ -218,8 +220,8 @@ export function toChatState(
     // Whatever waited in the terminal is in front of the person there.
     attention: view.pane === 'terminal' ? null : fields.attention,
     // The daemon knows when a menu of the CLI's own holds the terminal, and when it went.
-    terminalMenu:
-      status.isLive && status.need?.kind === 'terminal' && status.need.reason === 'menu',
+    terminalMenu: menu !== null,
+    terminalPrompt: menu?.prompt ?? null,
     worktree: view.worktree,
     hasAnnouncedWorktree: viewer.entries.some((entry) => entry.item.id === 'worktree-start'),
     waiting: remember(waitingMade, viewer.queue, [view.sentImages], () =>

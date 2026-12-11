@@ -39,8 +39,8 @@ export function tasksByGroup(tasks: readonly CrewTask[]): TaskGroup[] {
 
 /** No switch planned, no note, and nothing open or settled today. */
 export function isQuiet(page: CrewHandover): boolean {
-  const { notes, tasks, asks, watches, jobs, answered, merged } = page;
-  const lists = [notes, tasks, asks, watches, jobs, answered, merged];
+  const { notes, tasks, asks, watches, waits = [], jobs, answered, merged } = page;
+  const lists = [notes, tasks, asks, watches, waits, jobs, answered, merged];
   return !page.planned && lists.every((list) => list.length === 0);
 }
 

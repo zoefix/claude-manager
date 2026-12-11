@@ -86,7 +86,7 @@ impl Leads {
     }
 
     /// The brief of a new conversation in place of `session`, with what that one summarized last
-    /// as far as it can be read: where the lead before ran it, else where `to` may.
+    /// as far as it can be read.
     pub(super) async fn anew_brief(
         &self,
         daemon: &Daemon,
@@ -96,20 +96,29 @@ impl Leads {
         why: Anew,
         given: prompt::Given<'_>,
     ) -> String {
-        let mut summary = None;
-        let before = goal.lead.filter(|before| *before != to);
-        for account in before.into_iter().chain([to]) {
-            summary = record_size::last_summary(daemon, account, session).await;
-            if summary.is_some() {
-                break;
-            }
-        }
-        if summary.is_none() {
-            tracing::info!(
-                goal = goal.id,
-                "no summary of a goal's conversation could be read"
-            );
-        }
+        let summary = last_summary(daemon, goal, session, to).await;
         prompt::anew(&goal.title, why, summary.as_deref(), given)
     }
+}
+
+/// What `session` summarized last, as far as it can be read: where the lead before ran it, else
+/// where `to` may.
+pub(super) async fn last_summary(
+    daemon: &Daemon,
+    goal: &LeadGoal,
+    session: &str,
+    to: InstanceId,
+) -> Option<String> {
+    let before = goal.lead.filter(|before| *before != to);
+    for account in before.into_iter().chain([to]) {
+        let summary = record_size::last_summary(daemon, account, session).await;
+        if summary.is_some() {
+            return summary;
+        }
+    }
+    tracing::info!(
+        goal = goal.id,
+        "no summary of a goal's conversation could be read"
+    );
+    None
 }

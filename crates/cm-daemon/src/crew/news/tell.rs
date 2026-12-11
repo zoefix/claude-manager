@@ -2,12 +2,16 @@
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
-use cm_proto::{CrewQuestionTo, CrewReportCard, CrewTaskState};
+use cm_proto::{CrewQuestionKind, CrewQuestionTo, CrewReportCard, CrewTaskState};
+use jiff::Timestamp;
 
+use super::kinds::Held;
 use super::{News, text};
 use crate::crew::Crew;
+use crate::crew::allow::ToldScript;
 use crate::crew::board::Task;
 use crate::crew::board::record::{from_json, word};
+use crate::crew::engine::CLOSE_MENU;
 use crate::crew::schedule::stuck::Stuck;
 use crate::crew::workers::{Kind, SignIn};
 
@@ -40,7 +44,7 @@ impl Crew {
     }
 
     /// The task asked: 駕駛員 hears of it unless only the person can answer.
-    pub(in crate::crew) async fn tell_asked(&self, id: &str) {
+    pub(in crate::crew) async fn tell_asked(&self, id: &str, script: Option<ToldScript>) {
         self.tell_of(id, true, |task| {
             let question = task.question.as_ref()?;
             (question.to == CrewQuestionTo::Lead).then(|| News::Question {
@@ -52,6 +56,34 @@ impl Crew {
                 command: question.command.clone(),
                 asked: question.command.as_ref().map(|_| question.id.clone()),
                 summary: question.summary.clone(),
+                held: None,
+                script,
+            })
+        })
+        .await;
+    }
+
+    /// The task's terminal has held its conversation since `since`, the one question it asks
+    /// still open: 駕駛員 hears of it once, with what it shows and what can be done about it.
+    pub(in crate::crew) async fn tell_held(&self, id: &str, since: Timestamp) {
+        self.tell_of(id, true, |task| {
+            task.live.held.as_ref().filter(|held| held.since == since)?;
+            let question = task.question.as_ref().filter(|question| {
+                task.state == CrewTaskState::Asking
+                    && question.kind == Some(CrewQuestionKind::Terminal)
+            })?;
+            let is_menu = question.options.iter().any(|option| option == CLOSE_MENU);
+            Some(News::Question {
+                task: task.id.clone(),
+                title: task.title.clone(),
+                member: task.member_name.clone(),
+                question: question.text.clone(),
+                options: question.options.clone(),
+                command: None,
+                asked: None,
+                summary: None,
+                held: Some(if is_menu { Held::Menu } else { Held::Person }),
+                script: None,
             })
         })
         .await;
@@ -237,6 +269,67 @@ impl Crew {
         };
         for (goal, news) in news {
             self.tell(&goal, news, true).await;
+        }
+    }
+
+    /// A worker the goals in `told` heard rests or cannot work can again: each hears it,
+    /// without being woken for it, with its tasks there that go on.
+    pub(in crate::crew) async fn tell_back(&self, sign_in: &SignIn, told: HashSet<String>) {
+        let news: Vec<(String, News)> = {
+            let state = self.state();
+            let worker = &sign_in.worker;
+            let is_its = |task: &Task| {
+                let of = state.sign_in(task);
+                of == *sign_in || (sign_in.family.is_none() && of.base() == *sign_in)
+            };
+            told.into_iter()
+                .filter_map(|goal| {
+                    let project = state.goals.get(&goal)?.project.clone();
+                    let mut tasks: Vec<String> = state
+                        .tasks
+                        .values()
+                        .filter(|task| {
+                            task.goal == goal
+                                && matches!(
+                                    task.state,
+                                    CrewTaskState::Waiting | CrewTaskState::Working
+                                )
+                                && is_its(task)
+                        })
+                        .map(|task| task.id.clone())
+                        .collect();
+                    tasks.sort();
+                    let mut members: Vec<String> = state
+                        .project(&project)
+                        .into_iter()
+                        .flat_map(|project| &project.view.members)
+                        .filter(|card| {
+                            card.worker == *worker
+                                && !card.is_lead
+                                && (sign_in.family.is_none()
+                                    || state.family_of(&card.worker, card.model.as_deref())
+                                        == sign_in.family)
+                        })
+                        .map(|card| card.name.clone())
+                        .collect();
+                    members.sort();
+                    members.dedup();
+                    let news = News::MemberBack {
+                        worker: state
+                            .names
+                            .get(worker)
+                            .cloned()
+                            .unwrap_or_else(|| worker.key()),
+                        members,
+                        tasks,
+                        family: sign_in.family.clone(),
+                    };
+                    Some((goal, news))
+                })
+                .collect()
+        };
+        for (goal, news) in news {
+            self.tell(&goal, news, false).await;
         }
     }
 

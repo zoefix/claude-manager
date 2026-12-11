@@ -165,4 +165,9 @@ buildQueue?: number,
 /**
  * Its program's sandbox lets it write less than it should (no commits).
  */
-isRestricted?: boolean, };
+isRestricted?: boolean, 
+/**
+ * Since when Claude Code's terminal holds its conversation (a menu of its own, or what only
+ * the person answers there): messages to it wait until that frees up.
+ */
+heldSince?: string, };

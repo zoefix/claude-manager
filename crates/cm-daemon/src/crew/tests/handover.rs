@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use cm_proto::{AnswerCrewAsk, CrewTask, CrewTaskState};
+use cm_proto::{AnswerCrewAsk, CrewTask, CrewTaskState, CrewWaitReason};
 use pretty_assertions::assert_eq;
 use serde_json::json;
 
@@ -12,6 +12,16 @@ use crate::crew::git::{Cleaned, Merged};
 
 fn ids(tasks: &[CrewTask]) -> Vec<String> {
     tasks.iter().map(|task| task.id.clone()).collect()
+}
+
+/// Each of `parts`, in order, in `text`.
+fn in_order(text: &str, parts: &[String]) {
+    let mut from = 0;
+    for words in parts {
+        let found = text[from..].find(words.as_str());
+        assert!(found.is_some(), "{words:?} after {from}: {text}");
+        from += found.unwrap_or_default();
+    }
 }
 
 #[tokio::test(start_paused = true)]
@@ -76,12 +86,7 @@ async fn the_page_says_what_the_goal_stands_on_and_what_was_settled_today() {
         "look at the deploy".to_owned(),
         format!("Merged today:\n- {merged} "),
     ];
-    let mut from = 0;
-    for words in &order {
-        let found = text[from..].find(words.as_str());
-        assert!(found.is_some(), "{words:?} after {from}: {text}");
-        from += found.unwrap_or_default();
-    }
+    in_order(&text, &order);
 
     let answered = AnswerCrewAsk {
         goal: fixture.goal.clone(),
@@ -104,4 +109,60 @@ async fn the_page_says_what_the_goal_stands_on_and_what_was_settled_today() {
     );
     assert!(fixture.crew.handover("oxyz99").await.is_err());
     assert_eq!(fixture.crew.handover_text("oxyz99").await, "");
+}
+
+/// 09JFB2J1, SRPTGR5E: of each task, what it asks, came to and said last, and what its members
+/// wait for.
+#[tokio::test(start_paused = true)]
+async fn the_page_tells_what_each_task_asks_came_to_and_waits_for() {
+    let fixture = fixture().await;
+    fixture.places.use_folder(&fixture.repo);
+    let folder = |task: &str| std::fs::create_dir_all(fixture.repo.join(task)).unwrap();
+    let (asking, asked) = fixture.playing("Codex").await;
+    folder(&asking);
+    let question = json!({"question": "Which font?", "options": ["Inter", "System"]});
+    fixture.member(&asking, "ask", question).await.unwrap();
+    asked.turn_ended("I need the font before I go on.").await;
+    fixture.until(&asking, CrewTaskState::Asking).await;
+    let (waiting, waits) = fixture.playing("Front").await;
+    folder(&waiting);
+    let wait = json!({"after_minutes": 30, "note": "Look at the deploy again."});
+    fixture.member(&waiting, "wait", wait).await.unwrap();
+    waits.turn_ended("Waiting for the deploy.").await;
+    fixture
+        .until_that(&waiting, |view| {
+            view.wait
+                .as_ref()
+                .is_some_and(|wait| wait.reason == CrewWaitReason::Condition)
+        })
+        .await;
+    let (done, reported) = fixture.playing("Codex").await;
+    folder(&done);
+    let report = json!({"standing": "done", "conclusion": "Login works; tests pass."});
+    fixture.member(&done, "report", report).await.unwrap();
+    reported.turn_ended("All set.").await;
+    fixture.until(&done, CrewTaskState::Done).await;
+
+    let page = fixture.crew.handover(&fixture.goal).await.unwrap();
+    assert!(page.watches.is_empty());
+    let watched: Vec<Option<&str>> = page.waits.iter().map(|wait| wait.task.as_deref()).collect();
+    assert_eq!(watched, [Some(waiting.as_str())]);
+    let asked = fixture.view(&asking).await.question.unwrap().id;
+    let text = fixture.crew.handover_text(&fixture.goal).await;
+    in_order(
+        &text,
+        &[
+            format!("Tasks that ask:\n- {asking} "),
+            format!("\n  question {asked}: “Which font?” (options: Inter / System)"),
+            "\n  its member said last: “I need the font before I go on.”".to_owned(),
+            format!("Tasks done, not closed:\n- {done} "),
+            "\n  conclusion: “Login works; tests pass.”".to_owned(),
+            "\n  its member said last: “All set.”".to_owned(),
+            format!("Tasks waiting:\n- {waiting} "),
+            "Members wait:\n- ".to_owned(),
+            format!(" of {waiting}: for the time "),
+            "; its note: “Look at the deploy again.”".to_owned(),
+        ],
+    );
+    assert!(text.len() <= 15 * 1024, "{}", text.len());
 }

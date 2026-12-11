@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { CrewHandover, CrewTask } from '@/ipc/types';
+import type { CrewHandover, CrewTask, CrewWatch } from '@/ipc/types';
 import { isQuiet, plannedWhy, tasksByGroup } from './handoverModel';
 
 function task(id: string, patch: Partial<CrewTask>): CrewTask {
@@ -48,6 +48,17 @@ describe('a goal’s handover page', () => {
     ).toBe(false);
     const planned = { cause: 'record_too_large' as const, since: '', isAsked: true, until: '' };
     expect(isQuiet({ ...empty, planned })).toBe(false);
+    const wait: CrewWatch = {
+      id: 'w1',
+      project: 'p1',
+      goal: 'o1',
+      task: 't1',
+      condition: { kind: 'time', at: '' },
+      deadline: '',
+      state: 'pending',
+      at: '',
+    };
+    expect(isQuiet({ ...empty, waits: [wait] })).toBe(false);
   });
 
   it('says why a switch is planned', () => {

@@ -91,6 +91,8 @@ impl View {
             due,
             summary,
             passed_on,
+            script: _,
+            rule: _,
         } = item;
         let places = self.places_of_item(project, task.as_deref());
         let most = match kind {
@@ -177,6 +179,7 @@ impl View {
             waiting: entries(waiting),
             boss: boss
                 .iter()
+                .filter(|item| shows_on_phones(item))
                 .map(|item| self.inbox_item(project, item))
                 .collect(),
             quota: quotas
@@ -191,6 +194,11 @@ impl View {
             next: None,
         }
     }
+}
+
+/// A rule 駕駛員 proposes is confirmed at the computer only: phones are not shown it.
+pub(crate) fn shows_on_phones(item: &local::CrewInboxItem) -> bool {
+    item.kind != local::CrewInboxKind::Rule
 }
 
 /// Normal is left out.

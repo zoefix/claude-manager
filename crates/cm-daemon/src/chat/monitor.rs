@@ -45,7 +45,9 @@ fn learn(service: &Weak<ChatService>, live: &Live, chat: &ChatRef, controls: &Ch
         return;
     };
     let is_unnamed = live.runner.status().borrow().running.model.is_none();
-    service.known.saw(chat.instance, controls, is_unnamed);
+    service
+        .known
+        .saw(chat.instance, controls, is_unnamed, live.is_teams());
 }
 
 async fn recv(

@@ -168,6 +168,16 @@ function Decision({ entry, project, goal }: { entry: TrayEntry; project: string;
         said = { kind, who, about: item.folder?.name ?? title };
         actions = look(() => open(item.task));
         break;
+      // A rule is confirmed where all it lets through is said: on its card in the list.
+      case 'rule':
+        said = {
+          kind,
+          who: item.rule ? t(`crew.rules.kinds.${item.rule.kind}`) : undefined,
+          about: item.rule?.value ?? item.detail ?? '',
+          isCommand: true,
+        };
+        actions = look(() => showAll(go));
+        break;
       default:
         said = { kind, about: item.worker?.name ?? title };
         actions = look(() => showAll(go));

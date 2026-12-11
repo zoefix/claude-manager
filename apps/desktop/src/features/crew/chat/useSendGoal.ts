@@ -31,15 +31,19 @@ async function addPictures(
   return ids.length > 0 ? { images: ids } : {};
 }
 
-/** Starts a goal of `project` with what the box `draftKey` holds. */
+/**
+ * Starts a goal of `project` with what the box `draftKey` holds, from the local branch it is
+ * given (`base`), or from the folder's when that is null.
+ */
 export function useStartGoal(project: string, draftKey: string) {
   const client = useDaemon();
   const queryClient = useQueryClient();
-  return useMutation<CrewGoal, Error>({
-    mutationFn: async () => {
+  return useMutation<CrewGoal, Error, string | null>({
+    mutationFn: async (base) => {
       const { text, images } = readDraft(draftKey);
       const pictures = await addPictures(client, project, images);
-      return client.call('crew.startGoal', { project, text: text.trim(), ...pictures });
+      const from = base ? { base } : {};
+      return client.call('crew.startGoal', { project, text: text.trim(), ...pictures, ...from });
     },
     onSuccess: (goal) => putGoal(queryClient, goal),
   });

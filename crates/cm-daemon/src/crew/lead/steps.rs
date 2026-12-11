@@ -83,7 +83,7 @@ impl Leads {
             self.tell_news_waits(&goal.id).await;
             return;
         }
-        let Some(news) = self.core.news(&goal.id) else {
+        let Some(news) = self.core.news_now(&goal.id, false) else {
             return;
         };
         let now = tokio::time::Instant::now();

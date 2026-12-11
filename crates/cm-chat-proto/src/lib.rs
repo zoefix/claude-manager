@@ -70,6 +70,7 @@ pub use rights::is_slash_command;
 pub use status::{
     AttentionReason, CannotResume, CannotSend, ChatControls, ChatNeed, ChatStatus,
     ConversationState, ModelChoice, PermissionModeId, QueuedMessage, QueuedStage, Switching,
+    TerminalOption, TerminalPrompt,
 };
 pub use tool::{FileChange, PatchHunk, Source, ToolCall, ToolCategory, ToolDetail, ToolState};
 pub use version::{

@@ -21,7 +21,7 @@ pub(crate) struct Piece {
 }
 
 /// What a line before a member's words says they are.
-const LABELS: [(&str, Label); 9] = [
+const LABELS: [(&str, Label); 14] = [
     ("Options:", Label::Options),
     ("Why:", Label::Why),
     ("Its last lines:", Label::LastLines),
@@ -31,6 +31,20 @@ const LABELS: [(&str, Label); 9] = [
     ("Its last step:", Label::Step),
     ("Their answer, the person's own words:", Label::Answer),
     ("Its summary, as the person reads it first:", Label::Summary),
+    (
+        "Its script, not approved before in this goal:",
+        Label::ScriptNew,
+    ),
+    (
+        "Its script, the same as when it was approved in this goal:",
+        Label::ScriptSame,
+    ),
+    (
+        "Its script, changed since it was approved in this goal:",
+        Label::ScriptChanged,
+    ),
+    ("Its first lines:", Label::ScriptLines),
+    ("What changed since then:", Label::Changes),
 ];
 
 /// Where a done task's report says what, inside its members' words.
@@ -52,7 +66,14 @@ static READ_WHOLE: LazyLock<Regex> =
     LazyLock::new(|| pattern(r"^read t[a-z0-9]{4,5} for the whole report\.$"));
 static TASKS_WAIT: LazyLock<Regex> =
     LazyLock::new(|| pattern(r"^Its tasks here wait and go on by themselves: (.+)\.$"));
+static TASKS_GO_ON: LazyLock<Regex> =
+    LazyLock::new(|| pattern(r"^Its tasks here go on by themselves: (.+)\.$"));
 static ROOM: LazyLock<Regex> = LazyLock::new(|| pattern(r"^Cards with room now: (.+)\.$"));
+/// The task a watch gave the pilot's words to, or why it could not.
+static SENT_TO: LazyLock<Regex> =
+    LazyLock::new(|| pattern(r"^Your message went to “(.*)” \(t[a-z0-9]{4,5}\)\.$"));
+static NOT_SENT: LazyLock<Regex> =
+    LazyLock::new(|| pattern(r"^Your message to t[a-z0-9]{4,5} was not sent: (.+)\.$"));
 
 pub(crate) fn entry(pieces: &[Piece]) -> Entry {
     let original = pieces
@@ -109,6 +130,8 @@ pub(crate) fn entry(pieces: &[Piece]) -> Entry {
             is_answer = named == Label::Answer;
         } else if is_answer && let Some(line) = quoted(&piece.text) {
             answer.push(line);
+        } else if let Some(part) = sent_part(&said, &piece.text) {
+            parts.push(part);
         } else if !read_line(&mut said, &piece.text) {
             parts.push(Part {
                 label: None,
@@ -157,11 +180,29 @@ fn first_label(said: &Said) -> Option<Label> {
         | Said::RestingUnknown { .. }
         | Said::Unavailable { .. }
         | Said::HandInWaits { .. } => Some(Label::Why),
-        Said::HandInRejected { .. } => Some(Label::Reason),
+        Said::HandInRejected { .. } | Said::HandInReturned { .. } | Said::HandInKept { .. } => {
+            Some(Label::Reason)
+        }
         Said::OutsideScope { .. } => Some(Label::Files),
         Said::DisksLow => Some(Label::Disks),
+        Said::RuleDecided { .. } => Some(Label::Rule),
         _ => None,
     }
+}
+
+/// What a watch did with the pilot's words: the task's title, or why they were not sent.
+fn sent_part(said: &Said, line: &str) -> Option<Part> {
+    if !matches!(said, Said::WatchMet | Said::WatchAgain { .. }) {
+        return None;
+    }
+    let (label, found) = match SENT_TO.captures(line) {
+        Some(found) => (Label::SentTo, found),
+        None => (Label::NotSent, NOT_SENT.captures(line)?),
+    };
+    Some(Part {
+        label: Some(label),
+        text: at(&found, 1).to_owned(),
+    })
 }
 
 /// A line of the daemon's own that says something of the news it follows.
@@ -181,6 +222,15 @@ fn read_line(said: &mut Said, line: &str) -> bool {
         }
         Said::Resting { rest, .. } | Said::RestingUnknown { rest } | Said::Unavailable { rest } => {
             let count = TASKS_WAIT
+                .captures(line)
+                .and_then(|found| named_count(at(&found, 1)));
+            if let Some(count) = count {
+                rest.count = count;
+            }
+            count.is_some()
+        }
+        Said::MemberBack { rest } => {
+            let count = TASKS_GO_ON
                 .captures(line)
                 .and_then(|found| named_count(at(&found, 1)));
             if let Some(count) = count {

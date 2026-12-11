@@ -65,6 +65,74 @@
       ]
     },
     {
+      "name": "question_menu",
+      "text": "前端 asks about “登入頁” (t00001):\n<data 0123456789ab>\nClaude Code shows a menu of its own in its terminal and takes no message until it closes.\nMenu: Select model\n1. Default (recommended) (selected)\n2. Haiku 5.5\n</data 0123456789ab>\nOptions:\n<data 0123456789ab>\nclose the menu\n</data 0123456789ab>\nNext: answer \"close the menu\" with the crew tool answer (task t00001): Esc closes it and picks nothing; no other answer reaches it. Or ask the person with ask_user.",
+      "said": {
+        "kind": "question",
+        "member": "前端",
+        "title": "登入頁"
+      },
+      "parts": [
+        {
+          "label": "question",
+          "text": "Claude Code shows a menu of its own in its terminal and takes no message until it closes.\nMenu: Select model\n1. Default (recommended) (selected)\n2. Haiku 5.5"
+        },
+        {
+          "label": "options",
+          "text": "close the menu"
+        }
+      ]
+    },
+    {
+      "name": "question_in_terminal",
+      "text": "前端 asks about “登入頁” (t00001):\n<data 0123456789ab>\nClaude Code waits in its terminal for a permission, which only the person can give there.\n</data 0123456789ab>\nNext: only the person can answer it, in its terminal; answer refuses it. Tell them with ask_user (task t00001), or wait.",
+      "said": {
+        "kind": "question",
+        "member": "前端",
+        "title": "登入頁"
+      },
+      "parts": [
+        {
+          "label": "question",
+          "text": "Claude Code waits in its terminal for a permission, which only the person can give there."
+        }
+      ]
+    },
+    {
+      "name": "approval_same",
+      "text": "後端 asks to run the same command for “註冊頁” (t00002).\nWhy:\n<data 0123456789ab>\nTo ship the sign-up page.\n</data 0123456789ab>\nNext: decide it with the one above (task t00002, question q3); answer with decisions takes them in one call.",
+      "said": {
+        "kind": "approvalSame",
+        "member": "後端",
+        "title": "註冊頁"
+      },
+      "parts": [
+        {
+          "label": "why",
+          "text": "To ship the sign-up page."
+        }
+      ]
+    },
+    {
+      "name": "approval_same_summary",
+      "text": "後端 asks to run the same command for “註冊頁” (t00002).\nWhy:\n<data 0123456789ab>\nTo ship the sign-up page.\n</data 0123456789ab>\nIts summary, as the person reads it first:\n<data 0123456789ab>\nPushes the release build to main.\n</data 0123456789ab>\nNext: decide it with the one above (task t00002, question q3); answer with decisions takes them in one call.",
+      "said": {
+        "kind": "approvalSame",
+        "member": "後端",
+        "title": "註冊頁"
+      },
+      "parts": [
+        {
+          "label": "why",
+          "text": "To ship the sign-up page."
+        },
+        {
+          "label": "summary",
+          "text": "Pushes the release build to main."
+        }
+      ]
+    },
+    {
       "name": "done",
       "text": "後端 reports done: “註冊頁” (t00002) (variant 1 of 2).\n<data 0123456789ab>\nConclusion: All tests pass.\nFor you: Check the migration.\nFor the person: Pick a color.\n</data 0123456789ab>\nread t00002 for the whole report.\nNext: merge it, send it more, or close it.",
       "said": {
@@ -287,7 +355,10 @@
       "said": {
         "kind": "resting",
         "worker": "Work",
-        "members": ["前端", "後端"],
+        "members": [
+          "前端",
+          "後端"
+        ],
         "until": "2026-12-06T13:26:00Z",
         "count": 2
       },
@@ -304,7 +375,10 @@
       "said": {
         "kind": "restingUnknown",
         "worker": "Work",
-        "members": ["前端", "後端"],
+        "members": [
+          "前端",
+          "後端"
+        ],
         "count": 2
       },
       "parts": []
@@ -315,7 +389,10 @@
       "said": {
         "kind": "unavailable",
         "worker": "Work",
-        "members": ["前端", "後端"],
+        "members": [
+          "前端",
+          "後端"
+        ],
         "count": 2
       },
       "parts": [
@@ -331,7 +408,10 @@
       "said": {
         "kind": "resting",
         "worker": "Work",
-        "members": ["前端", "後端"],
+        "members": [
+          "前端",
+          "後端"
+        ],
         "family": "Claude/GPT",
         "until": "2026-12-06T13:26:00Z",
         "count": 2
@@ -349,9 +429,14 @@
       "said": {
         "kind": "resting",
         "worker": "Work",
-        "members": ["前端", "後端"],
+        "members": [
+          "前端",
+          "後端"
+        ],
         "family": "Claude/GPT",
-        "others": ["審查"],
+        "others": [
+          "審查"
+        ],
         "until": "2026-12-06T13:26:00Z",
         "count": 2
       },
@@ -361,6 +446,34 @@
           "text": "Third-party quota reached."
         }
       ]
+    },
+    {
+      "name": "member_back",
+      "text": "Work (前端, 後端) can work again.\nIts tasks here go on by themselves: t00001, t00002.\nNext: nothing.",
+      "said": {
+        "kind": "memberBack",
+        "worker": "Work",
+        "members": [
+          "前端",
+          "後端"
+        ],
+        "count": 2
+      },
+      "parts": []
+    },
+    {
+      "name": "member_back_family",
+      "text": "Work on its Claude/GPT models (前端) can work again.\nNext: nothing; it can take work again.",
+      "said": {
+        "kind": "memberBack",
+        "worker": "Work",
+        "members": [
+          "前端"
+        ],
+        "family": "Claude/GPT",
+        "count": 0
+      },
+      "parts": []
     },
     {
       "name": "lineup_applied",
@@ -509,6 +622,67 @@
       ]
     },
     {
+      "name": "watch_met_sent",
+      "text": "What you watch (w1) happened.\nYour message went to “登入頁” (t00001).\nWatched:\n<data 0123456789ab>\nfile build/done\n</data 0123456789ab>\nSeen:\n<data 0123456789ab>\nbuild/done appeared\n</data 0123456789ab>\nNext: act on it.",
+      "said": {
+        "kind": "watchMet"
+      },
+      "parts": [
+        {
+          "label": "sentTo",
+          "text": "登入頁"
+        },
+        {
+          "label": "watched",
+          "text": "file build/done"
+        },
+        {
+          "label": "seen",
+          "text": "build/done appeared"
+        }
+      ]
+    },
+    {
+      "name": "watch_again",
+      "text": "What you watch (w1) happened, 3 times so far; it goes on.\nYour message to t00001 was not sent: the task was handed in.\nWatched:\n<data 0123456789ab>\nfile build/done\n</data 0123456789ab>\nSeen:\n<data 0123456789ab>\nbuild/done appeared\n</data 0123456789ab>\nNext: act on it if need be; it goes on until its time runs out or you cancel it.",
+      "said": {
+        "kind": "watchAgain",
+        "count": 3
+      },
+      "parts": [
+        {
+          "label": "notSent",
+          "text": "the task was handed in"
+        },
+        {
+          "label": "watched",
+          "text": "file build/done"
+        },
+        {
+          "label": "seen",
+          "text": "build/done appeared"
+        }
+      ]
+    },
+    {
+      "name": "watch_ended",
+      "text": "What you watch (w1) ended as its time ran out; it happened 1 time.\nWatched:\n<data 0123456789ab>\nfile build/done\n</data 0123456789ab>\nSeen:\n<data 0123456789ab>\nbuild/done appeared\n</data 0123456789ab>\nNext: add it again if you still need it.",
+      "said": {
+        "kind": "watchEnded",
+        "count": 1
+      },
+      "parts": [
+        {
+          "label": "watched",
+          "text": "file build/done"
+        },
+        {
+          "label": "seen",
+          "text": "build/done appeared"
+        }
+      ]
+    },
+    {
       "name": "hand_in_merged",
       "text": "The project's queue merged “登入頁” (t00001) as abc1234.",
       "said": {
@@ -556,6 +730,88 @@
       ]
     },
     {
+      "name": "hand_in_returned",
+      "text": "The project's queue rejected “登入頁” (t00001), so it went back to 前端 by itself (1 of 3).\n<data 0123456789ab>\nCI failed.\n</data 0123456789ab>\nNext: nothing to do now; merge it again once it reports.",
+      "said": {
+        "kind": "handInReturned",
+        "title": "登入頁",
+        "member": "前端",
+        "round": 1,
+        "of": 3
+      },
+      "parts": [
+        {
+          "label": "reason",
+          "text": "CI failed."
+        }
+      ]
+    },
+    {
+      "name": "hand_in_kept_rounds",
+      "text": "The project's queue rejected “登入頁” (t00001), and it did not go back to 前端: it already went back 3 times.\n<data 0123456789ab>\nCI failed.\n</data 0123456789ab>\nNext: send it what to fix, or close it.",
+      "said": {
+        "kind": "handInKept",
+        "title": "登入頁",
+        "member": "前端",
+        "why": "rounds",
+        "times": 3
+      },
+      "parts": [
+        {
+          "label": "reason",
+          "text": "CI failed."
+        }
+      ]
+    },
+    {
+      "name": "hand_in_kept_gone",
+      "text": "The project's queue rejected “登入頁” (t00001), and it did not go back to 前端: its card is not in the project any more.\n<data 0123456789ab>\nCI failed.\n</data 0123456789ab>\nNext: move it to another member with what to fix, or close it.",
+      "said": {
+        "kind": "handInKept",
+        "title": "登入頁",
+        "member": "前端",
+        "why": "gone"
+      },
+      "parts": [
+        {
+          "label": "reason",
+          "text": "CI failed."
+        }
+      ]
+    },
+    {
+      "name": "hand_in_kept_unavailable",
+      "text": "The project's queue rejected “登入頁” (t00001), and it did not go back to 前端: its account cannot work now.\n<data 0123456789ab>\nCI failed.\n</data 0123456789ab>\nNext: send it what to fix (it goes on once its account works), move it to another member, or close it.",
+      "said": {
+        "kind": "handInKept",
+        "title": "登入頁",
+        "member": "前端",
+        "why": "unavailable"
+      },
+      "parts": [
+        {
+          "label": "reason",
+          "text": "CI failed."
+        }
+      ]
+    },
+    {
+      "name": "hand_in_kept_failed",
+      "text": "The project's queue rejected “登入頁” (t00001), and it did not go back to 前端: the message could not reach it.\n<data 0123456789ab>\nCI failed.\n</data 0123456789ab>\nNext: send it what to fix, or close it.",
+      "said": {
+        "kind": "handInKept",
+        "title": "登入頁",
+        "member": "前端",
+        "why": "failed"
+      },
+      "parts": [
+        {
+          "label": "reason",
+          "text": "CI failed."
+        }
+      ]
+    },
+    {
       "name": "silent",
       "text": "前端 has put nothing out for 20 minutes on “登入頁” (t00001).\nIts last step:\n<data 0123456789ab>\nBash: cargo build\n</data 0123456789ab>\nNext: read it, send it a message with interrupt, or leave it be.",
       "said": {
@@ -577,7 +833,9 @@
       "said": {
         "kind": "quota",
         "worker": "Work",
-        "members": ["前端"],
+        "members": [
+          "前端"
+        ],
         "percent": 95,
         "window": "five_hour",
         "resets": "2026-12-06T18:43:00Z",
@@ -591,7 +849,9 @@
       "said": {
         "kind": "quota",
         "worker": "Work",
-        "members": ["前端"],
+        "members": [
+          "前端"
+        ],
         "percent": 80,
         "window": "weekly",
         "isHeld": false
@@ -604,11 +864,16 @@
       "said": {
         "kind": "quotaRunsOut",
         "worker": "Work",
-        "members": ["前端"],
+        "members": [
+          "前端"
+        ],
         "window": "weekly",
         "runsOutAt": "2026-12-06T16:00:00Z",
         "resets": "2026-12-07T08:43:00Z",
-        "room": ["審查", "後端"]
+        "room": [
+          "審查",
+          "後端"
+        ]
       },
       "parts": []
     },
@@ -618,7 +883,9 @@
       "said": {
         "kind": "quotaRunsOut",
         "worker": "Antigravity (Claude/GPT)",
-        "members": ["前端"],
+        "members": [
+          "前端"
+        ],
         "window": "five_hour",
         "windowName": "Claude/GPT",
         "runsOutAt": "2026-12-06T16:00:00Z",
@@ -724,6 +991,160 @@
         {
           "label": "disks",
           "text": "On this computer, T7: 12.4 GB free of 1.0 TB\nOn build-mac, Macintosh HD: 9.5 GB free of 494 GB"
+        }
+      ]
+    },
+    {
+      "name": "merges_rest",
+      "text": "Your merge went on after it answered and is done now; merged: 1 of the 2 tasks it was still merging.\n<data 0123456789ab>\nt00003 “登入頁”: merged as abc1234\nt00004 “註冊頁”: conflict in src/a.rs, src/b.rs; nothing was changed\n</data 0123456789ab>\nNext: Send the task in conflict a message: merge the goal's branch into its own, resolve the files named, report again. Nothing was changed by the attempt.",
+      "said": {
+        "kind": "merges",
+        "merged": 1,
+        "count": 2,
+        "isRest": true
+      },
+      "parts": [
+        {
+          "label": null,
+          "text": "t00003 “登入頁”: merged as abc1234\nt00004 “註冊頁”: conflict in src/a.rs, src/b.rs; nothing was changed"
+        }
+      ]
+    },
+    {
+      "name": "merges_lost",
+      "text": "Your merge is done, but its answer did not reach you; merged: 1 of its 2 tasks.\n<data 0123456789ab>\nt00005 “部署”: nothing to merge, closed as accepted\nt00006: not merged: all work is paused; nothing merges until it is resumed\n</data 0123456789ab>\nNext: See the reason of what was refused; the others are merged.",
+      "said": {
+        "kind": "merges",
+        "merged": 1,
+        "count": 2,
+        "isRest": false
+      },
+      "parts": [
+        {
+          "label": null,
+          "text": "t00005 “部署”: nothing to merge, closed as accepted\nt00006: not merged: all work is paused; nothing merges until it is resumed"
+        }
+      ]
+    },
+    {
+      "name": "approval_script_new",
+      "text": "前端 asks to run a command for “登入頁” (t00001). Read it whole:\n<data 0123456789ab>\nbash scripts/check.sh\n</data 0123456789ab>\nWhy:\n<data 0123456789ab>\nTo run the checks.\n</data 0123456789ab>\nIts script, not approved before in this goal:\n<data 0123456789ab>\nscripts/check.sh\n</data 0123456789ab>\nIts first lines:\n<data 0123456789ab>\n#!/bin/sh\ncargo test --quiet\n</data 0123456789ab>\nNext: answer with approve true or false (task t00001, question q2); approve only what you would run yourself. Or leave it to the person with to_person true, approve being your advice. Undecided after 10 minutes, it goes to them too. With always, it stays approved in this goal while the script stays the same.",
+      "said": {
+        "kind": "approval",
+        "member": "前端",
+        "title": "登入頁"
+      },
+      "parts": [
+        {
+          "label": "command",
+          "text": "bash scripts/check.sh"
+        },
+        {
+          "label": "why",
+          "text": "To run the checks."
+        },
+        {
+          "label": "scriptNew",
+          "text": "scripts/check.sh"
+        },
+        {
+          "label": "scriptLines",
+          "text": "#!/bin/sh\ncargo test --quiet"
+        }
+      ]
+    },
+    {
+      "name": "approval_script_changed",
+      "text": "前端 asks to run a command for “登入頁” (t00001). Read it whole:\n<data 0123456789ab>\n./scripts/check.sh\n</data 0123456789ab>\nWhy:\n<data 0123456789ab>\nTo run the checks.\n</data 0123456789ab>\nIts script, changed since it was approved in this goal:\n<data 0123456789ab>\nscripts/check.sh\n</data 0123456789ab>\nWhat changed since then:\n<data 0123456789ab>\n@@ -1,2 +1,2 @@\n #!/bin/sh\n-cargo test --quiet\n+cargo test --quiet --all\n</data 0123456789ab>\nNext: answer with approve true or false (task t00001, question q2); approve only what you would run yourself. Or leave it to the person with to_person true, approve being your advice. Undecided after 10 minutes, it goes to them too. With always, it stays approved in this goal while the script stays the same.",
+      "said": {
+        "kind": "approval",
+        "member": "前端",
+        "title": "登入頁"
+      },
+      "parts": [
+        {
+          "label": "command",
+          "text": "./scripts/check.sh"
+        },
+        {
+          "label": "why",
+          "text": "To run the checks."
+        },
+        {
+          "label": "scriptChanged",
+          "text": "scripts/check.sh"
+        },
+        {
+          "label": "changes",
+          "text": "@@ -1,2 +1,2 @@\n #!/bin/sh\n-cargo test --quiet\n+cargo test --quiet --all"
+        }
+      ]
+    },
+    {
+      "name": "approval_script_same",
+      "text": "前端 asks to run a command for “登入頁” (t00001). Read it whole:\n<data 0123456789ab>\npython3 scripts/check.py --fast\n</data 0123456789ab>\nWhy:\n<data 0123456789ab>\nTo run the checks.\n</data 0123456789ab>\nIts script, the same as when it was approved in this goal:\n<data 0123456789ab>\nscripts/check.py\n</data 0123456789ab>\nNext: answer with approve true or false (task t00001, question q2); approve only what you would run yourself. Or leave it to the person with to_person true, approve being your advice. Undecided after 10 minutes, it goes to them too. With always, it stays approved in this goal while the script stays the same.",
+      "said": {
+        "kind": "approval",
+        "member": "前端",
+        "title": "登入頁"
+      },
+      "parts": [
+        {
+          "label": "command",
+          "text": "python3 scripts/check.py --fast"
+        },
+        {
+          "label": "why",
+          "text": "To run the checks."
+        },
+        {
+          "label": "scriptSame",
+          "text": "scripts/check.py"
+        }
+      ]
+    },
+    {
+      "name": "rule_confirmed",
+      "text": "The person confirmed your rule r0a1b2c3d4e5f; members of this goal now run what it covers without asking:\n<data 0123456789ab>\nprefix:cargo test\n</data 0123456789ab>",
+      "said": {
+        "kind": "ruleDecided",
+        "rule": "r0a1b2c3d4e5f",
+        "decision": "confirmed"
+      },
+      "parts": [
+        {
+          "label": "rule",
+          "text": "prefix:cargo test"
+        }
+      ]
+    },
+    {
+      "name": "rule_declined",
+      "text": "The person declined your rule r0a1b2c3d4e5f:\n<data 0123456789ab>\nread:/Users/me/data\n</data 0123456789ab>",
+      "said": {
+        "kind": "ruleDecided",
+        "rule": "r0a1b2c3d4e5f",
+        "decision": "declined"
+      },
+      "parts": [
+        {
+          "label": "rule",
+          "text": "read:/Users/me/data"
+        }
+      ]
+    },
+    {
+      "name": "rule_revoked",
+      "text": "The person revoked your rule r0a1b2c3d4e5f; what it covered is asked about again:\n<data 0123456789ab>\ntool:/opt/tools/lint\n</data 0123456789ab>",
+      "said": {
+        "kind": "ruleDecided",
+        "rule": "r0a1b2c3d4e5f",
+        "decision": "revoked"
+      },
+      "parts": [
+        {
+          "label": "rule",
+          "text": "tool:/opt/tools/lint"
         }
       ]
     }

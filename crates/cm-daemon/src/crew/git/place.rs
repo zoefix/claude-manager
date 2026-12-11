@@ -98,7 +98,8 @@ impl LinuxRepos {
         }
     }
 
-    /// The goal's branch, made from what its folder is on the first time.
+    /// The goal's branch, made the first time from the branch chosen for it, else from what its
+    /// folder is on.
     pub(super) async fn goal_branch(
         &self,
         site: &Site<'_>,
@@ -115,9 +116,24 @@ impl LinuxRepos {
         }
         site.git().exclude_worktrees(&site.repository).await?;
         let work_branch = repo.current_branch().await?;
-        let base = match existing {
-            Some(commit) => commit,
-            None => {
+        // A work branch without a goal branch is one chosen before its first task.
+        let chosen = goal
+            .placed
+            .work_branch
+            .as_deref()
+            .filter(|_| goal.placed.branch.is_none());
+        let base = match (existing, chosen) {
+            (Some(commit), _) => commit,
+            (None, Some(chosen)) => {
+                let commit = repo.branch_commit(chosen).await?.ok_or_else(|| {
+                    format!(
+                        "the goal starts from {chosen}, which is no branch of the repository any more; choose another where it starts"
+                    )
+                })?;
+                repo.create_branch(&name, &commit).await?;
+                commit
+            }
+            (None, None) => {
                 let commit = repo.commit_of("HEAD").await?.ok_or(
                     "the repository has no commit yet; commit something in the folder first",
                 )?;
@@ -299,7 +315,7 @@ impl LinuxRepos {
     }
 
     /// The turn to make a worktree: one at a time in a repository.
-    async fn turn(&self, repository: &Path) -> Turn {
+    pub(super) async fn turn(&self, repository: &Path) -> Turn {
         let mut waiting = match self.team.worktrees().try_turn(repository) {
             Ok(turn) => return turn,
             Err(waiting) => waiting,

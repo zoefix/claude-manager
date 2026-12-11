@@ -152,6 +152,8 @@ async fn heeding<T>(
             done = &mut work => return Ok(done),
             given = input.recv() => match given {
                 Some(Input::Message { message, .. }) => waiting.push_back(message),
+                // Nothing holds a terminal that is not up yet.
+                Some(Input::CloseMenu(_)) => {}
                 Some(Input::PauseSoon { .. }) => return Err(End::Paused),
                 Some(Input::Stop) | None => return Err(End::Stopped),
             },

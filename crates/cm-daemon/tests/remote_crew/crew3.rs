@@ -170,15 +170,21 @@ async fn a_phone_with_crew3_reads_what_pr9_added_and_approves_for_the_rest_of_a_
     assert_eq!(first["urgency"], "high", "{decisions}");
 
     // The switches of a project's leads are the person's to change, within their bounds.
-    let update = json!({"project": project.id, "leadsOpenGoals": false, "maxOpenGoals": 3});
+    let update =
+        json!({"project": project.id, "leadsOpenGoals": false, "maxOpenGoals": 3, "maxWatches": 8});
     let changed = crewed.call("crew.updateProject", update).await;
     assert_eq!(changed["leadsOpenGoals"], false, "{changed}");
     assert_eq!(changed["maxOpenGoals"], 3, "{changed}");
-    let wrong = json!({"project": project.id, "maxOpenGoals": 0});
-    assert!(matches!(
-        crewed.refused("crew.updateProject", wrong).await,
-        ApiError::Invalid { .. }
-    ));
+    assert_eq!(changed["maxWatches"], 8, "{changed}");
+    for wrong in [
+        json!({"project": project.id, "maxOpenGoals": 0}),
+        json!({"project": project.id, "maxWatches": 129}),
+    ] {
+        assert!(matches!(
+            crewed.refused("crew.updateProject", wrong).await,
+            ApiError::Invalid { .. }
+        ));
+    }
     crewed.assert_kept_to_itself(&[]);
 
     // A phone with `crew2` alone reads none of it, and is refused what is `crew3`'s.
@@ -188,10 +194,14 @@ async fn a_phone_with_crew3_reads_what_pr9_added_and_approves_for_the_rest_of_a_
     assert!(unsupported(
         crewed.refused("crew.handover", json!({"goal": goal})).await
     ));
-    let goals = json!({"project": project.id, "leadsOpenGoals": true});
-    assert!(unsupported(
-        crewed.refused("crew.updateProject", goals).await
-    ));
+    for crew3 in [
+        json!({"project": project.id, "leadsOpenGoals": true}),
+        json!({"project": project.id, "maxWatches": 16}),
+    ] {
+        assert!(unsupported(
+            crewed.refused("crew.updateProject", crew3).await
+        ));
+    }
     let always = json!({"task": page, "question": "q1", "approve": true, "always": true});
     assert!(unsupported(crewed.refused("crew.approve", always).await));
     let older = crewed.call("crew.goal", json!({"goal": goal})).await;
@@ -204,4 +214,5 @@ async fn a_phone_with_crew3_reads_what_pr9_added_and_approves_for_the_rest_of_a_
         .find(|shown| shown["id"] == project.id.as_str())
         .unwrap_or_else(|| panic!("{older}"));
     assert!(shown.get("leadsOpenGoals").is_none(), "{older}");
+    assert!(shown.get("maxWatches").is_none(), "{older}");
 }

@@ -148,7 +148,8 @@
         "context_full": "Its conversation grew too long",
         "disk_full": "The disk is full",
         "network": "The network is out of reach",
-        "signed_out": "Signed out"
+        "signed_out": "Signed out",
+        "open_files": "Too many files open"
       }
     },
     "question": {
@@ -224,7 +225,8 @@
         "org_settings": "Organization settings",
         "lead_menu": "The pilot’s menu",
         "new_goal": "New goal",
-        "chat_card": "The pilot is waiting"
+        "chat_card": "The pilot is waiting",
+        "rule": "Rule"
       },
       "notCommand": "It isn’t asking to run a command, so there is nothing to approve",
       "said": {
@@ -237,7 +239,8 @@
         "archived": "Archived",
         "unarchived": "Unarchived",
         "landing": "Merging",
-        "handedIn": "Handed in"
+        "handedIn": "Handed in",
+        "approvedAlwaysScript": "Approved, and again in this goal while the script stays the same"
       },
       "send": "Send",
       "recommended": "Suggested",
@@ -312,6 +315,26 @@
     "leadAsks": {
       "label": "Questions from the pilot",
       "title": "The pilot asks you"
+    },
+    "approvals": {
+      "label": "Commands to decide",
+      "count": "{count, plural, one {# command waits for your OK} other {# commands wait for your OK}}",
+      "approve": "Approve selected",
+      "deny": "Deny selected",
+      "approveLabel": "{count, plural, one {Approve the # selected command} other {Approve the # selected commands}}",
+      "denyLabel": "{count, plural, one {Deny the # selected command} other {Deny the # selected commands}}",
+      "confirmTitle": "{count, plural, one {Approve # command?} other {Approve # commands?}}",
+      "confirmBody": "Each runs exactly as shown. Read them through.",
+      "confirmAction": "{count, plural, other {Approve #}}",
+      "done": {
+        "approve": "{count, plural, one {Approved # command} other {Approved # commands}}",
+        "deny": "{count, plural, one {Denied # command} other {Denied # commands}}"
+      },
+      "failed": {
+        "approve": "None was approved",
+        "deny": "None was denied"
+      },
+      "pickAll": "{count, plural, other {Decide # commands together}}"
     }
   }
 }

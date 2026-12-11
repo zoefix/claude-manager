@@ -16,6 +16,7 @@ import type {
   AnswerPairing,
   ApplyCrewLineup,
   ApproveCrewCommand,
+  ApproveCrewCommands,
   ArchiveOperationTarget,
   ArrangeProjects,
   AskChat,
@@ -77,6 +78,11 @@ import type {
   CrewAskTarget,
   CrewBatch,
   CrewBatchOutcome,
+  CrewBranches,
+  CrewBranchesQuery,
+  CrewClearedWorktrees,
+  CrewCommandScript,
+  CrewCommandScriptQuery,
   CrewDashboard,
   CrewDashboardQuery,
   CrewDecisionPage,
@@ -100,6 +106,8 @@ import type {
   CrewOldWorktrees,
   CrewProject,
   CrewProjectTarget,
+  CrewRuleHit,
+  CrewRuleHitsQuery,
   CrewSent,
   CrewTask,
   CrewTaskDetail,
@@ -112,6 +120,7 @@ import type {
   CrewWatchTarget,
   CrewWorker,
   CrewWorktrees,
+  DecideCrewRule,
   DeleteConversation,
   DeleteInstance,
   DetectedHostAgent,
@@ -568,7 +577,10 @@ export interface Methods {
   'crew.openGoal': { params: OpenCrewGoal; result: CrewGoal };
   /** A message for its lead, whether its conversation runs or not; answers at once. */
   'crew.sendGoal': { params: SendCrewGoal; result: CrewGoal };
+  /** `base` changes only until its branch is made from it (`already_made`). */
   'crew.updateGoal': { params: UpdateCrewGoal; result: CrewGoal };
+  /** The local branches a goal may start from, read from git's files; none of `cm/`. */
+  'crew.branches': { params: CrewBranchesQuery; result: CrewBranches };
   /** Interrupts 駕駛員's turn and stops every task of the goal that works or waits. */
   'crew.stopGoal': { params: CrewGoalTarget; result: CrewGoal };
   /** The person lands it; never pushes, never touches uncommitted work. */
@@ -608,6 +620,8 @@ export interface Methods {
   /** Every crew worktree of a project, with its size. */
   'crew.worktrees': { params: CrewProjectTarget; result: CrewWorktrees };
   'crew.removeWorktree': { params: RemoveCrewWorktree; result: CrewWorktrees };
+  /** Removes closed tasks' worktrees whose work is committed and merged; the rest say why. */
+  'crew.clearClosedWorktrees': { params: CrewProjectTarget; result: CrewClearedWorktrees };
   /** Pending watches and waits, and the latest ended; `crew.watch` keeps them current. */
   'crew.watches': { params: CrewProjectTarget; result: CrewWatch[] };
   'crew.cancelWatch': { params: CrewWatchTarget; result: CrewWatch };
@@ -626,6 +640,17 @@ export interface Methods {
   'crew.decisions': { params: CrewDecisionsQuery; result: CrewDecisionPage };
   /** The person decides on a member's request to run a command. */
   'crew.approve': { params: ApproveCrewCommand; result: CrewTask };
+  /** Several commands decided the same way at once; each answers for itself, by its task. */
+  'crew.approveMany': { params: ApproveCrewCommands; result: CrewBatchOutcome[] };
+  /**
+   * The script an open question's command runs, as it was read when asked, and how it differs
+   * from the version approved last in its goal; `not_found` once answered or without a script.
+   */
+  'crew.commandScript': { params: CrewCommandScriptQuery; result: CrewCommandScript };
+  /** Confirms or declines a rule 駕駛員 proposed for its goal, or revokes one in force. */
+  'crew.decideRule': { params: DecideCrewRule; result: CrewGoal };
+  /** The commands a goal's rules let through without asking, newest first. */
+  'crew.ruleHits': { params: CrewRuleHitsQuery; result: CrewRuleHit[] };
   /** A review's comments go to the author of the task under review, which is returned. */
   'crew.sendBack': { params: SendBackCrewReview; result: CrewTask };
   /** Pending ones and those decided in the last 7 days, newest first. */
@@ -886,6 +911,7 @@ export const PROTOCOL_METHODS = [
   'crew.openGoal',
   'crew.sendGoal',
   'crew.updateGoal',
+  'crew.branches',
   'crew.stopGoal',
   'crew.landGoal',
   'crew.tasks',
@@ -909,6 +935,7 @@ export const PROTOCOL_METHODS = [
   'crew.handIn',
   'crew.worktrees',
   'crew.removeWorktree',
+  'crew.clearClosedWorktrees',
   'crew.watches',
   'crew.cancelWatch',
   'crew.jobs',
@@ -920,6 +947,10 @@ export const PROTOCOL_METHODS = [
   'crew.dismissAsk',
   'crew.decisions',
   'crew.approve',
+  'crew.approveMany',
+  'crew.commandScript',
+  'crew.decideRule',
+  'crew.ruleHits',
   'crew.sendBack',
   'crew.lineups',
   'crew.applyLineup',

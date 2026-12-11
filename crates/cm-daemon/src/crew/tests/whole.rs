@@ -214,6 +214,7 @@ async fn news_within_three_seconds_come_as_one() {
             goal: fixture.goal.clone(),
             title: None,
             is_archived: Some(true),
+            base: None,
         })
         .await
         .unwrap();

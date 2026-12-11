@@ -10,6 +10,9 @@ pub const MAX_CREW_COMMAND_CHARS: usize = 1000;
 pub const MAX_CREW_SPARE_WORKTREES: u32 = 3;
 /// Longest reason of a rejection, in characters.
 pub const MAX_CREW_HAND_IN_REASON_CHARS: usize = 1000;
+/// Most rejections of one task that go back to its member by themselves; the next goes to the
+/// pilot.
+pub const MAX_CREW_HAND_IN_RETURNS: u32 = 3;
 /// Most worktrees one `crew.worktrees` answer holds.
 pub const MAX_CREW_WORKTREES: usize = 500;
 
@@ -78,6 +81,19 @@ pub struct CrewHandIn {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub checked_at: Option<Timestamp>,
+    /// How many rejections of the task went back to its member by themselves; carried from one
+    /// hand-in to the next.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    #[cfg_attr(feature = "ts", ts(as = "Option<u32>", optional))]
+    pub returned: u32,
+}
+
+#[expect(
+    clippy::trivially_copy_pass_by_ref,
+    reason = "serde passes a reference"
+)]
+fn is_zero(count: &u32) -> bool {
+    *count == 0
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -88,6 +104,8 @@ pub enum CrewHandInStep {
     MarkMerged,
     MarkRejected,
     DontWait,
+    /// Runs the status command now; at most once in 10 seconds (`too_soon`).
+    Check,
 }
 
 /// `crew.handIn`: what the person does about a task's hand-in.
@@ -166,6 +184,52 @@ pub struct CrewWorktrees {
     pub items: Vec<CrewWorktreeEntry>,
     /// Sizes are still being measured: ask again shortly.
     pub is_measuring: bool,
+}
+
+/// `crew.clearClosedWorktrees`: what clearing the worktrees of a project's closed tasks came to.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct CrewClearedWorktrees {
+    pub removed: u32,
+    /// Those that stay, at most [`MAX_CREW_WORKTREES`].
+    pub kept: Vec<CrewKeptWorktree>,
+    /// How many stay in all.
+    pub kept_total: u32,
+    /// The project's worktrees now.
+    pub worktrees: CrewWorktrees,
+}
+
+/// A closed task's worktree that stays.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct CrewKeptWorktree {
+    pub path: String,
+    pub task: String,
+    pub title: String,
+    pub why: CrewWorktreeStays,
+    /// With `other`: what Claude Manager or git said.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub detail: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "snake_case")]
+pub enum CrewWorktreeStays {
+    /// Kept when its task was closed.
+    Kept,
+    /// The project keeps the worktrees of merged tasks.
+    KeepsMerged,
+    /// It has changes that are not committed.
+    Uncommitted,
+    /// Its branch has commits the goal's branch lacks.
+    Unmerged,
+    /// Another task works there, or its task is open again.
+    InUse,
+    Other,
 }
 
 /// `crew.removeWorktree`: the person removes one by hand.

@@ -96,6 +96,20 @@ test('a switch whose words never come still answers, with no level', async ($, o
   await view.close();
 });
 
+test('a blank level is refused without running /effort', async ($, on) => {
+  const runs = cli(on, printer($));
+  const view = bridge(on);
+
+  await view.open($);
+  await view.command({ type: 'switch_effort', requestId: 'm-4', level: '' });
+  await view.command({ type: 'switch_effort', requestId: 'm-5', level: ' ' });
+  await view.clock.advance(PRINT_WAIT_MS);
+
+  expect(runs).toEqual([]);
+  expect(await view.sent('effort')).toEqual([]);
+  await view.close();
+});
+
 test('an /effort typed in the terminal is told to the view', async ($, on) => {
   const view = bridge(on);
   const print = printer($);

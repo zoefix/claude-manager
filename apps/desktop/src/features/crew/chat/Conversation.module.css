@@ -136,7 +136,13 @@
   margin-left: auto;
 }
 
+.branch {
+  margin-left: auto;
+}
+
+.paneSwitch + .branch,
 .paneSwitch + .folder,
+.branch + .folder,
 .paneSwitch + .more,
 .folder + .more {
   margin-left: 0;

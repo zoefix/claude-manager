@@ -5,9 +5,9 @@ use std::sync::Arc;
 
 use cm_proto::{
     AddCrewMember, ApiError, CrewCapacity, CrewHandbook, CrewMember, CrewMemberTarget, CrewProject,
-    CrewTaskState, DEFAULT_CREW_OPEN_GOALS, Event, HoldCrewMember, MAX_CREW_PROJECTS,
-    MoveCrewMember, NewCrewMember, NewCrewProject, Removed, TeamMemberRef, UpdateCrewMember,
-    UpdateCrewProject,
+    CrewTaskState, DEFAULT_CREW_NEWS_MINUTES, DEFAULT_CREW_OPEN_GOALS, DEFAULT_CREW_WATCHES, Event,
+    HoldCrewMember, MAX_CREW_PROJECTS, MoveCrewMember, NewCrewMember, NewCrewProject, Removed,
+    TeamMemberRef, UpdateCrewMember, UpdateCrewProject,
 };
 use jiff::Timestamp;
 
@@ -85,6 +85,8 @@ impl Crew {
                 dashboard_command: None,
                 leads_open_goals: true,
                 max_open_goals: DEFAULT_CREW_OPEN_GOALS,
+                news_minutes: DEFAULT_CREW_NEWS_MINUTES,
+                max_watches: DEFAULT_CREW_WATCHES,
                 created_at: now,
                 updated_at: now,
             },
@@ -107,6 +109,7 @@ impl Crew {
     ) -> Result<CrewProject, ApiError> {
         let changes = settings::Changes::of(&params)?;
         let sets_dashboard = changes.sets_dashboard();
+        let paces_news = params.news_minutes.is_some();
         let folders = match params.folders {
             Some(folders) => Some(self.checked_folders(folders).await?),
             None => None,
@@ -148,6 +151,9 @@ impl Crew {
         .inspect(|changed| {
             if sets_dashboard {
                 self.dashboard_changed(&changed.id);
+            }
+            if paces_news {
+                self.news_paced(&changed.id);
             }
         })
     }

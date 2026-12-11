@@ -261,6 +261,7 @@ impl Conversation {
             Observation::Fast(is_fast) => self.on_fast_drawn(is_fast),
             Observation::FastRefused(sentence) => self.on_fast_refused(&sentence),
             Observation::Ultracode(outcome) => self.on_ultracode_drawn(outcome),
+            Observation::Menu(prompt) => self.on_menu_drawn(prompt),
         }
     }
 }

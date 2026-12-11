@@ -10,7 +10,7 @@ use cm_model::InstanceId;
 use serde_json::Value;
 
 use crate::daemon::Daemon;
-use crate::mcp::builtin_rpc::Tools;
+use crate::mcp::builtin_rpc::{Progress, Tools};
 
 mod list_reads;
 
@@ -250,7 +250,11 @@ pub async fn claude_feedback(
         cwd: cwd.to_owned(),
         launcher: Arc::new(crate::mcp::host_linux::HostLinux),
     };
-    Some(session.call(name.to_owned(), arguments).await)
+    Some(
+        session
+            .call(name.to_owned(), arguments, Progress::none())
+            .await,
+    )
 }
 
 /// `tools/list` of the built-in `cm-pages` server.
@@ -275,7 +279,11 @@ pub async fn share_pages_tool(
         cwd: cwd.to_owned(),
         launcher: Arc::new(crate::mcp::host_linux::HostLinux),
     };
-    Some(session.call(name.to_owned(), arguments).await)
+    Some(
+        session
+            .call(name.to_owned(), arguments, Progress::none())
+            .await,
+    )
 }
 
 /// Says how the simulated account is signed in to Claude Code from now on.

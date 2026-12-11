@@ -29,6 +29,22 @@ function goalTitle(text: string): string {
   return title;
 }
 
+/** The mock repository's local branches; the folder is on the first. */
+const BRANCHES = ['main', 'release/2.4', 'feature/sign-in'];
+
+/** A goal's chosen base as the daemon takes it: empty is none, else one of the branches. */
+function chosenBase(base: string): string | undefined {
+  const name = base.trim();
+  if (name === '') return undefined;
+  if (!BRANCHES.includes(name)) {
+    throw refused('invalid_request', `no local branch ${name}`, {
+      field: 'base',
+      reason: 'not_found',
+    });
+  }
+  return name;
+}
+
 /** Named, put away or spoken to by the person, a goal a 駕駛員 opened needs no notice any more. */
 function seenNewGoal(goal: CrewGoal): void {
   const rest = goal.asks?.filter((ask) => ask.kind !== 'new_goal') ?? [];
@@ -50,9 +66,11 @@ function checkWords(text: string) {
 export function workHandlers(crew: CrewState) {
   return {
     'crew.goals': ({ project }) => copy(crew.goals.filter((goal) => goal.project === project)),
-    'crew.startGoal': ({ project: id, text, images, folder }) => {
+    'crew.branches': () => ({ current: BRANCHES[0], branches: [...BRANCHES] }),
+    'crew.startGoal': ({ project: id, text, images, folder, base }) => {
       const project = crew.project(id);
       checkWords(text);
+      const workBranch = base === undefined ? undefined : chosenBase(base);
       const at = crew.runtime.timestamp();
       const lead = project.members.find((member) => member.isLead);
       const session = `0192f7a0-0008-7000-8000-${String(crew.goals.length).padStart(12, '0')}`;
@@ -61,6 +79,7 @@ export function workHandlers(crew: CrewState) {
         project: id,
         title: text.split('\n')[0]?.slice(0, 120) ?? '',
         folder: folder ?? project.folders[0] ?? '',
+        ...(workBranch ? { workBranch } : {}),
         state: lead ? 'running' : 'waiting',
         ...(lead && 'account' in lead.worker
           ? {
@@ -116,8 +135,19 @@ export function workHandlers(crew: CrewState) {
       seenNewGoal(goal);
       return crew.changedGoal(goal);
     },
-    'crew.updateGoal': ({ goal: id, title, isArchived }) => {
+    'crew.updateGoal': ({ goal: id, title, isArchived, base }) => {
       const goal = crew.goal(id);
+      if (base !== undefined) {
+        if (goal.branch) {
+          throw refused('invalid_request', 'its branch is already made', {
+            field: 'base',
+            reason: 'already_made',
+          });
+        }
+        const workBranch = chosenBase(base);
+        if (workBranch) goal.workBranch = workBranch;
+        else delete goal.workBranch;
+      }
       if (title !== undefined) goal.title = goalTitle(title);
       if (isArchived === true) {
         goal.isArchived = true;

@@ -22,6 +22,7 @@ fn entry() -> ChatListEntry {
         need: Some(ChatNeed::Terminal {
             reason: AttentionReason::Question,
             is_expired: false,
+            prompt: None,
         }),
         is_unseen: true,
         is_linux_only: false,

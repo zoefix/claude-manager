@@ -132,6 +132,7 @@ async fn a_goal_a_project_and_a_worker_say_what_pr9_added() {
     let text = is_kept(&shown);
     assert_eq!(shown.leads_open_goals, Some(false));
     assert_eq!(shown.max_open_goals, Some(5));
+    assert_eq!(shown.max_watches, Some(64));
     let names: Vec<_> = shown
         .read_folders
         .iter()
@@ -226,6 +227,29 @@ async fn a_phone_with_crew2_alone_reads_none_of_it() {
     assert_eq!(
         watch["condition"],
         json!({"kind": "file", "path": "…/a.rs, …/b.md"})
+    );
+}
+
+/// 2147D2GJ: a stop for files open says so to a phone with `crew3`; one with `crew2` alone
+/// reads the stop and its words without it.
+#[tokio::test]
+async fn a_stop_for_files_open_names_its_cause_to_a_phone_with_crew3_alone() {
+    let (_fixture, mut view) = viewing().await;
+    let mut task = sample::task_json("t1a2b3", "stopped", "you");
+    task["stop"] = json!({
+        "reason": "cannot_start", "detail": "fatal: Too many open files", "cause": "open_files",
+    });
+    let task: cm_proto::CrewTask = local(task);
+    let stop = view.task(&task).stop.expect("a stop");
+    assert_eq!(stop.cause, Some(phone::CrewStopCause::OpenFiles));
+    view.see(Sight {
+        crew2: true,
+        crew3: false,
+    });
+    let stop = view.task(&task).stop.expect("a stop");
+    assert_eq!(
+        (stop.cause, stop.detail.as_deref()),
+        (None, Some("fatal: Too many open files"))
     );
 }
 

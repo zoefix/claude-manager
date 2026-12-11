@@ -7,6 +7,7 @@ import { useFormat, useNow } from '@/lib/useFormat';
 import { IconButton } from '@/ui/IconButton';
 import { SegmentedControl } from '@/ui/SegmentedControl';
 import { requestLeadFocus } from '../chat/focusLead';
+import { pickableOf } from '../model/inbox';
 import { type RailBy, railByMember, railOf } from '../model/rail';
 import { orderOf } from '../model/railList';
 import { useKeptScroll } from '../motion/keptScroll';
@@ -119,7 +120,10 @@ export function TaskRail({
     () => resultCounts(goals ?? [], goalId === null ? null : (goal ?? null)),
     [goals, goal, goalId],
   );
-  const trayRows = tray.entries.flatMap((entry) => (entry.kind === 'task' ? [entry.task] : []));
+  const trayRows = tray.entries.flatMap((entry) => {
+    const task = pickableOf(entry);
+    return task ? [task] : [];
+  });
   // What can be picked: the rows on screen, folded or not.
   const inView = once([...trayRows, ...(isShowingResults ? results.found : grouped)]);
 

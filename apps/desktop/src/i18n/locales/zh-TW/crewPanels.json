@@ -203,9 +203,11 @@
       "none": {
         "answered": "今天還沒有回覆過。",
         "asks": "沒有等你回覆的事。",
+        "handIns": "沒有交件中的任務。",
         "jobs": "沒有在執行的背景作業。",
         "merged": "今天還沒有合併的任務。",
         "tasks": "沒有未完成的任務。",
+        "waits": "沒有成員在等什麼。",
         "watches": "駕駛員沒有在等什麼。"
       },
       "notes": {
@@ -228,9 +230,11 @@
       "sections": {
         "answered": "今天回覆過的",
         "asks": "等你回覆",
+        "handIns": "交件中",
         "jobs": "執行中的背景作業",
         "merged": "今天合併的",
         "tasks": "任務",
+        "waits": "成員在等",
         "watches": "駕駛員的等候與計時"
       },
       "title": "交接頁",
@@ -252,7 +256,8 @@
       "org_settings": "{name}載入不了組織要求的設定",
       "question": "{name}問你",
       "report": "給你的話",
-      "sign_in": "{name}需要重新登入"
+      "sign_in": "{name}需要重新登入",
+      "rule": "駕駛員提議了一條免問規則"
     },
     "jobs": {
       "aTask": "一個任務",
@@ -337,6 +342,14 @@
         "resets": "{time} 恢復",
         "used": "已用 {percent}%",
         "weekly": "{name}的每週額度快滿了"
+      },
+      "terminal": {
+        "hour": "{name}在「{title}」的終端機等你 1 小時了",
+        "menu": "停在選單「{menu}」，可以在任務裡關掉",
+        "minutes": "{name}在「{title}」的終端機等你 {minutes} 分鐘了",
+        "permission": "等你在終端機授權",
+        "plan": "等你核准它的計畫",
+        "terminal": "等你在終端機回答"
       }
     },
     "quota": {
@@ -417,6 +430,13 @@
     },
     "worktrees": {
       "about": "每個任務在自己的工作樹（git worktree）裡做事，做完才併進目標。",
+      "clear": "清掉已關閉任務的工作樹",
+      "clearAbout": "刪掉已關閉任務中改動都已提交並合併的工作樹。特意保留的、或還有別的改動的會留著。",
+      "clearAction": "清掉…",
+      "clearAsk": "清掉已關閉任務的工作樹？",
+      "clearBody": "改動都已提交並併進目標的工作樹，會從磁碟刪掉。特意保留的、這個專案設成合併後保留的，以及還有沒提交或沒合併改動的，都原樣留著。",
+      "clearConfirm": "清掉",
+      "cleared": "{count, plural, =0 {沒有可以移除的工作樹。} other {已移除 # 個工作樹。}}",
       "clean": "合併後自動清掉",
       "cleanAbout": "確認併好之後移除任務的 worktree。關掉就保留，之後可以在清單裡移除。",
       "list": "全部工作樹",
@@ -445,7 +465,16 @@
       "unmerged": "還沒合併",
       "unmergedBody": "它的改動還沒合併。只刪掉資料夾，分支留著；沒提交的改動不會被丟掉。",
       "unread": "讀不到 worktree 清單",
-      "stays": "資料夾還留著。常見原因是裡面有沒提交的改動，或它又被用到了。"
+      "stays": "資料夾還留著。常見原因是裡面有沒提交的改動，或它又被用到了。",
+      "keptCount": "{count, plural, other {# 個留著：}}",
+      "why": {
+        "uncommitted": "有沒提交的改動",
+        "unmerged": "有沒併進目標的提交",
+        "in_use": "又被用到了",
+        "kept": "關閉時選擇保留",
+        "keeps_merged": "這個專案合併後保留工作樹",
+        "other": "其他原因"
+      }
     }
   }
 }

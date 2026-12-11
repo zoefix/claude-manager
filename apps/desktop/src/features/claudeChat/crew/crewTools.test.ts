@@ -12,6 +12,7 @@ import {
   lineupOfCall,
   mergedTasks,
   refusalIn,
+  ruleOfCall,
   startedTasks,
   tasksOfCall,
   titleInAnswer,
@@ -234,6 +235,42 @@ describe('a crew call in words', () => {
     expect(titleInAnswer(done, 't00002')).toBe('權杖');
     expect(crewStepTitle(done, false, t, titleOf)).toBe('決定了 3 條指令');
     expect(decisionsOf(tool('answer', { input: { task: 't00001', approve: true } }))).toBeNull();
+  });
+
+  it('tells a rule 駕駛員 proposed for its goal from its rules listed', () => {
+    const proposed = tool('answer', {
+      input: { rule: 'prefix: pnpm --filter desktop vitest run', answer: '測試只會讀檔案' },
+      output: JSON.stringify({ proposed: { id: 'r1a2b3c4d5e6f', state: 'proposed' }, next: '…' }),
+    });
+    expect(ruleOfCall(proposed)).toEqual({
+      kind: 'propose',
+      rule: { kind: 'prefix', value: 'pnpm --filter desktop vitest run' },
+    });
+    expect(crewStepTitle(proposed, false, t, titleOf)).toBe(
+      '提議了免問規則：指令開頭 pnpm --filter desktop vitest run',
+    );
+    expect(crewStepTitle(proposed, true, t, titleOf)).toBe('正在提議免問規則');
+    const long = tool('answer', { input: { rule: `exact:${'a'.repeat(80)}` } });
+    expect(crewStepTitle(long, false, t, titleOf)).toBe(
+      `提議了免問規則：整條指令 ${'a'.repeat(60)}…`,
+    );
+    const odd = tool('answer', { input: { rule: 'anything' } });
+    expect(ruleOfCall(odd)).toEqual({ kind: 'propose', rule: null });
+    expect(crewStepTitle(odd, false, t, titleOf)).toBe('提議了免問規則');
+
+    const listed = tool('answer', { input: { rule: ' ' }, output: '{"rules":[],"hits":[]}' });
+    expect(ruleOfCall(listed)).toEqual({ kind: 'list' });
+    expect(crewStepTitle(listed, false, t, titleOf)).toBe('列出了免問規則');
+    expect(crewStepTitle(listed, true, t, titleOf)).toBe('正在列出免問規則');
+    expect(ruleOfCall(tool('answer', { input: { task: 't00001', answer: '8080' } }))).toBeNull();
+
+    const refused = tool('answer', {
+      state: 'error',
+      input: { rule: 'prefix:bash -c' },
+      output: '{"error":"a prefix rule never starts a shell"}',
+    });
+    expect(refusalIn(refused)).toBe('a prefix rule never starts a shell');
+    expect(crewStepTitle(refused, false, t, titleOf)).toBe('沒有成功：提議免問規則');
   });
 
   it('tells words left without waking a task from a message that wakes it', () => {

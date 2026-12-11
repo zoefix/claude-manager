@@ -102,7 +102,7 @@ same! {
     todo: TeamTodoStatus => CrewTodoStatus { Pending InProgress Completed }
     question_kind: CrewQuestionKind => CrewQuestionKind { Permission Plan Terminal Command }
     stop_cause: CrewStopCause => CrewStopCause {
-        OpenElsewhere OrgSettings ChatsFull ContextFull DiskFull Network SignedOut
+        OpenElsewhere OrgSettings ChatsFull ContextFull DiskFull Network SignedOut OpenFiles
     }
     standing: CrewStanding => CrewReportStanding {
         Done Unverified WaitingExternal NeedsDecision Failed
@@ -115,7 +115,8 @@ same! {
     ask_kind: CrewAskKind => CrewAskKind { Question Report NewGoal }
     inbox_kind: CrewInboxKind => CrewInboxKind {
         Question Approval Ask Report Merge HandIn Lineup Folder SignIn Authorize OrgSettings
-        LeadMenu ChatCard NewGoal
+        LeadMenu ChatCard NewGoal;
+        Rule as Lineup
     }
     job_state: CrewJobState => CrewJobState { Running Exited Lost }
     diff_status: CrewDiffStatus => CrewDiffStatus {

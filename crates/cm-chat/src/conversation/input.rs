@@ -4,7 +4,7 @@
 use cm_chat_proto::desktop::{ChatDesktopCommand, DesktopWorktreeBase};
 use cm_chat_proto::{
     Capability, CardAsk, ChatCommand, ChatImage, ChatRef, ModelChoice, PermissionModeId,
-    ViewerKind, ViewerRef, WorktreeChange,
+    TerminalPrompt, ViewerKind, ViewerRef, WorktreeChange,
 };
 
 use super::effects::TimerId;
@@ -95,6 +95,8 @@ pub enum Observation {
     /// The CLI drew why it turned fast mode down ("Fast mode requires …"), in its words.
     FastRefused(String),
     Ultracode(UltracodeOutcome),
+    /// The menu of the CLI's own the terminal ends with, or none.
+    Menu(Option<TerminalPrompt>),
 }
 
 /// A dialog of the CLI's, from the line under the rule above it to its footer.
@@ -172,6 +174,9 @@ pub struct Config {
     pub effort: Option<String>,
     /// It takes up a saved session, whose past is the daemon's to load.
     pub is_resumed: bool,
+    /// A new session opens `/model` once to read the models' names. The crew's never do: nobody
+    /// may be at their terminal to close what the CLI leaves open there.
+    pub reads_models: bool,
     /// `--fork-session`: the CLI gives the conversation its own session id, which its plugin's
     /// `hello` (or its first turn) names. Until then `chat` stands in for it: a name the daemon
     /// made, never the session it came from. Being named is no change of session: no `Cleared`.

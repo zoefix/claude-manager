@@ -378,6 +378,8 @@ pub(crate) fn failed(what: &str, ran: &Ran) -> String {
 
 #[path = "git_aside.rs"]
 mod aside;
+#[path = "git_registered.rs"]
+mod registered;
 #[path = "git_submodules.rs"]
 mod submodules;
 #[path = "git_worktrees.rs"]

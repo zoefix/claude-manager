@@ -299,6 +299,7 @@ mod tests {
         waiting.need = Some(ChatNeed::Terminal {
             reason: cm_chat_proto::AttentionReason::Dialog,
             is_expired: false,
+            prompt: None,
         });
         policy.observe(&waiting, start);
         assert_eq!(policy.due(start + NEEDS_YOU_AFTER).len(), 1);
@@ -320,6 +321,7 @@ mod tests {
         moved.need = Some(ChatNeed::Terminal {
             reason: cm_chat_proto::AttentionReason::Question,
             is_expired: true,
+            prompt: None,
         });
         assert!(policy.observe(&moved, later).is_empty());
         assert_eq!(policy.due(later + NEEDS_YOU_AFTER).len(), 1);

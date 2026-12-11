@@ -352,6 +352,11 @@ pub enum NoticeCode {
     /// before the limit: `params.goal`, `title` (the goal's), `name` (the lead card's), `window`,
     /// `percent` and `resetsAt` (when known). Sent once per goal, account and reset of the window.
     CrewLeadNearlyFull,
+    /// A crew task's conversation has long waited on what only the person answers (its
+    /// terminal, a permission, a plan): `params.minutes` (`10` or `60`), `project`, `goal`,
+    /// `task`, `title` (the task's), `member`, `question` (its id), `kind` and, for a menu of
+    /// Claude Code's own, `menu` (its title). Sent once per question and stage.
+    CrewTerminalWaits,
 }
 
 #[cfg(test)]

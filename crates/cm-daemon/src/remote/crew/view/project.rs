@@ -31,6 +31,9 @@ impl View {
             dashboard_command,
             leads_open_goals,
             max_open_goals,
+            // The person's own, on this computer: a phone neither reads nor changes it.
+            news_minutes: _,
+            max_watches,
         } = project;
         let places = self.places();
         // What runs on this computer is shown verbatim, and set only there.
@@ -75,6 +78,7 @@ impl View {
             workflow: Some(Box::new(workflow)),
             leads_open_goals: Some(*leads_open_goals),
             max_open_goals: Some(*max_open_goals),
+            max_watches: Some(*max_watches),
             // Paths of this computer: a phone reads each as any folder, and changes none.
             read_folders: member_read_folders
                 .iter()

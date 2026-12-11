@@ -63,6 +63,12 @@ pub struct CrewProject {
     /// [`MAX_CREW_OPEN_GOALS`](crate::api::limits::MAX_CREW_OPEN_GOALS).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub max_open_goals: Option<u32>,
+    /// `crew3`: watches each goal's 駕駛員 keeps pending at once,
+    /// [`MIN_CREW_LEAD_WATCHES`](crate::api::limits::MIN_CREW_LEAD_WATCHES) to
+    /// [`MAX_CREW_LEAD_WATCHES`](crate::api::limits::MAX_CREW_LEAD_WATCHES); members' waits do
+    /// not count.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_watches: Option<u32>,
     /// `crew3`: folders its members may read without asking and never change, at most
     /// [`MAX_CREW_READ_FOLDERS`](crate::api::limits::MAX_CREW_READ_FOLDERS); set only at the
     /// computer, as each is a path.
@@ -321,6 +327,9 @@ pub struct UpdateCrewProject {
     /// `crew3`: as [`CrewProject::max_open_goals`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub max_open_goals: Option<u32>,
+    /// `crew3`: as [`CrewProject::max_watches`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_watches: Option<u32>,
 }
 
 /// `crew.deleteProject`: its goals, tasks and lineups go; folders and branches stay. The phone

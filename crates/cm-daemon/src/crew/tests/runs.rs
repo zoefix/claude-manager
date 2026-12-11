@@ -428,6 +428,26 @@ async fn what_cannot_start_is_tried_three_times() {
     assert_eq!(retried, 2, "three tries in all");
 }
 
+/// 2147D2GJ: what the program said does not say what to do.
+#[tokio::test(start_paused = true)]
+async fn a_task_out_of_open_files_says_what_helps() {
+    let fixture = fixture().await;
+    let said = "git worktree list failed: fatal: failed to read .git/worktrees/cm-task-t1/commondir: Too many open files";
+    *fixture.places.fails.lock().unwrap() = Some(said.into());
+    let task = fixture.start("Front").await;
+    tokio::time::sleep(Duration::from_secs(71)).await;
+    let view = fixture.until(&task, CrewTaskState::Stopped).await;
+    let stop = view.stop.unwrap();
+    assert_eq!(stop.cause, Some(cm_proto::CrewStopCause::OpenFiles));
+    assert_eq!(
+        stop.detail,
+        Some(format!(
+            "{}\n{said}",
+            crate::crew::engine::OPEN_FILES_DETAIL
+        ))
+    );
+}
+
 #[tokio::test(start_paused = true)]
 async fn a_program_that_ends_by_itself_stops_the_task() {
     let fixture = fixture().await;

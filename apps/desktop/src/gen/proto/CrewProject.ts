@@ -64,4 +64,16 @@ leadsOpenGoals?: boolean,
  * Its leads open none while this many of its goals are open (not archived),
  * 1–[`MAX_CREW_OPEN_GOALS`]. The person's only; always sent.
  */
-maxOpenGoals?: number, createdAt: string, updatedAt: string, };
+maxOpenGoals?: number, 
+/**
+ * How many minutes apart its pilots hear news that can wait: members' questions at most
+ * every `min(2, this)`, reports and the rest every this many; 0 tells each as it comes, as
+ * before (`docs/crew.md`〈規則〉 7). 0–[`MAX_CREW_NEWS_MINUTES`]. The person's only; always
+ * sent.
+ */
+newsMinutes?: number, 
+/**
+ * Watches each goal's lead keeps pending at once, `MIN_CREW_WATCHES` to
+ * `MAX_CREW_WATCHES`; members' waits do not count. The person's only; always sent.
+ */
+maxWatches?: number, createdAt: string, updatedAt: string, };

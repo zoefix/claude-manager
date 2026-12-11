@@ -3,9 +3,10 @@
 //! turned a fill away, never which: what else could hold the keys is the conversation's to know,
 //! and when nothing it knows does, it is such a menu, which Esc closes without choosing anything.
 //! Once the menu closes the message it turned away goes again; the fill itself refuses while
-//! anything still holds the keys, so nothing is ever typed into a dialog.
+//! anything still holds the keys, so nothing is ever typed into a dialog. The `/model` a new
+//! session opened to read it is such a menu too when Esc left the footer hidden (`model_read`).
 
-use cm_chat_proto::{CannotSend, ChatCommandResult, Timestamp};
+use cm_chat_proto::{CannotSend, ChatCommandResult, TerminalPrompt, Timestamp};
 
 use super::Conversation;
 use super::effects::{CommandOutcome, CommandRefused, Request};
@@ -36,6 +37,14 @@ pub(super) struct Menu {
     since: Timestamp,
     /// The queue's entry it turned away, which goes again once it closes.
     turned_away: Option<String>,
+    /// What it shows, once read off the screen.
+    prompt: Option<TerminalPrompt>,
+}
+
+impl Menu {
+    pub(super) fn prompt(&self) -> Option<&TerminalPrompt> {
+        self.prompt.as_ref()
+    }
 }
 
 impl Conversation {
@@ -67,10 +76,24 @@ impl Conversation {
         }
     }
 
-    /// A fill went to a menu: it holds the keys from the first time it turned one away.
+    /// A menu holds the keys, from the first time it turned a fill away or was left open.
     pub(super) fn note_menu(&mut self, turned_away: Option<String>) {
-        let since = self.menu.as_ref().map_or(self.now, |menu| menu.since);
-        self.menu = Some(Menu { since, turned_away });
+        let (since, prompt) = self
+            .menu
+            .take()
+            .map_or((self.now, None), |menu| (menu.since, menu.prompt));
+        self.menu = Some(Menu {
+            since,
+            turned_away,
+            prompt,
+        });
+    }
+
+    /// The screen shows what the menu that holds the keys is, or no longer shows one.
+    pub(super) fn on_menu_drawn(&mut self, prompt: Option<TerminalPrompt>) {
+        if let Some(menu) = &mut self.menu {
+            menu.prompt = prompt;
+        }
     }
 
     /// The box took a fill, or a turn started: no menu holds the keys.
@@ -150,6 +173,7 @@ mod tests {
             model: None,
             effort: None,
             is_resumed: true,
+            reads_models: true,
             is_fork: false,
             request_prefix: String::new(),
             person: Default::default(),

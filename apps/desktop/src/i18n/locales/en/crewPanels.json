@@ -203,9 +203,11 @@
       "none": {
         "answered": "Nothing answered today.",
         "asks": "Nothing waits for your reply.",
+        "handIns": "Nothing is handed in.",
         "jobs": "No background jobs running.",
         "merged": "Nothing merged today.",
         "tasks": "No open tasks.",
+        "waits": "No member is waiting for anything.",
         "watches": "The pilot is not waiting on anything."
       },
       "notes": {
@@ -228,9 +230,11 @@
       "sections": {
         "answered": "Answered today",
         "asks": "Waiting for your reply",
+        "handIns": "Hand-ins",
         "jobs": "Background jobs running",
         "merged": "Merged today",
         "tasks": "Tasks",
+        "waits": "What members wait for",
         "watches": "The pilot’s waits and timers"
       },
       "title": "Handover page",
@@ -252,7 +256,8 @@
       "org_settings": "{name} can’t load the settings its organization requires",
       "question": "{name} asks you",
       "report": "A note for you",
-      "sign_in": "{name} needs to sign in again"
+      "sign_in": "{name} needs to sign in again",
+      "rule": "The pilot proposes an auto-approve rule"
     },
     "jobs": {
       "aTask": "A task",
@@ -337,6 +342,14 @@
         "resets": "resets {time}",
         "used": "{percent}% used",
         "weekly": "{name}’s weekly limit is nearly used up"
+      },
+      "terminal": {
+        "hour": "{name} has waited an hour for you in the terminal of “{title}”",
+        "menu": "Stuck on the menu “{menu}”: you can close it from the task",
+        "minutes": "{name} has waited {minutes} minutes for you in the terminal of “{title}”",
+        "permission": "It waits for your permission in its terminal",
+        "plan": "It waits for you to approve its plan",
+        "terminal": "It waits for your answer in its terminal"
       }
     },
     "quota": {
@@ -417,6 +430,13 @@
     },
     "worktrees": {
       "about": "Each task works in a folder of its own (a git worktree), then merges into its goal.",
+      "clear": "Clear closed tasks’ folders",
+      "clearAbout": "Removes the work folders of closed tasks whose work is committed and merged. Folders kept on purpose, or holding other work, stay.",
+      "clearAction": "Clear…",
+      "clearAsk": "Clear the work folders of closed tasks?",
+      "clearBody": "Each folder whose work is committed and merged into its goal is deleted from disk. Folders kept on purpose, folders this project keeps after merging, and any holding changes that are not committed or merged stay as they are.",
+      "clearConfirm": "Clear",
+      "cleared": "{count, plural, =0 {No work folders were removed.} one {Removed # work folder.} other {Removed # work folders.}}",
       "clean": "Clear after merging",
       "cleanAbout": "Removes a task’s worktree once its work is confirmed merged. Off, it stays, and you can remove it from the list.",
       "list": "All work folders",
@@ -445,7 +465,16 @@
       "unmerged": "Not merged",
       "unmergedBody": "Its work is not merged yet. Only the folder goes: the branch stays, and changes that are not committed are never thrown away.",
       "unread": "Couldn’t read the worktrees",
-      "stays": "The folder is still there, usually because it holds changes that are not committed, or it is in use again."
+      "stays": "The folder is still there, usually because it holds changes that are not committed, or it is in use again.",
+      "keptCount": "{count, plural, one {# stayed:} other {# stayed:}}",
+      "why": {
+        "uncommitted": "Changes not committed",
+        "unmerged": "Commits not merged into the goal",
+        "in_use": "In use again",
+        "kept": "Kept on purpose when closed",
+        "keeps_merged": "This project keeps merged work folders",
+        "other": "For another reason"
+      }
     }
   }
 }

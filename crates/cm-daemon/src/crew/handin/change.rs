@@ -1,5 +1,6 @@
 //! What the person (`crew.handIn`) and the lead (`update`) do about a hand-in: take it back, say
-//! how it went when no command does, or let what depends on it start.
+//! how it went when no command does, let what depends on it start, or have the status command
+//! asked now.
 
 use std::sync::Arc;
 
@@ -7,7 +8,9 @@ use cm_proto::{
     ApiError, ChangeCrewHandIn, CrewEventKind, CrewHandIn, CrewHandInState, CrewHandInStep,
     CrewTask, CrewTaskState, MAX_CREW_HAND_IN_REASON_CHARS, TeamActor,
 };
+use tokio::time::Instant;
 
+use super::back::Rejecter;
 use super::is_pending;
 use super::settle::Settled;
 use crate::crew::Crew;
@@ -25,6 +28,11 @@ fn no_hand_in() -> ApiError {
 
 fn not_now(why: impl Into<String>) -> ApiError {
     ApiError::invalid_request(why).with_param("reason", "not_now")
+}
+
+fn too_soon() -> ApiError {
+    ApiError::invalid_request("it was looked at a moment ago; try again in a few seconds")
+        .with_param("reason", "too_soon")
 }
 
 fn checked_reason(reason: Option<String>) -> Result<Option<String>, ApiError> {
@@ -83,11 +91,18 @@ impl Crew {
         let (reason, commit) = (checked_reason(reason)?, checked_commit(commit)?);
         // While it is taken in, say so at once rather than wait for that.
         self.not_closing(&id)?;
-        let _changing = self.hand_ins.changing(&id).await;
+        let changing = self.hand_ins.changing(&id).await;
         let (task, hand_in) = self.handed_in_task(&id).await?;
         self.not_closing(&id)?;
         if step != CrewHandInStep::Withdraw && !is_pending(&task) {
             return Err(no_hand_in());
+        }
+        if step == CrewHandInStep::Check {
+            self.may_check(&id, &hand_in)?;
+            // The status command takes this turn itself once it answers.
+            drop(changing);
+            self.check_hand_in(&id).await;
+            return self.task_view(&id).await;
         }
         let is_mark = matches!(
             step,
@@ -106,11 +121,11 @@ impl Crew {
             CrewHandInStep::Withdraw => self.withdraw_hand_in(&id, who).await,
             CrewHandInStep::MarkMerged => self.mark_merged(&id, hand_in, commit, who).await?,
             CrewHandInStep::MarkRejected => {
-                let reason = reason.unwrap_or_else(|| match who {
-                    By::Lead => "the pilot marked it rejected".to_owned(),
-                    By::You | By::YouQuietly => "you marked it rejected".to_owned(),
-                });
-                self.reject_hand_in(&id, hand_in.at, &reason, who != By::Lead)
+                let by = match who {
+                    By::Lead => Rejecter::Pilot,
+                    By::You | By::YouQuietly => Rejecter::Person,
+                };
+                self.reject_hand_in(&id, hand_in.at, reason.as_deref(), by)
                     .await;
             }
             CrewHandInStep::DontWait => {
@@ -118,8 +133,37 @@ impl Crew {
                     .await;
                 self.kick();
             }
+            // Looked at above.
+            CrewHandInStep::Check => {}
         }
         self.task_view(&id).await
+    }
+
+    /// Whether the status command may be asked about the hand-in now; it is noted when it may.
+    fn may_check(&self, id: &str, hand_in: &CrewHandIn) -> Result<(), ApiError> {
+        match hand_in.state {
+            CrewHandInState::Sending => {
+                return Err(not_now(
+                    "its hand-in command still runs; how it stands is looked at once that ends",
+                ));
+            }
+            CrewHandInState::Queued | CrewHandInState::Verifying => {
+                let has_status = self
+                    .hand_in_commands(id)
+                    .is_some_and(|commands| commands.status.is_some());
+                if !has_status {
+                    return Err(not_now(
+                        "the project has no status command: once you know how it went, mark it merged or rejected",
+                    ));
+                }
+            }
+            // Taking the merge in is tried again.
+            _ => {}
+        }
+        if !self.hand_ins.may_check(id, Instant::now()) {
+            return Err(too_soon());
+        }
+        Ok(())
     }
 
     /// The task and its hand-in, when it has one that is not withdrawn.

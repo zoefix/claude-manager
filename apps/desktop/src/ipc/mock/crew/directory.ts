@@ -1,8 +1,11 @@
 // The mock's answers on projects, members, workers, lineups and the pause.
 import {
+  MAX_LEAD_WATCHES,
+  MAX_NEWS_MINUTES,
   MAX_OPEN_GOALS,
   MAX_READ_FOLDER_CHARS,
   MAX_READ_FOLDERS,
+  MIN_LEAD_WATCHES,
 } from '@/features/crew/lineup/model/limits';
 import { isWithin } from '@/lib/paths';
 import type { CrewProject } from '../../types';
@@ -95,7 +98,7 @@ export function directoryHandlers(crew: CrewState) {
         if (dashboardCommand.trim()) project.dashboardCommand = dashboardCommand.trim();
         else delete project.dashboardCommand;
       }
-      const { leadsOpenGoals, maxOpenGoals } = more;
+      const { leadsOpenGoals, maxOpenGoals, maxWatches } = more;
       if (leadsOpenGoals !== undefined) project.leadsOpenGoals = leadsOpenGoals;
       if (maxOpenGoals !== undefined) {
         if (!Number.isInteger(maxOpenGoals) || maxOpenGoals < 1 || maxOpenGoals > MAX_OPEN_GOALS) {
@@ -106,6 +109,32 @@ export function directoryHandlers(crew: CrewState) {
           });
         }
         project.maxOpenGoals = maxOpenGoals;
+      }
+      const { newsMinutes } = more;
+      if (newsMinutes !== undefined) {
+        if (!Number.isInteger(newsMinutes) || newsMinutes < 0 || newsMinutes > MAX_NEWS_MINUTES) {
+          throw refused(
+            'invalid_request',
+            `news is held back at most ${MAX_NEWS_MINUTES} minutes`,
+            {
+              field: 'newsMinutes',
+              reason: 'range',
+              limit: String(MAX_NEWS_MINUTES),
+            },
+          );
+        }
+        project.newsMinutes = newsMinutes;
+      }
+      if (maxWatches !== undefined) {
+        const within = maxWatches >= MIN_LEAD_WATCHES && maxWatches <= MAX_LEAD_WATCHES;
+        if (!Number.isInteger(maxWatches) || !within) {
+          throw refused(
+            'invalid_request',
+            `a pilot keeps ${MIN_LEAD_WATCHES} to ${MAX_LEAD_WATCHES} watches at once`,
+            { field: 'maxWatches', reason: 'range', limit: String(MAX_LEAD_WATCHES) },
+          );
+        }
+        project.maxWatches = maxWatches;
       }
       return crew.changedProject(project);
     },

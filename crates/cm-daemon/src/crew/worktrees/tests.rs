@@ -6,7 +6,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use cm_proto::{
-    CrewTaskState, CrewWorktreeEntry, CrewWorktreeState, RemoveCrewWorktree, UpdateCrewProject,
+    CrewTaskState, CrewWorktreeEntry, CrewWorktreeState, CrewWorktreeStays, RemoveCrewWorktree,
+    UpdateCrewProject,
 };
 use pretty_assertions::assert_eq;
 use serde_json::json;
@@ -153,4 +154,58 @@ async fn spares_follow_what_the_project_asks() {
     make(&fixture, SPARE);
     fixture.crew.keep_spares_up().await;
     assert_eq!(asked().last(), Some(&(repository, 0)), "those there go");
+}
+
+/// A task of `member` that is done, its run ended.
+async fn done(fixture: &Fixture, member: &str) -> String {
+    let (task, run) = fixture.playing(member).await;
+    let report = json!({"outcome": "succeeded", "summary": "x"});
+    fixture.member(&task, "report", report).await.unwrap();
+    run.turn_ended("x").await;
+    fixture.until(&task, CrewTaskState::Done).await;
+    run.end(End::Stopped);
+    task
+}
+
+/// 2147D2GJ: all of a project's at once; what was kept on purpose stays.
+#[tokio::test(start_paused = true)]
+async fn closed_tasks_worktrees_are_cleared_but_those_kept_on_purpose() {
+    let fixture = fixture().await;
+    let cleared = done(&fixture, "Front").await;
+    let kept = done(&fixture, "Front").await;
+    let (open, _run) = fixture.playing("Front").await;
+    let paths = [
+        works_at(&fixture, &cleared).await,
+        works_at(&fixture, &kept).await,
+        works_at(&fixture, &open).await,
+    ];
+    // Closing could not take it away.
+    *fixture.places.cleans.lock().unwrap() = Some(Err("git said no".into()));
+    fixture
+        .lead("close", json!({"task": cleared, "how": "kept"}))
+        .await
+        .unwrap();
+    *fixture.places.cleans.lock().unwrap() = None;
+    let closing = json!({"task": kept, "how": "kept", "keep_worktree": true});
+    fixture.lead("close", closing).await.unwrap();
+
+    let done = fixture
+        .crew
+        .clear_closed_worktrees(&fixture.project)
+        .await
+        .unwrap();
+    assert_eq!((done.removed, done.kept_total), (1, 1), "{:?}", done.kept);
+    let stays = &done.kept[0];
+    assert_eq!(
+        (stays.task.as_str(), stays.why),
+        (kept.as_str(), CrewWorktreeStays::Kept)
+    );
+    assert_eq!(stays.path, paths[1].display().to_string());
+    assert_eq!(
+        *fixture.places.trees.cleared.lock().unwrap(),
+        [cleared.as_str()]
+    );
+    assert_eq!(fixture.view(&cleared).await.worktree, None);
+    assert!(fixture.view(&kept).await.worktree.is_some());
+    assert!(fixture.view(&open).await.worktree.is_some());
 }

@@ -95,6 +95,35 @@ describe('專案設定', () => {
   });
 });
 
+// 09JFB2J1: the person sets how many watches each goal's pilot keeps at once.
+describe('駕駛員同時等的條件', () => {
+  const most = () => screen.getByRole('textbox', { name: '每個目標同時等的條件上限' });
+
+  it('is thirty-two when the project says nothing, and steps from there', async () => {
+    const view = await open();
+    expect(most()).toHaveValue('32');
+    const row = most().closest('[data-limit]') as HTMLElement;
+    await view.user.click(within(row).getByRole('button', { name: /增加一個/ }));
+    await waitFor(() =>
+      expect(view.call).toHaveBeenCalledWith('crew.updateProject', {
+        project: crewIds.app,
+        maxWatches: 33,
+      }),
+    );
+    await waitFor(async () => expect((await view.project()).maxWatches).toBe(33));
+    view.unmount();
+  });
+
+  it('goes no lower than eight', async () => {
+    const view = await open(undefined, (project) => {
+      project.maxWatches = 8;
+    });
+    const row = most().closest('[data-limit]') as HTMLElement;
+    expect(within(row).getByRole('button', { name: /減少一個/ })).toBeDisabled();
+    view.unmount();
+  });
+});
+
 describe('駕駛員開的目標', () => {
   const allowed = () => screen.getByRole('switch', { name: '駕駛員可以開新目標' });
   const most = () => screen.queryByRole('textbox', { name: '最多同時開著的目標' });
@@ -344,6 +373,39 @@ describe('新專案', () => {
     await within(list).findByText(/還有 2 個/);
     await view.user.click(within(list).getByRole('button', { name: '再試一次' }));
     await waitFor(() => expect(old?.tasks.some((task) => task.kept)).toBe(false));
+    view.unmount();
+  });
+});
+
+/** 09JFB2J1, SRPTGR5E. */
+describe('消息匯總間隔', () => {
+  const minutes = () => screen.getByRole('textbox', { name: '消息匯總間隔（分鐘）' });
+
+  it('is five minutes, questions at two, when the project says nothing', async () => {
+    const view = await open();
+    expect(minutes()).toHaveValue('5');
+    expect(
+      screen.getByText('急事立刻送，提問每 2 分鐘、其他每 5 分鐘最多一則'),
+    ).toBeInTheDocument();
+    view.unmount();
+  });
+
+  it('steps down to telling each piece of news as it comes', async () => {
+    const view = await open(undefined, (project) => {
+      project.newsMinutes = 1;
+    });
+    expect(screen.getByText('急事立刻送，其他每 1 分鐘最多一則')).toBeInTheDocument();
+    await view.user.click(screen.getByRole('button', { name: '少 1 分鐘' }));
+    await waitFor(() =>
+      expect(view.call).toHaveBeenCalledWith('crew.updateProject', {
+        project: crewIds.app,
+        newsMinutes: 0,
+      }),
+    );
+    await waitFor(async () => expect((await view.project()).newsMinutes).toBe(0));
+    expect(await screen.findByText('每則消息一到就送給駕駛員')).toBeInTheDocument();
+    expect(minutes()).toHaveValue('0');
+    expect(screen.getByRole('button', { name: '少 1 分鐘' })).toBeDisabled();
     view.unmount();
   });
 });

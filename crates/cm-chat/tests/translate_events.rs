@@ -198,6 +198,7 @@ fn turns_notices_commands_attention_and_failure_into_contract_values() {
         Some(ChatNeed::Terminal {
             reason: AttentionReason::Elicitation,
             is_expired: false,
+            prompt: None,
         })
     );
     assert_eq!(

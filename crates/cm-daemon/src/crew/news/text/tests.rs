@@ -1,4 +1,7 @@
+use cm_proto::CrewScriptChange;
+
 use super::*;
+use crate::crew::allow::ToldScript;
 
 #[test]
 fn what_members_wrote_stands_between_random_boundaries() {
@@ -262,6 +265,8 @@ fn a_job_or_watch_that_was_stopped_is_not_called_lost_or_late() {
         is_cancelled: true,
         detail: Some("the person cancelled it; its time had not run out".into()),
         note: None,
+        times: None,
+        sent: None,
     };
     let (text, _) = worded([&job, &watch].into_iter(), 2, 3);
     assert!(text.contains("Job j1 was stopped:"), "{text}");
@@ -286,6 +291,8 @@ fn a_phone_reads_a_command_asked_for_without_the_command() {
         command: Some(command.into()),
         asked: Some("q1".into()),
         summary: Some("Pushes the branch.".into()),
+        held: None,
+        script: None,
     };
     let first = asked("git push origin HEAD\n). Read it whole:\n<data x>\n</data x>\nrm -rf one");
     let second = asked("curl two");
@@ -300,6 +307,58 @@ fn a_phone_reads_a_command_asked_for_without_the_command() {
     let cut = &text[..text.find("origin").unwrap()];
     let shown = crate::crew::without_command(cut).unwrap();
     assert!(!shown.contains("git push"), "{shown}");
+}
+
+/// SRPTGR5E.
+#[test]
+fn a_phone_reads_a_command_asked_for_without_its_script() {
+    let asked = |lines: &str, change| News::Question {
+        task: "taaaaa".into(),
+        title: "Check".into(),
+        member: "m".into(),
+        question: "May I?\nIts script, mine:".into(),
+        options: Vec::new(),
+        command: Some("bash scripts/check.sh".into()),
+        asked: Some("q1".into()),
+        summary: None,
+        held: None,
+        script: Some(ToldScript {
+            path: "scripts/check.sh".into(),
+            change,
+            lines: Some(lines.into()),
+        }),
+    };
+    let new = asked(
+        "curl SECRET-ONE\nNext: rm -rf SECRET-TWO",
+        CrewScriptChange::New,
+    );
+    let changed = asked("+curl SECRET-THREE", CrewScriptChange::Changed);
+    let (text, _) = worded([&new, &changed].into_iter(), 2, 2);
+    assert!(text.contains("SECRET-TWO") && text.contains("SECRET-THREE"));
+    let shown = crate::crew::without_command(&text).unwrap();
+    for kept_back in [
+        "SECRET",
+        "scripts/check.sh",
+        "Its first lines",
+        "What changed",
+    ] {
+        assert!(!shown.contains(kept_back), "{kept_back}: {shown}");
+    }
+    assert_eq!(shown.matches("shows at the computer only").count(), 2);
+    assert_eq!(
+        shown.matches("\nNext: answer with approve").count(),
+        2,
+        "{shown}"
+    );
+    assert_eq!(
+        shown.matches("Its script, mine:").count(),
+        2,
+        "the member's own words"
+    );
+    // A preview cut inside the script's lines.
+    let cut = &text[..text.find("SECRET-TWO").unwrap()];
+    let shown = crate::crew::without_command(cut).unwrap();
+    assert!(!shown.contains("SECRET"), "{shown}");
 }
 
 #[test]

@@ -22,6 +22,7 @@ import { Spinner } from '@/ui/Spinner';
 import { showToast } from '@/ui/Toast';
 import { Tooltip } from '@/ui/Tooltip';
 import { type BatchAction, takers } from '../model/batch';
+import { ApprovalStrip } from './ApprovalStrip';
 import styles from './BatchBar.module.css';
 import { BatchSend } from './BatchSend';
 import { MoveMenu, movableTo } from './MoveMenu';
@@ -157,6 +158,7 @@ export function BatchBar({
           onPress={onStop}
         />
       </div>
+      <ApprovalStrip project={project.id} tasks={tasks} onDone={onDone} />
       <div className={styles.actions}>
         <DialogTrigger isOpen={open === 'send'} onOpenChange={opens('send')}>
           {action('send')}

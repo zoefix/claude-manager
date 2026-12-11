@@ -148,7 +148,8 @@
         "context_full": "對話太長，接不下去",
         "disk_full": "磁碟空間滿了",
         "network": "網路連不上",
-        "signed_out": "帳號已登出"
+        "signed_out": "帳號已登出",
+        "open_files": "開啟的檔案太多"
       }
     },
     "question": {
@@ -224,7 +225,8 @@
         "org_settings": "組織設定",
         "lead_menu": "駕駛員的選單",
         "new_goal": "新目標",
-        "chat_card": "駕駛員在等你"
+        "chat_card": "駕駛員在等你",
+        "rule": "免問規則"
       },
       "notCommand": "它沒有要執行指令，不用核准",
       "said": {
@@ -237,7 +239,8 @@
         "archived": "已封存",
         "unarchived": "已取消封存",
         "landing": "正在合併",
-        "handedIn": "已交件"
+        "handedIn": "已交件",
+        "approvedAlwaysScript": "已核准，這個目標裡腳本內容不變就不再問"
       },
       "send": "送出",
       "recommended": "建議",
@@ -312,6 +315,26 @@
     "leadAsks": {
       "label": "駕駛員的問題",
       "title": "駕駛員想問你"
+    },
+    "approvals": {
+      "label": "要決定的指令",
+      "count": "{count, plural, other {其中 # 個指令等你核准}}",
+      "approve": "核准所選",
+      "deny": "拒絕所選",
+      "approveLabel": "{count, plural, other {核准所選的 # 個指令}}",
+      "denyLabel": "{count, plural, other {拒絕所選的 # 個指令}}",
+      "confirmTitle": "{count, plural, other {核准這 # 個指令？}}",
+      "confirmBody": "核准後會照下面的樣子執行，請逐條看清楚。",
+      "confirmAction": "{count, plural, other {核准 # 個}}",
+      "done": {
+        "approve": "{count, plural, other {核准了 # 個指令}}",
+        "deny": "{count, plural, other {拒絕了 # 個指令}}"
+      },
+      "failed": {
+        "approve": "一個都沒有核准成功",
+        "deny": "一個都沒有拒絕成功"
+      },
+      "pickAll": "{count, plural, other {一起決定 # 個指令}}"
     }
   }
 }

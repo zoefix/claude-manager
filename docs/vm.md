@@ -574,7 +574,7 @@ VM 沒有圖形介面，Linux 裡的 Claude Code 拷貝（滑鼠選取即拷貝�
   - 原因：macOS 讓每個行程最多開 `kern.maxfiles` 的一半。以前 helper 開到這個上限，guest 開著的檔案多少全由 guest 決定，兩個忙碌的帳號就能用完整台 Mac 的檔案表（`ENFILE`），macOS 會卡住，直到 watchdog 重新開機。
   - 0.1.42 用 1/32：122,880 的 Mac 只剩 4,096（guest 2,816），忙碌的帳號在共用資料夾建暫存檔時就拿到 `Too many open files`（使用者回報），所以改成 1/16。
   - 分配：1/4（最多 8192）給 LRU fd 快取，256 留給行程其他用途，其餘給已開啟的 handle。檔案 handle 算 1 個 fd；目錄 handle 算列目錄的 fd，加上釘住節點的 fd（同一節點只算一次）。
-  - 用完時，OPEN、CREATE、OPENDIR 回 `EMFILE`；LOOKUP、GETATTR 等不需要 handle 的操作照常可用。
+  - 用完時，OPEN、CREATE、OPENDIR 回 `EMFILE`；LOOKUP、GETATTR 等不需要 handle 的操作照常可用。協作的任務因此停下時，原因是 `open_files`，駕駛員與 App 都說要清掉已關閉任務的 worktree 或少同時跑幾個任務（`docs/crew.md`〈停下的原因〉，2147D2GJ）。
   - helper.log（`tree/fd_pressure.rs`）：開著的檔案用到 guest 那份的 80% 時記一則 warning（`used`、`limit`、`handles`）；被拒時記 warning，同一段忙碌期間第 1、2、4、8…次才記，但至少每 10 分鐘記一次；降到 50% 以下時記一則 info，附這段期間被拒的次數，下一段重新計算。helper 啟動時的那一則也寫出 `handle_fds` 與 `fd_cache`。
   - helper.log（`tree/refusals.rs`）：macOS 拒絕 helper 在共用資料夾裡的 LOOKUP、OPEN／OPENDIR、READ／READDIR（`EPERM`、`EACCES`）時，每個 share 的每種操作與錯誤第一次記一則 warning（`share` 是 key、`folder` 是共用資料夾本身的路徑、`operation`、`errno`），之後同一種最多每 10 分鐘記一則，附這段期間被拒的次數（`refused`）；不記資料夾裡的檔名或內容。guest 照樣收到同一個錯誤（`fuse/errno.rs`）。建立不算在內：隱藏的資料夾名稱由 tree 自己回 `EACCES`。
 - 同一個 (dev, ino) 在同一個 share 裡只有一個 nodeid，所以硬連結正常（pnpm 的 `node_modules`）。回報的 ino 是 Mac 的 ino，重開機後 git index 仍有效。
@@ -628,6 +628,10 @@ VM 沒有圖形介面，Linux 裡的 Claude Code 拷貝（滑鼠選取即拷貝�
 - 取捨：大小不變、在同一秒內又改過的檔案，git 可能看不出改過（git 對比 index 還新的檔案仍會比對內容）；這是 git 為跨系統共用資料夾提供的設定。
 - 驗證：`shared_git/tests.rs` 以真的 git 重現（index 在檔案有別的 inode 與 change time 時寫成，`--no-optional-locks` 的 status 每次都把 40 個檔案全部重讀），裝上之後共用資料夾裡的儲存庫重讀 0 個，Linux 自己磁碟上的仍是 40 個；共用儲存庫的 linked worktree 也讀到這兩項設定。真的 Windows 帳號與大型儲存庫尚未實測。
 - 沒處理的：每個檔案仍要一次 SFTP 往返（sshfs 不快取、SFTP 伺服器逐一處理請求），檔案很多的儲存庫第一則訊息仍會慢一些，但不必再讀內容。
+- 為什麼 sshfs 不開快取（`cm-guest-bridge` 的 `guest.rs`：`cache=no,dir_cache=no`、`attr_timeout`／`entry_timeout`／`negative_timeout` 都是 0、`direct_io`；從匯入起就這樣，當時的理由沒有留下，以下是現在不開的理由）：同一個資料夾兩邊都在寫，Windows 上的編輯器、Git for Windows、建置，和 Linux 裡的 Claude Code、協作的 git。SFTP 沒有「檔案改了」的通知，快取只能等時間到期（sshfs 預設 20 秒；Mac 的 virtio-fs 是 1 秒，而且內容依修改時間自動失效），期間一邊看到的是另一邊改之前的大小、時間、目錄內容甚至檔案內容：git 會漏看改動，或把舊內容提交進去；剛被另一邊刪掉或建立的鎖檔、worktree 也會看錯。所以寧可慢也不快取（使用者 2026-12-11 確認：不改掛載參數、不改 Windows 端的檔案服務、不把 git 搬到 Windows 上跑）。
+- 代價（JAG18CWA、4NBMC1NP）：每次查屬性、開檔、列目錄都是一次經管理通道的 SFTP 往返，Windows 端的伺服器一台 VM 一條連線、一次處理一個請求。檔案多的儲存庫 `git status` 慢；協作以前一次合併要在 Linux 跑 4–5 次 `git worktree list`，每次把所有 worktree 的登記讀一遍，留著兩百多個 worktree 時尤其慢。
+- 不改快取語義的提速（2026-12-11）：協作改在這台電腦讀 git 的 worktree 登記（`docs/crew.md`〈git〉），合併、開工、清理不再列出全部 worktree；資料夾已不在的登記在背景清理時讓 git 忘掉，已收掉任務的 worktree 可在專案設定一鍵清掉，清單短了，git 每次要讀的也少了。
+- 建議的用法：檔案很多的大儲存庫（例如含大量素材的遊戲專案），只在帳號裡用的話放在帳號 Linux 自己的磁碟（例如家目錄），不經共用資料夾；建置與測試照建置的導向在這台電腦跑（`docs/host-builds.md`），不在 Linux 經 SFTP 讀每個原始檔；同一個儲存庫少同時跑幾個任務、少同時合併幾個；已收掉任務的 worktree 定期清掉。
 
 ## 首次佈建需要再確認的事項（給 `cm-instance`）
 

@@ -122,6 +122,22 @@ impl Store {
         Ok(changed > 0)
     }
 
+    /// Keeps what a pending watch that goes on saw last, and its condition as it is now; whether
+    /// it was still pending.
+    pub fn keep_crew_watch(
+        &mut self,
+        id: &str,
+        condition: &str,
+        detail: Option<&str>,
+    ) -> Result<bool, StoreError> {
+        let changed = self.conn.execute(
+            "UPDATE crew_watches SET condition = ?2, detail = ?3 \
+             WHERE id = ?1 AND state = 'pending'",
+            params![id, condition, detail],
+        )?;
+        Ok(changed > 0)
+    }
+
     fn watches_where(
         &self,
         condition: &str,

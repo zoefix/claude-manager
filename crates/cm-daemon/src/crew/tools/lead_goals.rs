@@ -41,15 +41,16 @@ impl Lead<'_> {
                     title,
                     brief,
                     lead: goals.lead,
+                    base: goals.base,
                 };
                 let goal = self.crew.open_goal_by_lead(self.goal, opening).await?;
                 Ok(json!({"goal": self.row(&goal), "next": OPENED}))
             }
-            (None, None) if goals.lead.is_none() => self.list_goals(),
+            (None, None) if goals.lead.is_none() && goals.base.is_none() => self.list_goals(),
             _ => Err(invalid(
                 "title",
                 "with_brief",
-                "give title and brief (and lead: a pilot card, if you want) to open a goal; nothing to list them",
+                "give title and brief (and lead: a pilot card, base: the local branch it starts from, if you want) to open a goal; nothing to list them",
             )),
         }
     }

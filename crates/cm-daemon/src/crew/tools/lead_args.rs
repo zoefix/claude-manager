@@ -28,6 +28,9 @@ pub(super) struct Tasks {
     pub(super) after: Option<String>,
     #[serde(default)]
     pub(super) limit: Option<u32>,
+    /// Instead of tasks, the news that waits to be told (`crew::news`).
+    #[serde(default)]
+    pub(super) news: bool,
 }
 
 #[derive(Debug, Deserialize)]
@@ -96,6 +99,10 @@ pub(super) struct Answer {
     /// Several commands at once, instead of `task`.
     #[serde(default)]
     pub(super) decisions: Option<Vec<Decision>>,
+    /// A rule to propose (`exact:`, `prefix:`, `read:` or `tool:`, then its value), `answer`
+    /// saying why; empty lists the goal's rules.
+    #[serde(default)]
+    pub(super) rule: Option<String>,
 }
 
 /// One of several commands decided in one call.
@@ -139,6 +146,9 @@ pub(super) struct Goals {
     pub(super) brief: Option<String>,
     #[serde(default)]
     pub(super) lead: Option<String>,
+    /// The local branch it starts from and lands in.
+    #[serde(default)]
+    pub(super) base: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -151,7 +161,7 @@ pub(super) struct Update {
     pub(super) uses: Option<Vec<String>>,
     #[serde(default)]
     pub(super) first: bool,
-    /// `merged`, `rejected`, `withdraw` or `release`.
+    /// `merged`, `rejected`, `withdraw`, `release` or `check`.
     #[serde(default)]
     pub(super) hand_in: Option<HandInStep>,
     #[serde(default)]
@@ -167,6 +177,7 @@ pub(super) enum HandInStep {
     Rejected,
     Withdraw,
     Release,
+    Check,
 }
 
 #[derive(Debug, Default, Deserialize)]

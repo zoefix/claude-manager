@@ -12,9 +12,11 @@ import type {
   QueuedMessage,
   QueuedStage,
   Switching,
+  TerminalOption,
+  TerminalPrompt,
 } from '@/gen/proto';
 import { isRecord } from '../wireValues';
-import { MAX_QUEUE } from './limits';
+import { MAX_PERMISSION_OPTIONS, MAX_QUEUE } from './limits';
 
 export type Raw = Record<string, unknown>;
 
@@ -100,6 +102,23 @@ export function readMode(value: unknown): PermissionModeId {
   return word(value, MODES);
 }
 
+function readMenuOption(value: unknown): TerminalOption | null {
+  if (!isRecord(value)) return null;
+  const number = count(value.number);
+  const text = str(value.text);
+  if (number === undefined || text === undefined) return null;
+  return { number, text, ...(value.isSelected === true ? { isSelected: true } : {}) };
+}
+
+/** What a menu of the CLI's own shows, as the daemon read it off the screen. */
+function readPrompt(value: unknown): TerminalPrompt | undefined {
+  if (!isRecord(value)) return undefined;
+  const title = str(value.title);
+  if (title === undefined) return undefined;
+  const options = list(value.options, readMenuOption, MAX_PERMISSION_OPTIONS) ?? [];
+  return { title, ...(options.length > 0 ? { options } : {}) };
+}
+
 function readNeed(value: unknown): ChatNeed | undefined {
   if (!isRecord(value)) return undefined;
   switch (value.kind) {
@@ -114,6 +133,7 @@ function readNeed(value: unknown): ChatNeed | undefined {
         kind: 'terminal',
         reason: word(value.reason, REASONS),
         ...(value.isExpired === true ? { isExpired: true } : {}),
+        ...optional('prompt', readPrompt(value.prompt)),
       };
     default:
       return { kind: 'unknown' };

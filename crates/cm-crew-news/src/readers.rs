@@ -7,7 +7,7 @@ use regex::{Captures, Regex};
 
 use crate::js::{at, exact, pattern};
 use crate::named::{named_count, resting, whose};
-use crate::said::{Said, Standing, StopReason, Variant, Window};
+use crate::said::{Kept, RuleDecision, Said, Standing, StopReason, Variant, Window};
 
 /// A task's title and id: `“登入頁” (t00001)`.
 macro_rules! title {
@@ -47,6 +47,12 @@ const STOPS: [(&str, StopReason); 8] = [
     ("it was stopped", StopReason::Other),
 ];
 
+const KEPT: [(&str, Kept); 3] = [
+    ("its card is not in the project any more", Kept::Gone),
+    ("its account cannot work now", Kept::Unavailable),
+    ("the message could not reach it", Kept::Failed),
+];
+
 type Read = fn(&Captures<'_>) -> Option<Said>;
 
 static REVIEW: LazyLock<Regex> =
@@ -58,11 +64,20 @@ static READERS: LazyLock<Vec<(Regex, Read)>> = LazyLock::new(|| {
         .map(|(words, _)| regex::escape(words))
         .collect::<Vec<_>>()
         .join("|");
-    let readers: [(String, Read); 30] = [
+    let readers: [(String, Read); 41] = [
         (
             concat!(r"^(.+?) asks to run a command for ", title!(), r"\. Read it whole:$").into(),
             |found| {
                 Some(Said::Approval {
+                    member: at(found, 1).into(),
+                    title: at(found, 2).into(),
+                })
+            },
+        ),
+        (
+            concat!(r"^(.+?) asks to run the same command for ", title!(), r"\.$").into(),
+            |found| {
+                Some(Said::ApprovalSame {
                     member: at(found, 1).into(),
                     title: at(found, 2).into(),
                 })
@@ -146,6 +161,11 @@ static READERS: LazyLock<Vec<(Regex, Read)>> = LazyLock::new(|| {
                 rest: resting(at(found, 1)),
             })
         }),
+        (r"^(.+) can work again\.$".into(), |found| {
+            Some(Said::MemberBack {
+                rest: resting(at(found, 1)),
+            })
+        }),
         (
             r"^The person applied your lineup\. The cards it set: (.*)\. Call members for the project's members now\.$".into(),
             |found| {
@@ -207,6 +227,22 @@ static READERS: LazyLock<Vec<(Regex, Read)>> = LazyLock::new(|| {
             },
         ),
         (
+            r"^What you watch \(.+\) happened, (\d+) times? so far; it goes on\.$".into(),
+            |found| {
+                Some(Said::WatchAgain {
+                    count: at(found, 1).parse().ok()?,
+                })
+            },
+        ),
+        (
+            r"^What you watch \(.+\) ended as its time ran out; it happened (\d+) times?\.$".into(),
+            |found| {
+                Some(Said::WatchEnded {
+                    count: at(found, 1).parse().ok()?,
+                })
+            },
+        ),
+        (
             concat!(r"^The project's queue merged ", title!(), r"(?: as (.+))?\.$").into(),
             |found| {
                 Some(Said::HandInMerged {
@@ -222,6 +258,42 @@ static READERS: LazyLock<Vec<(Regex, Read)>> = LazyLock::new(|| {
             |found| {
                 Some(Said::HandInRejected {
                     title: at(found, 1).into(),
+                })
+            },
+        ),
+        (
+            concat!(
+                r"^The project's queue rejected ",
+                title!(),
+                r", so it went back to (.+) by itself \((\d+) of (\d+)\)\.$"
+            )
+            .into(),
+            |found| {
+                Some(Said::HandInReturned {
+                    title: at(found, 1).into(),
+                    member: at(found, 2).into(),
+                    round: at(found, 3).parse().ok()?,
+                    of: at(found, 4).parse().ok()?,
+                })
+            },
+        ),
+        (
+            concat!(
+                r"^The project's queue rejected ",
+                title!(),
+                r", and it did not go back to (.+?): (it already went back (\d+) times|.+)\.$"
+            )
+            .into(),
+            |found| {
+                let (why, times) = match found.get(4) {
+                    Some(times) => (Kept::Rounds, Some(times.as_str().parse().ok()?)),
+                    None => (lookup(&KEPT, at(found, 3))?, None),
+                };
+                Some(Said::HandInKept {
+                    title: at(found, 1).into(),
+                    member: at(found, 2).into(),
+                    why,
+                    times,
                 })
             },
         ),
@@ -337,6 +409,26 @@ static READERS: LazyLock<Vec<(Regex, Read)>> = LazyLock::new(|| {
             exact("Nearly full, under 20 GB and a tenth free; nothing waits for it:"),
             |_| Some(Said::DisksLow),
         ),
+        (
+            r"^Your merge went on after it answered and is done now; merged: (\d+) of the (\d+) tasks it was still merging\.$".into(),
+            |found| merges(found, true),
+        ),
+        (
+            r"^Your merge is done, but its answer did not reach you; merged: (\d+) of its (\d+) tasks\.$".into(),
+            |found| merges(found, false),
+        ),
+        (
+            r"^The person confirmed your rule (r[0-9a-f]+); members of this goal now run what it covers without asking:$".into(),
+            |found| rule_decided(found, RuleDecision::Confirmed),
+        ),
+        (
+            r"^The person declined your rule (r[0-9a-f]+):$".into(),
+            |found| rule_decided(found, RuleDecision::Declined),
+        ),
+        (
+            r"^The person revoked your rule (r[0-9a-f]+); what it covered is asked about again:$".into(),
+            |found| rule_decided(found, RuleDecision::Revoked),
+        ),
     ];
     readers
         .into_iter()
@@ -363,10 +455,25 @@ pub(crate) fn said(line: &str) -> Option<(Said, Option<String>)> {
         .map(|said| (said, None))
 }
 
+fn merges(found: &Captures<'_>, is_rest: bool) -> Option<Said> {
+    Some(Said::Merges {
+        merged: at(found, 1).parse().ok()?,
+        count: at(found, 2).parse().ok()?,
+        is_rest,
+    })
+}
+
 fn given(found: &Captures<'_>, group: usize) -> Option<String> {
     Some(at(found, group))
         .filter(|text| !text.is_empty())
         .map(str::to_owned)
+}
+
+fn rule_decided(found: &Captures<'_>, decision: RuleDecision) -> Option<Said> {
+    Some(Said::RuleDecided {
+        rule: at(found, 1).into(),
+        decision,
+    })
 }
 
 fn lookup<T: Copy>(table: &[(&str, T)], words: &str) -> Option<T> {
@@ -382,7 +489,7 @@ mod tests {
 
     #[test]
     fn every_rule_compiles() {
-        assert_eq!(READERS.len(), 30);
+        assert_eq!(READERS.len(), 41);
         assert!(REVIEW.is_match("Review of “x” (t00001): "));
     }
 }

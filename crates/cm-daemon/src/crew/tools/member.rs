@@ -14,6 +14,8 @@ use serde_json::{Value, json};
 use super::member_schema::MAX_OPTIONS;
 use super::{card, invalid_arguments, unknown_tool};
 use crate::crew::Crew;
+use crate::crew::allow::Allowed;
+use crate::crew::asks::notice::Held;
 use crate::crew::board::Reported;
 use crate::crew::board::record::json as to_json;
 use crate::crew::board::state::Event;
@@ -104,7 +106,8 @@ pub(crate) fn for_person(report: String) -> String {
 
 impl Crew {
     /// The member asks; the task waits for the answer. With `command` and its summary, whether
-    /// it may run it: one approved until the task closes is approved at once.
+    /// it may run it: one approved until the task closes, a script approved in the goal as it is
+    /// now, or one a rule covers is approved at once.
     pub(in crate::crew) async fn take_question(
         self: &Arc<Self>,
         id: &str,
@@ -139,16 +142,35 @@ impl Crew {
             ),
             None => (None, None),
         };
-        if let Some(command) = &command
-            && let Some(by) = self.allowed_now(id, command, to)
-        {
-            let approval = self.approved_again(id, command, by).await?;
-            return Ok(json!({
-                "asked": false,
-                "approved": approval,
-                "next": "Run it now, as approved; then go on. Do not end your turn for it.",
-            }));
+        let mut seen = None;
+        if let Some(command) = &command {
+            let checked = self.check_command(id, command, to).await;
+            if let Some(allowed) = checked.allowed {
+                let approval = match allowed {
+                    Allowed::Task(by) => self.approved_again(id, command, by, Held::Task).await?,
+                    Allowed::Script(by) => {
+                        self.approved_again(id, command, by, Held::Script).await?
+                    }
+                    Allowed::Rule(rule) => self.approved_by_rule(id, command, &rule).await?,
+                };
+                return Ok(json!({
+                    "asked": false,
+                    "approved": approval,
+                    "next": "Run it now, as approved; then go on. Do not end your turn for it.",
+                }));
+            }
+            seen = checked.script;
         }
+        let (script, told) = match &seen {
+            Some(seen) => {
+                let goal = self
+                    .edit(id, |task| task.goal.clone())
+                    .ok_or_else(|| task_not_found(id))?;
+                let (script, told) = self.keep_script(&goal, seen).await;
+                (Some(script), Some(told))
+            }
+            None => (None, None),
+        };
         let lacks_summary = command.is_some() && summary.is_none();
         let asked = CrewQuestion {
             id: crate::team::live::token("q"),
@@ -160,8 +182,10 @@ impl Crew {
             command,
             summary,
             passed_on: None,
+            reminded: None,
+            script,
         };
-        self.apply_with(id, Event::Ask(asked), |task| {
+        self.apply_with(id, Event::Ask(Box::new(asked)), |task| {
             task.live.reported = None;
             task.live.is_held_open = false;
         })
@@ -173,7 +197,7 @@ impl Crew {
             Some(text),
         )
         .await;
-        self.tell_asked(id).await;
+        self.tell_asked(id, told).await;
         self.lead_first(id).await;
         self.kick();
         if lacks_summary {
@@ -187,19 +211,6 @@ impl Crew {
             "asked": true,
             "next": "End your turn now. The answer is your next message.",
         }))
-    }
-
-    /// Who approved `command` for the rest of the task, when that answers what a working task
-    /// asks now: the person's approval answers anything; 駕駛員's, only what is put to it.
-    fn allowed_now(&self, id: &str, command: &str, to: CrewQuestionTo) -> Option<CrewSpeaker> {
-        let by = self
-            .edit(id, |task| {
-                (task.state == CrewTaskState::Working)
-                    .then(|| task.allowed_by(command))
-                    .flatten()
-            })
-            .flatten()?;
-        (by == CrewSpeaker::You || to == CrewQuestionTo::Lead).then_some(by)
     }
 
     /// A report written in a turn's last words: with its report card when the fields it wrote
@@ -331,7 +342,7 @@ impl Crew {
 
 /// A command a member asks to run, as it wrote it. Nothing in it may hide or reorder what the
 /// person and the lead read before they approve it.
-fn checked_command(command: &str) -> Result<String, ApiError> {
+pub(in crate::crew) fn checked_command(command: &str) -> Result<String, ApiError> {
     let command = command.replace("\r\n", "\n");
     let command = validate::text("command", &command, MAX_CREW_COMMAND_CHARS * 4)?;
     if command.is_empty() || command.chars().count() > MAX_CREW_COMMAND_CHARS {

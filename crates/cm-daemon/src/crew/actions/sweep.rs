@@ -163,9 +163,10 @@ impl Crew {
                 tokio::time::sleep(BETWEEN).await;
             }
         }
+        self.forget_vanished().await;
     }
 
-    fn may_not_sweep(&self) -> bool {
+    pub(super) fn may_not_sweep(&self) -> bool {
         self.is_closing() || self.state().paused.is_some()
     }
 
@@ -446,14 +447,14 @@ enum Round {
     NotNow,
 }
 
-fn is_merged(task: &Task) -> bool {
+pub(in crate::crew) fn is_merged(task: &Task) -> bool {
     task.closed
         .as_ref()
         .is_some_and(|closed| closed.how == CrewClosedHow::Merged)
 }
 
 /// Closed with its worktree kept: only the person removes it.
-fn is_kept(task: &Task) -> bool {
+pub(in crate::crew) fn is_kept(task: &Task) -> bool {
     task.closed
         .as_ref()
         .is_some_and(|closed| closed.keeps_worktree)

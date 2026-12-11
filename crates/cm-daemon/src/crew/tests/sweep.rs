@@ -148,6 +148,7 @@ async fn an_archived_goals_worktree_goes_once_nothing_of_it_runs() {
             goal: fixture.goal.clone(),
             title: None,
             is_archived: Some(true),
+            base: None,
         })
         .await
         .unwrap();

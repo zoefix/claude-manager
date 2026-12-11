@@ -1,10 +1,13 @@
 // 駕駛員's `answer` as a card: words to a task's question, its say on a member's command, a command
-// passed on for the person to decide with its advice, or several commands decided at once.
+// passed on for the person to decide with its advice, several commands decided at once, or a rule
+// it proposed for its goal.
 import {
   CircleAlert,
+  ListChecks,
   type LucideIcon,
   MessageCircleReply,
   ShieldCheck,
+  ShieldPlus,
   ShieldQuestionMark,
   ShieldX,
 } from 'lucide-react';
@@ -21,8 +24,11 @@ import {
   approvesAlways,
   type Decision,
   decisionsOf,
+  type RuleCall,
+  ruleOfCall,
   tasksOfCall,
 } from './crewTools';
+import { crewStepTitle } from './crewWords';
 
 /** With no question open, an `answer` is no failure: it went as a message, or decided nothing. */
 const SHOWN = {
@@ -129,7 +135,28 @@ function DecisionsCard({ tool, decided }: { tool: ToolItem; decided: readonly De
   );
 }
 
+/** A rule proposed for the goal, which waits for the person as amber says; or the rules listed. */
+function RuleAnswer({ tool, call }: { tool: ToolItem; call: RuleCall }) {
+  const { t } = useTranslation();
+  const isRunning = tool.state === 'running';
+  const isProposed = call.kind === 'propose';
+  const words = isProposed ? answerText(tool) : '';
+  return (
+    <Card
+      icon={isProposed ? ShieldPlus : ListChecks}
+      title={crewStepTitle(tool, isRunning, t)}
+      tone={isProposed && !isRunning ? 'warn' : 'plain'}
+      isRunning={isRunning}
+    >
+      {words && <p className={styles.note}>{words}</p>}
+      {isProposed && !isRunning && <p className={styles.note}>{t('crew.call.ruleWaits')}</p>}
+    </Card>
+  );
+}
+
 export function AnswerCard({ tool }: { tool: ToolItem }) {
+  const rule = ruleOfCall(tool);
+  if (rule) return <RuleAnswer tool={tool} call={rule} />;
   const decided = decisionsOf(tool);
   return decided ? <DecisionsCard tool={tool} decided={decided} /> : <OneAnswer tool={tool} />;
 }

@@ -200,7 +200,8 @@ fn the_new_request_fields_are_read_only_from_a_session_given_crew3() {
         }
         body
     };
-    let settings = project(json!({ "leadsOpenGoals": false, "maxOpenGoals": 20 }));
+    let settings =
+        project(json!({ "leadsOpenGoals": false, "maxOpenGoals": 20, "maxWatches": 64 }));
     assert_eq!(
         read(Method::UpdateCrewProject, settings.clone(), &crew2),
         not_given
@@ -223,6 +224,24 @@ fn the_new_request_fields_are_read_only_from_a_session_given_crew3() {
             ),
             invalid("maxOpenGoals")
         );
+    }
+    for most in [7, 129] {
+        assert_eq!(
+            read(
+                Method::UpdateCrewProject,
+                project(json!({ "maxWatches": most })),
+                &crew3
+            ),
+            invalid("maxWatches")
+        );
+    }
+    for most in [8, 128] {
+        let watches = project(json!({ "maxWatches": most }));
+        assert_eq!(
+            read(Method::UpdateCrewProject, watches.clone(), &crew2),
+            not_given
+        );
+        assert!(read(Method::UpdateCrewProject, watches, &crew3).is_ok());
     }
     let commands = project(json!({ "dashboardCommand": "rm -rf /" }));
     assert_eq!(

@@ -7,6 +7,7 @@ mod builtin;
 mod builtin_browser_tests;
 mod builtin_feedback;
 mod builtin_pages;
+pub(crate) mod builtin_progress;
 pub(crate) mod builtin_rpc;
 mod catalog;
 pub(crate) mod command;

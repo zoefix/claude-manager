@@ -85,6 +85,7 @@ impl Crew {
             }
             // A question it held open went with it: the answer says what it answers.
             task.live.is_held_open = false;
+            task.live.held = None;
             if let Some((answer, framed)) = task.live.held_answer.take()
                 && let Some(found) = task
                     .live

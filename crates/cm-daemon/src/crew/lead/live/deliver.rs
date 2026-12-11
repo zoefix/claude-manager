@@ -1,9 +1,10 @@
-//! What goes into a goal's conversation and when it counts as taken. The person's messages and
-//! news go in as soon as the conversation runs, also in the middle of a turn, where Claude Code
-//! reads them at its next step, the person's first; the engine says when it did
-//! (`cm_chat::conversation`, `reach`). What goes in while no turn runs counts once Claude Code
-//! began a turn on it. One message of news is on its way at a time: what comes meanwhile goes
-//! next.
+//! What goes into a goal's conversation and when it counts as taken. The person's messages go in
+//! as soon as the conversation runs, also in the middle of a turn, where Claude Code reads them
+//! at its next step; news goes in as the core lets it, in the middle of a turn only what cannot
+//! wait or what waited its project's whole gap (`crew::news`), after the person's words. The
+//! engine says when Claude Code took it (`cm_chat::conversation`, `reach`). What goes in while
+//! no turn runs counts once Claude Code began a turn on it. One message of news is on its way at
+//! a time: what comes meanwhile goes next.
 
 use std::sync::Arc;
 
@@ -204,13 +205,14 @@ impl Follow<'_> {
     }
 
     /// Sends what waits for the goal at once: the person's messages and what a take-up could not
-    /// put in, then its tasks' news; during a turn only the urgent news.
+    /// put in, then its tasks' news as far as it goes in now.
     pub(super) async fn deliver(&mut self) {
         let state = self.started.live.runner.status().borrow().status.state;
         self.deliver_when(is_turn(state)).await;
     }
 
-    /// As a turn ends, before the conversation is seen idle: all the news there is, as one.
+    /// As a turn ends, before the conversation is seen idle: the news that goes in between
+    /// turns, as one.
     pub(super) async fn deliver_after_turn(&mut self) {
         self.deliver_when(false).await;
     }
@@ -245,7 +247,7 @@ impl Follow<'_> {
         }
     }
 
-    /// News that may wake the goal waits to be told.
+    /// News that may wake the goal waits to be told, now or at its pace.
     fn has_news(&self) -> bool {
         // Paused or stopped, it waits.
         !self.leads.core.is_paused()
@@ -284,12 +286,7 @@ impl Follow<'_> {
 
     async fn deliver_news(&mut self, daemon: &Daemon, is_turn_on: bool) {
         let goal = &self.slot.goal;
-        let news = if is_turn_on {
-            self.leads.core.urgent_news(goal)
-        } else {
-            self.leads.core.news(goal)
-        };
-        let Some(news) = news else {
+        let Some(news) = self.leads.core.news_now(goal, is_turn_on) else {
             return;
         };
         if self.leads.guard.is_held(goal) {

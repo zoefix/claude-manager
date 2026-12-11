@@ -12,8 +12,13 @@ pub const MAX_CREW_WATCH_HOURS: u32 = 7 * 24;
 pub const MAX_CREW_WATCH_NOTE_CHARS: usize = 200;
 /// Longest string a log is searched for, in characters.
 pub const MAX_CREW_WATCH_TEXT_CHARS: usize = 200;
-/// Most watches of one goal's lead pending at once; each member's task has one wait of its own.
-pub const MAX_CREW_WATCHES: usize = 32;
+/// Watches of one goal's lead pending at once unless the project sets another number, from
+/// [`MIN_CREW_WATCHES`] to [`MAX_CREW_WATCHES`]; each member's task has one wait of its own.
+pub const DEFAULT_CREW_WATCHES: u32 = 32;
+pub const MIN_CREW_WATCHES: u32 = 8;
+pub const MAX_CREW_WATCHES: u32 = 128;
+/// Least minutes between two tellings of a watch that repeats, unless it asks for more.
+pub const DEFAULT_CREW_WATCH_EVERY_MINUTES: u32 = 5;
 /// Most files one condition waits for.
 pub const MAX_CREW_WATCH_FILES: usize = 8;
 

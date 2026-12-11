@@ -476,6 +476,9 @@ async fn run(
         Call::CrewUpdateGoal(params) => {
             reply::<method::CrewUpdateGoal>(crew::update_goal(daemon, params).await)
         }
+        Call::CrewBranchesGet(params) => {
+            reply::<method::CrewBranchesGet>(crew::branches(daemon, params).await)
+        }
         Call::CrewStopGoal(params) => {
             reply::<method::CrewStopGoal>(crew::stop_goal(daemon, params).await)
         }
@@ -551,6 +554,9 @@ async fn run(
         Call::CrewRemoveWorktree(params) => {
             reply::<method::CrewRemoveWorktree>(crew::remove_worktree(daemon, params).await)
         }
+        Call::CrewClearClosedWorktrees(params) => reply::<method::CrewClearClosedWorktrees>(
+            crew::clear_closed_worktrees(daemon, params).await,
+        ),
         Call::CrewWatches(params) => {
             reply::<method::CrewWatches>(crew::watches(daemon, params).await)
         }
@@ -581,6 +587,18 @@ async fn run(
         }
         Call::CrewApproveCommand(params) => {
             reply::<method::CrewApproveCommand>(crew::approve(daemon, params).await)
+        }
+        Call::CrewApproveCommands(params) => {
+            reply::<method::CrewApproveCommands>(crew::approve_many(daemon, params).await)
+        }
+        Call::CrewCommandScriptGet(params) => {
+            reply::<method::CrewCommandScriptGet>(crew::command_script(daemon, params).await)
+        }
+        Call::CrewDecideRule(params) => {
+            reply::<method::CrewDecideRule>(crew::decide_rule(daemon, params).await)
+        }
+        Call::CrewRuleHitsGet(params) => {
+            reply::<method::CrewRuleHitsGet>(crew::rule_hits(daemon, params).await)
         }
         Call::CrewSendBack(params) => {
             reply::<method::CrewSendBack>(crew::send_back(daemon, params).await)

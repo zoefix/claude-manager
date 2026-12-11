@@ -1,11 +1,12 @@
 // What every card of the tray is made of: who and what it is about, then its words in full or
 // the first of them.
-import type { LucideIcon } from 'lucide-react';
+import { Check, type LucideIcon } from 'lucide-react';
 import { type ReactNode, useId, useState } from 'react';
 import { Button } from 'react-aria-components';
 import { useTranslation } from 'react-i18next';
 import { useNow } from '@/lib/useFormat';
 import { useWhen } from '../../useWhen';
+import type { RowPick } from '../TaskRow';
 import styles from './InboxCard.module.css';
 
 /** Words longer than this start folded to their first lines. */
@@ -21,7 +22,10 @@ export function Mark({ icon: Icon }: { icon: LucideIcon }) {
   );
 }
 
-/** Who it is from and what it is about; pressed it goes there. */
+/**
+ * Who it is from and what it is about; pressed it goes there. A card whose task may be picked
+ * among others is picked by it as a row is: while picking, or Shift-pressed.
+ */
 export function CardHead({
   face,
   who,
@@ -29,6 +33,7 @@ export function CardHead({
   at,
   task,
   isMarked,
+  pick,
   onOpen,
 }: {
   face: ReactNode;
@@ -39,17 +44,31 @@ export function CardHead({
   task?: string | undefined;
   /** Whether the keyboard finds `task` by this head: one head per task. */
   isMarked?: boolean;
+  pick?: RowPick | undefined;
   onOpen: (at: 'side' | 'middle') => void;
 }) {
   const when = useWhen();
   const now = useNow(30_000);
   const words = [who, about].filter(Boolean).join(' · ');
+  const isPicking = pick?.isOn === true;
   return (
     <Button
       className={styles.head}
       data-task-open={isMarked ? task : undefined}
-      onPress={(event) => onOpen(event.metaKey || event.ctrlKey ? 'middle' : 'side')}
+      data-picking={isPicking || undefined}
+      data-picked={(isPicking && pick.isPicked) || undefined}
+      aria-pressed={isPicking ? pick.isPicked : undefined}
+      onPress={(event) => {
+        if (event.metaKey || event.ctrlKey) onOpen('middle');
+        else if (pick && (pick.isOn || event.shiftKey)) pick.press(event.shiftKey);
+        else onOpen('side');
+      }}
     >
+      {pick && (
+        <span className={styles.pick} aria-hidden="true">
+          <span className={styles.pickBox}>{pick.isPicked && <Check />}</span>
+        </span>
+      )}
       <span className={styles.face} aria-hidden="true">
         {face}
       </span>

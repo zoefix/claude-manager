@@ -65,6 +65,12 @@ export function signInWaiters(
   return new Set(waiting.map((task) => task.id));
 }
 
+/** The task the rail may pick by an entry: a task's own row, or a command waiting for an OK. */
+export function pickableOf(entry: TrayEntry): CrewTask | undefined {
+  if (entry.kind === 'task') return entry.task;
+  return entry.item.kind === 'approval' ? entry.task : undefined;
+}
+
 export function trayOf(
   items: readonly CrewInboxItem[],
   tasks: readonly CrewTask[] | undefined,

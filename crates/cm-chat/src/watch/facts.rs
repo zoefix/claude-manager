@@ -4,8 +4,10 @@
 
 use std::time::{Duration, Instant};
 
-use cm_chat_proto::{ModelChoice, PermissionModeId};
+use cm_chat_proto::limits::{MAX_LINE_CHARS, MAX_PERMISSION_OPTIONS, cut_chars};
+use cm_chat_proto::{ModelChoice, PermissionModeId, TerminalOption, TerminalPrompt};
 use cm_chat_screen::fast_mode::{self, FastDrawn, FastScreen};
+use cm_chat_screen::menu_prompt::{self, MenuPrompt};
 use cm_chat_screen::mode_footer::{self, ChatMode};
 use cm_chat_screen::{Screen, TrustedTail, confirm_dialog, image_marker, model_dialog, ultracode};
 
@@ -46,6 +48,23 @@ fn terminal_dialog(rows: &[String]) -> TerminalDialog {
                 // A number past 255 is no option the chat answers.
                 number: number.parse().unwrap_or(u8::MAX),
                 text: text.to_owned(),
+            })
+            .collect(),
+    }
+}
+
+/// A menu as viewers are told of it: its lines and its options within their limits.
+fn terminal_prompt(menu: MenuPrompt) -> TerminalPrompt {
+    TerminalPrompt {
+        title: cut_chars(&menu.title, MAX_LINE_CHARS).to_owned(),
+        options: menu
+            .options
+            .into_iter()
+            .take(MAX_PERMISSION_OPTIONS)
+            .map(|option| TerminalOption {
+                number: option.number,
+                text: cut_chars(&option.text, MAX_LINE_CHARS).to_owned(),
+                is_selected: option.is_selected,
             })
             .collect(),
     }
@@ -98,6 +117,7 @@ pub(super) struct Facts {
     images: Option<u32>,
     fast: Since<FastScreen>,
     ultracode: Since<Vec<ultracode::UltracodeOutcome>>,
+    menu: Option<Option<TerminalPrompt>>,
 }
 
 impl Facts {
@@ -110,6 +130,7 @@ impl Facts {
             ScreenFact::ImageMarkers => self.images = None,
             ScreenFact::Fast => self.fast = None,
             ScreenFact::Ultracode => self.ultracode = None,
+            ScreenFact::Menu => self.menu = None,
         }
     }
 
@@ -137,6 +158,7 @@ impl Facts {
                 ScreenFact::ImageMarkers => self.read_images(screen),
                 ScreenFact::Fast => self.read_fast(screen, epoch),
                 ScreenFact::Ultracode => self.read_ultracode(screen, epoch),
+                ScreenFact::Menu => self.read_menu(screen),
             };
             match reading {
                 Some(said) => read.observations.extend(said),
@@ -204,6 +226,15 @@ impl Facts {
         }
         self.model.said = Some(choices.clone());
         (Some(Some(Observation::ModelDialog(choices))), None)
+    }
+
+    fn read_menu(&mut self, screen: &Screen) -> Reading {
+        let tail = trusted(screen, menu_prompt::TAIL_ROWS, menu_prompt::is_fresh_enough)?;
+        let menu = menu_prompt::menu_at_bottom(&tail).map(terminal_prompt);
+        Some((self.menu.as_ref() != Some(&menu)).then(|| {
+            self.menu = Some(menu.clone());
+            Observation::Menu(menu)
+        }))
     }
 
     fn read_images(&mut self, screen: &Screen) -> Reading {

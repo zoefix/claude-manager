@@ -6,6 +6,7 @@ import { useDaemonMutation } from './mutations';
 import { queryKeys } from './queryKeys';
 import type {
   CrewBatchOutcome,
+  CrewClearedWorktrees,
   CrewGoal,
   CrewJob,
   CrewTask,
@@ -62,6 +63,17 @@ export function useRemoveCrewWorktree() {
   return useDaemonMutation('crew.removeWorktree', {
     onSuccess(result) {
       const worktrees = result as CrewWorktrees;
+      client.setQueryData(queryKeys.crewWorktrees(worktrees.project), worktrees);
+    },
+  });
+}
+
+/** Clears every closed task's worktree that may go; the list comes back with it. */
+export function useClearClosedCrewWorktrees() {
+  const client = useQueryClient();
+  return useDaemonMutation('crew.clearClosedWorktrees', {
+    onSuccess(result) {
+      const { worktrees } = result as CrewClearedWorktrees;
       client.setQueryData(queryKeys.crewWorktrees(worktrees.project), worktrees);
     },
   });

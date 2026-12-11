@@ -157,10 +157,15 @@ impl Crew {
                 }
                 self.asked_itself(id, &text, options, to, is_open).await;
             }
-            Output::Needs { kind, text } => {
+            Output::Needs {
+                kind,
+                text,
+                options,
+            } => {
                 self.edit_run(id, run, |run| run.is_in_turn = false);
-                self.needs_person(id, kind, &text).await;
+                self.needs_person(id, kind, &text, options).await;
             }
+            Output::Held(hold) => self.held(id, hold).await,
             Output::TurnEnded { text } => self.turn_ended(id, run, text).await,
             Output::Quota(readings) => {
                 if let Some(sign_in) = self.task_sign_in(id) {
@@ -285,7 +290,7 @@ impl Crew {
     }
 
     /// It goes on after a question it held open: the person answered it in the conversation.
-    async fn answered_there(self: &Arc<Self>, id: &str) {
+    pub(super) async fn answered_there(self: &Arc<Self>, id: &str) {
         let is_answered = self.edit(id, |task| {
             let is_open = std::mem::take(&mut task.live.is_held_open);
             is_open

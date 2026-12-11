@@ -3,7 +3,7 @@
 use std::path::{Path, PathBuf};
 
 use cm_model::InstanceId;
-use cm_proto::{CrewChanges, CrewWorkspace, TeamChangedFile, TeamMemberRef};
+use cm_proto::{CrewBranches, CrewChanges, CrewWorkspace, TeamChangedFile, TeamMemberRef};
 use cm_store::TaskShare;
 use futures::future::BoxFuture;
 
@@ -259,5 +259,13 @@ impl Repos for LinuxRepos {
         task: TaskGit,
     ) -> BoxFuture<'_, Result<bool, String>> {
         Box::pin(self.unlanded_of(from, to, task))
+    }
+
+    fn branches(
+        &self,
+        folder: String,
+        folders: Vec<String>,
+    ) -> BoxFuture<'_, Result<Option<CrewBranches>, String>> {
+        Box::pin(self.branches_of(folder, folders))
     }
 }

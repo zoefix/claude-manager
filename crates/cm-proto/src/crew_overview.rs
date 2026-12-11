@@ -5,6 +5,7 @@ use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
 use crate::crew_asks::CrewUrgency;
+use crate::crew_rules::{CrewRule, CrewScript};
 use crate::crew_tasks::{CrewClosedHow, CrewPassedOn, CrewTask, CrewWiderFolder};
 use crate::team_quota::TeamQuotaReading;
 use crate::teams::{TeamMemberName, TeamMemberRef};
@@ -89,6 +90,9 @@ pub enum CrewInboxKind {
     /// Another goal's lead opened a goal: `goal`, `id` (the ask), `text` (the title of the goal
     /// whose lead opened it).
     NewGoal,
+    /// 駕駛員 proposes a rule for its goal, which only the person makes active: `goal`, `id` (the
+    /// rule), `rule`.
+    Rule,
 }
 
 /// One thing that waits for the person, as data; the app words it.
@@ -139,6 +143,14 @@ pub struct CrewInboxItem {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub passed_on: Option<CrewPassedOn>,
+    /// An approval's script, as it was read when asked.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub script: Option<CrewScript>,
+    /// The rule proposed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub rule: Option<CrewRule>,
     /// The question, ask or lineup to act on.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]

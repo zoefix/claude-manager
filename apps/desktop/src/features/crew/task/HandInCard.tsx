@@ -1,4 +1,11 @@
-import { GitMerge, GitPullRequestArrow, GitPullRequestClosed, Send, Undo2 } from 'lucide-react';
+import {
+  GitMerge,
+  GitPullRequestArrow,
+  GitPullRequestClosed,
+  RefreshCw,
+  Send,
+  Undo2,
+} from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useCrewTaskStep } from '@/ipc/crewOpsMutations';
@@ -14,7 +21,7 @@ import { useRefusal } from '../useRefusal';
 import { useWhen } from '../useWhen';
 import { type CardTone, FootCard } from './FootCard';
 import styles from './HandInCard.module.css';
-import { canMarkMerged, canMarkRejected, canWithdraw, waitingOn } from './handInModel';
+import { canCheck, canMarkMerged, canMarkRejected, canWithdraw, waitingOn } from './handInModel';
 
 type Step = Omit<ChangeCrewHandIn, 'task'>;
 
@@ -50,7 +57,8 @@ function useStateWords(task: CrewTask, handIn: CrewHandIn): string {
 
 /**
  * Where a task's hand-in to the project's merge queue stands, and what the person can do about
- * it: take it back, say how it went where nothing else can, or let later tasks start anyway.
+ * it: take it back, say how it went where nothing else can, have it looked at now, or let later
+ * tasks start anyway.
  */
 export function HandInCard({
   project,
@@ -79,6 +87,7 @@ export function HandInCard({
   const canRelease = withdraws && !handIn.isReleased && waiting.length > 0;
   const marksMerged = canMarkMerged(task);
   const marksRejected = canMarkRejected(task);
+  const checks = canCheck(task);
 
   const said = value.trim();
   // Where the queue's own commit is not here, only the one it became will do.
@@ -189,8 +198,18 @@ export function HandInCard({
           </div>
         </form>
       ) : (
-        (canRelease || marksMerged || withdraws) && (
+        (canRelease || marksMerged || withdraws || checks) && (
           <div className={styles.actions}>
+            {checks && (
+              <TalkButton
+                size="small"
+                icon={<RefreshCw size={13} strokeWidth={2} aria-hidden="true" />}
+                isPending={stepping.isPending && stepping.variables?.step === 'check'}
+                onPress={() => take({ step: 'check' })}
+              >
+                {t('crewTask.handIn.checkNow')}
+              </TalkButton>
+            )}
             {canRelease && (
               <TalkButton size="small" onPress={() => setConfirming('dont_wait')}>
                 {t('crewTask.handIn.dontWait')}

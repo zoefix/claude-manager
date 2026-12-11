@@ -339,12 +339,19 @@
       "files": "{file} and more ({count} files)",
       "dirty": "You have uncommitted changes in {files}: commit or put them away first",
       "dirtyBare": "You have uncommitted changes on {into}: commit or put them away first",
-      "branch_changed": "The folder isn’t on {into} now: switch back first",
+      "branch_changed": "The folder isn’t on {into}: switch it to {into}, then land",
       "conflict": "Conflicts with {into}: {files}. Tell the pilot what to do",
       "conflictBare": "Conflicts with {into}. Tell the pilot what to do",
       "ask_first": "{count, plural, one {# commit is ready. Land on {into}?} other {# commits are ready. Land on {into}?}}",
       "git": "git failed; couldn’t land on {into}",
       "retry": "Try again"
+    },
+    "base": {
+      "label": "Where the goal starts",
+      "startsFrom": "Starts from",
+      "folders": "Folder’s current branch",
+      "madeFrom": "Started from {branch}, and lands there",
+      "change": "Starts from {branch}. Change where it starts"
     },
     "rail": {
       "title": "Tasks",
@@ -656,7 +663,9 @@
         "watch": "setting something to wait for",
         "ask_user": "asking you",
         "machines": "checking the machines",
-        "update": "changing what a task waits for"
+        "update": "changing what a task waits for",
+        "rule": "proposing a rule",
+        "rules": "listing the rules"
       },
       "repeated": "{text} ({count}×)",
       "updating": "Changing what a task waits for",
@@ -670,7 +679,13 @@
         "first": "Goes first",
         "inOrder": "Goes in order",
         "join": "; "
-      }
+      },
+      "proposingRule": "Proposing a rule",
+      "proposedRule": "Proposed a rule: {kind} {value}",
+      "proposedRuleBare": "Proposed a rule",
+      "listingRules": "Listing the rules",
+      "listedRules": "Listed the rules",
+      "ruleWaits": "It waits for you to confirm it."
     },
     "past": {
       "delegate": "Handed “{title}” to {helper}",
@@ -728,12 +743,14 @@
       "crew_unreadable": "The collaboration data can’t be read. Nothing was changed.",
       "handed_in": "It is handed in; withdraw it first",
       "no_hand_in": "It isn’t handed in now",
+      "too_soon": "It was just checked; try again in a few seconds",
       "active": "It is still in use, so it wasn’t removed",
       "unmerged": "It has work that isn’t merged; confirm to remove it",
       "ended": "That wait has already ended",
       "not_a_command": "It asked for no command to approve",
       "not_a_review": "That isn’t a review, so there is nothing to send back",
-      "needs_approval": "A command is approved or denied only with its buttons, on this computer"
+      "needs_approval": "A command is approved or denied only with its buttons, on this computer",
+      "changed": "The rule just changed; take another look"
     },
     "stage": {
       "waiting": "Waiting",
@@ -770,6 +787,7 @@
       "more": "{count, plural, one {# more comes later} other {# more come later}}",
       "question": "{member} asks about “{title}”",
       "approval": "{member} asks to run a command for “{title}”",
+      "approvalSame": "{member} asks to run the same command for “{title}”",
       "done": {
         "done": "{member} reports “{title}” done",
         "unverified": "{member} reports “{title}” done, not verified yet",
@@ -795,10 +813,12 @@
       "resting": "{who} is at its usage limit until {time}",
       "restingUnknown": "{who} is at its usage limit; when it resets isn’t known",
       "unavailable": "{who} can’t work right now; you were told",
+      "memberBack": "{who} can work again",
       "who": "{worker} ({members})",
       "family": "{worker} on its {family} models",
       "othersWork": "Its cards on other models keep working: {cards}",
       "tasksWait": "{count, plural, one {Its task here waits and goes on by itself} other {Its # tasks here wait and go on by themselves}}",
+      "tasksGoOn": "{count, plural, one {Its task here goes on by itself} other {Its # tasks here go on by themselves}}",
       "lineupApplied": "You applied the lineup: {cards}",
       "lineupDismissed": "You dismissed the lineup",
       "paused": "You paused all work",
@@ -810,9 +830,18 @@
       "watchMet": "Something the pilot was watching for happened",
       "watchCancelled": "You cancelled something the pilot was watching for",
       "watchMissed": "Something the pilot was watching for didn’t happen in time",
+      "watchAgain": "{count, plural, one {Something the pilot keeps watching for happened; it keeps watching} other {Something the pilot keeps watching for happened again, # times so far; it keeps watching}}",
+      "watchEnded": "{count, plural, one {Something the pilot kept watching for stopped being watched as its time ran out; it happened once} other {Something the pilot kept watching for stopped being watched as its time ran out; it happened # times}}",
       "handInMerged": "The project’s queue merged “{title}”",
       "handInMergedAs": "The project’s queue merged “{title}” as {commit}",
       "handInRejected": "The project’s queue turned down “{title}”",
+      "handInReturned": "The project’s queue turned down “{title}”; it went back to {member} by itself ({round} of {of})",
+      "handInKept": {
+        "rounds": "The project’s queue turned down “{title}” again; it already went back to {member} {times, plural, one {once} other {# times}}, so not this time",
+        "gone": "The project’s queue turned down “{title}”; it didn’t go back to {member}, who has left the project",
+        "unavailable": "The project’s queue turned down “{title}”; it didn’t go back to {member}, whose account can’t work right now",
+        "failed": "The project’s queue turned down “{title}”; it couldn’t go back to {member}"
+      },
       "handInWithdrawn": "You withdrew “{title}” from the project’s queue",
       "handInWaits": "The project’s queue merged “{title}”, but it can’t be taken in here yet",
       "silent": "{member} has put nothing out for {minutes} minutes on “{title}”",
@@ -837,6 +866,8 @@
       "userAnswered": "You answered the pilot’s question",
       "userDismissed": "You dismissed the pilot’s question",
       "disksLow": "Disks the work lands on are nearly full (under 20 GB and a tenth free); no work waits for them",
+      "mergesRest": "{count, plural, one {The pilot’s merge finished in the background: {merged} of # more task merged} other {The pilot’s merge finished in the background: {merged} of # more tasks merged}}",
+      "mergesLost": "{count, plural, one {The pilot’s merge finished, but its answer didn’t reach the pilot: {merged} of # task merged} other {The pilot’s merge finished, but its answer didn’t reach the pilot: {merged} of # tasks merged}}",
       "label": {
         "question": "Question",
         "options": "Options",
@@ -851,13 +882,101 @@
         "watched": "Watching",
         "seen": "Seen",
         "note": "Pilot’s note",
+        "sentTo": "Pilot’s message sent to",
+        "notSent": "Pilot’s message not sent",
         "step": "Last step",
         "files": "Files",
         "reason": "Why",
         "answer": "Your answer",
         "summary": "What it says it does",
-        "disks": "Disks"
+        "disks": "Disks",
+        "scriptNew": "Script, not approved before in this goal",
+        "scriptSame": "Script, same as when approved",
+        "scriptChanged": "Script, changed since approved",
+        "scriptLines": "First lines",
+        "changes": "What changed since then",
+        "rule": "Rule"
+      },
+      "ruleDecided": {
+        "confirmed": "You confirmed the pilot’s rule; this goal’s members now run what it covers without asking",
+        "declined": "You declined the pilot’s rule",
+        "revoked": "You revoked a rule; what it covered is asked about again"
       }
+    },
+    "rules": {
+      "menu": "{count, plural, =0 {Auto-approve rules} other {Auto-approve rules (# in force)}}",
+      "title": "Auto-approve rules",
+      "description": "The pilot may propose rules; only you put them in force. A rule in force lets this goal’s members run what it covers without asking.",
+      "kinds": {
+        "exact": "Exact command",
+        "prefix": "Starts with",
+        "read": "Read a folder",
+        "tool": "Run a program"
+      },
+      "explain": {
+        "exact": "Covers this very command, spaces around it aside.",
+        "prefix": "Covers commands that start with this. One with {symbols}, a backquote or a new line isn’t covered and is still asked.",
+        "read": "Covers reading this folder’s files with programs that only read, and copying them into the task’s own folder.",
+        "tool": "Covers running the program at this path."
+      },
+      "note": "Once you confirm it, this goal’s members run what it covers without asking. You can revoke it any time.",
+      "hidden": "It holds characters you can’t see; they are marked. Read it closely.",
+      "confirm": "Confirm",
+      "decline": "Decline",
+      "revoke": "Revoke",
+      "confirmFor": "Confirm the rule: {rule}",
+      "declineFor": "Decline the rule: {rule}",
+      "revokeFor": "Revoke the rule: {rule}",
+      "said": {
+        "confirm": "The rule is in force",
+        "decline": "Rule declined",
+        "revoke": "Rule revoked; what it covered is asked about again"
+      },
+      "proposed": "Waiting for you",
+      "active": "In force",
+      "proposedAt": "Proposed {when}",
+      "decidedAt": "In force since {when}",
+      "hits": "{count, plural, =0 {Not used yet} one {Let # command through} other {Let # commands through}}",
+      "lastHit": "last {when}",
+      "empty": "No rules for this goal yet. When the same kind of command keeps being asked about, the pilot may propose one.",
+      "recent": "Let through without asking",
+      "noHits": "Nothing has gone through by these rules yet.",
+      "hitsFailed": "Couldn’t read what went through",
+      "revokeTitle": "Revoke this rule?",
+      "revokeBody": "What it covers will be asked about again. What already went through stays as it is.",
+      "reasonBy": "The pilot’s reason"
+    },
+    "script": {
+      "label": "Script",
+      "change": {
+        "new": "New script",
+        "same": "Same as approved",
+        "changed": "Changed since approved"
+      },
+      "hint": {
+        "new": "Not approved before in this goal. Read it before you decide.",
+        "same": "Exactly as it was when last approved in this goal.",
+        "changed": "Approved before in this goal, but changed since. Check what changed."
+      },
+      "short": {
+        "new": "new",
+        "same": "same",
+        "changed": "changed"
+      },
+      "marker": "Script: {change}",
+      "look": "Look at the script",
+      "lookFor": "Look at the script of “{title}”",
+      "changes": "Compared with the version approved {when}",
+      "noDiff": "Too much changed, or it isn’t plain text, to show what changed here.",
+      "whole": "{count, plural, one {Show the whole script (# line)} other {Show the whole script (# lines)}}",
+      "hide": "Hide the script",
+      "text": "Script content",
+      "noText": "It isn’t plain text, or is over 64 KB, so it can’t be shown here.",
+      "readWhen": "As read when the member asked.",
+      "loading": "Reading the script…",
+      "failed": "Couldn’t read the script",
+      "copy": "Copy the script",
+      "hidden": "The script holds characters you can’t see; they are marked. Read it closely."
     }
   }
 }

@@ -31,6 +31,10 @@ pub(super) const NETWORK: &[&str] = &[
     "could not resolve host",
 ];
 
+/// `EMFILE`: through the shared folders, the files Linux has open at once count against what
+/// Claude Manager lets each account's Linux have (`docs/vm.md`), well before Linux's own limit.
+pub(super) const OPEN_FILES: &[&str] = &["too many open files", "emfile"];
+
 pub(super) const DISK_FULL: &[&str] = &[
     "no space left on device",
     "enospc",

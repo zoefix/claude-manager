@@ -20,8 +20,9 @@ static FOOTER: LazyLock<Regex> =
     LazyLock::new(|| js_text::regex(r"^Enter to confirm[{S}]*·[{S}]*Esc to cancel$"));
 /// The line the CLI draws above its prompt box and its dialogs.
 static RULE: LazyLock<Regex> = LazyLock::new(|| js_text::regex(r"─{8,}"));
+/// A numbered option, with the CLI's cursor `❯` on the one Enter would pick.
 static OPTION: LazyLock<Regex> =
-    LazyLock::new(|| js_text::regex(r"^(?:❯[{S}]*)?([0-9]+)\.[{S}]+({D}+)$"));
+    LazyLock::new(|| js_text::regex(r"^(❯[{S}]*)?([0-9]+)\.[{S}]+({D}+)$"));
 const EFFORT_TITLE: &str = "Change effort level?";
 const MODEL_TITLE: &str = "Switch model?";
 
@@ -85,21 +86,23 @@ pub fn dialog_options(dialog: &[String]) -> Vec<(&str, &str)> {
         .collect()
 }
 
-struct DialogOption<'a> {
-    number: &'a str,
-    text: &'a str,
+pub(crate) struct DialogOption<'a> {
+    pub(crate) number: &'a str,
+    pub(crate) text: &'a str,
+    pub(crate) is_selected: bool,
 }
 
-fn options_of(dialog: &[String]) -> Vec<DialogOption<'_>> {
+pub(crate) fn options_of<S: AsRef<str>>(dialog: &[S]) -> Vec<DialogOption<'_>> {
     dialog
         .iter()
         .filter_map(|row| {
-            let captures = OPTION.captures(row)?;
-            let number = captures.get(1)?.as_str();
-            let text = captures.get(2)?.as_str();
+            let captures = OPTION.captures(row.as_ref())?;
+            let number = captures.get(2)?.as_str();
+            let text = captures.get(3)?.as_str();
             Some(DialogOption {
                 number,
                 text: js_text::trim(text),
+                is_selected: captures.get(1).is_some(),
             })
         })
         .collect()
@@ -140,7 +143,7 @@ pub fn model_decision(dialog: &[String]) -> Option<DialogAction> {
 }
 
 #[cfg(test)]
-mod screens;
+pub(crate) mod screens;
 
 #[cfg(test)]
 mod tests {

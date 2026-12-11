@@ -1,6 +1,7 @@
 //! The MCP servers the daemon answers itself (`crew`, `task`, `ssh`), over the connection an account's
 //! hub handed over: newline-delimited JSON-RPC 2.0 with the methods a tools server needs.
-//! Each `tools/call` runs on its own task, so slow tools never hold up the others.
+//! Each `tools/call` runs on its own task, so slow tools never hold up the others; one whose
+//! client asked to hear of it says how far it is (`builtin_progress.rs`).
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -8,10 +9,12 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use bytes::Bytes;
 use serde_json::{Value, json};
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, watch};
 use tokio::task::AbortHandle;
 use tokio_util::sync::CancellationToken;
 
+pub(crate) use super::builtin_progress::Progress;
+use super::builtin_progress::{Called, Out, token};
 use super::{GuestPipe, ToGuest};
 
 /// Newest first; an unknown version gets the newest.
@@ -21,7 +24,6 @@ const PARSE_ERROR: i64 = -32700;
 const INVALID_REQUEST: i64 = -32600;
 const METHOD_NOT_FOUND: i64 = -32601;
 const INVALID_PARAMS: i64 = -32602;
-const BUSY: i64 = -32000;
 
 /// What sets one server apart from another.
 pub(crate) struct Settings {
@@ -32,7 +34,7 @@ pub(crate) struct Settings {
     pub(crate) max_line: usize,
     /// Tool calls one connection may have running at once.
     pub(crate) max_calls: usize,
-    /// The refusal past `max_calls`.
+    /// The refusal past `max_calls`: the call's own error, which says it did not run.
     pub(crate) busy: &'static str,
 }
 
@@ -42,8 +44,8 @@ pub(crate) trait Tools: Send + Sync + 'static {
     fn definitions(&self) -> Value;
 
     /// The `result` of a `tools/call`: `{"content": […], "isError": …}`. Dropped when the
-    /// client cancels the call or the connection ends.
-    async fn call(&self, name: String, arguments: Value) -> Value;
+    /// client cancels the call or the connection ends. `progress` tells the client how far it is.
+    async fn call(&self, name: String, arguments: Value, progress: Progress) -> Value;
 }
 
 /// A tool's answer: one JSON object in a text block.
@@ -58,6 +60,14 @@ pub(crate) fn answer(outcome: Result<Value, String>) -> Value {
     })
 }
 
+/// A call that runs.
+struct Running {
+    serial: u64,
+    task: AbortHandle,
+    /// Set once its answer is written; dropped unset, the answer was lost.
+    answered: watch::Sender<bool>,
+}
+
 /// Serves one connection until it ends or `cancel` fires; running calls end with it.
 pub(crate) async fn serve(
     settings: &Settings,
@@ -66,8 +76,9 @@ pub(crate) async fn serve(
     cancel: CancellationToken,
 ) {
     let GuestPipe { input, mut output } = pipe;
-    let (answers, mut answered) = mpsc::channel::<(String, String)>(settings.max_calls * 2);
-    let mut calls: HashMap<String, AbortHandle> = HashMap::new();
+    let (outs, mut out) = mpsc::channel::<Out>(settings.max_calls * 4);
+    let mut calls: HashMap<String, Running> = HashMap::new();
+    let mut serials = 0;
     let mut line = Vec::new();
     let mut is_skipping = false;
     let mut bad_lines = 0;
@@ -102,7 +113,13 @@ pub(crate) async fn serve(
                     if message.iter().all(u8::is_ascii_whitespace) {
                         continue;
                     }
-                    let mut connection = Connection { settings, tools: &tools, answers: &answers, calls: &mut calls };
+                    let mut connection = Connection {
+                        settings,
+                        tools: &tools,
+                        outs: &outs,
+                        calls: &mut calls,
+                        serials: &mut serials,
+                    };
                     if let Some(reply) = connection.handle(&message) {
                         if reply.is_error { bad_lines += 1; }
                         if !send(&input, reply.text).await { break; }
@@ -113,14 +130,30 @@ pub(crate) async fn serve(
                     break;
                 }
             }
-            Some((key, answer)) = answered.recv() => {
-                calls.remove(&key);
-                if !send(&input, answer).await { break; }
+            Some(said) = out.recv() => {
+                // What a call that is over says, or one cancelled, is not written.
+                match said {
+                    Out::Answer { call, text } => {
+                        let Some(running) = calls.remove(&call.key) else { continue };
+                        if running.serial != call.serial {
+                            calls.insert(call.key, running);
+                            continue;
+                        }
+                        if !send(&input, text).await { break; }
+                        running.answered.send_replace(true);
+                    }
+                    Out::Progress { call, text } => {
+                        let is_running = calls
+                            .get(&call.key)
+                            .is_some_and(|running| running.serial == call.serial);
+                        if is_running && !send(&input, text).await { break; }
+                    }
+                }
             }
         }
     }
     for call in calls.into_values() {
-        call.abort();
+        call.task.abort();
     }
 }
 
@@ -132,8 +165,10 @@ struct Reply {
 struct Connection<'a> {
     settings: &'a Settings,
     tools: &'a Arc<dyn Tools>,
-    answers: &'a mpsc::Sender<(String, String)>,
-    calls: &'a mut HashMap<String, AbortHandle>,
+    outs: &'a mpsc::Sender<Out>,
+    calls: &'a mut HashMap<String, Running>,
+    /// Calls so far.
+    serials: &'a mut u64,
 }
 
 impl Connection<'_> {
@@ -162,7 +197,7 @@ impl Connection<'_> {
                 && let Some(request) = params.get("requestId")
                 && let Some(call) = self.calls.remove(&request.to_string())
             {
-                call.abort();
+                call.task.abort();
             }
             return None;
         };
@@ -213,17 +248,45 @@ impl Connection<'_> {
             return failed(INVALID_REQUEST, "a call with this id is still running");
         }
         if self.calls.len() >= self.settings.max_calls {
-            return failed(BUSY, self.settings.busy);
+            // A tool's error, which its caller reads, rather than a request it got wrong.
+            return Some(Reply {
+                text: result(&id, answer(Err(self.settings.busy.to_owned()))),
+                is_error: false,
+            });
         }
         let arguments = params.get("arguments").cloned().unwrap_or(Value::Null);
+        let token = token(params);
+        // Whether clients ask to hear of their calls, which only they can say.
+        tracing::debug!(
+            server = self.settings.name,
+            has_progress_token = token.is_some(),
+            "a tool call came"
+        );
+        *self.serials += 1;
+        let call = Called {
+            key: key.clone(),
+            serial: *self.serials,
+        };
+        let (answered, written) = watch::channel(false);
+        let progress = Progress::new(token, call.clone(), self.outs.clone(), written);
         let tools = Arc::clone(self.tools);
-        let answers = self.answers.clone();
-        let task_key = key.clone();
+        let outs = self.outs.clone();
         let task = tokio::spawn(async move {
-            let answer = tools.call(name, arguments).await;
-            let _ = answers.send((task_key, result(&id, answer))).await;
+            let answer = tokio::select! {
+                answer = tools.call(name, arguments, progress.clone()) => answer,
+                never = progress.beat() => match never {},
+            };
+            let text = result(&id, answer);
+            let _ = outs.send(Out::Answer { call, text }).await;
         });
-        self.calls.insert(key, task.abort_handle());
+        self.calls.insert(
+            key,
+            Running {
+                serial: *self.serials,
+                task: task.abort_handle(),
+                answered,
+            },
+        );
         None
     }
 }
@@ -242,175 +305,5 @@ fn error(id: &Value, code: i64, message: &str) -> String {
 }
 
 #[cfg(test)]
-mod tests {
-    use std::time::Duration;
-
-    use super::super::pipe::testing::{self, Program};
-    use super::*;
-
-    /// Echoes its arguments; `slow` waits until cancelled.
-    struct Echo;
-
-    #[async_trait]
-    impl Tools for Echo {
-        fn definitions(&self) -> Value {
-            json!([{"name": "echo"}])
-        }
-
-        async fn call(&self, name: String, arguments: Value) -> Value {
-            if name == "slow" {
-                std::future::pending::<()>().await;
-            }
-            answer(Ok(json!({"tool": name, "arguments": arguments})))
-        }
-    }
-
-    const SETTINGS: Settings = Settings {
-        name: "cm-test",
-        instructions: "test",
-        max_line: 1024,
-        max_calls: 2,
-        busy: "too many calls",
-    };
-
-    fn start() -> (Program, CancellationToken, tokio::task::JoinHandle<()>) {
-        let (pipe, program) = testing::pipe();
-        let cancel = CancellationToken::new();
-        let serving = tokio::spawn({
-            let cancel = cancel.clone();
-            async move { serve(&SETTINGS, Arc::new(Echo), pipe, cancel).await }
-        });
-        (program, cancel, serving)
-    }
-
-    async fn write(program: &Program, text: &str) {
-        program
-            .writes
-            .send(Bytes::from(format!("{text}\n")))
-            .await
-            .unwrap();
-    }
-
-    async fn read(program: &mut Program) -> Value {
-        let message = tokio::time::timeout(Duration::from_secs(5), program.reads.recv())
-            .await
-            .expect("an answer in time");
-        let Some(ToGuest::Data(bytes)) = message else {
-            panic!("expected an answer");
-        };
-        serde_json::from_slice(&bytes).unwrap()
-    }
-
-    #[tokio::test]
-    async fn negotiates_the_version_and_lists_the_tools() {
-        let (mut program, cancel, _serving) = start();
-        write(
-            &program,
-            r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26"}}"#,
-        )
-        .await;
-        let answer = read(&mut program).await;
-        assert_eq!(answer["result"]["protocolVersion"], "2025-03-26");
-        assert_eq!(answer["result"]["serverInfo"]["name"], "cm-test");
-        write(
-            &program,
-            r#"{"jsonrpc":"2.0","id":"x","method":"initialize","params":{"protocolVersion":"1999"}}"#,
-        )
-        .await;
-        assert_eq!(
-            read(&mut program).await["result"]["protocolVersion"],
-            PROTOCOL_VERSIONS[0]
-        );
-        write(
-            &program,
-            r#"{"jsonrpc":"2.0","id":2,"method":"tools/list"}"#,
-        )
-        .await;
-        assert_eq!(
-            read(&mut program).await["result"]["tools"][0]["name"],
-            "echo"
-        );
-        write(&program, r#"{"jsonrpc":"2.0","id":3,"method":"ping"}"#).await;
-        assert_eq!(read(&mut program).await["result"], json!({}));
-        cancel.cancel();
-    }
-
-    #[tokio::test]
-    async fn calls_tools_and_refuses_what_is_not_json_rpc() {
-        let (mut program, cancel, _serving) = start();
-        write(
-            &program,
-            r#"{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"echo","arguments":{"a":1}}}"#,
-        )
-        .await;
-        let answer = read(&mut program).await;
-        assert_eq!(answer["id"], 5);
-        let text = answer["result"]["content"][0]["text"].as_str().unwrap();
-        assert_eq!(
-            serde_json::from_str::<Value>(text).unwrap(),
-            json!({"tool": "echo", "arguments": {"a": 1}})
-        );
-        write(&program, "not json").await;
-        assert_eq!(read(&mut program).await["error"]["code"], PARSE_ERROR);
-        write(&program, r#"{"jsonrpc":"2.0","id":6,"method":"nope"}"#).await;
-        assert_eq!(read(&mut program).await["error"]["code"], METHOD_NOT_FOUND);
-        write(
-            &program,
-            r#"{"jsonrpc":"2.0","id":7,"method":"tools/call"}"#,
-        )
-        .await;
-        assert_eq!(read(&mut program).await["error"]["code"], INVALID_PARAMS);
-        write(&program, &format!(r#"{{"x":"{}"}}"#, "y".repeat(2000))).await;
-        let answer = read(&mut program).await;
-        assert_eq!(answer["error"]["code"], INVALID_REQUEST);
-        assert_eq!(answer["error"]["message"], "the request is too large");
-        cancel.cancel();
-    }
-
-    #[tokio::test]
-    async fn limits_running_calls_and_cancels_them() {
-        let (mut program, cancel, _serving) = start();
-        let slow = |id: u32| {
-            format!(
-                r#"{{"jsonrpc":"2.0","id":{id},"method":"tools/call","params":{{"name":"slow"}}}}"#
-            )
-        };
-        write(&program, &slow(1)).await;
-        write(&program, &slow(1)).await;
-        assert_eq!(
-            read(&mut program).await["error"]["message"],
-            "a call with this id is still running"
-        );
-        write(&program, &slow(2)).await;
-        write(&program, &slow(3)).await;
-        let answer = read(&mut program).await;
-        assert_eq!(answer["error"]["code"], BUSY);
-        assert_eq!(answer["error"]["message"], "too many calls");
-        write(
-            &program,
-            r#"{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":1}}"#,
-        )
-        .await;
-        write(&program, &slow(3)).await;
-        write(&program, r#"{"jsonrpc":"2.0","id":9,"method":"ping"}"#).await;
-        assert_eq!(
-            read(&mut program).await["id"],
-            9,
-            "the cancelled call made room"
-        );
-        cancel.cancel();
-    }
-
-    #[tokio::test]
-    async fn too_many_bad_lines_close_the_connection() {
-        let (mut program, _cancel, serving) = start();
-        for _ in 0..=MAX_BAD_LINES {
-            write(&program, "{}").await;
-            let _ = read(&mut program).await;
-        }
-        tokio::time::timeout(Duration::from_secs(5), serving)
-            .await
-            .expect("the connection closes")
-            .unwrap();
-    }
-}
+#[path = "builtin_rpc_tests.rs"]
+mod tests;

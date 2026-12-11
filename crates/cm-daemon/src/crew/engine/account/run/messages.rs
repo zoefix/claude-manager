@@ -12,6 +12,7 @@ use tokio::time::Instant;
 use super::super::super::{End, Message, Output, Start, ends, frame};
 use super::super::sent::{Held, Sent};
 use super::super::turns::Question;
+use super::held::IN_TERMINAL;
 use super::{MESSAGE_INTERRUPT_WAIT, PICTURES_WAIT, Run, SETTLE, TAKEN_AFTER, key};
 use crate::chat::Viewer;
 
@@ -38,6 +39,10 @@ impl Run<'_> {
             return None;
         }
         self.held.push_back(Held::message(message, interrupt));
+        if self.waits_for.as_deref() == Some(IN_TERMINAL) {
+            // It waits for the terminal, which whoever sent it hears again.
+            self.tell_hold().await;
+        }
         self.deliver().await
     }
 

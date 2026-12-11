@@ -215,6 +215,7 @@ mod tests {
             is_released: false,
             at: at(3),
             checked_at: None,
+            returned: 0,
         });
         let mut working = task("twork1");
         working.state = CrewTaskState::Working;

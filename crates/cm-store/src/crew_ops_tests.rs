@@ -266,11 +266,25 @@ fn watches_end_once_and_go_with_their_project() {
         .add_crew_watch(&watch("wbbbbb", Some("taaaaa")))
         .unwrap();
     assert_eq!(store.pending_crew_watches().unwrap().len(), 2);
+    // SRPTGR5E: one that goes on keeps what it saw, and stays pending.
+    let again = r#"{"kind":"time","repeat":{"everyMinutes":5,"times":1}}"#;
+    assert!(
+        store
+            .keep_crew_watch("waaaaa", again, Some("It changed."))
+            .unwrap()
+    );
+    let kept = store.crew_watch("waaaaa").unwrap().unwrap();
+    assert_eq!(
+        (kept.condition.as_str(), kept.detail.as_deref()),
+        (again, Some("It changed."))
+    );
+    assert_eq!(kept.state, "pending");
     assert!(
         store
             .end_crew_watch("waaaaa", "met", Some("It is there."), at(5))
             .unwrap()
     );
+    assert!(!store.keep_crew_watch("waaaaa", again, None).unwrap());
     assert!(
         !store
             .end_crew_watch("waaaaa", "cancelled", None, at(6))

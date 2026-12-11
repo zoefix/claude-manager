@@ -76,7 +76,7 @@ pub fn project3_json() -> Value {
         project2_json(),
         json!({
             "workflow": { "dashboard": { "text": "scripts/numbers.sh" } },
-            "leadsOpenGoals": false, "maxOpenGoals": 20,
+            "leadsOpenGoals": false, "maxOpenGoals": 20, "maxWatches": 64,
             "readFolders": [{ "id": "f9", "name": "docs", "location": "~/Shared" }],
         }),
     )

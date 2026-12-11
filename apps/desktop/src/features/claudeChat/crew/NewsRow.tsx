@@ -1,6 +1,7 @@
 import { ChevronRight, Handshake } from 'lucide-react';
 import { useId, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { writtenRule } from '@/features/crew/rules/ruleModel';
 import { OriginalToggle } from '@/features/crew/ui/OriginalToggle';
 import { Collapse } from '@/lib/motion/Collapse';
 import { useFormat } from '@/lib/useFormat';
@@ -10,7 +11,24 @@ import { type NewsLabel, type NewsLines, type NewsPart, newsLines } from './news
 import { newsSentences } from './newsWords';
 
 /** What programs and commands gave, in their own lines and type. */
-const AS_CODE: ReadonlySet<NewsLabel> = new Set(['command', 'lastLines', 'step', 'files']);
+const AS_CODE: ReadonlySet<NewsLabel> = new Set([
+  'command',
+  'lastLines',
+  'step',
+  'files',
+  'scriptNew',
+  'scriptSame',
+  'scriptChanged',
+  'scriptLines',
+  'changes',
+]);
+
+/** A unified diff's line, by its first character. */
+function diffKind(line: string): 'add' | 'del' | 'hunk' | undefined {
+  if (line.startsWith('@@')) return 'hunk';
+  if (line.startsWith('+')) return 'add';
+  return line.startsWith('-') ? 'del' : undefined;
+}
 
 /**
  * What the program told 駕駛員 of its tasks: one quiet line, its words on request, in the person's
@@ -109,14 +127,34 @@ function NewsWords({ lines }: { lines: NewsLines }) {
   );
 }
 
-/** Words that came with the news, as they came: a member's, a program's, the person's. */
+/**
+ * Words that came with the news, as they came: a member's, a program's, the person's. A script's
+ * changes read as a diff; a rule as its kind in words, then its value.
+ */
 function Part({ part }: { part: NewsPart }) {
   const { t } = useTranslation();
   const isCode = part.label !== null && AS_CODE.has(part.label);
+  const rule = part.label === 'rule' ? writtenRule(part.text) : null;
   return (
     <div className={styles.part}>
       {part.label && <span className={styles.label}>{t(`crew.news.label.${part.label}`)}</span>}
-      <p className={isCode ? styles.code : styles.quote}>{part.text}</p>
+      {rule ? (
+        <p className={styles.code}>
+          <span className={styles.ruleKind}>{t(`crew.rules.kinds.${rule.kind}`)}</span>
+          {rule.value}
+        </p>
+      ) : part.label === 'changes' ? (
+        <p className={styles.code}>
+          {part.text.split('\n').map((line, at) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: lines of one fixed diff.
+            <span key={at} className={styles.diffLine} data-kind={diffKind(line)}>
+              {line}
+            </span>
+          ))}
+        </p>
+      ) : (
+        <p className={isCode ? styles.code : styles.quote}>{part.text}</p>
+      )}
     </div>
   );
 }

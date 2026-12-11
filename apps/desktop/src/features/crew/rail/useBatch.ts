@@ -41,14 +41,15 @@ interface Outcome {
   failed: Failure[];
 }
 
-function reasonOf(error: unknown, t: TFunction): string {
+/** Why a call went for none of its tasks: the page's words for the refusal, else the error's. */
+export function reasonOf(error: unknown, t: TFunction): string {
   const apiError = toApiError(error);
   const reason = refusalReason(apiError);
   return reason ? t(`crew.refused.${reason}`) : describeError(apiError, currentLanguage()).title;
 }
 
 /** Why one task of a batch did not go: the page's words for the refusal, else the daemon's. */
-function failureOf({ reason, error = '' }: CrewBatchOutcome, t: TFunction): string {
+export function failureOf({ reason, error = '' }: CrewBatchOutcome, t: TFunction): string {
   const known = knownReason(reason);
   return known ? t(`crew.refused.${known}`) : error;
 }

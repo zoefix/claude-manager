@@ -9,7 +9,9 @@ use serde::{Deserialize, Serialize};
 use crate::chat::{ChatRef, ClaudeEngine};
 use crate::crew_asks::CrewAsk;
 use crate::crew_handin::CrewHandInCommands;
+use crate::crew_rules::CrewRule;
 use crate::crew_tasks::{CrewShortage, CrewWiderFolder};
+use crate::crew_waits::DEFAULT_CREW_WATCHES;
 use crate::team_quota::TeamQuotaReading;
 use crate::teams::{TeamActor, TeamMemberName, TeamMemberRef, TeamRoleAvatar};
 
@@ -35,6 +37,10 @@ pub const MAX_CREW_CAPACITIES: usize = 16;
 /// number, up to the most.
 pub const DEFAULT_CREW_OPEN_GOALS: u32 = 12;
 pub const MAX_CREW_OPEN_GOALS: u32 = 100;
+/// Minutes apart that a project's pilots hear news that can wait, unless the person sets
+/// another number, up to the most; 0 tells each as it comes.
+pub const DEFAULT_CREW_NEWS_MINUTES: u32 = 5;
+pub const MAX_CREW_NEWS_MINUTES: u32 = 60;
 
 /// Whether `id` is a project id: `g` and five lowercase letters or digits (a team's id before
 /// the rewrite).
@@ -114,6 +120,18 @@ pub struct CrewProject {
     #[serde(default = "open_goals")]
     #[cfg_attr(feature = "ts", ts(as = "Option<u32>", optional))]
     pub max_open_goals: u32,
+    /// How many minutes apart its pilots hear news that can wait: members' questions at most
+    /// every `min(2, this)`, reports and the rest every this many; 0 tells each as it comes, as
+    /// before (`docs/crew.md`〈規則〉 7). 0–[`MAX_CREW_NEWS_MINUTES`]. The person's only; always
+    /// sent.
+    #[serde(default = "news_minutes")]
+    #[cfg_attr(feature = "ts", ts(as = "Option<u32>", optional))]
+    pub news_minutes: u32,
+    /// Watches each goal's lead keeps pending at once, `MIN_CREW_WATCHES` to
+    /// `MAX_CREW_WATCHES`; members' waits do not count. The person's only; always sent.
+    #[serde(default = "watches")]
+    #[cfg_attr(feature = "ts", ts(as = "Option<u32>", optional))]
+    pub max_watches: u32,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 }
@@ -124,6 +142,14 @@ fn is_on() -> bool {
 
 fn open_goals() -> u32 {
     DEFAULT_CREW_OPEN_GOALS
+}
+
+fn news_minutes() -> u32 {
+    DEFAULT_CREW_NEWS_MINUTES
+}
+
+fn watches() -> u32 {
+    DEFAULT_CREW_WATCHES
 }
 
 /// One member card: a duty and who does it.
@@ -365,6 +391,11 @@ pub struct CrewGoal {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub branch: Option<String>,
+    /// The local branch its branch starts from and lands in: the one chosen (`base`) until its
+    /// branch is made, then the one it was made from.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub work_branch: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub landing: Option<CrewLanding>,
@@ -372,6 +403,10 @@ pub struct CrewGoal {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[cfg_attr(feature = "ts", ts(optional, as = "Option<Vec<CrewAsk>>"))]
     pub asks: Vec<CrewAsk>,
+    /// Its rules that are proposed or active, oldest first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[cfg_attr(feature = "ts", ts(optional, as = "Option<Vec<CrewRule>>"))]
+    pub rules: Vec<CrewRule>,
     /// A question card has waited in its lead's chat since.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
@@ -685,6 +720,12 @@ pub struct UpdateCrewProject {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub max_open_goals: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub news_minutes: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub max_watches: Option<u32>,
 }
 
 /// A member card as the person or a lineup writes it.
@@ -849,6 +890,11 @@ pub struct StartCrewGoal {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub lead: Option<String>,
+    /// The local branch its branch starts from and lands in; absent: the folder's branch when
+    /// its first task starts.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub base: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -901,4 +947,9 @@ pub struct UpdateCrewGoal {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub is_archived: Option<bool>,
+    /// Where its branch starts, as with `crew.startGoal`; empty: the folder's branch again.
+    /// Refused once its branch is made.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub base: Option<String>,
 }

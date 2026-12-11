@@ -194,6 +194,7 @@ async fn a_task_of_another_goal_is_not_this_leads() {
             images: Vec::new(),
             folder: None,
             lead: None,
+            base: None,
         })
         .await
         .unwrap();

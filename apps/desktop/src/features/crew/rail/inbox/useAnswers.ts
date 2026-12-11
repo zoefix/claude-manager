@@ -19,6 +19,7 @@ import { forgetReply, setSending } from './useReplies';
 const SAID = {
   approved: 'crewRail.tray.said.approved',
   always: 'crewRail.tray.said.approvedAlways',
+  alwaysScript: 'crewRail.tray.said.approvedAlwaysScript',
   denied: 'crewRail.tray.said.denied',
 } as const;
 
@@ -82,18 +83,24 @@ export function useAnswers(project: string, card: string) {
       }),
     /**
      * A member's command waiting for approval; `always` approves the same command whenever the
-     * task asks it again, and goes only with a yes.
+     * task asks it again (one that runs a script, in its goal while the script stays the same),
+     * and goes only with a yes.
      */
     decide: (
       task: string,
       question: string,
       approve: boolean,
-      { note, always = false }: { note?: string | undefined; always?: boolean } = {},
+      {
+        note,
+        always = false,
+        isScript = false,
+      }: { note?: string | undefined; always?: boolean; isScript?: boolean } = {},
     ) => {
       const stands = approve && always;
+      const standing = isScript ? 'alwaysScript' : 'always';
       return run(
         approve ? 'approve' : 'deny',
-        t(SAID[approve ? (stands ? 'always' : 'approved') : 'denied']),
+        t(SAID[approve ? (stands ? standing : 'approved') : 'denied']),
         async () => {
           const params = {
             task,
@@ -106,6 +113,11 @@ export function useAnswers(project: string, card: string) {
         },
       );
     },
+    /** A rule 駕駛員 proposed for its goal: in force from now on, or not taken. */
+    decideRule: (goal: string, rule: string, decision: 'confirm' | 'decline') =>
+      run(decision, t(`crew.rules.said.${decision}`), async () => {
+        putGoal(queryClient, await client.call('crew.decideRule', { goal, rule, decision }));
+      }),
     /** One of 駕駛員's questions, or a reply to what it told the person. */
     answerAsk: (goal: string, ask: string, answer: string, action = answer) =>
       run(action, t('crewRail.tray.said.answered'), async () => {

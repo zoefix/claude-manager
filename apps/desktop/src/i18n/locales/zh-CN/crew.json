@@ -339,12 +339,19 @@
       "files": "{file} 等 {count} 个文件",
       "dirty": "{files} 有你未提交的修改，先提交或收起",
       "dirtyBare": "{into} 有你未提交的修改，先提交或收起",
-      "branch_changed": "文件夹现在不在 {into}，切回去再合",
+      "branch_changed": "文件夹不在 {into}，切到 {into} 再合",
       "conflict": "和 {into} 冲突：{files}，跟驾驶员说怎么处理",
       "conflictBare": "和 {into} 冲突，跟驾驶员说怎么处理",
       "ask_first": "{count, plural, other {# 个提交做好了，要合进 {into} 吗？}}",
       "git": "git 出错，合不进 {into}",
       "retry": "再合一次"
+    },
+    "base": {
+      "label": "目标从哪里开始",
+      "startsFrom": "起点",
+      "folders": "文件夹当前的分支",
+      "madeFrom": "从 {branch} 开出，也合回 {branch}",
+      "change": "从 {branch} 开始，点按更改"
     },
     "rail": {
       "title": "任务",
@@ -656,7 +663,9 @@
         "watch": "设置要等的事",
         "ask_user": "问你",
         "machines": "查看机器",
-        "update": "调整要等什么"
+        "update": "调整要等什么",
+        "rule": "提议免问规则",
+        "rules": "列出免问规则"
       },
       "repeated": "{text}（{count} 次）",
       "updating": "正在调整要等什么",
@@ -670,7 +679,13 @@
         "first": "排到最前面",
         "inOrder": "按顺序排",
         "join": "，"
-      }
+      },
+      "proposingRule": "正在提议免问规则",
+      "proposedRule": "提议了免问规则：{kind} {value}",
+      "proposedRuleBare": "提议了免问规则",
+      "listingRules": "正在列出免问规则",
+      "listedRules": "列出了免问规则",
+      "ruleWaits": "要等你确认才会生效。"
     },
     "past": {
       "delegate": "把“{title}”交给 {helper}",
@@ -728,12 +743,14 @@
       "crew_unreadable": "读不到协作的数据，什么都没有改动",
       "handed_in": "任务正在交件，要先撤回才能这样做",
       "no_hand_in": "这个任务现在没有在交件",
+      "too_soon": "刚刚才查过，请过几秒再试",
       "active": "还在使用中，现在不能移除",
       "unmerged": "里面还有没合并的成果，要先确认才能移除",
       "ended": "这个等待已经结束了",
       "not_a_command": "它没有要运行命令，不用批准",
       "not_a_review": "这不是审查任务，没有意见可以退回",
-      "needs_approval": "要不要运行命令，只能在这台电脑上用按钮决定"
+      "needs_approval": "要不要运行命令，只能在这台电脑上用按钮决定",
+      "changed": "这条规则刚刚有变动，请再看一次"
     },
     "stage": {
       "waiting": "排队中",
@@ -770,6 +787,7 @@
       "more": "之后还有 {count} 条",
       "question": "{member}对“{title}”有个问题",
       "approval": "{member}为“{title}”请求执行命令",
+      "approvalSame": "{member}为“{title}”请求执行同一条命令",
       "done": {
         "done": "{member}汇报“{title}”完成了",
         "unverified": "{member}汇报“{title}”完成，但还没验证",
@@ -795,10 +813,12 @@
       "resting": "{who}已达用量上限，{time} 重置",
       "restingUnknown": "{who}已达用量上限，不知道何时重置",
       "unavailable": "{who}目前无法工作，已通知你",
+      "memberBack": "{who}又可以工作了",
       "who": "{worker}（{members}）",
       "family": "{worker}的{family}模型",
       "othersWork": "它在其他模型上的卡片照常工作：{cards}",
       "tasksWait": "它在这里的 {count} 个任务会等着，之后自动接续",
+      "tasksGoOn": "它在这里的 {count} 个任务会自动接续",
       "lineupApplied": "你应用了阵容：{cards}",
       "lineupDismissed": "你略过了这份阵容",
       "paused": "你暂停了所有工作",
@@ -810,9 +830,18 @@
       "watchMet": "驾驶员在等的事发生了",
       "watchCancelled": "你取消了驾驶员在等的事",
       "watchMissed": "驾驶员在等的事没有在时限内发生",
+      "watchAgain": "驾驶员持续在等的事发生了（目前第 {count} 次），会继续等",
+      "watchEnded": "驾驶员持续在等的事到了时限，不再等了，期间发生 {count} 次",
       "handInMerged": "项目队列已合并“{title}”",
       "handInMergedAs": "项目队列已合并“{title}”，提交 {commit}",
       "handInRejected": "项目队列退回了“{title}”的交件",
+      "handInReturned": "项目队列退回了“{title}”的交件，已自动交回{member}（第 {round} 次，最多 {of} 次）",
+      "handInKept": {
+        "rounds": "项目队列又退回了“{title}”的交件；已自动交回{member} {times} 次，这次不再交回",
+        "gone": "项目队列退回了“{title}”的交件；{member}已不在项目里，没有交回",
+        "unavailable": "项目队列退回了“{title}”的交件；{member}的账号目前无法工作，没有交回",
+        "failed": "项目队列退回了“{title}”的交件；没能交回{member}"
+      },
       "handInWithdrawn": "你撤回了“{title}”的交件",
       "handInWaits": "队列已合并“{title}”，但这台电脑还接不上",
       "silent": "{member}在“{title}”已经 {minutes} 分钟没有动静",
@@ -837,6 +866,8 @@
       "userAnswered": "你回答了驾驶员的问题",
       "userDismissed": "你略过了驾驶员的问题",
       "disksLow": "工作会用到的磁盘快满了（剩不到 20 GB，也不到一成），还没有工作因此停下",
+      "mergesRest": "驾驶员的合并在后台做完了：其余 {count} 个任务中有 {merged} 个已合并",
+      "mergesLost": "驾驶员的合并做完了，但结果没送到驾驶员：{count} 个任务中有 {merged} 个已合并",
       "label": {
         "question": "问题",
         "options": "选项",
@@ -851,13 +882,101 @@
         "watched": "在等",
         "seen": "看到",
         "note": "驾驶员的备注",
+        "sentTo": "已代驾驶员传话给",
+        "notSent": "驾驶员的话没传出去",
         "step": "最后一步",
         "files": "文件",
         "reason": "原因",
         "answer": "你的回答",
         "summary": "成员的说明",
-        "disks": "磁盘"
+        "disks": "磁盘",
+        "scriptNew": "脚本（这个目标还没批准过）",
+        "scriptSame": "脚本（和批准时相同）",
+        "scriptChanged": "脚本（批准后改过）",
+        "scriptLines": "开头几行",
+        "changes": "批准后改了什么",
+        "rule": "规则"
+      },
+      "ruleDecided": {
+        "confirmed": "你确认了驾驶员提议的免问规则，这个目标的成员运行它涵盖的命令不用再问",
+        "declined": "你没有采用驾驶员提议的免问规则",
+        "revoked": "你撤销了一条免问规则，它涵盖的命令会重新问你"
       }
+    },
+    "rules": {
+      "menu": "{count, plural, =0 {免问规则} other {免问规则（# 条生效中）}}",
+      "title": "免问规则",
+      "description": "驾驶员可以提议免问规则，但只有你确认后才会生效。生效的规则让这个目标的成员运行它涵盖的命令时不必再问。",
+      "kinds": {
+        "exact": "整条命令",
+        "prefix": "命令开头",
+        "read": "读取文件夹",
+        "tool": "运行程序"
+      },
+      "explain": {
+        "exact": "涵盖一字不差的这条命令，头尾的空白不算。",
+        "prefix": "涵盖以这段开头的命令；含有 {symbols}、反引号或换行的不算，仍然会问你。",
+        "read": "涵盖用只读的程序读取这个文件夹的文件，或把它们复制到任务自己的文件夹。",
+        "tool": "涵盖运行这个路径的程序。"
+      },
+      "note": "确认后，这个目标的成员运行它涵盖的命令不必再问，可以随时撤销。",
+      "hidden": "规则里有看不见的字符，已经标出来，请看清楚。",
+      "confirm": "确认生效",
+      "decline": "不采用",
+      "revoke": "撤销",
+      "confirmFor": "确认生效：{rule}",
+      "declineFor": "不采用：{rule}",
+      "revokeFor": "撤销：{rule}",
+      "said": {
+        "confirm": "免问规则已生效",
+        "decline": "没有采用这条规则",
+        "revoke": "已撤销，它涵盖的命令会重新问你"
+      },
+      "proposed": "等你确认",
+      "active": "生效中",
+      "proposedAt": "{when} 提议",
+      "decidedAt": "{when} 生效",
+      "hits": "{count, plural, =0 {还没放行过命令} other {放行了 # 次}}",
+      "lastHit": "最近一次 {when}",
+      "empty": "这个目标还没有免问规则。同一类命令一直要你批准时，驾驶员可能会在这里提议。",
+      "recent": "最近直接放行的命令",
+      "noHits": "还没有命令因为这些规则直接放行。",
+      "hitsFailed": "读不到放行记录",
+      "revokeTitle": "撤销这条免问规则？",
+      "revokeBody": "撤销后，它涵盖的命令会重新问你；已经放行的不受影响。",
+      "reasonBy": "驾驶员的理由"
+    },
+    "script": {
+      "label": "脚本",
+      "change": {
+        "new": "新的脚本",
+        "same": "和批准时相同",
+        "changed": "批准后改过"
+      },
+      "hint": {
+        "new": "这个目标还没批准过这个脚本，请看过内容再决定。",
+        "same": "内容和这个目标上次批准时一模一样。",
+        "changed": "这个目标批准过它，但之后内容改了，请看看改了什么。"
+      },
+      "short": {
+        "new": "新",
+        "same": "相同",
+        "changed": "已改动"
+      },
+      "marker": "脚本：{change}",
+      "look": "看脚本",
+      "lookFor": "看“{title}”的脚本",
+      "changes": "和 {when} 批准的版本相比",
+      "noDiff": "改动太多，或不是纯文本，这里列不出改了什么。",
+      "whole": "显示完整脚本（{count, plural, other {# 行}}）",
+      "hide": "收起脚本",
+      "text": "脚本内容",
+      "noText": "这个脚本不是纯文本，或超过 64 KB，这里没办法显示内容。",
+      "readWhen": "内容是成员提问当时读到的。",
+      "loading": "正在读取脚本…",
+      "failed": "读不到这个脚本",
+      "copy": "复制脚本内容",
+      "hidden": "脚本里有看不见的字符，已经标出来，请看清楚。"
     }
   }
 }

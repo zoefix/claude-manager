@@ -32,7 +32,9 @@ pub(super) fn checked(
         if folder.is_empty() {
             continue;
         }
-        let resolved = resolved(folder, project, shared)?.display().to_string();
+        let resolved = resolved(FIELD, folder, project, shared)?
+            .display()
+            .to_string();
         if !kept.contains(&resolved) {
             kept.push(resolved);
         }
@@ -40,14 +42,16 @@ pub(super) fn checked(
     Ok(kept)
 }
 
-fn resolved(
+/// `folder` as members may be let read it, under `field`'s name when it may not. Blocking.
+pub(in crate::crew) fn resolved(
+    field: &str,
     folder: &str,
     project: &[String],
     shared: &[FolderRecord],
 ) -> Result<PathBuf, ApiError> {
     let shown = crate::team::stream::clean(folder, MAX_CREW_FOLDER_CHARS);
     let refused = |reason: &str, why: &str| {
-        invalid(FIELD, reason, format!("{shown}: {why}")).with_param("folder", &shown)
+        invalid(field, reason, format!("{shown}: {why}")).with_param("folder", &shown)
     };
     if folder.chars().count() > MAX_CREW_FOLDER_CHARS {
         let why = format!("a folder is at most {MAX_CREW_FOLDER_CHARS} characters");

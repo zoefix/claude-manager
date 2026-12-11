@@ -340,6 +340,7 @@ fn in_terminal(reason: AttentionReason) -> Option<ChatNeed> {
     Some(ChatNeed::Terminal {
         reason,
         is_expired: false,
+        prompt: None,
     })
 }
 

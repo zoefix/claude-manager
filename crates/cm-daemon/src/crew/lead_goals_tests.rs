@@ -133,6 +133,7 @@ async fn a_lead_opens_none_once_the_person_said_no_or_enough_are_open() {
             images: Vec::new(),
             folder: None,
             lead: None,
+            base: None,
         })
         .await
         .unwrap();
@@ -266,6 +267,7 @@ async fn the_person_knows_of_a_new_goal_once_they_change_it_or_speak_to_it() {
             goal: renamed.clone(),
             title: Some("Login".into()),
             is_archived: None,
+            base: None,
         })
         .await
         .unwrap();
@@ -344,6 +346,7 @@ async fn goals_lists_the_open_goals_of_the_project() {
             goal: archived.clone(),
             title: None,
             is_archived: Some(true),
+            base: None,
         })
         .await
         .unwrap();
@@ -432,6 +435,7 @@ async fn move_to_a_goal_refuses_what_cannot_go_along() {
             goal: archived.clone(),
             title: None,
             is_archived: Some(true),
+            base: None,
         })
         .await
         .unwrap();
@@ -573,6 +577,7 @@ async fn leads_opening_goals_at_once_never_pass_the_limit_together() {
         title: title.into(),
         brief: "Do it.".into(),
         lead: None,
+        base: None,
     };
     let (first, second) = tokio::join!(
         fixture

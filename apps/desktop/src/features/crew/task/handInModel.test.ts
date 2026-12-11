@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { CrewHandIn, CrewTask } from '@/ipc/types';
 import { takeInProblem } from '../model/handIn';
-import { canMarkMerged, canMarkRejected, canWithdraw, waitingOn } from './handInModel';
+import { canCheck, canMarkMerged, canMarkRejected, canWithdraw, waitingOn } from './handInModel';
 import { offersOf } from './taskModel';
 
 const task = (patch: Partial<CrewTask> = {}): CrewTask => ({
@@ -59,6 +59,17 @@ describe('a task’s hand-in', () => {
     const behind = { ...stuck, settledAt: '2026-12-01T09:00:00.000Z' };
     expect(takeInProblem(behind)).toBeUndefined();
     expect(offersOf(behind)).toMatchObject({ canMerge: true, canClose: true, canMove: true });
+  });
+
+  it('is checked now only where a status command can say how it stands', () => {
+    expect(canCheck(handedIn({}))).toBe(true);
+    expect(canCheck(handedIn({ state: 'verifying' }))).toBe(true);
+    expect(canCheck(handedIn({ byHand: true }))).toBe(false);
+    expect(canCheck(handedIn({ state: 'sending' }))).toBe(false);
+    expect(canCheck(handedIn({ state: 'rejected' }))).toBe(false);
+    // What the queue merged is tried again only where it could not be taken in.
+    expect(canCheck(handedIn({ state: 'merged' }))).toBe(false);
+    expect(canCheck(handedIn({ state: 'merged', reason: 'not pulled yet' }))).toBe(true);
   });
 
   it('holds later tasks that wait for it', () => {

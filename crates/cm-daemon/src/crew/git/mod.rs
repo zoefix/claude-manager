@@ -2,7 +2,9 @@
 //! an account of the project, through the old implementation's checked commands
 //! (`team::git`, `team::integration::commands`); no project hook runs on this computer.
 
+mod branches;
 mod clean;
+mod clear;
 mod diff;
 mod fork;
 mod gone;
@@ -24,15 +26,19 @@ mod sweep;
 #[cfg(test)]
 mod tests;
 mod trees;
+mod vanished;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use cm_model::InstanceId;
-use cm_proto::{CrewChanges, CrewTaskState, CrewWorkspace, TeamChangedFile, TeamMemberRef};
+use cm_proto::{
+    CrewBranches, CrewChanges, CrewTaskState, CrewWorkspace, TeamChangedFile, TeamMemberRef,
+};
 use futures::future::BoxFuture;
 
+pub(super) use self::clear::Stays;
 pub(super) use self::plain::is_plain;
 pub(super) use self::scan::{Managed, branch_on_disk, managed};
 pub(super) use self::trees::{Compare, Confirmed, Diffed, Ready, Removal, Trees};
@@ -260,6 +266,13 @@ pub(super) trait Repos: Trees + Send + Sync {
         to: GoalGit,
         task: TaskGit,
     ) -> BoxFuture<'_, Result<bool, String>>;
+    /// The local branches of the repository `folder` (one of the project's `folders`) is in,
+    /// from git's own files here; `None` when they cannot be read that way.
+    fn branches(
+        &self,
+        folder: String,
+        folders: Vec<String>,
+    ) -> BoxFuture<'_, Result<Option<CrewBranches>, String>>;
 }
 
 /// What comes with a merge, as it is said, for the tests of each end that says or reads it.

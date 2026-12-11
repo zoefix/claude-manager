@@ -143,6 +143,81 @@
   color: var(--color-danger);
 }
 
+.cleared {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: var(--radius-list);
+  background: var(--color-sheet-group);
+  animation: cleared-in 180ms ease-out;
+}
+
+.clearedHead {
+  margin: 0;
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+}
+
+.stays {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.stay {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  color: var(--color-text-secondary);
+  font-size: var(--text-secondary);
+}
+
+.stayCount {
+  flex: none;
+  min-width: 22px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--color-fill);
+  color: var(--color-text);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.stayText {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.stayDetail {
+  margin: 0;
+  color: var(--color-text-tertiary);
+  overflow-wrap: anywhere;
+}
+
+.stayDetail strong {
+  color: var(--color-text-secondary);
+  font-weight: var(--weight-medium);
+}
+
+@keyframes cleared-in {
+  from {
+    opacity: 0;
+    transform: translateY(-2px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cleared {
+    animation: none;
+  }
+}
+
 @media (max-width: 480px) {
   .row {
     flex-wrap: wrap;

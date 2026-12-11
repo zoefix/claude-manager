@@ -215,6 +215,42 @@ async fn a_goal_of_an_account_that_is_gone_has_no_conversation() {
     assert_eq!(view.goal(&goal).chat, None, "it never ran");
 }
 
+/// SRPTGR5E.
+#[tokio::test]
+async fn a_rule_waiting_for_the_person_is_not_what_a_phone_counts_as_needing_them() {
+    let (_fixture, view) = viewing().await;
+    let mut goal = sample::goal("o1a2b3");
+    goal.counts.needs_you = 2;
+    let rule = |id: &str, state| cm_proto::CrewRule {
+        id: id.into(),
+        goal: goal.id.clone(),
+        kind: cm_proto::CrewRuleKind::Prefix,
+        value: "cargo test".into(),
+        reason: None,
+        state,
+        proposed_at: jiff::Timestamp::UNIX_EPOCH,
+        decided_at: None,
+        hits: 0,
+        hit_at: None,
+    };
+    goal.rules = vec![
+        rule("r1", cm_proto::CrewRuleState::Proposed),
+        rule("r2", cm_proto::CrewRuleState::Active),
+    ];
+    let shown = is_kept(&view.goal(&goal));
+    assert!(shown.contains(r#""needsYou":1"#), "{shown}");
+    assert!(!shown.contains("cargo test"), "{shown}");
+    let item = |kind: &str| -> cm_proto::CrewInboxItem {
+        serde_json::from_value(json!({
+            "key": format!("{kind}:o1a2b3:k1"), "kind": kind, "goal": "o1a2b3", "id": "k1",
+            "at": sample::AT,
+        }))
+        .expect("an item")
+    };
+    assert!(!shows_on_phones(&item("rule")));
+    assert!(shows_on_phones(&item("approval")));
+}
+
 #[tokio::test]
 async fn a_project_says_when_its_lead_changed_the_handbook_until_the_person_writes_it() {
     let (fixture, view) = viewing().await;

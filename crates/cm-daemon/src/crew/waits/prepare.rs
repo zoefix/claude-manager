@@ -4,13 +4,15 @@
 use std::path::{Path, PathBuf};
 
 use cm_platform::ProcessIdentity;
-use cm_proto::{ApiError, CrewCondition, MAX_CREW_WATCHES};
+use cm_proto::{ApiError, CrewCondition, DEFAULT_CREW_WATCHES};
 use jiff::Timestamp;
 
-use super::check::{blocking, file_mark};
+use super::check::{blocking, file_mark, log_end};
 use super::condition::{Kept, Mark, Wanted};
 use super::hold::free_to_wait;
 use super::paths::{self, Looked};
+use super::repeat::Repeat;
+use super::send::ThenSend;
 use crate::crew::Crew;
 use crate::crew::directory::validate::invalid;
 use crate::crew::persist::task_not_found;
@@ -82,35 +84,45 @@ impl Crew {
         })
     }
 
-    /// Room for one more watch of the goal's lead; members' waits do not count.
-    pub(super) async fn check_room(&self, goal: &str) -> Result<(), ApiError> {
-        let pending = self
+    /// Room for one more watch of the goal's lead, as many as its project lets it keep;
+    /// members' waits do not count.
+    pub(super) async fn check_room(&self, asker: &Asker) -> Result<(), ApiError> {
+        let most = self
+            .state()
+            .project(&asker.project)
+            .map_or(DEFAULT_CREW_WATCHES, |project| project.view.max_watches);
+        let goal = asker.goal.clone();
+        let leads = self
             .store
-            .call(|store| store.pending_crew_watches())
-            .await?;
-        let leads = pending
+            .call(move |store| store.pending_crew_watches())
+            .await?
             .iter()
             .filter(|watch| watch.goal == goal && watch.task.is_none())
             .count();
-        if leads >= MAX_CREW_WATCHES {
+        if leads >= usize::try_from(most).unwrap_or(usize::MAX) {
             return Err(invalid(
                 "condition",
                 "too_many",
                 format!(
-                    "you have {MAX_CREW_WATCHES} watches pending, the most at once: cancel those \
-                     you no longer need (op list lists them), or add this when one ends"
+                    "you have {leads} watches pending, the most at once the person's setting \
+                     for this project allows: cancel those you no longer need (op list lists \
+                     them), or add this when one ends"
                 ),
-            ));
+            )
+            .with_param("limit", most));
         }
         Ok(())
     }
 
-    /// The condition as this computer has it now, and whether it holds already.
+    /// The condition as this computer has it now, and whether it holds already. One that goes
+    /// on is told only of what comes after: a log of the lines written from now.
     pub(super) async fn prepare(
         &self,
         watch: &str,
         asker: &Asker,
         wanted: Wanted,
+        repeat: Option<Repeat>,
+        then_send: Option<ThenSend>,
     ) -> Result<Prepared, ApiError> {
         let roots = self
             .watched_roots(&asker.project, &asker.goal, asker.task.as_deref())
@@ -151,14 +163,29 @@ impl Crew {
                 (CrewCondition::Job { job }, None)
             }
         };
-        let kept = Kept {
+        let mut kept = Kept {
             condition,
             mark,
             marks,
             member: asker.member.clone(),
             session: asker.session.clone(),
+            repeat,
+            then_send,
         };
-        let already = self.look(watch, &roots, &kept, Timestamp::now()).await;
+        if let Some(repeat) = &mut kept.repeat {
+            if let CrewCondition::Log { path, .. } = &kept.condition {
+                let (path, roots) = (PathBuf::from(path), roots.clone());
+                repeat.read_to = blocking(move || log_end(&path, &roots)).await;
+            }
+            return Ok(Prepared {
+                kept,
+                already: None,
+            });
+        }
+        let already = self
+            .look(watch, &roots, &kept, Timestamp::now())
+            .await
+            .map(|found| found.seen);
         Ok(Prepared { kept, already })
     }
 

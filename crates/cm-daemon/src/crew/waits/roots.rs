@@ -21,7 +21,7 @@ enum Reader {
 impl Crew {
     /// The project's folders and the goal's and task's worktrees, as far as the asker has them:
     /// the task's member, or the goal's lead without one. Nothing when who asks is not known.
-    pub(super) async fn watched_roots(
+    pub(in crate::crew) async fn watched_roots(
         &self,
         project: &str,
         goal: &str,

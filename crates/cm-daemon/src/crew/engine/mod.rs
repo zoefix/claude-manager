@@ -17,21 +17,25 @@ mod steps;
 mod testing;
 
 pub(in crate::crew) use self::ends::{
-    NOT_READY_DETAIL, ORG_SETTINGS_DETAIL, cause_of, is_org_settings,
+    NOT_READY_DETAIL, OPEN_FILES_DETAIL, ORG_SETTINGS_DETAIL, cause_of, is_org_settings,
 };
 pub(in crate::crew) use self::frame::without_pictures;
 pub(crate) use self::select::{Engines, Unfit};
 
 use std::path::PathBuf;
 
-use cm_proto::chat::ChatRef;
+use cm_proto::chat::{AttentionReason, ChatRef, TerminalPrompt};
 use cm_proto::{
     CrewActivityKind, CrewProblem, CrewQuestionKind, CrewQuestionTo, CrewSpeaker, TeamImage,
     TeamJobItem, TeamMemberRef, TeamQuotaReading,
 };
 use futures::future::BoxFuture;
 use jiff::Timestamp;
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, oneshot};
+
+/// The one answer to a menu of Claude Code's own that holds a member's terminal: Esc, which
+/// picks nothing.
+pub(crate) const CLOSE_MENU: &str = "close the menu";
 
 /// One run to start, or to take up again.
 #[derive(Debug, Clone)]
@@ -115,6 +119,30 @@ pub(crate) enum Input {
     PauseSoon { deadline: tokio::time::Instant },
     /// End now as [`End::Stopped`]; the conversation can be resumed.
     Stop,
+    /// Close the menu of Claude Code's own that holds its terminal with Esc; anything else that
+    /// holds it stays for the person. A run without a terminal drops the reply.
+    CloseMenu(oneshot::Sender<MenuClosing>),
+}
+
+/// What became of a menu a run was asked to close.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum MenuClosing {
+    /// Esc went in: the menu closes, and the message it turned away goes in again.
+    Closed,
+    /// What holds the terminal is no menu: only the person answers it there.
+    AnswerThere,
+    /// Nothing holds the terminal any more.
+    Gone,
+    Failed,
+}
+
+/// What holds a member's conversation in its terminal, and since when.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct TerminalHold {
+    pub(crate) since: Timestamp,
+    pub(crate) reason: AttentionReason,
+    /// A menu's title and options, once read off the screen.
+    pub(crate) prompt: Option<TerminalPrompt>,
 }
 
 /// What a run says while it goes on.
@@ -163,11 +191,16 @@ pub(crate) enum Output {
         is_open: bool,
     },
     /// Claude Code asks for the person in a way of its own (a permission, a plan, its
-    /// terminal) and holds the turn until they answer there.
+    /// terminal) and holds the turn until they answer there; said again, the same wait shows
+    /// something else now. `options` are what 駕駛員 may answer it with.
     Needs {
         kind: CrewQuestionKind,
         text: String,
+        options: Vec<String>,
     },
+    /// Claude Code's terminal holds the conversation, said again as what it shows changes, or
+    /// frees it (`None`): messages wait meanwhile.
+    Held(Option<TerminalHold>),
     /// The turn ended by itself, with its last words; the run waits for the next message, or
     /// goes on with those it has not read.
     TurnEnded { text: Option<String> },

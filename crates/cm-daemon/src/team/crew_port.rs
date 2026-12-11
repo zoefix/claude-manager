@@ -78,7 +78,9 @@ impl Team {
         git: &super::git::Git<'_>,
         repository: &std::path::Path,
     ) {
-        self.recover_asides(git, repository, None).await;
+        if let Err(problem) = self.recover_asides(git, repository, None).await {
+            tracing::warn!(%problem, "could not ask git which worktrees files set aside belong to");
+        }
     }
 
     /// Whether git, as an agent on this computer runs it, knows who commits in `worktree`: the

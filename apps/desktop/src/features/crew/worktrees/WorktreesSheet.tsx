@@ -1,6 +1,6 @@
-import { useId } from 'react';
+import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { CrewProject } from '@/ipc/types';
+import type { CrewClearedWorktrees, CrewProject } from '@/ipc/types';
 import { Button } from '@/ui/Button';
 import { SettingsGroup, SettingsRow } from '@/ui/SettingsGroup';
 import { type ModalProps, Sheet } from '@/ui/Sheet';
@@ -9,6 +9,7 @@ import { useShownProject } from '../lineup/edits/overlays';
 import { useCrewEdits } from '../lineup/edits/useCrewEdits';
 import { MAX_SPARE_WORKTREES } from '../lineup/model/limits';
 import { SeatsStepper } from '../lineup/SeatsStepper';
+import { ClearClosedWorktrees, ClearedSummary } from './ClearClosedWorktrees';
 import { WorktreeList } from './WorktreeList';
 import styles from './Worktrees.module.css';
 
@@ -22,6 +23,7 @@ export function WorktreesSheet({
   const edits = useCrewEdits(project.id);
   const cleanLabel = useId();
   const cleanAbout = useId();
+  const [cleared, setCleared] = useState<CrewClearedWorktrees | null>(null);
   return (
     <Sheet
       {...props}
@@ -57,7 +59,9 @@ export function WorktreesSheet({
               onChange={(isClean) => void edits.update({ keepMergedWorktrees: !isClean })}
             />
           </SettingsRow>
+          <ClearClosedWorktrees project={project.id} onCleared={setCleared} />
         </SettingsGroup>
+        {cleared && <ClearedSummary result={cleared} />}
         <WorktreeList project={project.id} />
       </div>
     </Sheet>

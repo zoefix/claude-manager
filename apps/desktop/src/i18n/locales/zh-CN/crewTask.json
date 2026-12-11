@@ -44,7 +44,11 @@
       "terminal": "在终端里等你回答",
       "showTerminal": "看终端",
       "answerOnCard": "用上面的卡片回答。",
-      "answerInTerminal": "到终端里回答。"
+      "answerInTerminal": "到终端里回答。",
+      "menu": "终端停在 Claude Code 的菜单上",
+      "menuHint": "菜单关掉之前，发给它的消息都会等着。关闭只按 Esc，不会选任何选项。",
+      "closeMenu": "关闭菜单",
+      "selected": "当前选中"
     },
     "approval": {
       "title": "要运行这条命令吗？",
@@ -69,7 +73,10 @@
       "runsBy": "批准后由{name}运行",
       "approved": "已批准，{name}会运行",
       "approvedAlways": "已批准，{name}会运行；这个任务再运行同一条命令也直接批准",
-      "denied": "已拒绝，{name}不会运行"
+      "denied": "已拒绝，{name}不会运行",
+      "alwaysScript": "在这个目标里，只要脚本内容不变，之后都直接批准",
+      "alwaysScriptHint": "这个目标的任务再运行这个脚本都不必问；脚本内容一改，就会再问你。",
+      "approvedAlwaysScript": "已批准，{name}会运行；这个目标里脚本内容不变就不再问"
     },
     "handIn": {
       "action": "交件",
@@ -94,6 +101,7 @@
       "checked": "上次查看：{time}",
       "waiting": "{count, plural, =1 {“{title}”在等它并完} other {# 个任务在等它并完}}",
       "released": "后面的任务已经先开始，不再等它",
+      "checkNow": "现在查一次",
       "dontWait": "不用等",
       "dontWaitTitle": "让后面的任务先开始？",
       "dontWaitBody": "它们开始时看不到这次交件的改动。",
@@ -145,7 +153,8 @@
       "context_full": "对话太长，原来那段接不下去了。换人会开一段新的对话，带着目前的摘要。",
       "disk_full": "磁盘空间满了。清出空间后按“继续”。",
       "network": "网络中断了。恢复后按“继续”。",
-      "signed_out": "这个账号要重新登录。登录后按“继续”。"
+      "signed_out": "这个账号要重新登录。登录后按“继续”。",
+      "open_files": "这个账号的 Linux 在共享文件夹里同时打开的文件数到了上限。清理已关闭任务的工作树（项目设置 › 工作树），或少同时跑几个任务，再按“继续”。"
     },
     "fork": {
       "action": "另试一版",

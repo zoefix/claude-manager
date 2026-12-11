@@ -13,6 +13,7 @@ mod convert;
 mod copy_checks;
 mod crew;
 mod crew_answers;
+mod crew_approvals;
 mod crew_asks;
 mod crew_goals;
 mod crew_messages;
@@ -68,6 +69,10 @@ pub use conversation_index::{ConversationLinkRecord, MAX_CONVERSATION_LINKS};
 pub use conversation_labels::{ConversationLabelRecord, MAX_CONVERSATION_LABELS};
 pub use copy_checks::{CopyCheckRecord, CopyRestrictionsRecord};
 pub use crew::{CrewHandbookRecord, CrewMemberRecord, CrewProjectRecord};
+pub use crew_approvals::{
+    CrewRuleRecord, CrewScriptRecord, CrewTaskAllowedRecord, KEPT_CREW_GOAL_ALLOWED,
+    KEPT_CREW_SCRIPTS, KEPT_CREW_SETTLED_RULES, KEPT_CREW_TASK_ALLOWED,
+};
 pub use crew_asks::{CrewAskRecord, CrewDecisionFilter, KEPT_CREW_ASKS};
 pub use crew_goals::{CrewGoalRecord, CrewLineupRecord, CrewWorkerStateRecord};
 pub use crew_messages::{

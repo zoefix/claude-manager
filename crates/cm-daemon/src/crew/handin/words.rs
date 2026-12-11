@@ -66,6 +66,7 @@ mod tests {
             is_released: false,
             at: Timestamp::now(),
             checked_at: None,
+            returned: 0,
         }
     }
 

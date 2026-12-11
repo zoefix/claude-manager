@@ -14,10 +14,14 @@ use jiff::{SignedDuration, Timestamp};
 use serde_json::{Map, Value, json};
 
 use crate::crew::news::text::boundary;
+use crate::crew::run::held::is_menu;
 use crate::crew::waits::condition_words;
 
 pub(super) const WAIT: &str =
     "Nothing to wait for here: go on, or end your turn; you hear when it asks, is done or stops.";
+/// While Claude Code's terminal holds a task's conversation, for a menu of its own.
+const HELD_BY_MENU: &str = "Answer \"close the menu\" to close it with Esc, which picks nothing; or ask the person with ask_user.";
+const HELD_FOR_PERSON: &str = "Only the person can answer it, in its terminal: tell them with ask_user, or wait; you hear when it goes on.";
 
 /// A usage reading older than this may be used up by now: the app marks it so too.
 const STALE_AFTER: SignedDuration = SignedDuration::from_hours(1);
@@ -61,7 +65,7 @@ impl Data {
         format!("<data {boundary}>\n{}\n</data {boundary}>", text.trim())
     }
 
-    fn maybe(&self, text: Option<&str>) -> Option<String> {
+    pub(super) fn maybe(&self, text: Option<&str>) -> Option<String> {
         text.filter(|text| !text.trim().is_empty())
             .map(|text| self.mark(text))
     }
@@ -94,6 +98,9 @@ pub(super) fn row_in(task: &CrewTask, data: &Data) -> Value {
             "tasks": wait.tasks,
             "capacity": wait.capacity,
             "until": wait.until.map(local),
+            "worker": matches!(wait.reason, CrewWaitReason::Resting | CrewWaitReason::Quota)
+                .then_some(&task.worker_name),
+            "worker_problem": wait.problem,
             "place": wait.position.map(|position| match wait.queue {
                 Some(queue) => format!("{position} of {queue}"),
                 None => position.to_string(),
@@ -150,6 +157,7 @@ pub(super) fn row_in(task: &CrewTask, data: &Data) -> Value {
         "outside_scope": (!task.outside_scope.is_empty())
             .then(|| format!("{} files", task.outside_scope.len())),
         "build_queue": task.build_queue,
+        "held_in_terminal": task.held_since.map(local),
         "worktree": task.worktree.as_deref().and_then(worktree),
         "unread": (task.unread > 0).then_some(task.unread),
     }))
@@ -181,7 +189,7 @@ fn worktree(path: &str) -> Option<String> {
 }
 
 /// A time as the person's clock shows it.
-fn local(at: Timestamp) -> String {
+pub(super) fn local(at: Timestamp) -> String {
     at.to_zoned(TimeZone::system())
         .strftime("%Y-%m-%d %H:%M %:z")
         .to_string()
@@ -234,7 +242,8 @@ fn worker(worker: &CrewWorker) -> Map<String, Value> {
 }
 
 /// `running`: tasks under way by card id and by capacity; `tiers`: the speeds each card's model
-/// may run at; `family_rests`: until when the cards whose model family is at a limit rest.
+/// may run at; `family_rests`: until when the cards whose model family is at a limit rest;
+/// `held`: what more is said of what holds a card's worker.
 pub(super) fn members(
     project: &CrewProject,
     workers: &[CrewWorker],
@@ -242,6 +251,7 @@ pub(super) fn members(
     running: &HashMap<String, u32>,
     tiers: &HashMap<String, Vec<AgentTier>>,
     family_rests: &HashMap<String, Option<Timestamp>>,
+    held: &HashMap<String, Map<String, Value>>,
 ) -> Value {
     let members: Vec<Value> = project
         .members
@@ -306,6 +316,9 @@ pub(super) fn members(
             }
             if member.is_held {
                 fields.insert("held".into(), json!(true));
+            }
+            if let Some(more) = held.get(&member.id) {
+                fields.extend(more.clone());
             }
             Value::Object(fields)
         })
@@ -516,8 +529,45 @@ pub(super) fn whole(detail: &CrewTaskDetail, words: &[String], done: Option<Stri
     })
 }
 
+/// What 駕駛員 can do while Claude Code's terminal holds `task`'s conversation.
+fn held_next(task: &CrewTask) -> &'static str {
+    if task.question.as_ref().is_some_and(is_menu) {
+        HELD_BY_MENU
+    } else {
+        HELD_FOR_PERSON
+    }
+}
+
+/// Esc closed the menu that held the task's terminal.
+pub(super) fn menu_closed(task: &CrewTask) -> Value {
+    json!({
+        "task": row(task),
+        "menu": "closed",
+        "when": "Esc went in, which picks nothing: the menu closes and what it turned away goes in again",
+        "next": WAIT,
+    })
+}
+
+/// An answer that what holds the task's terminal takes not: `why`, and what can be done.
+pub(super) fn not_answered_held(task: &CrewTask, why: &str) -> Value {
+    json!({
+        "task": row(task),
+        "answered": false,
+        "why": why,
+        "next": held_next(task),
+    })
+}
+
 /// `is_left`: it was sent without waking the task.
 pub(super) fn sent(sent: &CrewSent, is_left: bool) -> Value {
+    if sent.task.held_since.is_some() {
+        return json!({
+            "sent": "held",
+            "when": "Claude Code's terminal holds its conversation: it reads this once that frees up",
+            "task": row(&sent.task),
+            "next": held_next(&sent.task),
+        });
+    }
     // 駕駛員's words to a task that asks wait for the answer; one that does not work keeps them.
     let kept = match sent.task.state {
         CrewTaskState::Asking => Some((
@@ -575,16 +625,18 @@ pub(super) fn landed(goal: &CrewGoal) -> Value {
     let Some(landing) = &goal.landing else {
         return json!({"landing": {}, "next": "The goal has nothing to land."});
     };
-    let next = match (landing.state, landing.problem) {
+    let switch = format!(
+        "The folder must be on {0} to land: ask the person to switch it to {0}, then land again.",
+        landing.into
+    );
+    let next: &str = match (landing.state, landing.problem) {
         (CrewLandingState::Landed, _) => {
             "It is on the work branch, not pushed. Tell the person what landed."
         }
         (_, Some(CrewLandingProblem::Dirty)) => {
             "The person has uncommitted changes in these files: ask them to commit or stash, then land again."
         }
-        (_, Some(CrewLandingProblem::BranchChanged)) => {
-            "The folder is on another branch now: ask the person to switch back, or which branch to land on."
-        }
+        (_, Some(CrewLandingProblem::BranchChanged)) => &switch,
         (_, Some(CrewLandingProblem::Conflict)) => {
             "The work branch conflicts with the goal's: hand out a task that merges the work branch and resolves these files, merge it, then land again."
         }

@@ -331,7 +331,7 @@ VM 原生開關的權威資料仍在來源 VM。assets v6 的 `cm-mcp-account` �
 
 | 加在哪裡 | 內容 |
 |---|---|
-| `crew_projects.settings` | 只有使用者能寫的 JSON：交件與狀態指令、成員可自己跑的指令、worktree 設定、機器狀態指令（64 KiB 內） |
+| `crew_projects.settings` | 只有使用者能寫的 JSON：交件與狀態指令、成員可自己跑的指令、worktree 設定、機器狀態指令、駕駛員開目標與消息匯總間隔（64 KiB 內） |
 | `crew_members.template` | 成員卡的任務說明範本與固定附上的手冊段（16 KiB 內） |
 | `crew_tasks` | `scope`（路徑前綴的 JSON 陣列）、`variant`、`forked_from`、`review`、`standing`（`done`…`failed`）、`hand_in`（JSON） |
 | `crew_task_texts.card` | 最新的結構化回報（256 KiB 內） |
@@ -344,7 +344,9 @@ VM 原生開關的權威資料仍在來源 VM。assets v6 的 `cm-mcp-account` �
 
 #### 駕駛員開的目標（`0068_crew_new_goal_asks.sql`）
 
-接在 `0067` 之後（2026-12-07）：`crew_asks.kind` 多收 `new_goal`（別的目標的駕駛員開了這個目標，`docs/crew.md`〈駕駛員開的目標〉）。SQLite 改不了欄位的 CHECK，所以加一個新欄位、照抄、刪掉舊的再改名，既有的列照搬。`crew_projects.settings` 多兩項 `leadsOpenGoals`、`maxOpenGoals`，只在使用者改過預設值時才寫。
+接在 `0067` 之後（2026-12-07）：`crew_asks.kind` 多收 `new_goal`（別的目標的駕駛員開了這個目標，`docs/crew.md`〈駕駛員開的目標〉）。SQLite 改不了欄位的 CHECK，所以加一個新欄位、照抄、刪掉舊的再改名，既有的列照搬。`crew_projects.settings` 多兩項 `leadsOpenGoals`、`maxOpenGoals`，只在使用者改過預設值時才寫。之後（2026-12-11）再多一項 `maxWatches`（每個目標的駕駛員同時等幾個條件，8–128，預設 32，同樣只在改過時寫，讀到範圍外的值收回範圍內），不用遷移；`crew_watches.condition` 的 JSON 多 `repeat{everyMinutes, times, last?, readTo?}` 與 `thenSend{task, text}`，沒有就省略，舊的照讀。
+
+之後（2026-12-11）`crew_projects.settings` 再多 `newsMinutes`（消息匯總間隔，`docs/crew.md`〈規則〉7），一樣只在不是預設的 5 時才寫，不用 migration。
 
 #### 駕駛員卡的預設名（`0070_crew_pilot_names.sql`）
 

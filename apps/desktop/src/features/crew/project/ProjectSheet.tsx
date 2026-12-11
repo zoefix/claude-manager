@@ -15,6 +15,7 @@ import { FoldersSection } from './FoldersSection';
 import { HandbookSection } from './HandbookSection';
 import { LeadGoalsSetting } from './LeadGoalsSetting';
 import { NameSection } from './NameSection';
+import { NewsPaceSetting } from './NewsPaceSetting';
 import styles from './ProjectSheet.module.css';
 import { WorkflowSection } from './workflow/WorkflowSection';
 
@@ -47,6 +48,7 @@ export function ProjectSheet({
           <InfoTip label={t('crewLineup.project.ask')}>{t('crewLineup.project.askAbout')}</InfoTip>
         </div>
         <LeadGoalsSetting project={project} edits={edits} />
+        <NewsPaceSetting project={project} edits={edits} />
         <WorkflowSection project={project} />
         <HandbookSection project={project.id} />
         <AgentsSection />

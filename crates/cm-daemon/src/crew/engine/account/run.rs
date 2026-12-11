@@ -1,6 +1,7 @@
 //! A member's conversation while it runs: following it, pausing and stopping.
 
 mod heard;
+mod held;
 mod messages;
 
 use std::collections::VecDeque;
@@ -17,7 +18,7 @@ use tokio::time::Instant;
 
 use super::super::ends::NOT_READY_DETAIL;
 use super::super::program::process::until;
-use super::super::{End, Input, Output, RunSpec, Start};
+use super::super::{End, Input, Output, RunSpec, Start, TerminalHold};
 use super::Accounts;
 use super::launch::Launched;
 use super::sent::{Held, Sent};
@@ -76,6 +77,8 @@ pub(super) struct Run<'a> {
     asked: Option<Question>,
     /// The card only the person answers, in the app.
     waits_for: Option<String>,
+    /// What holds the conversation in its terminal.
+    hold: Option<TerminalHold>,
     /// When the run says its turn ended, and with what words.
     turn_over: Option<(Instant, Option<String>)>,
     /// A turn someone stopped by hand, said once nobody watches.
@@ -145,6 +148,7 @@ impl<'a> Run<'a> {
             held,
             asked: None,
             waits_for: None,
+            hold: None,
             turn_over: None,
             is_stopped_by_hand: false,
             is_interrupted: false,
@@ -212,6 +216,10 @@ impl<'a> Run<'a> {
                         self.message(message, interrupt).await
                     }
                     Some(Input::PauseSoon { deadline }) => self.pause(deadline).await,
+                    Some(Input::CloseMenu(reply)) => {
+                        let _ = reply.send(self.close_menu().await);
+                        None
+                    }
                     Some(Input::Stop) | None => {
                         self.stop_turn().await;
                         Some(End::Stopped)

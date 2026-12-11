@@ -640,6 +640,7 @@ async fn what_a_conversation_would_never_take_is_not_said_to_a_goal() {
         images: Vec::new(),
         folder: None,
         lead: None,
+        base: None,
     };
     let send = |text: &str| cm_proto::SendCrewGoal {
         goal: fixture.goal.clone(),
@@ -683,6 +684,7 @@ async fn pictures_go_with_what_the_person_says_to_a_goal() {
         images,
         folder: None,
         lead: None,
+        base: None,
     };
     let image = added(&fixture, &project).await;
     let goal = fixture

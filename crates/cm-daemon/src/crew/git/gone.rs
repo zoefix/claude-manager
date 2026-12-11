@@ -17,13 +17,13 @@ impl LinuxRepos {
         site: &Site<'_>,
         worktree: &Path,
     ) -> Result<Option<Listed>, String> {
-        let place = guest(worktree)?;
+        guest(worktree)?;
         let git = site.git();
         plain::looking(worktree, |_| ()).await?;
         self.team
             .restore_worktree(&git, &site.repository, worktree)
             .await?;
-        git.find_worktree(&site.repository, &place).await
+        git.find_worktree(&site.repository, worktree).await
     }
 
     /// Has git forget `worktree`, whose folder is gone; refused when that could lose anything.
@@ -63,6 +63,15 @@ impl LinuxRepos {
             )
             .await?;
         if ran.code != Some(0) {
+            // Forgotten meanwhile, as another clean-up may have.
+            let git = site.git();
+            if git
+                .find_worktree(&site.repository, worktree)
+                .await?
+                .is_none()
+            {
+                return Ok(());
+            }
             return Err(failed("git worktree remove", &ran));
         }
         tracing::info!("git forgot a worktree whose folder was removed by hand");

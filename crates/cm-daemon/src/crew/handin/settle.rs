@@ -1,12 +1,14 @@
 //! What the project's queue decided. Merged: the commit is looked for here, the work branch
 //! brought into the goal's, and only then is the task closed, which lets what depends on it
-//! start. Rejected: the task is done again, and the lead hears why.
+//! start. Rejected: the task is done again and goes back to its member (`back`), or the lead
+//! hears why.
 
 use std::sync::Arc;
 
 use cm_proto::{CrewClosedHow, CrewEventKind, CrewHandInState, CrewTaskState};
 use jiff::Timestamp;
 
+use super::back::Rejecter;
 use super::output;
 use crate::crew::Crew;
 use crate::crew::actions::Ended;
@@ -172,22 +174,24 @@ impl Crew {
         }
     }
 
-    /// The queue, or someone for it, rejected the hand-in made at `at`.
+    /// The queue, or someone for it, rejected the hand-in made at `at`; `said`: the reason
+    /// that came, if any.
     pub(super) async fn reject_hand_in(
-        &self,
+        self: &Arc<Self>,
         id: &str,
         at: Timestamp,
-        reason: &str,
-        tells_lead: bool,
+        said: Option<&str>,
+        by: Rejecter,
     ) {
-        let reason = output::reason(reason);
-        let said = reason.clone();
+        let said = said.map(output::reason);
+        let reason = said.clone().unwrap_or_else(|| by.kept().to_owned());
+        let shown = reason.clone();
         let is_rejected = self
             .change_pending(id, at, move |hand_in| {
                 hand_in.state = CrewHandInState::Rejected;
                 // What depends on it waits for the rework.
                 hand_in.is_released = false;
-                hand_in.reason = Some(said);
+                hand_in.reason = Some(shown);
                 hand_in.position = None;
                 hand_in.checked_at = Some(Timestamp::now());
             })
@@ -199,7 +203,8 @@ impl Crew {
             .await;
         self.kick();
         tracing::info!(task = id, "a hand-in was rejected");
-        if !tells_lead {
+        if by != Rejecter::Command {
+            self.return_rejected(id, said.as_deref(), by).await;
             return;
         }
         let Some((goal, title)) = self

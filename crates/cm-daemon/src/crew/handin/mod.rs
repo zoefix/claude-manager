@@ -2,7 +2,10 @@
 //! the person set, which run on this computer with the task only in environment variables.
 
 mod ask;
+mod back;
 mod change;
+#[cfg(test)]
+mod checks;
 mod command;
 mod output;
 mod poll;
@@ -10,6 +13,8 @@ mod poll;
 mod races;
 #[cfg(unix)]
 mod records;
+#[cfg(test)]
+mod returns;
 mod send;
 mod settle;
 #[cfg(test)]
@@ -19,10 +24,12 @@ mod words;
 use std::collections::HashMap;
 use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
+use std::time::Duration;
 
 use cm_proto::{ApiError, CrewHandIn, CrewHandInCommands, CrewHandInState, CrewTaskState};
 use jiff::Timestamp;
 use tokio::sync::{Notify, OwnedMutexGuard};
+use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 
 pub(super) use self::ask::{ASKS_FIRST, HandInAsk};
@@ -30,6 +37,9 @@ pub(super) use self::words::{next_step, waits_on};
 use super::Crew;
 use super::actions::By;
 use super::board::Task;
+
+/// How soon after someone had a hand-in looked at they may have it looked at again.
+const CHECK_AGAIN: Duration = Duration::from_secs(10);
 
 #[derive(Default)]
 pub(super) struct HandIns {
@@ -53,6 +63,8 @@ struct Track {
     by: HashMap<String, By>,
     /// When each pending hand-in is looked at next.
     due: HashMap<String, poll::Due>,
+    /// When someone last had each task's hand-in looked at now.
+    checked: HashMap<String, Instant>,
 }
 
 impl HandIns {
@@ -114,6 +126,21 @@ impl HandIns {
         self.track().commands.contains_key(task)
     }
 
+    /// Notes that someone has the task's hand-in looked at now; false within
+    /// [`CHECK_AGAIN`] of the last time.
+    fn may_check(&self, task: &str, now: Instant) -> bool {
+        let mut track = self.track();
+        if track
+            .checked
+            .get(task)
+            .is_some_and(|last| now < *last + CHECK_AGAIN)
+        {
+            return false;
+        }
+        track.checked.insert(task.to_owned(), now);
+        true
+    }
+
     fn handed(&self, task: &str, by: By) {
         self.track().by.insert(task.to_owned(), by);
     }
@@ -128,6 +155,7 @@ impl HandIns {
         track.asking.remove(task);
         track.by.remove(task);
         track.due.remove(task);
+        track.checked.remove(task);
     }
 }
 

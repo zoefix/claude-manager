@@ -203,9 +203,11 @@
       "none": {
         "answered": "今天还没有回复过。",
         "asks": "没有等你回复的事。",
+        "handIns": "没有交件中的任务。",
         "jobs": "没有在运行的后台作业。",
         "merged": "今天还没有合并的任务。",
         "tasks": "没有未完成的任务。",
+        "waits": "没有成员在等什么。",
         "watches": "驾驶员没有在等什么。"
       },
       "notes": {
@@ -228,9 +230,11 @@
       "sections": {
         "answered": "今天回复过的",
         "asks": "等你回复",
+        "handIns": "交件中",
         "jobs": "运行中的后台作业",
         "merged": "今天合并的",
         "tasks": "任务",
+        "waits": "成员在等",
         "watches": "驾驶员的等候与计时"
       },
       "title": "交接页",
@@ -252,7 +256,8 @@
       "org_settings": "{name}加载不了组织要求的设置",
       "question": "{name}问你",
       "report": "给你的话",
-      "sign_in": "{name}需要重新登录"
+      "sign_in": "{name}需要重新登录",
+      "rule": "驾驶员提议了一条免问规则"
     },
     "jobs": {
       "aTask": "一个任务",
@@ -337,6 +342,14 @@
         "resets": "{time} 恢复",
         "used": "已用 {percent}%",
         "weekly": "{name}的每周额度快满了"
+      },
+      "terminal": {
+        "hour": "{name}在“{title}”的终端里等你 1 小时了",
+        "menu": "停在菜单“{menu}”，可以在任务里关掉",
+        "minutes": "{name}在“{title}”的终端里等你 {minutes} 分钟了",
+        "permission": "等你在终端里授权",
+        "plan": "等你批准它的计划",
+        "terminal": "等你在终端里回答"
       }
     },
     "quota": {
@@ -417,6 +430,13 @@
     },
     "worktrees": {
       "about": "每个任务在自己的工作树（git worktree）里工作，做完才合并进目标。",
+      "clear": "清理已关闭任务的工作树",
+      "clearAbout": "删除已关闭任务中改动都已提交并合并的工作树。特意保留的、或还有别的改动的会留下。",
+      "clearAction": "清理…",
+      "clearAsk": "要清理已关闭任务的工作树吗？",
+      "clearBody": "改动都已提交并合并进目标的工作树，会从磁盘删掉。特意保留的、这个项目设置为合并后保留的，以及还有没提交或没合并改动的，都原样留下。",
+      "clearConfirm": "清理",
+      "cleared": "{count, plural, =0 {没有可移除的工作树。} other {已移除 # 个工作树。}}",
       "clean": "合并后自动清理",
       "cleanAbout": "确认合并完成后移除任务的 worktree。关掉就保留，之后可以在列表里移除。",
       "list": "全部工作树",
@@ -445,7 +465,16 @@
       "unmerged": "还没合并",
       "unmergedBody": "它的改动还没合并。只删掉文件夹，分支保留；没提交的改动不会被丢掉。",
       "unread": "读取不到 worktree 清单",
-      "stays": "文件夹还留着。常见原因是里面有没提交的改动，或它又被用到了。"
+      "stays": "文件夹还留着。常见原因是里面有没提交的改动，或它又被用到了。",
+      "keptCount": "{count, plural, other {# 个留下：}}",
+      "why": {
+        "uncommitted": "有没提交的改动",
+        "unmerged": "有没合并进目标的提交",
+        "in_use": "又被用到了",
+        "kept": "关闭时选择保留",
+        "keeps_merged": "这个项目合并后保留工作树",
+        "other": "其他原因"
+      }
     }
   }
 }

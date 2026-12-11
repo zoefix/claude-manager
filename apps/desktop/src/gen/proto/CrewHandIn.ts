@@ -32,4 +32,9 @@ byHand?: boolean,
 /**
  * Tasks that depend on it no longer wait for it (「不用等」).
  */
-isReleased?: boolean, at: string, checkedAt?: string, };
+isReleased?: boolean, at: string, checkedAt?: string, 
+/**
+ * How many rejections of the task went back to its member by themselves; carried from one
+ * hand-in to the next.
+ */
+returned?: number, };

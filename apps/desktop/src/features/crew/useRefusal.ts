@@ -24,12 +24,14 @@ const REASONS = [
   'crew_unreadable',
   'handed_in',
   'no_hand_in',
+  'too_soon',
   'active',
   'unmerged',
   'ended',
   'not_a_command',
   'not_a_review',
   'needs_approval',
+  'changed',
 ] as const;
 
 export type RefusalReason = (typeof REASONS)[number];

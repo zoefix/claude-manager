@@ -45,10 +45,17 @@ impl KnownControls {
 
     /// A conversation of `instance` reported its controls. `is_unnamed`: it started without a
     /// model and no viewer picked one since, so the one it runs on is the CLI's own choice.
-    pub(crate) fn saw(&self, instance: InstanceId, controls: &ChatControls, is_unnamed: bool) {
+    /// `is_teams`: a team's, which never reads the CLI's menu: its models are no menu's.
+    pub(crate) fn saw(
+        &self,
+        instance: InstanceId,
+        controls: &ChatControls,
+        is_unnamed: bool,
+        is_teams: bool,
+    ) {
         let mut book = self.book();
         let seen = book.accounts.entry(instance).or_default();
-        if !controls.models.is_empty() {
+        if !is_teams && !controls.models.is_empty() {
             seen.models = controls.models.iter().take(MAX_MODELS).cloned().collect();
         }
         if is_unnamed
@@ -106,7 +113,7 @@ mod tests {
             models: vec![choice("default"), choice("sonnet")],
             ..ChatControls::default()
         };
-        known.saw(work, &listed, true);
+        known.saw(work, &listed, true, false);
         let seen = known.of(work);
         assert_eq!(seen.models.len(), 2);
         assert_eq!(seen.default_model.as_deref(), Some("claude-opus-5-5"));
@@ -116,12 +123,12 @@ mod tests {
             model: Some("claude-sonnet-4-5".to_owned()),
             ..ChatControls::default()
         };
-        known.saw(work, &named, false);
+        known.saw(work, &named, false, false);
         let picked = ChatControls {
             picked_model: Some("sonnet".to_owned()),
             ..named
         };
-        known.saw(work, &picked, true);
+        known.saw(work, &picked, true, false);
         let seen = known.of(work);
         assert_eq!(
             seen.default_model.as_deref(),
@@ -134,6 +141,38 @@ mod tests {
         assert_eq!(known.of(work).desktop_mode, Some(PermissionModeId::Auto));
         known.desktop_started(work, None);
         assert_eq!(known.of(work).desktop_mode, None);
+    }
+
+    /// X8DD9AT2: a team's conversation never reads the menu, so its list is the plugin's names.
+    #[test]
+    fn a_teams_conversation_leaves_the_menu_read_as_it_was() {
+        let known = KnownControls::default();
+        let work: InstanceId = "0194e3a0-0000-7000-8000-000000000001".parse().unwrap();
+        let read = ChatControls {
+            models: vec![ModelChoice {
+                id: "opus".to_owned(),
+                label: "Opus 5.5".to_owned(),
+                description: Some("For complex work".to_owned()),
+            }],
+            ..ChatControls::default()
+        };
+        known.saw(work, &read, true, false);
+        let teams = ChatControls {
+            model: Some("claude-sonnet-5-5".to_owned()),
+            models: vec![choice("opus"), choice("sonnet")],
+            ..ChatControls::default()
+        };
+        known.saw(work, &teams, true, true);
+        let seen = known.of(work);
+        assert_eq!(seen.models, read.models);
+        assert_eq!(
+            seen.default_model.as_deref(),
+            Some("claude-sonnet-5-5"),
+            "the model the CLI picked is still its own"
+        );
+        let other: InstanceId = "0194e3a0-0000-7000-8000-000000000002".parse().unwrap();
+        known.saw(other, &teams, false, true);
+        assert!(known.of(other).models.is_empty());
     }
 
     #[test]

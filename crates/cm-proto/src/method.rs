@@ -46,10 +46,13 @@ use crate::crew::{
 use crate::crew_asks::{
     AnswerCrewAsk, ApproveCrewCommand, CrewAskTarget, CrewDecisionPage, CrewDecisionsQuery,
 };
+use crate::crew_branches::{CrewBranches, CrewBranchesQuery};
 use crate::crew_dashboard::{CrewDashboard, CrewDashboardQuery};
 use crate::crew_diff::{CrewTaskDiff, CrewTaskDiffQuery};
 use crate::crew_flow::CrewFlow;
-use crate::crew_handin::{ChangeCrewHandIn, CrewWorktrees, RemoveCrewWorktree};
+use crate::crew_handin::{
+    ChangeCrewHandIn, CrewClearedWorktrees, CrewWorktrees, RemoveCrewWorktree,
+};
 use crate::crew_handover::CrewHandover;
 use crate::crew_jobs::{CrewJob, CrewJobTarget, CrewMachines};
 use crate::crew_lineup::{ApplyCrewLineup, CrewLineup, CrewLineupQuery, CrewLineupTarget};
@@ -57,6 +60,10 @@ use crate::crew_overview::{
     CrewBatch, CrewBatchOutcome, CrewDigest, CrewDigestQuery, CrewInbox, ForkCrewTask,
 };
 use crate::crew_report::SendBackCrewReview;
+use crate::crew_rules::{
+    ApproveCrewCommands, CrewCommandScript, CrewCommandScriptQuery, CrewRuleHit, CrewRuleHitsQuery,
+    DecideCrewRule,
+};
 use crate::crew_tasks::{
     AnswerCrewTask, CloseCrewTask, CrewMerge, CrewOldWorktrees, CrewSent, CrewTask, CrewTaskDetail,
     CrewTaskPage, CrewTaskTarget, CrewTasksQuery, MergeCrewTasks, MoveCrewTask, SendCrewTask,
@@ -524,6 +531,9 @@ methods! {
     "crew.openGoal" => CrewOpenGoal(OpenCrewGoal) -> CrewGoal;
     "crew.sendGoal" => CrewSendGoal(SendCrewGoal) -> CrewGoal;
     "crew.updateGoal" => CrewUpdateGoal(UpdateCrewGoal) -> CrewGoal;
+    /// The local branches of a project folder's repository, for where a goal starts; read from
+    /// git's own files, so no account starts for it.
+    "crew.branches" => CrewBranchesGet(CrewBranchesQuery) -> CrewBranches;
     /// Interrupts 駕駛員's turn and stops every task of the goal that works or waits.
     "crew.stopGoal" => CrewStopGoal(CrewGoalTarget) -> CrewGoal;
     /// The person lands it; never pushes, never touches uncommitted work.
@@ -565,6 +575,9 @@ methods! {
     /// Every crew worktree of a project, with its size.
     "crew.worktrees" => CrewWorktreesGet(CrewProjectTarget) -> CrewWorktrees;
     "crew.removeWorktree" => CrewRemoveWorktree(RemoveCrewWorktree) -> CrewWorktrees;
+    /// Removes the worktrees of the project's closed tasks whose work is all committed and
+    /// merged; every one kept on purpose, or in any doubt, stays and says why.
+    "crew.clearClosedWorktrees" => CrewClearClosedWorktrees(CrewProjectTarget) -> CrewClearedWorktrees;
     /// The project's watches and members' waits, pending ones and the latest ended; `crew.watch`
     /// keeps them current.
     "crew.watches" => CrewWatches(CrewProjectTarget) -> Vec<CrewWatch>;
@@ -584,6 +597,15 @@ methods! {
     "crew.decisions" => CrewDecisionsGet(CrewDecisionsQuery) -> CrewDecisionPage;
     /// The person decides on a member's request to run a command.
     "crew.approve" => CrewApproveCommand(ApproveCrewCommand) -> CrewTask;
+    /// The person decides several commands the same way at once; each answers for itself.
+    "crew.approveMany" => CrewApproveCommands(ApproveCrewCommands) -> Vec<CrewBatchOutcome>;
+    /// The script an open question's command runs, as it was read when asked, and how it
+    /// differs from the version approved last in its goal.
+    "crew.commandScript" => CrewCommandScriptGet(CrewCommandScriptQuery) -> CrewCommandScript;
+    /// Confirms or declines a rule 駕駛員 proposed for its goal, or revokes one.
+    "crew.decideRule" => CrewDecideRule(DecideCrewRule) -> CrewGoal;
+    /// The commands a goal's rules approved without asking, newest first.
+    "crew.ruleHits" => CrewRuleHitsGet(CrewRuleHitsQuery) -> Vec<CrewRuleHit>;
     /// A review's comments go to the author of the task under review, which is returned.
     "crew.sendBack" => CrewSendBack(SendBackCrewReview) -> CrewTask;
     /// Pending ones and those decided in the last 7 days, newest first.

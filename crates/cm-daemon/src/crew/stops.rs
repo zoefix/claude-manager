@@ -17,7 +17,8 @@ struct Gate {
     turn: Arc<RwLock<()>>,
 }
 
-/// One call of a lead's tool, from when it came.
+/// One call of a lead's tool, from when it came; a clone is the same call.
+#[derive(Clone)]
 pub(super) struct Call {
     gate: Arc<Gate>,
     count: u64,

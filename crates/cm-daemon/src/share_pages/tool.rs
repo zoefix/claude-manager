@@ -86,7 +86,7 @@ impl builtin_rpc::Tools for Session {
         definitions()
     }
 
-    async fn call(&self, name: String, arguments: Value) -> Value {
+    async fn call(&self, name: String, arguments: Value, _: builtin_rpc::Progress) -> Value {
         let pages = &self.pages;
         let (instance, cwd, launcher) = (self.instance, &self.cwd, self.launcher.as_ref());
         let outcome = match name.as_str() {

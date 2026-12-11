@@ -2,6 +2,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import { useRef } from 'react';
 import { useTranslation } from 'react-i18next';
+import { terminalNoticeToast } from '@/features/crew/attention/terminalNotice';
 import { switchedToast } from '@/features/crew/chat/takeOver/switchedToast';
 import { leadNoticeToast } from '@/features/crew/handover/leadNotice';
 import { quotaNoticeToast } from '@/features/crew/lineup/quota/quotaNotice';
@@ -81,6 +82,13 @@ export function useNoticeToasts(): void {
     });
     if (due) {
       showToast(due, { timeout: 10_000 });
+      return;
+    }
+    const held = terminalNoticeToast(notice, t, (search) => {
+      void navigate({ to: '/team', search });
+    });
+    if (held) {
+      showToast(held, { timeout: 15_000 });
       return;
     }
     const lead = leadNoticeToast(notice, t, Date.now(), locale);

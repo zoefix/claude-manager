@@ -2,7 +2,9 @@
 //! resuming its conversation, and following it until it ends.
 
 mod end;
+pub(in crate::crew) mod held;
 mod output;
+mod remind;
 pub(super) mod report;
 mod signs;
 mod turn;

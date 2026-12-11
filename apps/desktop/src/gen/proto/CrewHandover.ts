@@ -25,6 +25,10 @@ tasks: Array<CrewTask>,
  */
 watches: Array<CrewWatch>, 
 /**
+ * What its members wait for (`wait`), the soonest due first.
+ */
+waits?: Array<CrewWatch>, 
+/**
  * Background jobs of its lead and members that run now, newest first.
  */
 jobs: Array<CrewJob>, 

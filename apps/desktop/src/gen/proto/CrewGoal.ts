@@ -7,6 +7,7 @@ import type { CrewGoalState } from "./CrewGoalState";
 import type { CrewGoalWaiting } from "./CrewGoalWaiting";
 import type { CrewLanding } from "./CrewLanding";
 import type { CrewRecordSize } from "./CrewRecordSize";
+import type { CrewRule } from "./CrewRule";
 import type { CrewWaitingMessage } from "./CrewWaitingMessage";
 import type { TeamLeadChange } from "./TeamLeadChange";
 import type { TeamMemberName } from "./TeamMemberName";
@@ -47,11 +48,20 @@ menuSince?: string, leadChanges?: Array<TeamLeadChange>,
 /**
  * Its branch (`cm/goal/<id>`), once a task started.
  */
-branch?: string, landing?: CrewLanding, 
+branch?: string, 
+/**
+ * The local branch its branch starts from and lands in: the one chosen (`base`) until its
+ * branch is made, then the one it was made from.
+ */
+workBranch?: string, landing?: CrewLanding, 
 /**
  * What it asks the person, without blocking its lead.
  */
 asks?: Array<CrewAsk>, 
+/**
+ * Its rules that are proposed or active, oldest first.
+ */
+rules?: Array<CrewRule>, 
 /**
  * A question card has waited in its lead's chat since.
  */

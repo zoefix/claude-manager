@@ -18,7 +18,7 @@ fn committed_on(branch: &str) -> String {
     format!("it had changes that were not committed: they are committed on {branch}, which stays")
 }
 
-fn not_merged(branch: &str) -> String {
+pub(super) fn not_merged(branch: &str) -> String {
     format!("{branch} has commits that were not merged; it stays")
 }
 

@@ -12,6 +12,7 @@ import { showToast } from '@/ui/Toast';
 import { AlwaysAllow } from '../approval/AlwaysAllow';
 import { CommandSummary, LeadAdvice } from '../approval/ApprovalWords';
 import { CommandReveal } from '../approval/CommandReveal';
+import { ScriptPanel } from '../approval/ScriptPanel';
 import { isForPerson } from '../model/approval';
 import { TalkButton } from '../ui/TalkButton';
 import { useRefusal } from '../useRefusal';
@@ -22,14 +23,16 @@ import { FootCard } from './FootCard';
 const TOASTS = {
   approved: 'crewTask.approval.approved',
   always: 'crewTask.approval.approvedAlways',
+  alwaysScript: 'crewTask.approval.approvedAlwaysScript',
   denied: 'crewTask.approval.denied',
 } as const;
 
 /**
  * A member asks to run a command: what it says the command does and 駕駛員's advice first, the
  * whole of it a press away with what is not seen in it named, then run it or not. With no
- * summary the command itself comes first. One asked of 駕駛員 only says so, until the person
- * decides it instead or it is passed on to them.
+ * summary the command itself comes first. A command that runs a project's script shows the
+ * script as read when asked. One asked of 駕駛員 only says so, until the person decides it
+ * instead or it is passed on to them.
  */
 export function ApprovalCard({ task, question }: { task: CrewTask; question: CrewQuestion }) {
   const { t } = useTranslation();
@@ -52,11 +55,13 @@ export function ApprovalCard({ task, question }: { task: CrewTask; question: Cre
   const isYours = isForPerson(question);
   const isMine = isYours || hasSteppedIn;
 
+  const { script } = question;
   const decide = (approve: boolean) => {
     if (deciding.isPending) return;
     setDecision(approve);
     const said = note.trim();
     const stands = approve && always;
+    const standing = script ? 'alwaysScript' : 'always';
     // Not by a per-call callback: the card goes once the task moves on, perhaps first.
     void deciding
       .mutateAsync({
@@ -70,7 +75,7 @@ export function ApprovalCard({ task, question }: { task: CrewTask; question: Cre
         () =>
           showToast({
             title: tightenPunctuation(
-              t(TOASTS[approve ? (stands ? 'always' : 'approved') : 'denied'], { name }),
+              t(TOASTS[approve ? (stands ? standing : 'approved') : 'denied'], { name }),
             ),
             tone: approve ? 'success' : 'neutral',
           }),
@@ -126,6 +131,7 @@ export function ApprovalCard({ task, question }: { task: CrewTask; question: Cre
           {t('crewTask.approval.hidden')}
         </p>
       )}
+      {script && <ScriptPanel task={task.id} question={question.id} script={script} />}
       <p className={styles.where}>
         {tightenPunctuation(
           t('account' in task.worker ? 'crewTask.approval.runsBy' : 'crewTask.approval.runsHere', {
@@ -135,7 +141,12 @@ export function ApprovalCard({ task, question }: { task: CrewTask; question: Cre
       </p>
       {isMine ? (
         <>
-          <AlwaysAllow isSelected={always} isDisabled={deciding.isPending} onChange={setAlways} />
+          <AlwaysAllow
+            isSelected={always}
+            isDisabled={deciding.isPending}
+            isScript={script !== undefined}
+            onChange={setAlways}
+          />
           <div className={styles.decide}>
             <input
               id={noteId}

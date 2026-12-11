@@ -173,6 +173,47 @@ describe('a command with the member’s summary', () => {
   });
 });
 
+describe('a command that runs a script', () => {
+  it('shows what changed since the goal approved it, and its whole text on request', async () => {
+    const { user, call } = open('th0014');
+    const card = await region(await findTask('登入頁檢查腳本'), '要執行這個指令嗎？');
+    const script = within(card).getByRole('region', { name: '腳本' });
+    expect(script).toHaveTextContent('scripts/check-sign-in.sh');
+    expect(script).toHaveTextContent('核准後改過');
+    expect(script).toHaveTextContent('這個目標核准過它，但之後內容改了，請看看改了什麼。');
+    const changes = await within(script).findByRole('region', { name: /核准的版本相比$/ });
+    expect(changes).toHaveTextContent('curl -fsS "$PREVIEW_URL/healthz" > /dev/null');
+    expect(script).toHaveTextContent('+7−1');
+    expect(call).toHaveBeenCalledWith('crew.commandScript', { task: 'th0014', question: 'q3' });
+
+    expect(within(script).queryByRole('region', { name: '腳本內容' })).toBeNull();
+    await user.click(within(script).getByRole('button', { name: '顯示完整腳本（14 行）' }));
+    const text = within(script).getByRole('region', { name: '腳本內容' });
+    expect(text).toHaveTextContent('#!/usr/bin/env bash');
+    expect(text).toHaveTextContent('14echo "sign-in checks passed"');
+  });
+
+  it('approves the script for the goal while its text stays the same', async () => {
+    const { user, call } = open('th0014');
+    const card = await region(await findTask('登入頁檢查腳本'), '要執行這個指令嗎？');
+    await user.click(
+      within(card).getByRole('checkbox', {
+        name: /^在這個目標裡，只要腳本內容不變，之後都直接核准/,
+      }),
+    );
+    await user.click(within(card).getByRole('button', { name: '核准執行' }));
+    expect(call).toHaveBeenCalledWith('crew.approve', {
+      task: 'th0014',
+      question: 'q3',
+      approve: true,
+      always: true,
+    });
+    expect(
+      await screen.findByText('已核准，前端會執行；這個目標裡腳本內容不變就不再問'),
+    ).toBeInTheDocument();
+  });
+});
+
 describe('a prompt of the program’s own', () => {
   it('is answered where it shows, not through the box', async () => {
     open('th0009', {

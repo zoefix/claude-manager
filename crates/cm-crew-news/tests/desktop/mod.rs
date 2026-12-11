@@ -1,6 +1,6 @@
 //! What the desktop's `newsLines.ts` makes of the same news, as `newsLines.json` writes it.
 
-use cm_crew_news::{Label, Part, Rest, Said, Standing, StopReason, Window};
+use cm_crew_news::{Kept, Label, Part, Rest, RuleDecision, Said, Standing, StopReason, Window};
 use serde_json::{Map, Value, json};
 
 fn object(kind: &str, fields: Vec<(&str, Option<Value>)>) -> Value {
@@ -62,6 +62,15 @@ pub fn reason(reason: StopReason) -> &'static str {
     }
 }
 
+pub fn kept(why: Kept) -> &'static str {
+    match why {
+        Kept::Rounds => "rounds",
+        Kept::Gone => "gone",
+        Kept::Unavailable => "unavailable",
+        Kept::Failed => "failed",
+    }
+}
+
 /// What `newsLines.ts` makes of the same news (`NewsSaid`).
 pub fn said_json(said: &Said) -> Value {
     let titled = |kind, title: &str| object(kind, vec![("title", some(title))]);
@@ -74,6 +83,7 @@ pub fn said_json(said: &Said) -> Value {
     match said {
         Said::Question { member, title } => of_member("question", member, title),
         Said::Approval { member, title } => of_member("approval", member, title),
+        Said::ApprovalSame { member, title } => of_member("approvalSame", member, title),
         Said::Done {
             how,
             member,
@@ -116,6 +126,7 @@ pub fn said_json(said: &Said) -> Value {
         }
         Said::RestingUnknown { rest: of } => object("restingUnknown", rest(of)),
         Said::Unavailable { rest: of } => object("unavailable", rest(of)),
+        Said::MemberBack { rest: of } => object("memberBack", rest(of)),
         Said::LineupApplied { cards } => {
             object("lineupApplied", vec![("cards", some(cards.join(", ")))])
         }
@@ -129,6 +140,8 @@ pub fn said_json(said: &Said) -> Value {
         Said::WatchMet => object("watchMet", Vec::new()),
         Said::WatchCancelled => object("watchCancelled", Vec::new()),
         Said::WatchMissed => object("watchMissed", Vec::new()),
+        Said::WatchAgain { count } => object("watchAgain", vec![("count", some(*count))]),
+        Said::WatchEnded { count } => object("watchEnded", vec![("count", some(*count))]),
         Said::HandInMerged { title, commit } => object(
             "handInMerged",
             vec![
@@ -137,6 +150,34 @@ pub fn said_json(said: &Said) -> Value {
             ],
         ),
         Said::HandInRejected { title } => titled("handInRejected", title),
+        Said::HandInReturned {
+            title,
+            member,
+            round,
+            of,
+        } => object(
+            "handInReturned",
+            vec![
+                ("title", some(title.as_str())),
+                ("member", some(member.as_str())),
+                ("round", some(*round)),
+                ("of", some(*of)),
+            ],
+        ),
+        Said::HandInKept {
+            title,
+            member,
+            why,
+            times,
+        } => object(
+            "handInKept",
+            vec![
+                ("title", some(title.as_str())),
+                ("member", some(member.as_str())),
+                ("why", some(kept(*why))),
+                ("times", times.map(Value::from)),
+            ],
+        ),
         Said::HandInWithdrawn { title } => titled("handInWithdrawn", title),
         Said::HandInWaits { title } => titled("handInWaits", title),
         Said::Review { title } => titled("review", title),
@@ -197,6 +238,32 @@ pub fn said_json(said: &Said) -> Value {
         Said::UserAnswered => object("userAnswered", Vec::new()),
         Said::UserDismissed => object("userDismissed", Vec::new()),
         Said::DisksLow => object("disksLow", Vec::new()),
+        Said::Merges {
+            merged,
+            count,
+            is_rest,
+        } => object(
+            "merges",
+            vec![
+                ("merged", some(*merged)),
+                ("count", some(*count)),
+                ("isRest", some(*is_rest)),
+            ],
+        ),
+        Said::RuleDecided { rule, decision } => object(
+            "ruleDecided",
+            vec![
+                ("rule", some(rule.as_str())),
+                (
+                    "decision",
+                    some(match decision {
+                        RuleDecision::Confirmed => "confirmed",
+                        RuleDecision::Declined => "declined",
+                        RuleDecision::Revoked => "revoked",
+                    }),
+                ),
+            ],
+        ),
     }
 }
 
@@ -215,12 +282,20 @@ fn label(label: Label) -> &'static str {
         Label::Watched => "watched",
         Label::Seen => "seen",
         Label::Note => "note",
+        Label::SentTo => "sentTo",
+        Label::NotSent => "notSent",
         Label::Step => "step",
         Label::Files => "files",
         Label::Reason => "reason",
         Label::Answer => "answer",
         Label::Summary => "summary",
         Label::Disks => "disks",
+        Label::ScriptNew => "scriptNew",
+        Label::ScriptSame => "scriptSame",
+        Label::ScriptChanged => "scriptChanged",
+        Label::ScriptLines => "scriptLines",
+        Label::Changes => "changes",
+        Label::Rule => "rule",
     }
 }
 

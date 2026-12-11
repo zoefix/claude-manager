@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use cm_chat_proto::PermissionModeId;
 use cm_chat_screen::{
-    confirm_dialog, fast_mode, image_marker, mode_footer, model_dialog, ultracode,
+    confirm_dialog, fast_mode, image_marker, menu_prompt, mode_footer, model_dialog, ultracode,
 };
 use proptest::prelude::*;
 
@@ -232,6 +232,11 @@ fn agrees_with_the_app(observation: &Observation, rows: &[String]) -> bool {
                 ) => *sentence == app,
                 _ => false,
             }
+        }
+        // The app reads no menu: what the same parser reads off xterm.
+        Observation::Menu(prompt) => {
+            let app = menu_prompt::menu_at_bottom(&tail(menu_prompt::TAIL_ROWS));
+            prompt.as_ref().map(|prompt| &prompt.title) == app.as_ref().map(|menu| &menu.title)
         }
     }
 }

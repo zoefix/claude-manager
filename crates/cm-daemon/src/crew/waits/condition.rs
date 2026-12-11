@@ -8,6 +8,8 @@ use cm_store::CrewWatchRecord;
 use jiff::{SignedDuration, Timestamp};
 use serde::{Deserialize, Serialize};
 
+use super::repeat::Repeat;
+use super::send::ThenSend;
 use crate::crew::board::record::{from_json, from_word};
 use crate::crew::directory::validate::invalid;
 
@@ -42,7 +44,8 @@ pub(super) enum Wanted {
     Job(String),
 }
 
-/// How a condition is kept: with what its subject was then, and who waits.
+/// How a condition is kept: with what its subject was then (for one that repeats, when it last
+/// held), and who waits.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(super) struct Kept {
@@ -57,6 +60,12 @@ pub(super) struct Kept {
     pub(super) member: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) session: Option<String>,
+    /// A lead's watch that goes on after it holds.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) repeat: Option<Repeat>,
+    /// Words sent to a task of the goal, as the lead's own, each time it holds.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) then_send: Option<ThenSend>,
 }
 
 /// What the subject was when asked; a file with no mark was not there.

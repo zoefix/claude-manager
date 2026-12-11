@@ -307,6 +307,7 @@ fn leaves_a_dialog_fast_mode_opens_to_the_person() {
         Some(ChatNeed::Terminal {
             reason: AttentionReason::Dialog,
             is_expired: false,
+            prompt: None,
         })
     );
 }

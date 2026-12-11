@@ -1,9 +1,7 @@
 //! What the conversation says: its events, its turns' ends, and its program ending by itself.
 
-use cm_proto::chat::{
-    ChatControls, ChatEndReason, ChatEventBody, ChatNeed, ChatRef, ItemBody, notice,
-};
-use cm_proto::{ChatHostEndedBy, CrewProblem, CrewQuestionKind, CrewQuestionTo};
+use cm_proto::chat::{ChatControls, ChatEndReason, ChatEventBody, ChatRef, ItemBody, notice};
+use cm_proto::{ChatHostEndedBy, CrewProblem, CrewQuestionTo};
 use jiff::Timestamp;
 use tokio::time::Instant;
 
@@ -17,9 +15,6 @@ use crate::chat::runners::{RunnerEvent, RunnerStatus};
 use crate::crew::lead::code_mode::is_refusal;
 use crate::engines::standing::problem_of;
 use crate::team::watchdog::Quiet;
-
-/// In place of a card, for what Claude Code asks in its terminal.
-const IN_TERMINAL: &str = "terminal";
 
 impl Run<'_> {
     pub(super) async fn runner_event(&mut self, event: &RunnerEvent) -> Option<End> {
@@ -138,7 +133,12 @@ impl Run<'_> {
             Happened::Waits { card, kind, text } => {
                 if self.waits_for.as_ref() != Some(&card) {
                     self.waits_for = Some(card);
-                    self.say(Output::Needs { kind, text }).await;
+                    self.say(Output::Needs {
+                        kind,
+                        text,
+                        options: Vec::new(),
+                    })
+                    .await;
                 }
                 None
             }
@@ -274,31 +274,6 @@ impl Run<'_> {
             }
         }
         None
-    }
-
-    /// Claude Code waits in its terminal for what the conversation cannot show: only the person
-    /// can answer it there.
-    async fn terminal_need(&mut self, need: Option<&ChatNeed>) {
-        let is_in_terminal = matches!(need, Some(ChatNeed::Terminal { .. }));
-        let was = self.waits_for.as_deref() == Some(IN_TERMINAL);
-        if is_in_terminal && self.waits_for.is_none() {
-            self.waits_for = Some(IN_TERMINAL.to_owned());
-            self.say(Output::Needs {
-                kind: CrewQuestionKind::Terminal,
-                text: "Claude Code waits for an answer in its terminal. Open the conversation's \
-                       terminal to give it."
-                    .into(),
-            })
-            .await;
-        } else if was && !is_in_terminal {
-            self.waits_for = None;
-            self.quiet = Quiet::new();
-            if self.is_turn_on
-                && let Some((kind, text)) = self.turns.steps.turn_began()
-            {
-                self.say(Output::Activity { kind, text }).await;
-            }
-        }
     }
 
     /// Claude Code would not resume the conversation, or asks first, for Code Mode.

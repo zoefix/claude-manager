@@ -261,6 +261,8 @@ impl Crew {
                     is_cancelled: true,
                     detail: Some(format!("{CANCELLED_BY_PERSON}; its time had not run out")),
                     note: watch.note.clone(),
+                    times: None,
+                    sent: None,
                 };
                 self.tell(&watch.goal, news, true).await;
             }

@@ -9,16 +9,18 @@ pub enum ScreenFact {
     ImageMarkers,
     Fast,
     Ultracode,
+    Menu,
 }
 
 impl ScreenFact {
-    pub const ALL: [ScreenFact; 6] = [
+    pub const ALL: [ScreenFact; 7] = [
         ScreenFact::Mode,
         ScreenFact::Dialog,
         ScreenFact::ModelDialog,
         ScreenFact::ImageMarkers,
         ScreenFact::Fast,
         ScreenFact::Ultracode,
+        ScreenFact::Menu,
     ];
 
     fn bit(self) -> u8 {

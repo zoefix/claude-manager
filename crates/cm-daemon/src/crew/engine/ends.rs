@@ -10,8 +10,8 @@ use jiff::Timestamp;
 use serde_json::Value;
 
 use self::words::{
-    CONTEXT_FULL, CONVERSATION_GONE, DISK_FULL, LIMIT, NETWORK, OPEN_ELSEWHERE, PASSING, REFUSED,
-    SIGNED_OUT,
+    CONTEXT_FULL, CONVERSATION_GONE, DISK_FULL, LIMIT, NETWORK, OPEN_ELSEWHERE, OPEN_FILES,
+    PASSING, REFUSED, SIGNED_OUT,
 };
 use super::End;
 use crate::team::stream;
@@ -31,6 +31,12 @@ pub(in crate::crew) const ORG_SETTINGS_DETAIL: &str = "Claude Code could not loa
     managed settings its organization requires, so it does not start. Most often it cannot reach \
     Anthropic through the network or proxy, or must sign in again; if the settings themselves \
     are wrong, the organization's admin fixes them.";
+/// What 駕駛員 and the person read first of a task stopped by `CrewStopCause::OpenFiles`, before
+/// what the program said (2147D2GJ).
+pub(in crate::crew) const OPEN_FILES_DETAIL: &str = "This account's Linux has as many files open \
+    in shared folders at once as Claude Manager lets it. Clean up the worktrees of closed tasks \
+    (Work folders, in the project's settings) or run fewer tasks at once, then send the task a \
+    message to go on.";
 const OPEN_ELSEWHERE_DETAIL: &str = "the conversation is open in another Codex window or app (it \
                                      already has an active writer)";
 
@@ -303,6 +309,8 @@ pub(in crate::crew) fn cause_of(reason: CrewStopReason, detail: &str) -> Option<
                 Some(CrewStopCause::OpenElsewhere)
             } else if says_org_settings(&lowered) {
                 Some(CrewStopCause::OrgSettings)
+            } else if has(OPEN_FILES) {
+                Some(CrewStopCause::OpenFiles)
             } else if has(DISK_FULL) {
                 Some(CrewStopCause::DiskFull)
             } else if has(CONTEXT_FULL) {

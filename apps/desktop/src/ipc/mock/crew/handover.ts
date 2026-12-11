@@ -1,6 +1,6 @@
 // A goal's handover page as the mock's 協作 puts it together (docs/crew.md〈駕駛員對話〉): its open
-// tasks, its lead's watches, the jobs that run and what waits for the person come from the state;
-// what its leads wrote and planned, and the asks settled, are kept here.
+// tasks, its lead's watches and its members' waits, the jobs that run and what waits for the
+// person come from the state; what its leads wrote and planned, and the asks settled, live here.
 import type {
   CrewAsk,
   CrewHandover,
@@ -84,13 +84,16 @@ export function handoverOf(crew: CrewState, id: string): CrewHandover {
       ? [{ task: task.id, title: task.title, memberName: task.memberName, at: task.closed.at }]
       : [],
   );
+  const pending = crew.watches
+    .filter((watch) => watch.goal === id && watch.state === 'pending')
+    .sort((first, second) => first.deadline.localeCompare(second.deadline));
+  const waits = pending.filter((watch) => watch.task);
   return structuredClone({
     goal: id,
     at: crew.runtime.timestamp(),
     tasks: mine.filter((task) => task.state !== 'closed').sort(newestFirst((task) => task.since)),
-    watches: crew.watches
-      .filter((watch) => watch.goal === id && !watch.task && watch.state === 'pending')
-      .sort((first, second) => first.deadline.localeCompare(second.deadline)),
+    watches: pending.filter((watch) => !watch.task),
+    ...(waits.length > 0 ? { waits } : {}),
     jobs: crew.jobs
       .filter((job) => job.goal === id && job.state === 'running')
       .sort(newestFirst((job) => job.startedAt)),

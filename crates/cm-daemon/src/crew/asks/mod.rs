@@ -5,14 +5,17 @@
 #[cfg(test)]
 mod approvals_tests;
 mod approve;
+mod approve_many;
 mod decisions;
 mod due;
+pub(super) mod kept_back;
 pub(super) mod lead_first;
 pub(super) mod notice;
 #[cfg(test)]
 mod tests;
 mod turn;
 
+pub(in crate::crew) use approve::Kept;
 pub(crate) use decisions::cursor_after;
 
 use std::collections::HashSet;

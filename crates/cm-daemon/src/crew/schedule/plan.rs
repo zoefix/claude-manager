@@ -12,7 +12,7 @@ use jiff::Timestamp;
 use super::super::State;
 use super::super::board::Task;
 use super::super::handin;
-use super::super::workers::SignIn;
+use super::super::workers::{Kind, SignIn, Worker};
 use crate::team::scheduler::health::{Connections, room_hold};
 use crate::team::scheduler::host::{AGENT_MEMORY, HostRoom};
 use crate::team::scheduler::plan::WorkerKey;
@@ -290,8 +290,17 @@ fn wait_of(
         });
     }
     if let Some(until) = rest {
+        // What it waits for is no limit's reset: the pilot is told what keeps its worker.
+        let problem = match state.workers.get(&state.sign_in(task).base()) {
+            Some(Worker {
+                kind: Kind::Unavailable { problem, .. },
+                ..
+            }) => Some(*problem),
+            _ => None,
+        };
         return Some(CrewWait {
             until: *until,
+            problem,
             ..CrewWait::of(CrewWaitReason::Resting)
         });
     }

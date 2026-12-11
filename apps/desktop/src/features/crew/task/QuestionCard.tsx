@@ -4,13 +4,15 @@ import { useTranslation } from 'react-i18next';
 import type { CrewQuestion } from '@/ipc/types';
 import { useFormat, useNow } from '@/lib/useFormat';
 import { TalkButton } from '../ui/TalkButton';
+import { HeldMenuCard } from './HeldMenuCard';
 import styles from './QuestionCard.module.css';
 import { programPrompt } from './taskModel';
+import type { HeldMenu } from './useHeldMenu';
 
 /**
  * The question a task stopped on, over the box its answer is written in: each suggested answer is
  * one press. One for 駕駛員 only says it waits, until the person steps in. A prompt of the
- * program's own says where to answer it.
+ * program's own says where to answer it; a menu of its own shows what it shows, and closes.
  */
 export function QuestionCard({
   question,
@@ -19,6 +21,7 @@ export function QuestionCard({
   onAnswer,
   onStepIn,
   onShowTerminal,
+  menu,
 }: {
   question: CrewQuestion;
   /** The person answers it: it is theirs, or they stepped in for 駕駛員. */
@@ -28,6 +31,8 @@ export function QuestionCard({
   onStepIn: () => void;
   /** For one asked in the task's own terminal, while that runs. */
   onShowTerminal?: (() => void) | undefined;
+  /** A menu of Claude Code's own holds that terminal. */
+  menu?: HeldMenu | undefined;
 }) {
   const { t } = useTranslation();
   const format = useFormat();
@@ -35,7 +40,12 @@ export function QuestionCard({
   const headId = useId();
   const options = question.options ?? [];
   const prompt = programPrompt(question);
-  const title = prompt ? t(`crewTask.question.${prompt}`) : t(`crew.question.${question.to}`);
+  const heldMenu = prompt === 'terminal' ? menu : undefined;
+  const title = heldMenu
+    ? t('crewTask.question.menu')
+    : prompt
+      ? t(`crewTask.question.${prompt}`)
+      : t(`crew.question.${question.to}`);
   return (
     <section className={styles.card} data-to={question.to} aria-labelledby={headId}>
       <header className={styles.head}>
@@ -45,7 +55,9 @@ export function QuestionCard({
         </h3>
         <span className={styles.when}>{format.relative(question.at, now)}</span>
       </header>
-      {prompt ? (
+      {heldMenu ? (
+        <HeldMenuCard menu={heldMenu} onShowTerminal={onShowTerminal} />
+      ) : prompt ? (
         <>
           <p className={styles.text}>
             {t(
@@ -59,7 +71,7 @@ export function QuestionCard({
       ) : (
         <p className={styles.text}>{question.text}</p>
       )}
-      {prompt === 'terminal' && onShowTerminal && (
+      {prompt === 'terminal' && !heldMenu && onShowTerminal && (
         <TalkButton
           size="small"
           className={styles.step}

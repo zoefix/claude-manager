@@ -30,6 +30,8 @@ impl View {
             at,
             tasks,
             watches,
+            // A phone shows a member's wait on its task's row.
+            waits: _,
             jobs,
             asks,
             answered,

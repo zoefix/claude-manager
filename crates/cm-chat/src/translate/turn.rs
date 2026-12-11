@@ -138,6 +138,7 @@ pub fn attention_need(event: &BridgeEvent) -> Option<ChatNeed> {
             wire::AttentionReason::Elicitation => AttentionReason::Elicitation,
         },
         is_expired: false,
+        prompt: None,
     })
 }
 

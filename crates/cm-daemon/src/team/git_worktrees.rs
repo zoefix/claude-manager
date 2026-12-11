@@ -3,6 +3,7 @@
 use std::path::Path;
 use std::time::Duration;
 
+use super::registered::{registered, registered_at};
 use super::{Git, Unran, failed};
 
 /// Git processes that create a new worktree's files at once (`checkout.workers`). Through the
@@ -22,7 +23,7 @@ pub(crate) struct Listed {
     /// Why it is locked, when it is. Git locks a worktree while `worktree add` makes it
     /// (`initializing`); Claude Manager never locks a task's worktree itself.
     pub(crate) lock: Option<String>,
-    /// Where its HEAD is.
+    /// Where its HEAD is: always known when it is on no branch, maybe not when it is on one.
     pub(crate) head: Option<String>,
     /// Git finds nothing there any more.
     pub(crate) is_prunable: bool,
@@ -83,14 +84,43 @@ impl Git<'_> {
         Ok(())
     }
 
-    /// The worktree git has at `worktree` (a Linux path), if it has one there.
+    /// The worktree git has at `worktree` (on this computer), if it has one there: as git's
+    /// files say, or as git lists it when they do not say for sure.
     pub(crate) async fn find_worktree(
         &self,
         repository: &Path,
-        worktree: &str,
+        worktree: &Path,
     ) -> Result<Option<Listed>, String> {
+        let (repo, tree) = (repository.to_owned(), worktree.to_owned());
+        let read = tokio::task::spawn_blocking(move || registered_at(&repo, &tree)).await;
+        if let Ok(Some(found)) = read {
+            return Ok(found);
+        }
+        let place = cm_instance::guest_path(worktree)
+            .ok_or_else(|| "the worktree's path cannot be reached from the sandbox".to_owned())?;
         let listing = self.worktree_listing(repository).await?;
-        Ok(listed_at(&listing, worktree))
+        Ok(listed_at(&listing, &place))
+    }
+
+    /// Where the worktrees git has for `repository` besides its own are, as Linux sees them.
+    pub(crate) async fn worktree_paths(&self, repository: &Path) -> Result<Vec<String>, String> {
+        let repo = repository.to_owned();
+        let read = tokio::task::spawn_blocking(move || registered(&repo)).await;
+        if let Ok(Some(found)) = read {
+            return Ok(found
+                .into_iter()
+                .map(|found| found.path.trim_end_matches('/').to_owned())
+                .collect());
+        }
+        let own = cm_instance::guest_path(repository).unwrap_or_default();
+        let listing = self.worktree_listing(repository).await?;
+        Ok(listing
+            .lines()
+            .filter_map(|line| line.strip_prefix("worktree "))
+            .map(|path| path.trim_end_matches('/'))
+            .filter(|path| *path != own.trim_end_matches('/'))
+            .map(str::to_owned)
+            .collect())
     }
 
     /// Every worktree git has for `repository`, whole.
@@ -117,7 +147,7 @@ impl Git<'_> {
 }
 
 /// In `git worktree list --porcelain`, the worktree at `worktree`.
-fn listed_at(listing: &str, worktree: &str) -> Option<Listed> {
+pub(super) fn listed_at(listing: &str, worktree: &str) -> Option<Listed> {
     listing.split("\n\n").find_map(|block| {
         let mut lines = block.lines();
         let path = lines.next()?.strip_prefix("worktree ")?;

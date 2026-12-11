@@ -3,7 +3,8 @@
 
 use cm_proto::{
     ApiError, ChangeCrewHandIn, CrewBatch, CrewBatchAction, CrewBatchOutcome, CrewHandInStep,
-    CrewSpeaker, CrewTaskState, ForkCrewTask, MAX_CREW_BATCH, SendBackCrewReview, TeamActor,
+    CrewSpeaker, CrewTaskState, ForkCrewTask, MAX_CREW_BATCH, MAX_CREW_HAND_IN_RETURNS,
+    SendBackCrewReview, TeamActor,
 };
 use serde_json::{Value, json};
 
@@ -145,6 +146,7 @@ impl Lead<'_> {
             HandInStep::Rejected => CrewHandInStep::MarkRejected,
             HandInStep::Withdraw => CrewHandInStep::Withdraw,
             HandInStep::Release => CrewHandInStep::DontWait,
+            HandInStep::Check => CrewHandInStep::Check,
         };
         let task = self
             .crew
@@ -158,7 +160,23 @@ impl Lead<'_> {
                 TeamActor::Lead,
             )
             .await?;
-        Ok(json!({"task": answers::row(&task), "next": answers::WAIT}))
+        let went_back = matches!(task.state, CrewTaskState::Waiting | CrewTaskState::Working);
+        let next = match &task.hand_in {
+            Some(hand_in) if step == CrewHandInStep::MarkRejected && !went_back => {
+                let why = if hand_in.returned >= MAX_CREW_HAND_IN_RETURNS {
+                    "it went back to its member as often as it may"
+                } else {
+                    "its member cannot take it now"
+                };
+                format!("It did not go back: {why}. Send it what to fix, move it, or close it.")
+            }
+            Some(_) if step == CrewHandInStep::MarkRejected => {
+                "It went back to its member with your reason: merge it again once it reports."
+                    .to_owned()
+            }
+            _ => answers::WAIT.to_owned(),
+        };
+        Ok(json!({"task": answers::row(&task), "next": next}))
     }
 
     pub(super) async fn fork(&self, fork: Fork) -> Result<Value, ApiError> {

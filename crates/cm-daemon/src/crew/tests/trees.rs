@@ -6,7 +6,7 @@ use futures::future::BoxFuture;
 
 use super::play::Places;
 use crate::crew::git::{
-    Cleaned, Compare, Confirmed, Diffed, GoalGit, Ready, Removal, Still, TaskGit, Trees,
+    Cleaned, Compare, Confirmed, Diffed, GoalGit, Ready, Removal, Stays, Still, TaskGit, Trees,
 };
 
 /// What it says, and what it was asked.
@@ -22,6 +22,8 @@ pub(in crate::crew) struct Script {
     pub(in crate::crew) spares: Mutex<Vec<(String, u32)>>,
     /// What a fork is to start from; a commit of `e`s of a task with a branch when unset.
     pub(in crate::crew) work: Mutex<Option<Result<Option<String>, String>>>,
+    /// The task of every `clear`.
+    pub(in crate::crew) cleared: Mutex<Vec<String>>,
 }
 
 impl Trees for Places {
@@ -86,6 +88,24 @@ impl Trees for Places {
                 }
             })
         })
+    }
+
+    fn clear(
+        &self,
+        _goal: GoalGit,
+        task: TaskGit,
+        _is_merged: bool,
+        still: Still,
+    ) -> BoxFuture<'_, Result<Option<Stays>, String>> {
+        self.trees.cleared.lock().unwrap().push(task.id);
+        let is_still = still();
+        Box::pin(async move {
+            Ok((!is_still).then(|| Stays::because(cm_proto::CrewWorktreeStays::InUse)))
+        })
+    }
+
+    fn forget_vanished(&self, _goal: GoalGit) -> BoxFuture<'_, Result<usize, String>> {
+        Box::pin(async { Ok(0) })
     }
 
     fn spares(&self, goal: GoalGit, want: u32) -> BoxFuture<'_, Result<u32, String>> {

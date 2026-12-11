@@ -11,6 +11,7 @@ mod list;
 mod sweep;
 mod tier;
 mod update;
+mod vanished;
 mod variants;
 
 use std::sync::Arc;
@@ -25,7 +26,7 @@ pub(super) use self::claim::Claim;
 pub(super) use self::close::Ended;
 pub(super) use self::hand_out::NewTask;
 pub(super) use self::list::Query;
-pub(super) use self::sweep::Sweeps;
+pub(super) use self::sweep::{Sweeps, is_kept, is_merged};
 pub(super) use self::update::Change;
 use super::Crew;
 use super::board::state::{Event, Refused};

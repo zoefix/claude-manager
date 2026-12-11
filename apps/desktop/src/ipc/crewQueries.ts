@@ -167,6 +167,18 @@ export function useCrewHandbook(project: string, isWanted = true) {
   });
 }
 
+/** The local branches a goal of `folder` (the project's first when null) may start from. */
+export function useCrewBranches(project: string, folder: string | null, isWanted = true) {
+  const client = useDaemon();
+  return useQuery({
+    queryKey: queryKeys.crewBranches(project, folder),
+    queryFn: () => client.call('crew.branches', { project, ...(folder ? { folder } : {}) }),
+    enabled: isWanted && project !== '',
+    // Branches come and go outside Claude Manager.
+    staleTime: 0,
+  });
+}
+
 /** Lineups 駕駛員 proposed: pending ones and those decided in the last 7 days, newest first. */
 export function useCrewLineups(project: string) {
   const client = useDaemon();

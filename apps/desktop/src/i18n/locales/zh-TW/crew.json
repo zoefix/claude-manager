@@ -339,12 +339,19 @@
       "files": "{file} 等 {count} 個檔案",
       "dirty": "{files} 有你還沒提交的修改，先提交或收起",
       "dirtyBare": "{into} 有你還沒提交的修改，先提交或收起",
-      "branch_changed": "資料夾現在不在 {into}，切回去再合",
+      "branch_changed": "資料夾不在 {into}，切到 {into} 再合",
       "conflict": "和 {into} 衝突：{files}，跟駕駛員說怎麼處理",
       "conflictBare": "和 {into} 衝突，跟駕駛員說怎麼處理",
       "ask_first": "{count, plural, other {# 個提交做好了，要合進 {into} 嗎？}}",
       "git": "git 出錯，合不進 {into}",
       "retry": "再合一次"
+    },
+    "base": {
+      "label": "目標從哪裡開始",
+      "startsFrom": "起點",
+      "folders": "資料夾目前的分支",
+      "madeFrom": "從 {branch} 開出，也合回 {branch}",
+      "change": "從 {branch} 開始，按一下更改"
     },
     "rail": {
       "title": "任務",
@@ -656,7 +663,9 @@
         "watch": "設定要等的事",
         "ask_user": "問你",
         "machines": "查看機器",
-        "update": "調整要等什麼"
+        "update": "調整要等什麼",
+        "rule": "提議免問規則",
+        "rules": "列出免問規則"
       },
       "repeated": "{text}（{count} 次）",
       "updating": "正在調整要等什麼",
@@ -670,7 +679,13 @@
         "first": "排到最前面",
         "inOrder": "照順序排",
         "join": "，"
-      }
+      },
+      "proposingRule": "正在提議免問規則",
+      "proposedRule": "提議了免問規則：{kind} {value}",
+      "proposedRuleBare": "提議了免問規則",
+      "listingRules": "正在列出免問規則",
+      "listedRules": "列出了免問規則",
+      "ruleWaits": "要等你確認才會生效。"
     },
     "past": {
       "delegate": "把「{title}」交給 {helper}",
@@ -728,12 +743,14 @@
       "crew_unreadable": "讀不到協作的資料，什麼都沒有改動",
       "handed_in": "任務正在交件，要先撤回才能這樣做",
       "no_hand_in": "這個任務現在沒有在交件",
+      "too_soon": "剛剛才查過，請過幾秒再試",
       "active": "還在使用中，現在不能移除",
       "unmerged": "裡面還有沒合併的成果，要先確認才能移除",
       "ended": "這個等待已經結束了",
       "not_a_command": "它沒有要執行指令，不用核准",
       "not_a_review": "這不是審查任務，沒有意見可以退回",
-      "needs_approval": "要不要執行指令，只能在這台電腦上用按鈕決定"
+      "needs_approval": "要不要執行指令，只能在這台電腦上用按鈕決定",
+      "changed": "這條規則剛剛有變動，請再看一次"
     },
     "stage": {
       "waiting": "排隊中",
@@ -770,6 +787,7 @@
       "more": "之後還有 {count} 則",
       "question": "{member}對「{title}」有個問題",
       "approval": "{member}為「{title}」請求執行指令",
+      "approvalSame": "{member}為「{title}」請求執行同一條指令",
       "done": {
         "done": "{member}回報「{title}」完成了",
         "unverified": "{member}回報「{title}」完成，但還沒驗證",
@@ -795,10 +813,12 @@
       "resting": "{who}已達用量上限，{time} 重置",
       "restingUnknown": "{who}已達用量上限，不知道何時重置",
       "unavailable": "{who}目前無法工作，已通知你",
+      "memberBack": "{who}又可以工作了",
       "who": "{worker}（{members}）",
       "family": "{worker}的{family}模型",
       "othersWork": "它在其他模型上的卡片照常工作：{cards}",
       "tasksWait": "它在這裡的 {count} 個任務會等著，之後自動接續",
+      "tasksGoOn": "它在這裡的 {count} 個任務會自動接續",
       "lineupApplied": "你套用了陣容：{cards}",
       "lineupDismissed": "你略過了這份陣容",
       "paused": "你暫停了所有工作",
@@ -810,9 +830,18 @@
       "watchMet": "駕駛員在等的事發生了",
       "watchCancelled": "你取消了駕駛員在等的事",
       "watchMissed": "駕駛員在等的事沒有在時限內發生",
+      "watchAgain": "駕駛員持續在等的事發生了（目前第 {count} 次），會繼續等",
+      "watchEnded": "駕駛員持續在等的事到了時限，不再等了，期間發生 {count} 次",
       "handInMerged": "專案佇列已合併「{title}」",
       "handInMergedAs": "專案佇列已合併「{title}」，提交 {commit}",
       "handInRejected": "專案佇列退回了「{title}」的交件",
+      "handInReturned": "專案佇列退回了「{title}」的交件，已自動交回{member}（第 {round} 次，最多 {of} 次）",
+      "handInKept": {
+        "rounds": "專案佇列又退回了「{title}」的交件；已自動交回{member} {times} 次，這次不再交回",
+        "gone": "專案佇列退回了「{title}」的交件；{member}已不在專案裡，沒有交回",
+        "unavailable": "專案佇列退回了「{title}」的交件；{member}的帳號目前無法工作，沒有交回",
+        "failed": "專案佇列退回了「{title}」的交件；沒能交回{member}"
+      },
       "handInWithdrawn": "你撤回了「{title}」的交件",
       "handInWaits": "佇列已合併「{title}」，但這台電腦還接不上",
       "silent": "{member}在「{title}」已經 {minutes} 分鐘沒有動靜",
@@ -837,6 +866,8 @@
       "userAnswered": "你回答了駕駛員的問題",
       "userDismissed": "你略過了駕駛員的問題",
       "disksLow": "工作會用到的磁碟快滿了（剩不到 20 GB，也不到一成），還沒有工作因此停下",
+      "mergesRest": "駕駛員的合併在背景做完了：其餘 {count} 個任務中有 {merged} 個已合併",
+      "mergesLost": "駕駛員的合併做完了，但結果沒送到駕駛員：{count} 個任務中有 {merged} 個已合併",
       "label": {
         "question": "問題",
         "options": "選項",
@@ -851,13 +882,101 @@
         "watched": "在等",
         "seen": "看到",
         "note": "駕駛員的備註",
+        "sentTo": "已代駕駛員傳話給",
+        "notSent": "駕駛員的話沒傳出去",
         "step": "最後一步",
         "files": "檔案",
         "reason": "原因",
         "answer": "你的回答",
         "summary": "成員的說明",
-        "disks": "磁碟"
+        "disks": "磁碟",
+        "scriptNew": "腳本（這個目標還沒核准過）",
+        "scriptSame": "腳本（和核准時相同）",
+        "scriptChanged": "腳本（核准後改過）",
+        "scriptLines": "開頭幾行",
+        "changes": "核准後改了什麼",
+        "rule": "規則"
+      },
+      "ruleDecided": {
+        "confirmed": "你確認了駕駛員提議的免問規則，這個目標的成員跑它涵蓋的指令不用再問",
+        "declined": "你沒有採用駕駛員提議的免問規則",
+        "revoked": "你撤銷了一條免問規則，它涵蓋的指令會重新問你"
       }
+    },
+    "rules": {
+      "menu": "{count, plural, =0 {免問規則} other {免問規則（# 條生效中）}}",
+      "title": "免問規則",
+      "description": "駕駛員可以提議免問規則，但只有你確認後才會生效。生效的規則讓這個目標的成員跑它涵蓋的指令時不必再問。",
+      "kinds": {
+        "exact": "整條指令",
+        "prefix": "指令開頭",
+        "read": "讀取資料夾",
+        "tool": "執行程式"
+      },
+      "explain": {
+        "exact": "涵蓋一字不差的這條指令，頭尾的空白不算。",
+        "prefix": "涵蓋以這段開頭的指令；含有 {symbols}、反引號或換行的不算，仍然會問你。",
+        "read": "涵蓋用只讀的程式讀取這個資料夾的檔案，或把它們複製到任務自己的資料夾。",
+        "tool": "涵蓋執行這個路徑的程式。"
+      },
+      "note": "確認後，這個目標的成員跑它涵蓋的指令不必再問，可以隨時撤銷。",
+      "hidden": "規則裡有看不見的字元，已經標出來，請看清楚。",
+      "confirm": "確認生效",
+      "decline": "不採用",
+      "revoke": "撤銷",
+      "confirmFor": "確認生效：{rule}",
+      "declineFor": "不採用：{rule}",
+      "revokeFor": "撤銷：{rule}",
+      "said": {
+        "confirm": "免問規則已生效",
+        "decline": "沒有採用這條規則",
+        "revoke": "已撤銷，它涵蓋的指令會重新問你"
+      },
+      "proposed": "等你確認",
+      "active": "生效中",
+      "proposedAt": "{when} 提議",
+      "decidedAt": "{when} 生效",
+      "hits": "{count, plural, =0 {還沒放行過指令} other {放行了 # 次}}",
+      "lastHit": "最近一次 {when}",
+      "empty": "這個目標還沒有免問規則。同一類指令一直要你核准時，駕駛員可能會在這裡提議。",
+      "recent": "最近直接放行的指令",
+      "noHits": "還沒有指令因為這些規則直接放行。",
+      "hitsFailed": "讀不到放行紀錄",
+      "revokeTitle": "撤銷這條免問規則？",
+      "revokeBody": "撤銷後，它涵蓋的指令會重新問你；已經放行的不受影響。",
+      "reasonBy": "駕駛員的理由"
+    },
+    "script": {
+      "label": "腳本",
+      "change": {
+        "new": "新的腳本",
+        "same": "和核准時相同",
+        "changed": "核准後改過"
+      },
+      "hint": {
+        "new": "這個目標還沒核准過這個腳本，請看過內容再決定。",
+        "same": "內容和這個目標上次核准時一模一樣。",
+        "changed": "這個目標核准過它，但之後內容改了，請看看改了什麼。"
+      },
+      "short": {
+        "new": "新",
+        "same": "相同",
+        "changed": "已改動"
+      },
+      "marker": "腳本：{change}",
+      "look": "看腳本",
+      "lookFor": "看「{title}」的腳本",
+      "changes": "和 {when} 核准的版本相比",
+      "noDiff": "改動太多，或不是純文字，這裡列不出改了什麼。",
+      "whole": "顯示完整腳本（{count, plural, other {# 行}}）",
+      "hide": "收起腳本",
+      "text": "腳本內容",
+      "noText": "這個腳本不是純文字，或超過 64 KB，這裡沒辦法顯示內容。",
+      "readWhen": "內容是成員提問當下讀到的。",
+      "loading": "正在讀取腳本…",
+      "failed": "讀不到這個腳本",
+      "copy": "複製腳本內容",
+      "hidden": "腳本裡有看不見的字元，已經標出來，請看清楚。"
     }
   }
 }
