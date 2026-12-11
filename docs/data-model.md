@@ -338,7 +338,7 @@ VM 原生開關的權威資料仍在來源 VM。assets v6 的 `cm-mcp-account` �
 | `crew_asks` | 等使用者看、但不擋事的東西：`question`、`report`、`command` 的紀錄與回答 |
 | `crew_watches` | 駕駛員的條件（`task_id` NULL）與成員的等待：條件、附註、期限、狀態 |
 | `crew_task_digests` | 任務留給接手對話的摘要（64 KiB 內） |
-| `crew_task_paths` | 每個任務改過的檔案（搜尋與範圍警告用） |
+| `crew_task_paths` | 每個任務改過的檔案（搜尋與範圍警告用；`0071` 起依種類存，見〈協作討論板〉） |
 
 新表都跟著專案、目標或任務一起刪（`ON DELETE CASCADE`）。
 
@@ -349,6 +349,22 @@ VM 原生開關的權威資料仍在來源 VM。assets v6 的 `cm-mcp-account` �
 #### 駕駛員卡的預設名（`0070_crew_pilot_names.sql`）
 
 接在 `0069` 之後（2026-12-10），只改資料。「監工」改叫「駕駛員」後，卡片名字是建立時寫進 `crew_members.name` 的，舊卡仍叫舊名。`is_lead = 1` 而名字**完全等於**舊預設的卡改成同語言的新預設：`監工`→`駕駛員`、`监工`→`驾驶员`、`監督`→`パイロット`、`Lead`→`Pilot`；舊團隊轉換時重名加上的號碼（一個半形空格加數字，例如 `監工 2`）照留，改成 `駕駛員 2`，其他寫法（`監工2x`、`監工 二`）不動；使用者改過的名字、不是駕駛員的卡（例如叫 `Lead` 的一般卡）、同專案已有新名字（不分大小寫）的，都不動。`pending` 的陣容提案（`crew_lineups.body`）裡，指向被改名那張卡的提案卡跟著改；提案的新駕駛員卡若叫舊預設、專案又沒有同名卡，也照同樣規則改。已決定的陣容、消息、訊息、任務歷程與交接紀錄是當時說的話，不改。再跑一次不會再變。
+
+#### 協作討論板（`0071_crew_board.sql`）
+
+接在 `0070` 之後（2026-12-11），`docs/crew.md`〈討論板〉。新表都跟著目標一起刪（`ON DELETE CASCADE`，所以刪專案與「移除所有資料」也一樣）。貼文只記在這些表，不寫任務歷程。
+
+| 表 | 內容 |
+|---|---|
+| `crew_threads` | 一串：`goal_id`、`kind`（開串那則的種類）、`state`（`open`、`answered`、`with_lead`、`decided`、`closed`）、`passed_up`（交給駕駛員的原因）、`is_for_you`、`can_wake`（可以叫醒來回答的任務）、`member_posts`（開串或重開後成員的貼文數，超過 4 交給駕駛員）、建立與更新時間 |
+| `crew_posts` | 一則貼文，寫了不改：`seq`（順序）、`id`、`thread_id`、`goal_id`、`kind`、`author`（`task`、`lead`、`you`、`system`）與 `author_task`、`author_member`、`author_name`（發文時的卡名）、`is_to_all`、`paths`（相對於儲存庫的 JSON 陣列）、`text`（16 KiB 內）、`fact`（系統貼文的 `CrewPostFact` JSON）、`due_at`／`due_left`（成員問任務的問題：收件人做事中的 30 分鐘何時到，或它沒在做事、全部暫停時還剩幾毫秒）。每個目標留最新 2,000 則，沒剩貼文的串一起刪 |
+| `crew_post_deliveries` | 每則貼文的每個收件人一列：`recipient`（任務 id、`:lead` 或 `:you`）、`recipient_name`（送出時的卡名）、`stage`（`pending`、`delivered`、`read`、`later`、`withdrawn`）與時間。daemon 啟動時從還在路上的（`pending`、`delivered`、`later`）重建每個任務的討論板摘要 |
+| `crew_board_once` | 系統提醒在目標裡說過的事（`key`，例如 `overlap:<任務>:<任務>`、`merged:<任務>:<時間>:<讀者>`）：每件只說一次 |
+| `crew_board_hours` | 每個目標這個整點討論板引起的回合（`hour` 是整點的毫秒，`turns`）與煞車是否已告訴駕駛員（`is_told`）；過了這個整點就當成 0 |
+
+- `crew_task_paths` 改成依種類存（建新表、照搬、刪舊表再改名）：多 `kind`（`declared`、`claimed`、`changed`），主鍵 `(task_id, kind, path)`；既有的列照搬成 `changed`。每種最多 2,000 條、每條 4096 位元組內，寫入只換或加同一種，不再整組覆寫。目前寫入的是 `changed`（任務改過的檔案）與 `claimed`（討論板的認領，只加不刪）；派工範圍照舊在 `crew_tasks.scope`，沒有寫成 `declared`。
+- `crew_projects.settings` 多兩項，只在使用者改過時才寫：`board`（`lead_only` 或 `off`；沒寫是 `on`）、`boardIgnored`（專案加的不算改動的檔案，最多 32 個）。
+- `crew_watches` 不加欄位：成員的 `wait{answer}` 存在既有的 `condition` 欄的 JSON 裡（其中的 `condition` 是 `{"kind": "answer", "thread", "from"?}`，`from` 是被問的任務），全部暫停時另存 `leftMs`（剩下的毫秒，恢復後期限順延）。
 
 ### `host_agents`（`0022_host_agents.sql`、`0023_host_agent_effort.sql`、`0025_antigravity_agents.sql`）
 

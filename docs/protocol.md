@@ -997,11 +997,11 @@ VM user／local 開關與移除會更新來源 VM 的原生設定；project 只�
 
 #### 協作（crew，`docs/crew.md`）
 
-型別在 `cm-proto` 的 `crew*.rs`（`crew.rs`、`crew_tasks.rs`、`crew_lineup.rs`，2026-12-05 加的 `crew_asks.rs`、`crew_diff.rs`、`crew_handin.rs`、`crew_jobs.rs`、`crew_overview.rs`、`crew_report.rs`、`crew_waits.rs`，2026-12-07 的 `crew_flow.rs`）。
+型別在 `cm-proto` 的 `crew*.rs`（`crew.rs`、`crew_tasks.rs`、`crew_lineup.rs`，2026-12-05 加的 `crew_asks.rs`、`crew_diff.rs`、`crew_handin.rs`、`crew_jobs.rs`、`crew_overview.rs`、`crew_report.rs`、`crew_waits.rs`，2026-12-07 的 `crew_flow.rs`，2026-12-11 討論板的 `crew_board.rs`）。
 
 | 方法 | 說明 |
 |---|---|
-| `crew.projects`、`createProject`、`updateProject`、`deleteProject` | 專案。`updateProject` 給了什麼就換什麼，空的 `name` 是清掉；有任務在做時不能刪。只有使用者能改的設定也在這裡：`handIn {command, status?}`（空的 `command` 是停用）、`keepMergedWorktrees`、`spareWorktrees`（0–3）、`memberCommands`（最多 32 條）、`machineCommand`（空的是沒有）、`leadsOpenGoals`（駕駛員可以開新目標，預設 true）、`maxOpenGoals`（駕駛員開到幾個未封存的目標為止，1–100，預設 12） |
+| `crew.projects`、`createProject`、`updateProject`、`deleteProject` | 專案。`updateProject` 給了什麼就換什麼，空的 `name` 是清掉；有任務在做時不能刪。只有使用者能改的設定也在這裡：`handIn {command, status?}`（空的 `command` 是停用）、`keepMergedWorktrees`、`spareWorktrees`（0–3）、`memberCommands`（最多 32 條）、`machineCommand`（空的是沒有）、`leadsOpenGoals`（駕駛員可以開新目標，預設 true）、`maxOpenGoals`（駕駛員開到幾個未封存的目標為止，1–100，預設 12）、`board`（討論板 `on`｜`lead_only`｜`off`，預設 `on`，`CrewProject.board` 一律送）、`boardIgnored`（鎖定檔以外不算改動的檔案，相對於儲存庫，最多 32 個、每個 200 字，絕對路徑與 `..` 回 `relative`；`[]` 是只有內建的）。手機改不了 `board`、`boardIgnored` |
 | `crew.addMember`、`updateMember`、`removeMember`、`moveMember`、`holdMember`、`setMemberImage`、`memberImage` | 成員卡。`updateMember` 整張換；做到一半的任務沿用開始時的設定。有任務在做時不能移除，其餘任務留給駕駛員 `move` |
 | `crew.handbook`、`setHandbook` | 專案手冊 |
 | `crew.workers`、`endRest` | 這台電腦上每個帳號與 agent 現在的樣子；`endRest` 讓在休息的現在就試，也解除這個登入的額度暫停（到那次重置為止），駕駛員用這個帳號時一起重試 |
@@ -1029,11 +1029,21 @@ VM user／local 開關與移除會更新來源 VM 的原生設定；project 只�
 | `crew.decisions` | `{project, goal?, text?, after?, limit?}` → `{decisions, next?}`：使用者回答或略過的駕駛員問題與給你的話，新的在前（`docs/crew.md`〈問使用者〉） |
 | `crew.approve` | `{task, question, approve, note?}`：回成員要跑指令的請求（`docs/crew.md`〈指令核准〉） |
 | `crew.sendBack` | `{task, comments?, note?}`：審查任務的意見退回給作者；`comments` 是意見的位置（沒給是全部），回作者的任務 |
+| `crew.board` | `{goal, filter?: {kind?, member?}, after?}` → `CrewBoard{project, goal, threads, decisions, budget, next?}`：目標的討論板，最近有動靜的串在前，一頁最多 50 串（`after` 是上一頁的 `next`）。`filter.kind` 是開串的種類，`filter.member` 是有那張卡寫過貼文的串；不認得的欄位拒收。`decisions` 是釘選的決定（新的在前，不受篩選影響）；`budget` 是 `CrewBoardBudget{turns, limit, mode, brakedUntil?}`：這一小時討論板引起的回合、上限 20、專案設定、煞車到幾點（`docs/crew.md`〈討論板〉） |
+| `crew.thread` | `{thread}` → `CrewThread`：一串，貼文舊的在前 |
+| `crew.boardPost` | `PostCrewBoard{goal, thread?, kind, to?, isToLead?, isToAll?, paths?, text}` → 那一串：使用者發文。`kind` 是 `question`、`answer`、`warning` 或 `decision`；問題點名一個任務（`to`）或 `isToLead`，沒點名時依 `paths` 找擁有者；答一定給 `thread`；`isToAll` 只配警示與決定。不認得的欄位拒收（沒有派工、核准、合併的欄位） |
+| `crew.boardSettle` | `SettleCrewThread{thread, to: decided｜closed｜open｜lead, text?}` → 那一串：`decided` 要 `text`（「我來決定」，釘選並送給這串的人）；`closed`、`open` 的 `text` 只是附在板上的一行；`lead` 交給駕駛員（`passedUp: by_you`，叫醒駕駛員），已決定或收起的要先重開 |
+| `crew.boardWake` | `{thread}` → 那一串：串的 `canWake` 那個任務（做完或停下，不在合併或收掉中）帶著問題接著做（「叫醒它回答」） |
 
 - 錯誤帶 `reason`：`not_now`（這個狀態不行）、`answered`（問題已回答或任務已往下走）、`working`、`paused`、`nothing_to_land`、`name`（不合格或重複）、`last_lead`、`too_long`、`secret`、`worker_gone`、`decided`、`handed_in`、`no_hand_in`、`not_a_review`、`not_a_command`、`needs_approval`（只有看得到完整指令的地方能核准）、`notice`（`new_goal` 只能略過）、`too_many_goals`、`needs_person`、`queue_full`、`active`、`unmerged`、`archived`、`ended` 等；`field` 是哪個欄位。
 - 指令核准在手機上只看得到核准或拒絕：成員對話裡那則訊息只說誰核准或拒絕，任務歷史的這兩種事件記成「已回答」、不帶文字；指令只在電腦上看得到（`docs/daemon-chat/remote.md`〈協作〉）。
 - 讀不到或轉換失敗時每個方法都回 `internal`，`reason` 是 `crew_unreadable`：什麼都沒跑、沒刪，下次啟動再試。
-- 事件：`crew.project`、`crew.projectRemoved`、`crew.handbook`、`crew.workers`（最多每秒一次）、`crew.goal`（數量變了也會送）、`crew.task`（動作變化最多每 250 毫秒一次）、`crew.taskEvents`、`crew.lineup`、`crew.pauseState`、`crew.watch`、`crew.job`、`crew.inbox`（整份）。
+- 討論板的型別（`crew_board.rs`，2026-12-11）：
+  - `CrewThread{id, project, goal, kind, state, passedUp?, isForYou?, canWake?, posts, at, updatedAt}`：`kind` 是開串那則的種類；`passedUp` 只在 `with_lead`；`isForYou` 是在等使用者（駕駛員問使用者，或串交給了駕駛員而駕駛員現在不能跑）；`canWake` 是可以叫醒來回答的任務。
+  - `CrewPost{id, thread, kind, by, to?, isToAll?, paths?, text, fact?, at}`：一則寫了就不改；`by` 與 `to[].who` 是 `CrewPoster{kind: task｜lead｜you｜system, task?, member?, name?}`（`name` 是發文或送出時的卡名），`to[].stage` 是那位的送達階段；`paths` 相對於儲存庫；`fact` 只在 `system`：`CrewPostFact{kind, task?, title?}`。
+  - 字值：`CrewPostKind`（`question`、`answer`、`warning`、`claim`、`decision`、`system`）、`CrewThreadState`（`open`、`answered`、`with_lead`、`decided`、`closed`）、`CrewPassUp`（`named`、`cannot_answer`、`unanswered`、`too_long`、`withdrawn`、`lead_only`、`by_you`）、`CrewPostStage`（`pending`、`delivered`、`read`、`later`、`withdrawn`）、`CrewBoardFact`（`merged`、`goal_merged`、`landed`、`overlap`、`handoff`、`review`）、`CrewBoardMode`（`on`、`lead_only`、`off`）、`CrewSettleTo`（`decided`、`closed`、`open`、`lead`）。
+  - 既有型別多的：`CrewTask.board?`（`CrewTaskBoard{owed?, warnings?, asked?}`：別人問它還沒答的、送給它還沒讀的警示與系統提醒、它自己問了還沒人答的；都是 0 時沒有），`CrewTask.unread` 不再算討論板摘要；`CrewCondition` 多 `answer{thread, from?}`（`wait{answer}`；`from` 是被問的任務，沒有是駕駛員）；`CrewInboxKind` 多 `thread`（`goal`、`id` 是串、`task?` 是開串的成員、`title` 是目標的標題、`text` 是第一則）；`CrewProject` 多 `board`（一律送）與 `boardIgnored?`；`CrewHandover` 多 `threads?`（交給駕駛員還沒處理的串，新的在前）與 `decisions?`（釘選的決定，新的在前）。
+- 事件：`crew.project`、`crew.projectRemoved`、`crew.handbook`、`crew.workers`（最多每秒一次）、`crew.goal`（數量變了也會送）、`crew.task`（動作變化最多每 250 毫秒一次）、`crew.taskEvents`、`crew.lineup`、`crew.pauseState`、`crew.watch`、`crew.job`、`crew.inbox`（整份）、`crew.board`（`CrewBoardChange{project, goal, threads, budget}`：一個目標變了的串，每串整個，加這一小時的預算；只有預算變了時 `threads` 是空的）。
 - MCP：成員的執行連 `builtin:task/<任務>/<token>`；本機 agent 經 `team.taskTools`。駕駛員連 `builtin:crew/lead/<目標>/<token>`，伺服器名 `crew`，帳號與 token 都要相符（不看 session：`/clear` 會換），執行結束就失效。兩種 token 都不寫進 log。
 
 ### 本機 SSH 連線

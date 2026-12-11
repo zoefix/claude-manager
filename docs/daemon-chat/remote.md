@@ -631,13 +631,18 @@
 - **只改得到的**：`crew.updateProject` 收 `keepMergedWorktrees`、`spareWorktrees`；成員卡收 `specTemplate`、`handbookSections`。`crew.setAgentChoice` 的模型與強度要在 `crew.memberChoices` 列出的裡面（讀不到清單時照格式檢查），程式、參數、並行數、Codex 資料夾照舊。
 - **動作的通道**：回答或略過提問、退回審查、核准、批次的傳話走「話」的順序；分岔、交件、移除 worktree、清理舊版、批次的收掉佔 git 名額；看改動、審查意見、worktree 清單、機器佔讀程式的名額。分岔與批次以 `key` 防重送（`again.rs`）。
 - **PR #8、#9 新增的（2026-12-09 併入）**：給宣告 `crew3` 的手機（〈第三期契約〉）。只有 `crew2` 的手機照第二期讀，由 `ForCrew2Phone::for_crew2_phone` 併：駕駛員開的新目標（提問與收件匣的 `new_goal`）與交接的 `nearly_full` 讀成 `unknown`；「任何一個檔案」的條件（`files`）讀成 `file`，路徑以「, 」接成一個（≤ `CREW_PATH_BYTES`）；駕駛員交給使用者的指令提問 `to` 是 `you`；`crew.approve` 只核准這一次。提問與收件匣的輕重緩急、期限與提醒、成員的白話說明（`summary`）、駕駛員的建議（`passedOn`）、背景作業的 pid、機器面板的對話名額與磁碟、成員的模型家族休息、額度預估、專案的唯讀資料夾、儀表板指令、駕駛員開目標的設定、目標的三種收掉結果都不給它。
+- **討論板第一期（`crew4`，2026-12-11，`docs/crew.md`〈討論板〉〈手機〉）**：手機在 `computer.get` 宣告 `crew4`；要 `crew4` 就等於也要 `crew3` 與 `crew2`，電腦只在同時給了 `crew3` 時給 `crew4`（`PhoneFeature::granted`；`PhoneFeature::ALL` 依序是 `crew2`、`crew3`、`crew4`、`chatTerminal`；`served.rs` 的 `FEATURES` 有 `Crew4`）。daemon 的 `Sight` 多 `crew4`，`View.crew4` 只在 `crew3` 也成立時才成立。沒有新方法、沒有新的請求欄位，只多兩種字值：
+  - 收件匣的 `CrewInboxKind::Thread`：討論板的一串在等使用者（`goal`、`id`＝串、`task`＝開串的成員、`title`＝目標的標題、`text`＝第一則貼文）。手機只說有一串討論在等，看與回覆要到電腦上。
+  - 條件的 `CrewCondition::Answer{thread, from?}`：成員用 `wait{answer}` 等討論板的回答（`thread` 裁到名稱的長度；`from` 是被問的任務，沒有是駕駛員）。
+  - 降級：沒拿到 `crew4` 的手機（只有 `crew3`，或只有 `crew2`）把這兩種讀成 `unknown`：`view/inbox.rs` 經 `CrewInboxKind::for_crew3_phone`，`view/notes.rs` 的條件直接給 `unknown`；`ForCrew2Phone::for_crew2_phone` 也把兩者併成 `unknown`。收件匣的件數照樣對得上，其他位元組不變（`crew3_tests.rs` 的 `only_a_phone_given_crew4_reads_the_board`）。
+  - 不送的：任務的 `board` 標記、交接頁的 `threads` 與 `decisions`、專案的 `board` 與 `boardIgnored`；`crew.updateProject` 不收討論板的設定（只在電腦改）；聊天合約的 `CrewCall` 還沒有 `board` 工具。在手機看討論板與回覆是第二期（`docs/crew-board.md`〈分期〉）。
 
 ## 第三期契約（2026-12-09）
 
 手機看與操作對話的終端機（手機儲存庫 `docs/terminal.md`），和同事 PR #9 的協作補齊（`docs/crew-pr9-parity.md`）。全部是新增：`API_VERSION`、`CHAT_PROTOCOL` 都維持 1。型別在 `cm-remote` 的 `api/terminal/`（終端機）與 `api/crew/`（協作，欄位與字值標 `crew3`）；畫面的讀法在 `cm-chat-screen`，電腦與手機核心共用。
 
 **怎麼對上**
-- 手機在 `computer.get` 的 `features` 多宣告 `chatTerminal`、`crew3`（`PhoneFeature::ALL` 依序是 `crew2`、`crew3`、`chatTerminal`）。要 `crew3` 就等於也要 `crew2`；電腦沒給 `crew2` 就不給 `crew3`。電腦只回「手機要了、電腦也做得到」的（`served.rs` 的 `FEATURES`）。
+- 手機在 `computer.get` 的 `features` 多宣告 `chatTerminal`、`crew3`（`PhoneFeature::ALL` 依序是 `crew2`、`crew3`、`chatTerminal`；2026-12-11 在 `crew3` 後面加了 `crew4`，見〈協作（P4）〉）。要 `crew3` 就等於也要 `crew2`；電腦沒給 `crew2` 就不給 `crew3`。電腦只回「手機要了、電腦也做得到」的（`served.rs` 的 `FEATURES`）。
 - 新開關 `PhoneCapability::ChatTerminal`（`"chatTerminal"`）：只告訴拿到 `chatTerminal` 的工作階段。沒拿到的（舊手機、`computer.get` 之前），`computer.get` 的 `capabilities` 與 `capabilitiesChanged` 都拿掉這一項，收到的位元組和以前一樣（`Dispatcher::told`，`older_phone.rs` 有測）。聊天合約的 `Capability::terminal` 照舊永不給手機。
 - 開關疊在完整訪問上：終端機的每個方法都要「看、送、回答、完整訪問、終端機」五個全開（`capability::CHAT_TERMINAL`），所以合約這一層不會比完整訪問少要求；`Switches::grounded`、鑰匙圈與 `state.db` 的副本由 Q1 做。
 - `served.rs`：五個 `chatTerminal.*` 與四個新的協作方法先列在 `NOT_YET`（`computer.get` 不列、回 `unsupported{notYet}`），`FEATURES` 先不給 `chatTerminal`、`crew3`。測試釘住「給了功能就一定做好了它全部的方法，反之亦然」：Q1 拿掉終端機的方法時同時在 `FEATURES` 加 `ChatTerminal`，Q4 拿掉協作的四個時加 `Crew3`，註解行留著。
