@@ -68,24 +68,25 @@ describe('stillWhenUnseen', () => {
     for (const release of releases) release?.();
   });
 
-  it('keeps every element still while the window is behind another, and resumes in front', () => {
+  it('keeps elements moving while the window is only behind another app', () => {
     const first = document.createElement('span');
     const second = document.createElement('span');
     const releases = [stillWhenUnseen(first), stillWhenUnseen(second)];
     seen(second, false);
 
     setFocused(false);
-    expect([first.hasAttribute(STILL), second.hasAttribute(STILL)]).toEqual([true, true]);
+    // Scrolled away it is still, behind another app it is not.
+    expect([first.hasAttribute(STILL), second.hasAttribute(STILL)]).toEqual([false, true]);
     setFocused(true);
     expect([first.hasAttribute(STILL), second.hasAttribute(STILL)]).toEqual([false, true]);
     for (const release of releases) release?.();
   });
 
-  it('starts still in a window that is already behind another', () => {
+  it('starts moving in a window that is already behind another app', () => {
     vi.spyOn(document, 'hasFocus').mockReturnValue(false);
     const element = document.createElement('span');
     const release = stillWhenUnseen(element);
-    expect(element.hasAttribute(STILL)).toBe(true);
+    expect(element.hasAttribute(STILL)).toBe(false);
     release?.();
   });
 

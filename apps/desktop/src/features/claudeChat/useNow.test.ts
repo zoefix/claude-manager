@@ -54,18 +54,21 @@ describe('useNow', () => {
     expect(result.current - start).toBe(61_000);
   });
 
-  it('waits while the window is behind another app, though still visible', () => {
+  it('keeps ticking while the window is behind another app but still visible', () => {
     const { result } = renderHook(() => useNow(true));
     const start = result.current;
     setFocused(false);
     act(() => {
       vi.advanceTimersByTime(30_000);
     });
-    expect(result.current).toBe(start);
-    expect(vi.getTimerCount()).toBe(0);
+    expect(result.current - start).toBe(30_000);
+    expect(vi.getTimerCount()).toBe(1);
 
     setFocused(true);
-    expect(result.current - start).toBe(30_000);
+    act(() => {
+      vi.advanceTimersByTime(1000);
+    });
+    expect(result.current - start).toBe(31_000);
   });
 
   it('does not tick while inactive', () => {
