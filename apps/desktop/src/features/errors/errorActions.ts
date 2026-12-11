@@ -184,6 +184,19 @@ export const ERROR_ACTIONS: Record<ErrorCode, readonly ErrorActionId[]> = {
   // Only Anthropic can change which processors it builds for.
   desktop_unsupported: [],
   desktop_keyring_failed: ['retry', 'showLogs'],
+  // Voice input says what to fix in its own capsule and settings section.
+  voice_not_configured: [],
+  voice_auth_failed: [],
+  voice_quota_exceeded: [],
+  voice_unreachable: [],
+  voice_timeout: ['retry'],
+  voice_no_speech: [],
+  voice_service_failed: ['retry', 'showLogs'],
+  voice_too_long: [],
+  // The settings offer typing the model's name instead.
+  voice_models_unsupported: [],
+  // Enabled in the Volcengine console, or another resource ID chosen in the settings.
+  voice_resource_not_granted: [],
 };
 
 export function actionsFor(code: ErrorCode): readonly ErrorActionId[] {

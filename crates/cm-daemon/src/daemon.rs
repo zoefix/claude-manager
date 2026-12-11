@@ -115,6 +115,8 @@ pub(crate) struct Daemon {
     pub(crate) folder_outages: crate::sharing::Outages,
     /// Pictures being sent for the wallpaper, chunk by chunk.
     pub(crate) wallpaper_uploads: Arc<crate::wallpaper::upload::Uploads>,
+    /// The voice input recording under way (`docs/voice-input.md`).
+    pub(crate) voice: crate::voice::Voice,
     instance_updates: std::sync::Mutex<
         std::collections::HashMap<cm_model::InstanceId, Arc<tokio::sync::Mutex<()>>>,
     >,
@@ -400,6 +402,7 @@ impl Daemon {
             sharing_updates: tokio::sync::Mutex::new(()),
             folder_outages: crate::sharing::Outages::default(),
             wallpaper_uploads: Arc::default(),
+            voice: crate::voice::Voice::default(),
             instance_updates: std::sync::Mutex::default(),
             crash_notice_pending: AtomicBool::new(parts.recovered_from_crash),
             update_notice_pending: AtomicBool::new(parts.stopped_for_update),

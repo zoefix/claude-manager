@@ -1,0 +1,66 @@
+{
+  "voice": {
+    "hotkey": {
+      "left": "左 {key}",
+      "right": "右 {key}"
+    },
+    "mic": {
+      "start": "語音輸入",
+      "stop": "停止並潤色",
+      "working": "正在整理",
+      "cancelHint": "按 Esc 取消",
+      "denied": "麥克風未授權",
+      "deniedHint": "按一下開啟系統設定",
+      "busy": "語音輸入進行中",
+      "windows": {
+        "deniedHint": "按一下開啟 Windows 設定"
+      }
+    },
+    "phase": {
+      "recording": "聆聽中",
+      "transcribing": "辨識中",
+      "polishing": "潤色中",
+      "inserting": "填入中",
+      "cancelled": "已取消"
+    },
+    "escCancel": "Esc 取消",
+    "announce": {
+      "recording": "開始錄音",
+      "cancelled": "已取消語音輸入",
+      "inserted": "已填入語音輸入的內容"
+    },
+    "notice": {
+      "notPolished": "已填入辨識原文，未潤色",
+      "noBox": "沒有可以填入的輸入框",
+      "readOnly": "輸入框現在不能編輯",
+      "tooLong": "內容太長，放不進輸入框",
+      "copy": "複製",
+      "copied": "已複製",
+      "stored": "已放進原本那個分頁的輸入框"
+    },
+    "failure": {
+      "microphoneRequested": "允許使用麥克風後，再按一次",
+      "microphoneDenied": "沒有麥克風權限",
+      "microphoneMissing": "找不到麥克風",
+      "microphoneSilent": "麥克風沒有聲音",
+      "microphoneFailed": "無法錄音",
+      "secureInput": "目標是密碼欄位，沒有貼上",
+      "elevatedTarget": "目標視窗以系統管理員身分執行，無法貼上",
+      "targetGone": "找不到原本的視窗，沒有貼上",
+      "accessibilityDenied": "沒有「輔助使用」權限，無法貼上",
+      "pasteFailed": "貼上失敗",
+      "generic": "語音輸入失敗",
+      "openSettings": "開啟系統設定",
+      "windows": {
+        "openSettings": "開啟 Windows 設定"
+      }
+    },
+    "capsule": {
+      "label": "語音輸入",
+      "pasted": "已貼上",
+      "notPolished": "未潤色：{reason}",
+      "copy": "複製",
+      "close": "關閉"
+    }
+  }
+}

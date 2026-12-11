@@ -6,6 +6,7 @@ import type { QuitBehavior } from "./QuitBehavior";
 import type { Resources } from "./Resources";
 import type { ShortcutPreferences } from "./ShortcutPreferences";
 import type { TerminalPreferences } from "./TerminalPreferences";
+import type { VoicePreferences } from "./VoicePreferences";
 import type { WallpaperPreferences } from "./WallpaperPreferences";
 
 /**
@@ -61,4 +62,8 @@ shortcuts: ShortcutPreferences | null, wallpaper: WallpaperPreferences,
  * Phone remote control (`docs/daemon-chat/remote.md`); changed only through
  * `remote.setEnabled`, and signing out leaves it as it is.
  */
-phoneRemote: boolean, };
+phoneRemote: boolean, 
+/**
+ * Voice input (`docs/voice-input.md`); its keys are in the keychain, not here.
+ */
+voice: VoicePreferences, };

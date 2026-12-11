@@ -1,0 +1,96 @@
+/*
+ * A floating glass strip over the conversation's last lines, its end in line with the microphone
+ * below it. It only shows; the pointer goes through it to what lies under.
+ */
+.preview {
+  position: absolute;
+  right: var(--composer-inset, 8px);
+  bottom: calc(100% + 8px);
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: min(520px, calc(100% - 2 * var(--composer-inset, 8px)));
+  height: 32px;
+  padding: 0 14px 0 12px;
+  border-radius: var(--radius-control);
+  background: var(--color-floating);
+  -webkit-backdrop-filter: var(--blur-floating);
+  backdrop-filter: var(--blur-floating);
+  box-shadow: var(--floating-edge), var(--shadow-popover);
+  color: var(--color-text-tertiary);
+  font: var(--weight-regular) var(--text-secondary) / 1 var(--font-ui);
+  white-space: nowrap;
+  pointer-events: none;
+  cursor: default;
+  transform-origin: bottom right;
+  animation: var(--motion-pop-in);
+}
+
+/*
+ * No box on the page takes the words: the strip floats over the window near its bottom edge,
+ * centred, where a message box would be.
+ */
+.preview[data-placement="window"] {
+  position: fixed;
+  right: 0;
+  bottom: 28px;
+  left: 0;
+  z-index: var(--z-popover);
+  width: fit-content;
+  max-width: min(560px, calc(100vw - 48px));
+  height: 36px;
+  margin-inline: auto;
+  padding-left: 8px;
+  transform-origin: bottom center;
+}
+
+.status {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--color-text);
+  font-weight: var(--weight-medium);
+}
+
+.dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--color-accent);
+  box-shadow: 0 0 0 3px var(--color-accent-tint);
+}
+
+/* Heard, now worked on: the dot waits with the work. */
+.preview:not([data-phase="recording"]) .dot {
+  box-shadow: none;
+  animation: var(--motion-breathe);
+}
+
+.time {
+  color: var(--color-text-tertiary);
+  font-weight: var(--weight-regular);
+  font-variant-numeric: tabular-nums;
+}
+
+.text {
+  flex: 1 1 auto;
+  color: var(--color-text-secondary);
+  font-size: var(--text-body);
+  line-height: 1.2;
+}
+
+.hint {
+  flex: none;
+}
+
+.level {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--color-accent-tint);
+  color: var(--color-accent-ink);
+}

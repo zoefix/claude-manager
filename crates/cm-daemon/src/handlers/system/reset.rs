@@ -4,7 +4,7 @@
 //! `claudeN` links, their SSH access (the block in the user's SSH settings and the folder it
 //! includes) and the app's own Keychain items (proxy passwords, the values of MCP servers
 //! added in Claude Manager, SSH servers' passwords and keys, and the passwords of Claude
-//! Desktop's keyrings in the accounts' Linux). The copies of reports the
+//! Desktop's keyrings in the accounts' Linux, voice input's keys). The copies of reports the
 //! accounts' Claude sent go too, and so does the wallpaper.
 
 use std::path::PathBuf;
@@ -136,9 +136,12 @@ pub(crate) async fn reset(daemon: &Daemon, params: ResetParams) -> Result<(), Ap
     }
     forget_conversations(daemon).await;
     daemon.claude_reports.forget_all().await;
+    crate::voice::forget(daemon).await;
     let preferences = daemon.store.call(|store| store.load_preferences()).await?;
     daemon.preferences.send_replace(preferences.clone());
-    daemon.events.publish(Event::PrefsChanged(preferences));
+    daemon
+        .events
+        .publish(Event::PrefsChanged(Box::new(preferences)));
     sharing::sync(daemon).await;
     tracing::info!(
         accounts = erased.instances.len(),

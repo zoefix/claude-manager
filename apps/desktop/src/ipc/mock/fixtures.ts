@@ -18,6 +18,7 @@ import type {
 } from '../types';
 import { MOCK_LATEST_CLAUDE_VERSION } from './claudeVersion';
 import { SAMPLE_PICTURES } from './samplePictures';
+import { defaultVoice } from './voiceSettings';
 import type { MockWallpaper } from './wallpaper';
 
 /** A complete, obviously fake machine profile for the mock daemon. */
@@ -550,6 +551,7 @@ export function createInitialState(now = Date.now()): MockState {
     onboardingDone: true,
     phoneRemote: false,
     wallpaper: { version: null, dim: 30, blur: 20, fit: 'fill' },
+    voice: defaultVoice(),
     shortcuts: {
       dir: `${HOME}/.local/bin`,
       nameForCm: 'cm',

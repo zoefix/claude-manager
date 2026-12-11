@@ -5,6 +5,7 @@
       "account": "Membership",
       "general": "General",
       "appearance": "Appearance",
+      "voice": "Voice input",
       "commands": "Terminal commands",
       "ssh": "SSH Access",
       "phone": "Phones",
@@ -83,6 +84,239 @@
         "fitCenter": "Center",
         "readable": "Panels adapt to the picture’s light and dark areas, so text always stays readable.",
         "heldBack": "The wallpaper is hidden while Reduce transparency or Increase contrast is on."
+      }
+    },
+    "voice": {
+      "enabled": "Voice input",
+      "enabledNote": "Press a shortcut, talk, and get tidy text at the cursor",
+      "hotkeyState": {
+        "active": "Press {hotkey} to start talking",
+        "needsAccessibility": "The shortcut needs Accessibility access first",
+        "invalid": "This shortcut can’t be used; pick another",
+        "failed": "The system didn’t accept the shortcut; try another"
+      },
+      "advanced": "Advanced",
+      "access": {
+        "title": "Permissions",
+        "microphone": "Microphone",
+        "accessibility": "Accessibility",
+        "grant": "Allow",
+        "openSettings": "Open System Settings",
+        "loadFailed": "Couldn’t read the permissions",
+        "accessibilityMissing": "Not allowed yet; the shortcut and pasting need it",
+        "microphoneStates": {
+          "granted": "Allowed",
+          "notDetermined": "Not allowed yet",
+          "denied": "Denied",
+          "restricted": "Restricted by the system",
+          "unknown": "Unknown"
+        },
+        "windows": {
+          "openSettings": "Open Windows Settings"
+        }
+      },
+      "hotkey": {
+        "title": "Shortcut",
+        "key": "Keys",
+        "recorderLabel": "Shortcut: {keys}. Press to record a new one",
+        "prompt": "Press the new shortcut",
+        "cancelHint": "Esc to cancel",
+        "restore": "Restore default",
+        "useFn": "Use the fn key",
+        "saved": "Shortcut changed to {keys}",
+        "problems": {
+          "needsKey": "Add a regular key too, such as ⌥ Space",
+          "unsupported": "This key can’t be a shortcut",
+          "blocksTyping": "That would block typing; add ⌘, ⌥ or ⌃",
+          "windows": {
+            "needsKey": "Add a regular key too, such as Alt+Space",
+            "unsupported": "This key can’t be a shortcut",
+            "blocksTyping": "That would block typing; add Ctrl, Alt or Win"
+          }
+        },
+        "mode": "Mode",
+        "modes": {
+          "auto": "Automatic",
+          "autoNote": "Tap to toggle, hold to talk",
+          "toggle": "Toggle",
+          "toggleNote": "Press to start, press again to stop",
+          "hold": "Hold to talk",
+          "holdNote": "Records while held, stops on release"
+        }
+      },
+      "asr": {
+        "title": "Speech recognition (Volcengine)",
+        "apiKey": "API key",
+        "keyHint": "Create an API key in the Volcengine console and paste it here",
+        "openConsole": "Open the Volcengine console",
+        "openConsoleLabel": "Open the Volcengine console (opens in your browser)",
+        "resourceId": "Resource ID",
+        "resources": {
+          "seedDuration": "Doubao streaming recognition 2.0 (hourly)",
+          "seedConcurrent": "Doubao streaming recognition 2.0 (concurrent)",
+          "bigDuration": "Doubao streaming recognition 1.0 (hourly)",
+          "bigConcurrent": "Doubao streaming recognition 1.0 (concurrent)",
+          "custom": "Custom: {id}"
+        },
+        "endpoint": "Address"
+      },
+      "llm": {
+        "title": "Polishing (language model)",
+        "protocol": "Protocol",
+        "openai": "OpenAI-compatible",
+        "anthropic": "Anthropic",
+        "baseUrl": "Address",
+        "presets": "Common services",
+        "presetNames": {
+          "ark": "Volcengine Ark",
+          "openai": "OpenAI",
+          "deepseek": "DeepSeek",
+          "openrouter": "OpenRouter",
+          "anthropic": "Anthropic"
+        },
+        "apiKey": "API key",
+        "model": "Model",
+        "modelExample": "e.g. {model}",
+        "modelPlaceholder": "Model name",
+        "temperature": "Temperature",
+        "maxTokens": "Max output tokens",
+        "timeout": "Wait for a reply",
+        "timeoutNote": "After that, the transcript is used as is"
+      },
+      "models": {
+        "placeholder": "Choose a model",
+        "refresh": "Reload the model list",
+        "loading": "Loading the model list…",
+        "failed": "Couldn’t load the model list: {reason}",
+        "manualNote": "This service doesn’t list its models; type the model name (for Volcengine Ark, the inference endpoint ID)",
+        "missing": "Current: {id} (not in the list)",
+        "empty": "This service lists no models to use"
+      },
+      "key": {
+        "set": "Set",
+        "placeholder": "Paste the key",
+        "save": "Save",
+        "replace": "Replace",
+        "remove": "Remove",
+        "removeTitle": "Remove “{name}”?",
+        "removeBody": "The key is deleted from the keychain. Paste it again to use it.",
+        "saved": "“{name}” saved",
+        "removed": "“{name}” removed",
+        "problems": {
+          "required": "Paste a key",
+          "tooLong": "The key is too long",
+          "spaces": "The key can’t contain spaces"
+        },
+        "windows": {
+          "removeBody": "The key is deleted from Credential Manager. Paste it again to use it."
+        }
+      },
+      "test": {
+        "label": "Connection",
+        "run": "Test connection",
+        "again": "Test again",
+        "never": "Not tested yet",
+        "running": "Testing…",
+        "ok": "Works · {time}",
+        "needsKey": "Set the key first",
+        "needsModel": "Enter a model first"
+      },
+      "problems": {
+        "tooLong": "Up to {max} characters",
+        "spaces": "No spaces",
+        "addressHttp": "Enter a full address, such as https://api.example.com/v1",
+        "insecureHttp": "Only services on this computer can use http://",
+        "addressWs": "Enter a full address, such as wss://example.com/api",
+        "insecureWs": "Only services on this computer can use ws://"
+      },
+      "glossary": {
+        "title": "Glossary",
+        "label": "Terms",
+        "note": "One per line; recognition and polishing keep them as written",
+        "count": "{count}/{max}",
+        "placeholder": "Claude Manager\nTauri\nVolcengine",
+        "problems": {
+          "tooMany": "Up to {max} terms; there are {count}",
+          "tooLong": "Line {line} is longer than {max} characters",
+          "characters": "Line {line} has characters that can’t be used"
+        }
+      },
+      "styles": {
+        "title": "Styles",
+        "names": {
+          "prompt": "Coding prompt",
+          "light": "Light polish",
+          "raw": "Verbatim"
+        },
+        "rawNote": "Skips the language model and fills in the transcript",
+        "active": "In use",
+        "use": "Use",
+        "useLabel": "Use “{name}”",
+        "nowActive": "Now using “{name}”",
+        "more": "More for “{name}”",
+        "add": "New style",
+        "duplicate": "Duplicate",
+        "delete": "Delete",
+        "deleteEllipsis": "Delete…",
+        "restore": "Restore default",
+        "copyName": "{name} copy",
+        "newName": "New style",
+        "name": "Name",
+        "prompt": "Prompt",
+        "promptPlaceholder": "Describe how this style should shape what was said, for example: a bulleted list in a formal tone.",
+        "promptCount": "{count}/{max}",
+        "limit": "Up to {max} styles",
+        "deleteTitle": "Delete “{name}”?",
+        "deleted": "Deleted “{name}”",
+        "restored": "Restored “{name}”",
+        "problems": {
+          "name": {
+            "required": "Enter a name",
+            "tooLong": "Up to {max} characters",
+            "characters": "The name has characters that can’t be used"
+          },
+          "prompt": {
+            "tooLong": "Up to {max} characters",
+            "characters": "The prompt has characters that can’t be used"
+          }
+        }
+      },
+      "try": {
+        "title": "Try it",
+        "style": "Style",
+        "sample": "Sample text",
+        "samplePlaceholder": "Type or paste something the way you’d say it, for example: um, can you look at this bug",
+        "run": "Polish",
+        "timing": "{style} · polished in {time}",
+        "raw": "“Verbatim” isn’t polished",
+        "notPolished": "Not polished: {reason}",
+        "tooLong": "The text is too long",
+        "copy": "Copy result"
+      },
+      "polishErrors": {
+        "notConfigured": "the model or key isn’t set up",
+        "keychainFailed": "couldn’t read the key",
+        "authFailed": "the service refused the key",
+        "quotaExceeded": "out of quota or balance",
+        "unreachable": "couldn’t reach the service",
+        "timeout": "the service took too long",
+        "serviceFailed": "the service reported an error",
+        "emptyOutput": "the model gave nothing usable"
+      },
+      "output": {
+        "title": "Output",
+        "language": "Output language",
+        "languageApp": "Same as the app",
+        "restoreClipboard": "Restore the clipboard after pasting",
+        "sounds": "Play sounds when recording starts and stops",
+        "muteWhileRecording": "Mute other sound while recording",
+        "muteWhileRecordingNote": "Mutes this computer while the microphone records, then puts its sound back as it was",
+        "showCapsule": "Show a status capsule while talking in other apps",
+        "proxy": "Proxy",
+        "proxyNote": "How to reach the recognition and polishing services",
+        "proxyDirect": "None",
+        "proxySystem": "System proxy",
+        "proxyMissing": "Deleted proxy"
       }
     },
     "commands": {

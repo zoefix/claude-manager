@@ -554,6 +554,41 @@ export type {
   UpdatePairedPhone,
 } from '@/gen/proto';
 
+// ── Voice input ───────────────────────────────────────────────────────────
+
+export type {
+  FinishVoice,
+  ListVoiceModels,
+  PolishVoice,
+  SetVoiceKey,
+  StartVoice,
+  TestVoice,
+  VoiceAsr,
+  VoiceAudio,
+  VoiceBuiltinStyle,
+  VoiceHotkey,
+  VoiceHotkeyKind,
+  VoiceKey,
+  VoiceLlm,
+  VoiceLlmProtocol,
+  VoiceMode,
+  VoiceModel,
+  VoiceModels,
+  VoiceOutputLanguage,
+  VoicePart,
+  VoicePartial,
+  VoicePolishError,
+  VoicePolishing,
+  VoicePreferences,
+  VoiceProxy,
+  VoiceResult,
+  VoiceStatus,
+  VoiceStyle,
+  VoiceTarget,
+  VoiceTemperature,
+  VoiceTest,
+} from '@/gen/proto';
+
 // ── Wallpaper ─────────────────────────────────────────────────────────────
 
 export type {
@@ -873,6 +908,16 @@ export const ERROR_CODES = allOf<Proto.ErrorCode>()([
   'desktop_install_failed',
   'desktop_unsupported',
   'desktop_keyring_failed',
+  'voice_not_configured',
+  'voice_auth_failed',
+  'voice_quota_exceeded',
+  'voice_unreachable',
+  'voice_timeout',
+  'voice_no_speech',
+  'voice_service_failed',
+  'voice_too_long',
+  'voice_models_unsupported',
+  'voice_resource_not_granted',
 ]);
 
 // ── Requests ──────────────────────────────────────────────────────────────

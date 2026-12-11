@@ -83,7 +83,9 @@ sign "$programs/cm"
 # first.
 sign "$app/Contents/Helpers/Claude.app"
 sign "$app/Contents/Helpers/Chrome.app"
-sign "$app"
+# Only the app's own program records voice input; the helper apps, copies of the same program,
+# keep none.
+entitled app "$app"
 
 codesign --verify --deep --strict --verbose=2 "$app"
 if [[ $identity == - ]]; then

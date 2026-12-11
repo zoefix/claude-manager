@@ -125,6 +125,10 @@ objc2-foundation = "0.3.2"
 objc2-app-kit = "0.3.2"
 objc2-application-services = { version = "0.3.2", default-features = false, features = ["std"] }
 objc2-core-foundation = { version = "0.3.2", default-features = false, features = ["std"] }
+# Voice input (docs/voice-input.md): microphone capture in the desktop shell.
+cpal = "=0.18.2"
+# Microphone permission for voice input in the desktop shell (AVCaptureDevice).
+objc2-av-foundation = { version = "=0.3.2", default-features = false, features = ["std"] }
 objc2-core-graphics = { version = "0.3.2", default-features = false, features = ["std"] }
 objc2-screen-capture-kit = { version = "0.3.2", default-features = false, features = ["std"] }
 # System notifications in the desktop shell; already in the lockfile through objc2-ui-kit.

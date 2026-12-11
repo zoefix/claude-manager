@@ -55,8 +55,13 @@ pub use launch_options::{
 pub use login_session::LoginSession;
 pub use name::{InstanceName, ProxyName};
 pub use preferences::{
-    Appearance, Language, LanguagePreference, Preferences, QuitBehavior, TerminalPreferences,
-    WallpaperFit, WallpaperPreferences,
+    Appearance, Language, LanguagePreference, MAX_GLOSSARY_TERMS, Preferences, QuitBehavior,
+    TerminalPreferences, VOICE_ANTHROPIC_BASE_URL, VOICE_ASR_ENDPOINT, VOICE_ASR_RESOURCE_ID,
+    VOICE_ASR_RESOURCE_IDS, VOICE_MAC_MODIFIERS, VOICE_NAMED_KEYS, VOICE_OPENAI_BASE_URL,
+    VOICE_SINGLE_MODIFIER_KEYS, VOICE_STYLE_LIGHT, VOICE_STYLE_PROMPT, VOICE_STYLE_RAW,
+    VOICE_WINDOWS_MODIFIERS, VoiceAsr, VoiceHotkey, VoiceHotkeyKind, VoiceLlm, VoiceLlmProtocol,
+    VoiceMode, VoiceOutputLanguage, VoicePart, VoicePreferences, VoiceProxy, VoiceStyle,
+    VoiceTemperature, WallpaperFit, WallpaperPreferences,
 };
 pub use profile::Profile;
 pub use proxy::{Host, Proxy, ProxyCredentials, ProxyProtocol, authority};

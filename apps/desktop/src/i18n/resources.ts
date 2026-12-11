@@ -25,6 +25,7 @@ import enSshServers from './locales/en/sshServers.json';
 import enSubSession from './locales/en/subSession.json';
 import enSystem from './locales/en/system.json';
 import enUpdate from './locales/en/update.json';
+import enVoice from './locales/en/voice.json';
 import enWorkspace from './locales/en/workspace.json';
 import jaAccount from './locales/ja/account.json';
 import jaAccounts from './locales/ja/accounts.json';
@@ -53,6 +54,7 @@ import jaSshServers from './locales/ja/sshServers.json';
 import jaSubSession from './locales/ja/subSession.json';
 import jaSystem from './locales/ja/system.json';
 import jaUpdate from './locales/ja/update.json';
+import jaVoice from './locales/ja/voice.json';
 import jaWorkspace from './locales/ja/workspace.json';
 import zhCNAccount from './locales/zh-CN/account.json';
 import zhCNAccounts from './locales/zh-CN/accounts.json';
@@ -81,6 +83,7 @@ import zhCNSshServers from './locales/zh-CN/sshServers.json';
 import zhCNSubSession from './locales/zh-CN/subSession.json';
 import zhCNSystem from './locales/zh-CN/system.json';
 import zhCNUpdate from './locales/zh-CN/update.json';
+import zhCNVoice from './locales/zh-CN/voice.json';
 import zhCNWorkspace from './locales/zh-CN/workspace.json';
 import zhTWAccount from './locales/zh-TW/account.json';
 import zhTWAccounts from './locales/zh-TW/accounts.json';
@@ -109,6 +112,7 @@ import zhTWSshServers from './locales/zh-TW/sshServers.json';
 import zhTWSubSession from './locales/zh-TW/subSession.json';
 import zhTWSystem from './locales/zh-TW/system.json';
 import zhTWUpdate from './locales/zh-TW/update.json';
+import zhTWVoice from './locales/zh-TW/voice.json';
 import zhTWWorkspace from './locales/zh-TW/workspace.json';
 
 // One file per area keeps each feature's wording next to the others it is read with; the
@@ -142,6 +146,7 @@ const zhTW = {
   ...zhTWCrewTask,
   ...zhTWSubSession,
   ...zhTWSidebar,
+  ...zhTWVoice,
 };
 
 const zhCN: typeof zhTW = {
@@ -173,6 +178,7 @@ const zhCN: typeof zhTW = {
   ...zhCNCrewTask,
   ...zhCNSubSession,
   ...zhCNSidebar,
+  ...zhCNVoice,
 };
 
 const ja: typeof zhTW = {
@@ -204,6 +210,7 @@ const ja: typeof zhTW = {
   ...jaCrewTask,
   ...jaSubSession,
   ...jaSidebar,
+  ...jaVoice,
 };
 
 const en: typeof zhTW = {
@@ -235,6 +242,7 @@ const en: typeof zhTW = {
   ...enCrewTask,
   ...enSubSession,
   ...enSidebar,
+  ...enVoice,
 };
 
 export const resources = {

@@ -93,7 +93,7 @@ fn publish(daemon: &Daemon, preferences: &Preferences) {
     daemon.preferences.send_replace(preferences.clone());
     daemon
         .events
-        .publish(Event::PrefsChanged(preferences.clone()));
+        .publish(Event::PrefsChanged(Box::new(preferences.clone())));
 }
 
 fn apply(preferences: &mut Preferences, patch: PreferencesPatch) {
@@ -114,6 +114,7 @@ fn apply(preferences: &mut Preferences, patch: PreferencesPatch) {
         copy_from_linux,
         onboarding_done,
         wallpaper,
+        voice,
     } = patch;
     set(&mut preferences.language, language);
     set(&mut preferences.appearance, appearance);
@@ -154,6 +155,10 @@ fn apply(preferences: &mut Preferences, patch: PreferencesPatch) {
     set(&mut preferences.wallpaper.dim, wallpaper.dim);
     set(&mut preferences.wallpaper.blur, wallpaper.blur);
     set(&mut preferences.wallpaper.fit, wallpaper.fit);
+    set(
+        &mut preferences.voice,
+        voice.map(cm_model::VoicePreferences::normalized),
+    );
 }
 
 pub(crate) fn apply_resources(resources: &mut cm_model::Resources, patch: ResourcesPatch) {

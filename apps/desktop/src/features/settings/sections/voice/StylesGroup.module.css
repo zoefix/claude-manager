@@ -1,0 +1,158 @@
+/* The polishing styles: a list whose rows open an editor (StylesGroup, StyleEditor). */
+
+.styleRow[data-layout] {
+  display: grid;
+  gap: 0;
+  padding-block: 6px;
+}
+
+.styleLine {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+/* The style's name and first line, which opens it for editing; the whole width is the target. */
+.styleToggle {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 40px;
+  margin-inline-start: -6px;
+  padding: 2px 6px;
+  border: 0;
+  border-radius: var(--radius-item);
+  font: inherit;
+  color: inherit;
+  text-align: start;
+  background: transparent;
+  outline: none;
+  cursor: default;
+  transition: background-color var(--duration-micro) var(--ease);
+}
+
+.styleToggle:hover {
+  background: var(--color-row-hover);
+}
+
+.styleToggle:active {
+  background: var(--color-row-pressed);
+}
+
+.styleToggle:focus-visible {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-focus) 60%, transparent);
+}
+
+.chevron {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  color: var(--color-text-tertiary);
+  transition: transform calc(var(--duration-expand) * var(--motion-scale)) var(--ease);
+}
+
+.styleRow[data-open] .chevron {
+  transform: rotate(90deg);
+}
+
+.styleText {
+  display: grid;
+  min-width: 0;
+}
+
+.styleName {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+  color: var(--color-text);
+}
+
+.stylePreview {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  color: var(--color-text-tertiary);
+}
+
+/* The style in use: words and a check in the accent, where the others have 「使用」. */
+.activeMark {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  height: var(--control-small);
+  padding: 0 8px;
+  font-size: 12px;
+  font-weight: var(--weight-medium);
+  color: var(--color-link);
+}
+
+.activeMark svg:global(.lucide) {
+  width: 13px;
+  height: 13px;
+  stroke-width: 2.4;
+}
+
+/* Where a style without a menu would have its 「⋯」. */
+.menuSpace {
+  flex: none;
+  width: var(--control-small);
+}
+
+/* The editor opens under the name, lined up with it. */
+.editorBox {
+  padding: 6px 0 8px 22px;
+}
+
+.editor {
+  display: grid;
+  gap: 14px;
+  padding-top: 8px;
+  border-top: 1px solid var(--color-separator);
+}
+
+.editorNote {
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  color: var(--color-text-tertiary);
+}
+
+.promptField {
+  position: relative;
+  display: grid;
+}
+
+/* Sits level with the field's label, at the far end. */
+.promptCounter {
+  position: absolute;
+  top: 1px;
+  right: 2px;
+  font-size: var(--text-secondary);
+  line-height: var(--leading-body);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-tertiary);
+}
+
+.promptCounter[data-over] {
+  color: var(--color-danger);
+}
+
+.editorActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.footerLine {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-top: 2px;
+}

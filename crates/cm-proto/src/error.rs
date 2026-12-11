@@ -230,6 +230,31 @@ error_codes! {
     /// The password of Claude Desktop's keyring could not be read from this computer's
     /// keychain or saved there.
     DesktopKeyringFailed = "desktop_keyring_failed",
+    /// Voice input lacks a setting or key (`part`: `asr` or `llm`; `field`: `key`, `model` or
+    /// `address`).
+    VoiceNotConfigured = "voice_not_configured",
+    /// The speech recognition or language model service refused the key (`part`).
+    VoiceAuthFailed = "voice_auth_failed",
+    /// The service's quota, balance or rate limit is used up (`part`).
+    VoiceQuotaExceeded = "voice_quota_exceeded",
+    /// The service could not be reached (`part`, `host`; `detail` says why: name lookup,
+    /// connect, TLS, the proxy).
+    VoiceUnreachable = "voice_unreachable",
+    /// The service stopped answering in time (`part`).
+    VoiceTimeout = "voice_timeout",
+    /// Nothing was recognized in the recording.
+    VoiceNoSpeech = "voice_no_speech",
+    /// The service failed in another way (`part`; `code`: its own error code or the HTTP
+    /// status; `detail`).
+    VoiceServiceFailed = "voice_service_failed",
+    /// The recording reached the ten-minute limit.
+    VoiceTooLong = "voice_too_long",
+    /// The language model service lists no models at that address (HTTP 404, 405 or 501, or
+    /// an answer that is no model list); the model is typed in instead.
+    VoiceModelsUnsupported = "voice_models_unsupported",
+    /// The speech recognition key is valid but the resource (`resource`) is not enabled for it
+    /// (not granted or not activated in the console).
+    VoiceResourceNotGranted = "voice_resource_not_granted",
 }
 
 impl fmt::Display for ErrorCode {

@@ -6,6 +6,7 @@ import { useCrewAttention } from '@/features/crew/attention/useCrewAttention';
 import { useClaudeReportToasts } from '@/features/feedback/useClaudeReportToasts';
 import { useFollowPhoneTerminals } from '@/features/phoneRemote/phonesAtTerminal';
 import { useOrphanTabs } from '@/features/terminal/useOrphanTabs';
+import { VoiceWindow } from '@/features/voice/VoiceWindow';
 import { WallpaperLayer } from '@/features/wallpaper/WallpaperLayer';
 import { detectHost, isWindows } from '@/lib/platform';
 import styles from './AppLayout.module.css';
@@ -80,6 +81,7 @@ export function AppLayout() {
         </main>
       </div>
       <ConversationSyncNotice />
+      <VoiceWindow />
     </div>
   );
 }

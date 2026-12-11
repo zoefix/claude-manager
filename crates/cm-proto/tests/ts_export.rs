@@ -543,4 +543,22 @@ fn exports_typescript_bindings() {
     export::<cm_proto::RunningTasksQuery>(&config, write);
     export::<cm_proto::ChatRunningTasks>(&config, write);
     export::<cm_proto::chat_tasks::DesktopRunningTask>(&config, write);
+    export::<cm_proto::StartVoice>(&config, write);
+    export::<cm_proto::VoiceAudio>(&config, write);
+    export::<cm_proto::FinishVoice>(&config, write);
+    export::<cm_proto::VoiceTarget>(&config, write);
+    export::<cm_proto::PolishVoice>(&config, write);
+    export::<cm_proto::TestVoice>(&config, write);
+    export::<cm_proto::SetVoiceKey>(&config, write);
+    export::<cm_proto::VoiceResult>(&config, write);
+    export::<cm_proto::VoicePolishError>(&config, write);
+    export::<cm_proto::VoiceTest>(&config, write);
+    export::<cm_proto::VoiceStatus>(&config, write);
+    export::<cm_proto::VoiceBuiltinStyle>(&config, write);
+    export::<cm_proto::ListVoiceModels>(&config, write);
+    export::<cm_proto::VoiceModels>(&config, write);
+    export::<cm_proto::VoiceModel>(&config, write);
+    export::<cm_proto::VoicePartial>(&config, write);
+    export::<cm_proto::VoicePolishing>(&config, write);
+    export::<cm_model::VoicePreferences>(&config, write);
 }

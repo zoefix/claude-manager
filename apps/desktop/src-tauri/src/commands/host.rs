@@ -40,6 +40,8 @@ pub(crate) enum SettingsPane {
     ScreenRecording,
     /// Privacy & Security › Accessibility (macOS).
     Accessibility,
+    /// Privacy & Security › Microphone; Windows' microphone privacy settings.
+    Microphone,
 }
 
 impl SettingsPane {
@@ -56,6 +58,9 @@ impl SettingsPane {
             Self::Accessibility => {
                 "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"
             }
+            Self::Microphone => {
+                "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone"
+            }
         }
     }
 
@@ -64,6 +69,7 @@ impl SettingsPane {
         match self {
             Self::FilesAndFolders => "ms-settings:privacy-broadfilesystemaccess",
             Self::Storage => "ms-settings:storagesense",
+            Self::Microphone => "ms-settings:privacy-microphone",
             // Windows has no such permissions; the app never offers these there.
             Self::ScreenRecording | Self::Accessibility => "ms-settings:privacy",
         }

@@ -13,6 +13,7 @@ import {
 } from 'react';
 import { useTranslation } from 'react-i18next';
 import { isBrowsingConversations } from '@/features/terminal/listFocus';
+import { VoiceMic } from '@/features/voice/VoiceMic';
 import { announce } from '@/ui/LiveRegion';
 import { showToast } from '@/ui/Toast';
 import type { Draft } from './branch/branchActions';
@@ -564,6 +565,7 @@ export function Composer({ tabId, ref }: { tabId: string; ref?: React.Ref<Compos
                 />
               )}
             </div>
+            <VoiceMic draftKey={tabId} field={field} onPut={insertText} />
             <SendControls
               tabId={tabId}
               isWorking={isWorking}

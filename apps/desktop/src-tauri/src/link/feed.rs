@@ -241,7 +241,7 @@ mod tests {
     use std::cell::RefCell;
     use std::rc::Rc;
 
-    use cm_model::{InstanceId, Preferences};
+    use cm_model::InstanceId;
     use cm_proto::{Notice, Removed};
     use pretty_assertions::assert_eq;
 
@@ -281,7 +281,7 @@ mod tests {
     }
 
     fn prefs_changed() -> (Event, Arc<str>) {
-        let event = Event::PrefsChanged(Preferences::default());
+        let event = Event::PrefsChanged(Box::default());
         let json = encode(&event);
         (event, json)
     }

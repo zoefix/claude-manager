@@ -55,6 +55,7 @@ import { attachTerminal } from './terminal';
 import { MockTraffic } from './traffic';
 import { MockUpdates } from './updates';
 import { usageHandlers } from './usage';
+import { MockVoice } from './voice';
 import { wallpaperHandlers } from './wallpaper';
 import { MockWorktrees } from './worktrees';
 
@@ -209,6 +210,7 @@ export function createMockConnection(options: Partial<RuntimeOptions> = {}): Moc
   );
   const streams = new AppStreams();
   const system = systemHandlers(runtime, lifecycle, () => chatHosts.removeAccount(null));
+  const voice = new MockVoice(runtime);
   const handlers = {
     ...chatHosts.handlers(),
     ...archives.handlers(),
@@ -228,8 +230,10 @@ export function createMockConnection(options: Partial<RuntimeOptions> = {}): Moc
     'system.reset': async (params: ParamsOf<'system.reset'>) => {
       const result = await system['system.reset']?.(params);
       remote.forget();
+      voice.forget();
       return result;
     },
+    ...voice.handlers(),
     ...remote.handlers(),
     ...feedbackHandlers(runtime),
     ...claudeReportsOf(runtime).handlers(),

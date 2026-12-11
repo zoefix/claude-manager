@@ -1,0 +1,66 @@
+{
+  "voice": {
+    "hotkey": {
+      "left": "左 {key}",
+      "right": "右 {key}"
+    },
+    "mic": {
+      "start": "语音输入",
+      "stop": "停止并润色",
+      "working": "正在整理",
+      "cancelHint": "按 Esc 取消",
+      "denied": "麦克风未授权",
+      "deniedHint": "点按打开系统设置",
+      "busy": "语音输入进行中",
+      "windows": {
+        "deniedHint": "点按打开 Windows 设置"
+      }
+    },
+    "phase": {
+      "recording": "聆听中",
+      "transcribing": "识别中",
+      "polishing": "润色中",
+      "inserting": "填入中",
+      "cancelled": "已取消"
+    },
+    "escCancel": "Esc 取消",
+    "announce": {
+      "recording": "开始录音",
+      "cancelled": "已取消语音输入",
+      "inserted": "已填入语音输入的内容"
+    },
+    "notice": {
+      "notPolished": "已填入识别原文，未润色",
+      "noBox": "没有可以填入的输入框",
+      "readOnly": "输入框现在不能编辑",
+      "tooLong": "内容太长，放不进输入框",
+      "copy": "复制",
+      "copied": "已复制",
+      "stored": "已放进原来那个标签页的输入框"
+    },
+    "failure": {
+      "microphoneRequested": "允许使用麦克风后，再按一次",
+      "microphoneDenied": "没有麦克风权限",
+      "microphoneMissing": "找不到麦克风",
+      "microphoneSilent": "麦克风没有声音",
+      "microphoneFailed": "无法录音",
+      "secureInput": "目标是密码栏，没有粘贴",
+      "elevatedTarget": "目标窗口以管理员身份运行，无法粘贴",
+      "targetGone": "找不到原来的窗口，没有粘贴",
+      "accessibilityDenied": "没有“辅助功能”权限，无法粘贴",
+      "pasteFailed": "粘贴失败",
+      "generic": "语音输入失败",
+      "openSettings": "打开系统设置",
+      "windows": {
+        "openSettings": "打开 Windows 设置"
+      }
+    },
+    "capsule": {
+      "label": "语音输入",
+      "pasted": "已粘贴",
+      "notPolished": "未润色：{reason}",
+      "copy": "复制",
+      "close": "关闭"
+    }
+  }
+}

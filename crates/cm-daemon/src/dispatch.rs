@@ -18,7 +18,7 @@ use crate::handlers::{
     preferences, proxies, system, update,
 };
 use crate::remote::handlers as remote;
-use crate::{account_archive, backup, feedback, shortcuts, ssh_access, team, wallpaper};
+use crate::{account_archive, backup, feedback, shortcuts, ssh_access, team, voice, wallpaper};
 
 /// Answers `request` from a client whose hello said it is `client`, at `client_version`,
 /// on the connection `connection` whose part in the chat is `chat`.
@@ -708,6 +708,32 @@ async fn run(
         }
         Call::ChatRunningTasksGet(params) => {
             reply::<method::ChatRunningTasksGet>(chat::running_tasks(daemon, connection, &params))
+        }
+        Call::VoiceStartSession(params) => {
+            reply::<method::VoiceStartSession>(voice::start(daemon, params).await)
+        }
+        Call::VoiceAudioChunk(params) => {
+            reply::<method::VoiceAudioChunk>(voice::audio(daemon, params))
+        }
+        Call::VoiceFinish(params) => {
+            reply::<method::VoiceFinish>(voice::finish(daemon, params).await)
+        }
+        Call::VoiceCancel(params) => {
+            voice::cancel(daemon, &params);
+            reply::<method::VoiceCancel>(Ok(()))
+        }
+        Call::VoicePolish(params) => {
+            reply::<method::VoicePolish>(voice::polish(daemon, params).await)
+        }
+        Call::VoiceTestPart(params) => {
+            reply::<method::VoiceTestPart>(Ok(voice::test(daemon, params).await))
+        }
+        Call::VoiceStatusGet(()) => reply::<method::VoiceStatusGet>(voice::status(daemon).await),
+        Call::VoiceModelsList(params) => {
+            reply::<method::VoiceModelsList>(voice::models(daemon, params).await)
+        }
+        Call::VoiceSetKey(params) => {
+            reply::<method::VoiceSetKey>(voice::set_key(daemon, params).await)
         }
     }
 }

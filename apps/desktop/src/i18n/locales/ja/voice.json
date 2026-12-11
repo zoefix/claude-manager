@@ -1,0 +1,66 @@
+{
+  "voice": {
+    "hotkey": {
+      "left": "左 {key}",
+      "right": "右 {key}"
+    },
+    "mic": {
+      "start": "音声入力",
+      "stop": "停止して整える",
+      "working": "処理中",
+      "cancelHint": "Esc でキャンセル",
+      "denied": "マイクが許可されていません",
+      "deniedHint": "クリックしてシステム設定を開く",
+      "busy": "音声入力中",
+      "windows": {
+        "deniedHint": "クリックして Windows の設定を開く"
+      }
+    },
+    "phase": {
+      "recording": "聞き取り中",
+      "transcribing": "認識中",
+      "polishing": "整形中",
+      "inserting": "入力中",
+      "cancelled": "キャンセルしました"
+    },
+    "escCancel": "Esc でキャンセル",
+    "announce": {
+      "recording": "録音を開始しました",
+      "cancelled": "音声入力をキャンセルしました",
+      "inserted": "音声入力の内容を入力しました"
+    },
+    "notice": {
+      "notPolished": "認識結果をそのまま入力しました（未整形）",
+      "noBox": "入力できるメッセージ欄がありません",
+      "readOnly": "メッセージ欄は今は編集できません",
+      "tooLong": "長すぎてメッセージ欄に入りません",
+      "copy": "コピー",
+      "copied": "コピーしました",
+      "stored": "元のタブのメッセージ欄に入れました"
+    },
+    "failure": {
+      "microphoneRequested": "マイクを許可してから、もう一度押してください",
+      "microphoneDenied": "マイクへのアクセスが許可されていません",
+      "microphoneMissing": "マイクが見つかりません",
+      "microphoneSilent": "マイクから音が届いていません",
+      "microphoneFailed": "録音できませんでした",
+      "secureInput": "パスワード欄のため貼り付けませんでした",
+      "elevatedTarget": "管理者として実行中のウインドウには貼り付けられません",
+      "targetGone": "元のウインドウが見つからないため貼り付けませんでした",
+      "accessibilityDenied": "貼り付けには「アクセシビリティ」の許可が必要です",
+      "pasteFailed": "貼り付けに失敗しました",
+      "generic": "音声入力に失敗しました",
+      "openSettings": "システム設定を開く",
+      "windows": {
+        "openSettings": "Windows の設定を開く"
+      }
+    },
+    "capsule": {
+      "label": "音声入力",
+      "pasted": "貼り付けました",
+      "notPolished": "未整形：{reason}",
+      "copy": "コピー",
+      "close": "閉じる"
+    }
+  }
+}

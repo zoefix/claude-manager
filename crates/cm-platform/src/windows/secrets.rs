@@ -2,7 +2,7 @@
 
 use std::io;
 
-use cm_model::{ProxyCredentials, ProxyId};
+use cm_model::{ProxyCredentials, ProxyId, VoicePart};
 use secrecy::{ExposeSecret, SecretString};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
@@ -27,8 +27,8 @@ use credentials::{
 };
 pub use memory::MemoryStore;
 use slots::{Credentials, Slots};
-use store::{PAIRINGS_ACCOUNT, check_pairings_size};
-pub use store::{PAIRINGS_LIMIT, SecretStore};
+use store::{PAIRINGS_ACCOUNT, check_pairings_size, check_voice_key_size};
+pub use store::{PAIRINGS_LIMIT, SecretStore, VOICE_KEY_LIMIT};
 
 /// An account name no item is ever stored under, looked up to check that the keychain answers.
 const PROBE_ACCOUNT: &str = "doctor:never-stored";
@@ -60,7 +60,8 @@ pub enum SecretError {
 /// that is not SOCKS5 under `proxy-core:<uuid>`; hidden proxies' addresses and
 /// credentials under `hidden-proxy:<uuid>`; MCP servers' secrets and SSH
 /// servers' passwords and private keys in pieces under `mcp:<id>` and `ssh:<id>`; the phone
-/// remote's pairings in two alternating sets of pieces under `remote:pairings` (`slots.rs`).
+/// remote's pairings in two alternating sets of pieces under `remote:pairings` (`slots.rs`);
+/// voice input's API keys in pieces under `voice:asr` and `voice:llm`.
 #[derive(Debug, Clone)]
 pub struct KeychainStore {
     service: String,
@@ -348,6 +349,24 @@ impl SecretStore for KeychainStore {
     fn delete_pairings(&self) -> Result<(), SecretError> {
         PAIRINGS.delete(&Namespace(&self.service))
     }
+
+    fn voice_key(&self, part: VoicePart) -> Result<Option<Zeroizing<Vec<u8>>>, SecretError> {
+        secret_pieces::read(&self.service, "voice", voice_id(part))
+    }
+
+    fn set_voice_key(&self, part: VoicePart, value: &[u8]) -> Result<(), SecretError> {
+        check_voice_key_size(value)?;
+        secret_pieces::write(&self.service, "voice", voice_id(part), value)
+    }
+
+    fn delete_voice_key(&self, part: VoicePart) -> Result<(), SecretError> {
+        secret_pieces::delete(&self.service, "voice", voice_id(part))
+    }
+}
+
+/// `voice:asr` holds the count of the pieces `voice:asr:<n>`.
+fn voice_id(part: VoicePart) -> &'static str {
+    part.as_str()
 }
 
 #[cfg(test)]

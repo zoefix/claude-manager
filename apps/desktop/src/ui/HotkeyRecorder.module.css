@@ -1,0 +1,129 @@
+.recorder {
+  display: grid;
+  justify-items: end;
+  gap: 6px;
+  min-width: 0;
+}
+
+/* The field's box, holding keycaps instead of text. */
+.box {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-width: 200px;
+  max-width: 100%;
+  height: var(--control);
+  padding: 0 4px;
+  border: 0;
+  border-radius: var(--radius-field);
+  font: var(--text-body) / 1 var(--font-ui);
+  color: var(--color-text);
+  background: var(--color-field);
+  box-shadow:
+    inset 0 0 0 1px var(--color-border),
+    0 0.5px 1px rgba(0, 0, 0, 0.04);
+  outline: none;
+  cursor: default;
+  transition:
+    box-shadow var(--duration-micro) var(--ease),
+    background-color var(--duration-micro) var(--ease);
+}
+
+.box:focus-visible {
+  box-shadow:
+    inset 0 0 0 1px var(--color-accent),
+    0 0 0 3px color-mix(in srgb, var(--color-accent) 32%, transparent);
+}
+
+/* Listening: the accent ring stays, and the box takes a faint wash of the accent. */
+.box[data-recording] {
+  justify-content: space-between;
+  padding-inline: 10px 8px;
+  background: color-mix(in srgb, var(--color-accent) 7%, var(--color-field));
+  box-shadow:
+    inset 0 0 0 1px var(--color-accent),
+    0 0 0 3px color-mix(in srgb, var(--color-accent) 32%, transparent);
+}
+
+.box[data-recording][data-invalid] {
+  box-shadow:
+    inset 0 0 0 1px var(--color-danger),
+    0 0 0 3px color-mix(in srgb, var(--color-danger) 26%, transparent);
+}
+
+.box:disabled {
+  opacity: 0.55;
+}
+
+.caps {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+  animation: var(--motion-fade-in);
+}
+
+.box[data-recording] .caps {
+  margin-inline-start: -6px;
+}
+
+/* A keycap: a small raised tile, the way the system draws keys in its settings. */
+.cap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: var(--radius-tag);
+  font: var(--weight-medium) 12px / 1 var(--font-ui);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--color-text);
+  background: var(--color-control);
+  box-shadow:
+    inset 0 -0.5px 0 rgba(0, 0, 0, 0.12),
+    inset 0 0 0 0.5px var(--color-border);
+}
+
+.prompt {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--color-text-tertiary);
+  animation: var(--motion-fade-in);
+}
+
+.hint {
+  flex: none;
+  font-size: var(--text-secondary);
+  white-space: nowrap;
+  color: var(--color-text-tertiary);
+}
+
+.problem {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  max-width: 260px;
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  color: var(--color-danger);
+  text-align: start;
+  animation: var(--motion-drop-in);
+}
+
+.problem svg:global(.lucide) {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin-top: 1px;
+}
+
+@media (prefers-contrast: more) {
+  .box {
+    box-shadow: inset 0 0 0 1px var(--color-border-strong);
+  }
+}

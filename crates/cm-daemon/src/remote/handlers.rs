@@ -95,7 +95,9 @@ pub(crate) async fn set_enabled(
         }
     };
     daemon.preferences.send_replace(preferences.clone());
-    daemon.events.publish(Event::PrefsChanged(preferences));
+    daemon
+        .events
+        .publish(Event::PrefsChanged(Box::new(preferences)));
     daemon.remote.set_enabled(enabled, None).await
 }
 

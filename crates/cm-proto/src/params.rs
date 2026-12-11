@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 
 use cm_model::{
     Appearance, Color, FolderId, HardwareEdit, InstanceId, LanguagePreference, ProxyCredentials,
-    ProxyId, QuitBehavior,
+    ProxyId, QuitBehavior, VoicePreferences,
 };
 use serde::{Deserialize, Serialize};
 
@@ -353,6 +353,9 @@ pub struct PreferencesPatch {
     pub copy_from_linux: Option<bool>,
     pub onboarding_done: Option<bool>,
     pub wallpaper: WallpaperPatch,
+    /// Replaces all of voice input's settings at once (`docs/voice-input.md`); the daemon
+    /// restores missing built-in styles and emptied built-in prompts first.
+    pub voice: Option<VoicePreferences>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]

@@ -73,6 +73,7 @@ pub mod testing;
 mod traffic;
 mod update;
 mod views;
+mod voice;
 mod wallpaper;
 
 use std::io;

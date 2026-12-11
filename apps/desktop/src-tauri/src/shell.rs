@@ -26,7 +26,7 @@ use crate::system_menu;
 use crate::system_notice;
 use crate::{
     browser_chrome, dock, editor, lifecycle, logging, menu, native, navigation, selftest, update,
-    window,
+    voice, window,
 };
 
 const CONNECTION_EVENT: &str = "cm://connection";
@@ -52,10 +52,11 @@ pub(crate) fn run() -> ExitCode {
     // The login item starts the app out of the Dock until the first show settles whether it
     // stays in the background (`lifecycle`, `dock`).
     let is_login_launch = self_test.is_none() && lifecycle::is_login_launch(std::env::args_os());
-    // Desktop windows take their size from Linux, and their labels come back each run.
+    // Desktop windows take their size from Linux, and their labels come back each run; the
+    // voice capsule is placed under the pointer each time.
     let mut window_state = tauri_plugin_window_state::Builder::new()
         .with_state_flags(StateFlags::SIZE | StateFlags::POSITION | StateFlags::MAXIMIZED)
-        .with_filter(|label| !desktop::is_desktop_window(label));
+        .with_filter(|label| !desktop::is_desktop_window(label) && !voice::is_capsule(label));
     if let Some(file) = &paths.window_state {
         window_state = window_state.with_filename(file.to_string_lossy());
     }
@@ -192,6 +193,12 @@ pub(crate) fn run() -> ExitCode {
             desktop::picker::commands::desktop_picker_make_folder,
             desktop::picker::commands::desktop_picker_browse,
             desktop::picker::commands::desktop_picker_answer,
+            voice::commands::voice_toggle,
+            voice::commands::voice_cancel,
+            voice::commands::voice_state,
+            voice::commands::voice_permissions,
+            voice::commands::voice_request_permission,
+            voice::commands::voice_suspend_hotkey,
         ])
         .on_menu_event(|app, event| menu::handle(app, event.id().as_ref()))
         // A desktop window without a helper app counts as the app on screen too.
@@ -234,6 +241,7 @@ pub(crate) fn run() -> ExitCode {
                     return;
                 }
                 if matches!(event, tauri::RunEvent::Exit) {
+                    voice::shut_down();
                     desktop::shut_down(app);
                 }
                 lifecycle::on_run_event(app, &event);
@@ -324,6 +332,10 @@ fn setup(app: &mut App<Wry>) -> Result<(), Box<dyn std::error::Error>> {
             .ok()
             .map(|paths| paths.run_dir());
         app.manage(desktop::helper::DesktopHelpers::new(run_dir));
+    }
+    // Not in a self-test, which runs beside the app the person uses: one keyboard hook.
+    if selftest::requested().is_none() {
+        voice::start(&handle, &link);
     }
     link.start();
     forward_connection_state(&handle, &link);

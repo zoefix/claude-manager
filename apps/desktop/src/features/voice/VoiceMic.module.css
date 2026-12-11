@@ -1,0 +1,37 @@
+.mic {
+  flex: none;
+  display: inline-flex;
+}
+
+/* Past one line the controls sit under the text, ＋ at one end: the microphone stays by Send. */
+[data-field-row][data-tall] > .mic {
+  margin-inline-start: auto;
+}
+
+/* The glyph's place: always the button's size, so nothing beside it moves as the state changes. */
+.face {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  border-radius: var(--radius-control);
+  animation: var(--motion-fade-in);
+  transition:
+    background-color var(--duration-micro) var(--ease),
+    color var(--duration-micro) var(--ease);
+}
+
+/* Listening: the accent, lightly, with the voice's level in it. */
+.mic[data-look="recording"] .face {
+  background: var(--color-accent-tint);
+  color: var(--color-accent-ink);
+}
+
+.mic[data-look="recording"] [data-hovered] .face {
+  background: color-mix(in srgb, var(--color-accent) 22%, transparent);
+}
+
+.mic[data-look="recording"] [data-pressed] .face {
+  background: color-mix(in srgb, var(--color-accent) 28%, transparent);
+}

@@ -5,6 +5,7 @@ import type { LanguagePreference } from "./LanguagePreference";
 import type { QuitBehavior } from "./QuitBehavior";
 import type { ResourcesPatch } from "./ResourcesPatch";
 import type { TerminalPatch } from "./TerminalPatch";
+import type { VoicePreferences } from "./VoicePreferences";
 import type { WallpaperPatch } from "./WallpaperPatch";
 
 /**
@@ -14,4 +15,9 @@ export type PreferencesPatch = { language: LanguagePreference | null, appearance
 /**
  * Replaces the whole set.
  */
-desktopIconAvatarHidden: Array<InstanceId> | null, terminal: TerminalPatch, defaultResources: ResourcesPatch, shareWithMac: boolean | null, conversationSync: boolean | null, conversationSyncIntroduced: boolean | null, copyFromLinux: boolean | null, onboardingDone: boolean | null, wallpaper: WallpaperPatch, };
+desktopIconAvatarHidden: Array<InstanceId> | null, terminal: TerminalPatch, defaultResources: ResourcesPatch, shareWithMac: boolean | null, conversationSync: boolean | null, conversationSyncIntroduced: boolean | null, copyFromLinux: boolean | null, onboardingDone: boolean | null, wallpaper: WallpaperPatch, 
+/**
+ * Replaces all of voice input's settings at once (`docs/voice-input.md`); the daemon
+ * restores missing built-in styles and emptied built-in prompts first.
+ */
+voice: VoicePreferences | null, };

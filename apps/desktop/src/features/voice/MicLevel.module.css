@@ -1,0 +1,22 @@
+.level {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  height: 14px;
+  transition: opacity var(--duration-micro) var(--ease);
+}
+
+.bar {
+  width: 2.5px;
+  height: 14px;
+  border-radius: 2px;
+  background: currentColor;
+  transform-origin: center;
+  /* Levels come every 50 ms: each step glides into the next instead of jumping. */
+  transition: transform 90ms linear;
+}
+
+.level[data-calm] .bar {
+  transition: none;
+}

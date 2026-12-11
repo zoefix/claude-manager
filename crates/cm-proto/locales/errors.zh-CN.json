@@ -478,5 +478,45 @@
   "desktop_keyring_failed": {
     "title": "无法读取或保存保护 Claude Desktop 登录信息的密码",
     "hint": "请确认登录钥匙串已解锁，然后重试。"
+  },
+  "voice_not_configured": {
+    "title": "语音输入还没设置好",
+    "hint": "请在“设置 › 语音输入”填好缺少的服务设置和密钥。"
+  },
+  "voice_auth_failed": {
+    "title": "语音输入服务不接受这个密钥",
+    "hint": "请在“设置 › 语音输入”检查密钥，然后重试。"
+  },
+  "voice_quota_exceeded": {
+    "title": "语音输入服务的额度或余额已用完",
+    "hint": "请向服务提供商确认套餐、余额或频率限制，或稍后重试。"
+  },
+  "voice_unreachable": {
+    "title": "无法连接语音输入服务",
+    "hint": "请检查网络，以及“设置 › 语音输入”中选择的代理，然后重试。"
+  },
+  "voice_timeout": {
+    "title": "语音输入服务太久没有响应",
+    "hint": "请重试。如果一直出现，请检查网络或换用其他代理。"
+  },
+  "voice_no_speech": {
+    "title": "没有识别到任何语音",
+    "hint": "请确认选对麦克风，并靠近一点说话。"
+  },
+  "voice_service_failed": {
+    "title": "语音输入服务报告了错误",
+    "hint": "请稍后重试。如果一直失败，请检查服务设置和日志文件。"
+  },
+  "voice_too_long": {
+    "title": "录音已达 10 分钟上限",
+    "hint": "目前说的内容已保留，请重新开始录音再继续。"
+  },
+  "voice_models_unsupported": {
+    "title": "这个服务不提供模型列表",
+    "hint": "请直接输入模型名称，按服务文档上写的填。"
+  },
+  "voice_resource_not_granted": {
+    "title": "这个密钥没有开通这个语音识别资源",
+    "hint": "请在火山引擎控制台为这个 API Key 开通“{resource}”，或在“设置 › 语音输入”改选已开通的资源 ID。"
   }
 }

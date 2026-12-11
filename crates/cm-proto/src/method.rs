@@ -119,6 +119,10 @@ use crate::teams_pause::TeamsPauseState;
 use crate::update::{UpdateFile, UpdateStatus};
 use crate::usage::{HostUsage, InstanceUsage, UsageQuery};
 use crate::view::{self, FolderView, InstanceView, Snapshot};
+use crate::voice::{
+    FinishVoice, ListVoiceModels, PolishVoice, SetVoiceKey, StartVoice, TestVoice, VoiceAudio,
+    VoiceModels, VoiceResult, VoiceStatus, VoiceTarget, VoiceTest,
+};
 use crate::wallpaper::{
     BeginWallpaperUpload, SetWallpaper, Wallpaper, WallpaperChunk, WallpaperQuery, WallpaperUpload,
 };
@@ -663,6 +667,26 @@ methods! {
     /// Ends one phone's look at a chat host's terminal: its stream ends with `closedOnComputer`,
     /// and the phone may open it again. Nothing happens when it has none open there.
     "remote.phoneTerminalEnd" => RemotePhoneTerminalEnd(PhoneTerminalTarget) -> ();
+    /// Starts recognizing one recording: the daemon connects to the speech service at once.
+    /// `busy` while another recording is under way (`docs/voice-input.md`).
+    "voice.start" => VoiceStartSession(StartVoice) -> ();
+    /// One chunk of the recording, in `seq` order; the session's failure once it failed.
+    "voice.audio" => VoiceAudioChunk(VoiceAudio) -> ();
+    /// Ends the recording, waits for the final transcript and polishes it with the style.
+    "voice.finish" => VoiceFinish(FinishVoice) -> VoiceResult;
+    /// Drops a recording, whatever it is doing; nothing happens for an unknown one.
+    "voice.cancel" => VoiceCancel(VoiceTarget) -> ();
+    /// Polishes text as if it had been spoken (the settings' 「試試看」).
+    "voice.polish" => VoicePolish(PolishVoice) -> VoiceResult;
+    /// Checks a service with its stored key.
+    "voice.test" => VoiceTestPart(TestVoice) -> VoiceTest;
+    /// Whether the keys are stored; never the keys.
+    "voice.status" => VoiceStatusGet(()) -> VoiceStatus;
+    /// Stores or, with `key: null`, deletes a key. Keys can't be read back.
+    "voice.setKey" => VoiceSetKey(SetVoiceKey) -> VoiceStatus;
+    /// The chat models the language model service lists, with the stored key and the
+    /// protocol and address given; `voice_models_unsupported` when it lists none that way.
+    "voice.models" => VoiceModelsList(ListVoiceModels) -> VoiceModels;
 }
 
 methods! {
@@ -867,6 +891,56 @@ mod tests {
         );
         let extra = json!({"device": "d1", "phone": "p1"});
         assert!(Call::decode("remote.phoneSignOut", extra).is_err());
+    }
+
+    #[test]
+    fn voice_methods_decode_on_request_connections() {
+        let session = "6f1c7a52-8a83-4d4c-9b0e-0d6c2f4b1a10";
+        let cases = [
+            ("voice.start", json!({"session": session})),
+            (
+                "voice.audio",
+                json!({"session": session, "seq": 0, "pcm": "AAAA"}),
+            ),
+            ("voice.finish", json!({"session": session})),
+            ("voice.finish", json!({"session": session, "style": "raw"})),
+            ("voice.cancel", json!({"session": session})),
+            ("voice.polish", json!({"text": "hello"})),
+            ("voice.test", json!({"part": "asr"})),
+            ("voice.status", Value::Null),
+            ("voice.setKey", json!({"part": "llm", "key": "sk-1"})),
+            ("voice.setKey", json!({"part": "asr", "key": null})),
+            (
+                "voice.models",
+                json!({"protocol": "openai", "baseUrl": "https://api.deepseek.com"}),
+            ),
+        ];
+        for (method, params) in cases {
+            let call = Call::decode(method, params).unwrap();
+            assert_eq!(call.name(), method);
+            assert!(!is_stream_method(method), "{method}");
+        }
+        let Call::VoiceFinish(finish) =
+            Call::decode("voice.finish", json!({"session": session})).unwrap()
+        else {
+            panic!("decoded the wrong method");
+        };
+        assert_eq!(finish.style, None);
+        for refused in [
+            (
+                "voice.audio",
+                json!({"session": session, "seq": -1, "pcm": ""}),
+            ),
+            ("voice.audio", json!({"session": session, "pcm": ""})),
+            ("voice.test", json!({"part": "tts"})),
+            ("voice.setKey", json!({"part": "llm"})),
+            ("voice.start", json!({"session": session, "extra": 1})),
+        ] {
+            assert!(
+                Call::decode(refused.0, refused.1.clone()).is_err(),
+                "{refused:?}"
+            );
+        }
     }
 
     #[test]

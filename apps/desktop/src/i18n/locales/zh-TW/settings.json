@@ -5,6 +5,7 @@
       "account": "會員",
       "general": "一般",
       "appearance": "外觀",
+      "voice": "語音輸入",
       "commands": "終端機指令",
       "ssh": "SSH 連線",
       "phone": "手機",
@@ -83,6 +84,239 @@
         "fitCenter": "置中",
         "readable": "面板會依圖片的明暗自動調整，文字始終清楚。",
         "heldBack": "開啟「降低透明度」或「增加對比」時，不會顯示桌布。"
+      }
+    },
+    "voice": {
+      "enabled": "語音輸入",
+      "enabledNote": "按快捷鍵說話，整理成文字填進游標處",
+      "hotkeyState": {
+        "active": "按 {hotkey} 開始說話",
+        "needsAccessibility": "快捷鍵要先允許「輔助使用」",
+        "invalid": "這個快捷鍵無法使用，請換一個",
+        "failed": "系統沒有讓快捷鍵生效，請換一個再試"
+      },
+      "advanced": "進階",
+      "access": {
+        "title": "權限",
+        "microphone": "麥克風",
+        "accessibility": "輔助使用",
+        "grant": "授權",
+        "openSettings": "開啟系統設定",
+        "loadFailed": "無法讀取權限狀態",
+        "accessibilityMissing": "尚未允許，快捷鍵與貼上需要它",
+        "microphoneStates": {
+          "granted": "已允許",
+          "notDetermined": "尚未授權",
+          "denied": "已拒絕",
+          "restricted": "受系統限制",
+          "unknown": "無法確認"
+        },
+        "windows": {
+          "openSettings": "開啟 Windows 設定"
+        }
+      },
+      "hotkey": {
+        "title": "快捷鍵",
+        "key": "按鍵",
+        "recorderLabel": "快捷鍵：{keys}。按一下後按下新的快捷鍵",
+        "prompt": "按下新的快捷鍵",
+        "cancelHint": "Esc 取消",
+        "restore": "還原預設",
+        "useFn": "改用 fn 鍵",
+        "saved": "快捷鍵已改為 {keys}",
+        "problems": {
+          "needsKey": "組合鍵還要一個一般按鍵，例如 ⌥ 加空白鍵",
+          "unsupported": "這個鍵不能當快捷鍵",
+          "blocksTyping": "這樣會擋住打字，請加上 ⌘、⌥ 或 ⌃",
+          "windows": {
+            "needsKey": "組合鍵還要一個一般按鍵，例如 Alt 加空白鍵",
+            "unsupported": "這個鍵不能當快捷鍵",
+            "blocksTyping": "這樣會擋住打字，請加上 Ctrl、Alt 或 Win"
+          }
+        },
+        "mode": "模式",
+        "modes": {
+          "auto": "自動",
+          "autoNote": "輕按切換，按住說話",
+          "toggle": "切換",
+          "toggleNote": "按一下開始，再按一下結束",
+          "hold": "按住說話",
+          "holdNote": "按住時錄音，放開就結束"
+        }
+      },
+      "asr": {
+        "title": "語音辨識（火山引擎）",
+        "apiKey": "API Key",
+        "keyHint": "到火山引擎控制台建立 API Key，貼到這裡",
+        "openConsole": "開啟火山引擎控制台",
+        "openConsoleLabel": "開啟火山引擎控制台（在瀏覽器開啟）",
+        "resourceId": "資源 ID",
+        "resources": {
+          "seedDuration": "豆包流式語音識別 2.0（小時版）",
+          "seedConcurrent": "豆包流式語音識別 2.0（並發版）",
+          "bigDuration": "豆包流式語音識別 1.0（小時版）",
+          "bigConcurrent": "豆包流式語音識別 1.0（並發版）",
+          "custom": "自訂：{id}"
+        },
+        "endpoint": "服務位址"
+      },
+      "llm": {
+        "title": "潤色（語言模型）",
+        "protocol": "協定",
+        "openai": "OpenAI 相容",
+        "anthropic": "Anthropic",
+        "baseUrl": "服務位址",
+        "presets": "常用服務",
+        "presetNames": {
+          "ark": "火山方舟",
+          "openai": "OpenAI",
+          "deepseek": "DeepSeek",
+          "openrouter": "OpenRouter",
+          "anthropic": "Anthropic"
+        },
+        "apiKey": "API 金鑰",
+        "model": "模型",
+        "modelExample": "例如 {model}",
+        "modelPlaceholder": "模型名稱",
+        "temperature": "溫度",
+        "maxTokens": "最大輸出 token 數",
+        "timeout": "等待回應",
+        "timeoutNote": "逾時就填入辨識原文"
+      },
+      "models": {
+        "placeholder": "選擇模型",
+        "refresh": "重新讀取模型清單",
+        "loading": "正在讀取模型清單…",
+        "failed": "無法讀取模型清單：{reason}",
+        "manualNote": "這個服務不提供模型清單，請手動輸入模型名稱（火山方舟可填推理接入點 ID）",
+        "missing": "目前：{id}（清單中沒有）",
+        "empty": "這個服務沒有列出可用的模型"
+      },
+      "key": {
+        "set": "已設定",
+        "placeholder": "貼上金鑰",
+        "save": "儲存",
+        "replace": "更換",
+        "remove": "移除",
+        "removeTitle": "要移除「{name}」嗎？",
+        "removeBody": "金鑰會從鑰匙圈刪除，之後要重新貼上才能使用。",
+        "saved": "已儲存「{name}」",
+        "removed": "已移除「{name}」",
+        "problems": {
+          "required": "請貼上金鑰",
+          "tooLong": "金鑰太長了",
+          "spaces": "金鑰不能有空白"
+        },
+        "windows": {
+          "removeBody": "金鑰會從認證管理員刪除，之後要重新貼上才能使用。"
+        }
+      },
+      "test": {
+        "label": "連線",
+        "run": "測試連線",
+        "again": "重新測試",
+        "never": "還沒有測試",
+        "running": "正在測試…",
+        "ok": "可以使用 · {time}",
+        "needsKey": "先設定金鑰",
+        "needsModel": "先填寫模型"
+      },
+      "problems": {
+        "tooLong": "最多 {max} 個字元",
+        "spaces": "不能有空白",
+        "addressHttp": "請輸入完整位址，例如 https://api.example.com/v1",
+        "insecureHttp": "只有這台電腦上的服務可以用 http://",
+        "addressWs": "請輸入完整位址，例如 wss://example.com/api",
+        "insecureWs": "只有這台電腦上的服務可以用 ws://"
+      },
+      "glossary": {
+        "title": "詞彙表",
+        "label": "專有名詞",
+        "note": "一行一個，辨識與潤色都照這樣寫",
+        "count": "{count}／{max}",
+        "placeholder": "Claude Manager\nTauri\n火山引擎",
+        "problems": {
+          "tooMany": "最多 {max} 個，現在有 {count} 個",
+          "tooLong": "第 {line} 行超過 {max} 個字",
+          "characters": "第 {line} 行有無法使用的字元"
+        }
+      },
+      "styles": {
+        "title": "風格",
+        "names": {
+          "prompt": "程式提示詞",
+          "light": "輕度潤色",
+          "raw": "原文"
+        },
+        "rawNote": "不經語言模型，直接填入辨識結果",
+        "active": "使用中",
+        "use": "使用",
+        "useLabel": "使用「{name}」",
+        "nowActive": "現在使用「{name}」",
+        "more": "「{name}」的更多動作",
+        "add": "新增風格",
+        "duplicate": "複製一份",
+        "delete": "刪除",
+        "deleteEllipsis": "刪除…",
+        "restore": "還原預設",
+        "copyName": "{name}（副本）",
+        "newName": "新風格",
+        "name": "名稱",
+        "prompt": "提示詞",
+        "promptPlaceholder": "寫下這個風格要怎麼整理說出來的話，例如：寫成條列，語氣正式。",
+        "promptCount": "{count}／{max}",
+        "limit": "最多 {max} 種風格",
+        "deleteTitle": "要刪除「{name}」嗎？",
+        "deleted": "已刪除「{name}」",
+        "restored": "已還原「{name}」",
+        "problems": {
+          "name": {
+            "required": "請輸入名稱",
+            "tooLong": "名稱最多 {max} 個字",
+            "characters": "名稱有無法使用的字元"
+          },
+          "prompt": {
+            "tooLong": "提示詞最多 {max} 個字",
+            "characters": "提示詞有無法使用的字元"
+          }
+        }
+      },
+      "try": {
+        "title": "試試看",
+        "style": "風格",
+        "sample": "範例文字",
+        "samplePlaceholder": "輸入或貼上一段像說話一樣的文字，例如：嗯 幫我看一下這個 bug",
+        "run": "潤色",
+        "timing": "{style} · 潤色花了 {time}",
+        "raw": "「原文」不經潤色",
+        "notPolished": "未潤色：{reason}",
+        "tooLong": "文字太長了",
+        "copy": "複製結果"
+      },
+      "polishErrors": {
+        "notConfigured": "還沒設定好模型或金鑰",
+        "keychainFailed": "讀不到金鑰",
+        "authFailed": "服務不接受這把金鑰",
+        "quotaExceeded": "額度或餘額用完了",
+        "unreachable": "連不上服務",
+        "timeout": "服務太久沒有回應",
+        "serviceFailed": "服務回報錯誤",
+        "emptyOutput": "模型沒有給出可用的結果"
+      },
+      "output": {
+        "title": "輸出",
+        "language": "輸出語言",
+        "languageApp": "跟隨 App 語言",
+        "restoreClipboard": "貼上後還原剪貼簿",
+        "sounds": "開始與結束時發出提示音",
+        "muteWhileRecording": "錄音時將其他聲音靜音",
+        "muteWhileRecordingNote": "麥克風錄音期間讓這台電腦靜音，錄完恢復成原本的狀態",
+        "showCapsule": "在其他 App 說話時顯示狀態膠囊",
+        "proxy": "代理伺服器",
+        "proxyNote": "連到辨識與潤色服務的方式",
+        "proxyDirect": "不使用",
+        "proxySystem": "使用系統代理",
+        "proxyMissing": "已刪除的代理伺服器"
       }
     },
     "commands": {

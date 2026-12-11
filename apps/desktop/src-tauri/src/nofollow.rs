@@ -64,7 +64,7 @@ fn goes_through_a_link(path: &Path) -> bool {
         .any(|step| std::fs::symlink_metadata(step).is_ok_and(|found| found.is_symlink()))
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod tests {
     use super::*;
 

@@ -10,6 +10,7 @@ import {
 import { doctorChecks } from './doctor';
 import type { Lifecycle } from './lifecycle';
 import type { MockRuntime } from './runtime';
+import { defaultVoice, normalizeVoice } from './voiceSettings';
 
 type Handler<M extends keyof Methods> = (
   params: Methods[M]['params'],
@@ -41,6 +42,7 @@ function defaultPreferences(): Preferences {
     wallpaper: { version: null, dim: 30, blur: 20, fit: 'fill' },
     shortcuts: null,
     phoneRemote: false,
+    voice: defaultVoice(),
   };
 }
 
@@ -87,6 +89,8 @@ function applyPreferences(runtime: MockRuntime, patch: PreferencesPatch): Prefer
     shortcuts: current.shortcuts,
     // Only remote.setEnabled changes this.
     phoneRemote: current.phoneRemote,
+    // Replaced whole, tidied first as the daemon does.
+    voice: patch.voice ? normalizeVoice(patch.voice) : current.voice,
   };
   // As the daemon: the menu bar icon is the way back while the Dock icon is hidden.
   if (patch.menuBar === false) next.hideIconInBackground = false;
@@ -98,6 +102,12 @@ function applyPreferences(runtime: MockRuntime, patch: PreferencesPatch): Prefer
   if (next.desktopIconAvatarHidden.length > 1000) invalid('desktopIconAvatarHidden');
   if (!THEME.test(next.terminal.theme)) invalid('terminal.theme');
   if (!isWhole(next.wallpaper.dim, 0, 80)) invalid('wallpaper.dim');
+  const { voice } = next;
+  if (voice.glossary.length > 200) invalid('voice.glossary');
+  if (voice.styles.length > 30) invalid('voice.styles');
+  if (!(voice.llm.temperature >= 0 && voice.llm.temperature <= 2)) invalid('voice.llm.temperature');
+  if (!isWhole(voice.llm.maxTokens, 1, 65_536)) invalid('voice.llm.maxTokens');
+  if (!isWhole(voice.llm.timeoutSecs, 5, 300)) invalid('voice.llm.timeoutSecs');
   if (!isWhole(next.wallpaper.blur, 0, 40)) invalid('wallpaper.blur');
   if (!['fill', 'fit', 'center'].includes(next.wallpaper.fit)) invalid('wallpaper.fit');
   return next;

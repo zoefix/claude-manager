@@ -4,11 +4,11 @@ use std::collections::HashMap;
 use std::collections::hash_map::Entry;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
-use cm_model::{BrowserKeyId, ProxyCredentials, ProxyId};
+use cm_model::{BrowserKeyId, ProxyCredentials, ProxyId, VoicePart};
 use secrecy::{ExposeSecret, SecretSlice};
 use zeroize::Zeroizing;
 
-use super::store::check_pairings_size;
+use super::store::{check_pairings_size, check_voice_key_size};
 use super::{SecretError, SecretStore};
 use crate::BrowserEncryptionKey;
 
@@ -22,6 +22,7 @@ pub struct MemoryStore {
     desktop: Mutex<HashMap<String, SecretSlice<u8>>>,
     session: Mutex<Option<SecretSlice<u8>>>,
     pairings: Mutex<Option<SecretSlice<u8>>>,
+    voice: Mutex<HashMap<String, SecretSlice<u8>>>,
     browser: Mutex<HashMap<BrowserKeyId, BrowserEncryptionKey>>,
 }
 
@@ -205,6 +206,21 @@ impl SecretStore for MemoryStore {
 
     fn delete_pairings(&self) -> Result<(), SecretError> {
         *lock(&self.pairings) = None;
+        Ok(())
+    }
+
+    fn voice_key(&self, part: VoicePart) -> Result<Option<Zeroizing<Vec<u8>>>, SecretError> {
+        Ok(read(&self.voice, part.keychain_account()))
+    }
+
+    fn set_voice_key(&self, part: VoicePart, value: &[u8]) -> Result<(), SecretError> {
+        check_voice_key_size(value)?;
+        write(&self.voice, part.keychain_account(), value);
+        Ok(())
+    }
+
+    fn delete_voice_key(&self, part: VoicePart) -> Result<(), SecretError> {
+        lock(&self.voice).remove(part.keychain_account());
         Ok(())
     }
 }

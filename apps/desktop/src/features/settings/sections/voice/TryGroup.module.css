@@ -1,0 +1,55 @@
+/* 「試試看」: sample text in, polished text out. */
+
+.tryBody {
+  display: grid;
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+}
+
+.tryActions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.tryResult:empty {
+  display: none;
+}
+
+/* What came back, on a quiet well that reads as output, not as another field. */
+.resultCard {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 10px 12px 12px;
+  border-radius: var(--radius-tile);
+  background: var(--color-surface-well);
+  box-shadow: inset 0 0 0 0.5px var(--color-border);
+  animation: var(--motion-drop-in);
+}
+
+.resultMeta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: var(--control-small);
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-tertiary);
+}
+
+.resultMeta[data-tone="warn"] {
+  color: var(--color-warn);
+}
+
+.resultText {
+  font-size: var(--text-body);
+  line-height: var(--leading-callout);
+  color: var(--color-text);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+  -webkit-user-select: text;
+}
