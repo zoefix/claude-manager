@@ -1,12 +1,13 @@
-// The task list under the transcript is there while a turn runs: however a turn ends, it goes with
-// it, and the next turn that writes a list brings one back.
+// The task list under the transcript is the running turn's own: however a turn ends, it goes with
+// it, and only a turn that writes a list (TodoWrite, the plugin's plan tool) shows one again.
+// TodoWrite leaves no row: the plugin reports only the list, in the desktop's state.
 import { act, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { renderWithProviders } from '@/test/renderWithProviders';
 import { ChatTranscript } from './ChatTranscript';
-import type { ChatItem, NoticeCode, ToolItem } from './chatModel';
+import type { ChatItem, NoticeCode } from './chatModel';
 import { useChatStore } from './chatStore';
-import { addItems, patchChat, setRunning, showChat } from './chatTestKit';
+import { addItems, patchChat, showChat } from './chatTestKit';
 import type { PlanItem } from './protocol';
 
 const TAB = 'tab';
@@ -28,39 +29,26 @@ function Live() {
 function noop() {}
 
 let turn = 0;
-let writes = 0;
 
-/** A prompt goes out and its turn starts. */
+/** A prompt goes out and its turn starts, as the conversation's status says. */
 function startTurn() {
   turn += 1;
   act(() => {
     addItems(TAB, { kind: 'user', id: `user-${turn}`, text: `Prompt ${turn}`, images: [] });
-    setRunning(TAB, true);
+    patchChat(TAB, { isRunning: true, turnStartedAt: 1_000 * turn });
   });
 }
 
-/** Claude writes its task list (TodoWrite), as the plugin then reports it. */
-function writePlan(plan: PlanItem[]) {
-  writes += 1;
-  const call: ToolItem = {
-    kind: 'tool',
-    id: `todo-${writes}`,
-    tool: 'TodoWrite',
-    input: { todos: plan },
-    state: 'done',
-    output: '',
-  };
-  act(() => {
-    addItems(TAB, call, { kind: 'assistant', id: `reply-${writes}`, text: 'On it.' });
-    patchChat(TAB, { plan });
-  });
+/** The desktop's state as the background service sends it: the list Claude last wrote. */
+function reportPlan(plan: readonly PlanItem[]) {
+  act(() => patchChat(TAB, { plan }));
 }
 
 /** The turn ends with what closes it: its numbers, or a notice that it stopped or failed. */
 function endTurn(ending: ChatItem) {
   act(() => {
     addItems(TAB, ending);
-    setRunning(TAB, false);
+    patchChat(TAB, { isRunning: false, turnStartedAt: null });
   });
 }
 
@@ -82,9 +70,18 @@ const notice = (code: NoticeCode): ChatItem => ({
 const card = () => screen.queryByRole('region', { name: '計畫' });
 const marksUnderWay = () => screen.queryAllByRole('img', { name: '進行中' });
 
+/** A turn that wrote `PLAN` and ended with steps of it left, the list still in the state. */
+async function leftUnfinished() {
+  renderWithProviders(<Live />);
+  startTurn();
+  reportPlan(PLAN);
+  expect(await screen.findByRole('region', { name: '計畫' })).toBeInTheDocument();
+  endTurn(notice('turn_stopped'));
+  expect(card()).not.toBeInTheDocument();
+}
+
 beforeEach(() => {
   turn = 0;
-  writes = 0;
   showChat(TAB);
 });
 
@@ -96,7 +93,7 @@ describe('the task list under the transcript', () => {
   it('shows while the turn that wrote it runs, its step under way marked so', async () => {
     renderWithProviders(<Live />);
     startTurn();
-    writePlan(PLAN);
+    reportPlan(PLAN);
     expect(await screen.findByRole('region', { name: '計畫' })).toHaveTextContent('Read the form');
     expect(marksUnderWay()).toHaveLength(1);
   });
@@ -108,7 +105,7 @@ describe('the task list under the transcript', () => {
   ])('goes, with nothing under way, once the turn %s with steps left', async (_, ending) => {
     renderWithProviders(<Live />);
     startTurn();
-    writePlan(PLAN);
+    reportPlan(PLAN);
     expect(await screen.findByRole('region', { name: '計畫' })).toBeInTheDocument();
     endTurn(ending());
     expect(card()).not.toBeInTheDocument();
@@ -128,28 +125,49 @@ describe('the task list under the transcript', () => {
     expect(marksUnderWay()).toEqual([]);
   });
 
-  it('comes back when the next turn writes its list', async () => {
-    renderWithProviders(<Live />);
+  it('leaves an earlier turn’s list out of the next turn until that turn writes one', async () => {
+    await leftUnfinished();
+    // The turn's start can come before the state that no longer holds the earlier list.
     startTurn();
-    writePlan(PLAN);
-    expect(await screen.findByRole('region', { name: '計畫' })).toBeInTheDocument();
-    writePlan(PLAN.map((step) => ({ ...step, status: 'completed' })));
-    endTurn(summary());
-    expect(card()).not.toBeInTheDocument();
-
-    // A list with nothing left belongs to the turn that finished it: the next one starts without.
-    act(() => patchChat(TAB, { plan: [] }));
-    startTurn();
-    expect(card()).not.toBeInTheDocument();
-    writePlan([
-      { content: 'Fix the form', status: 'completed' },
-      { content: 'Run the tests', status: 'in_progress' },
-    ]);
-    expect(card()).toHaveTextContent('Run the tests');
-    expect(marksUnderWay()).toHaveLength(1);
-
-    endTurn(notice('turn_error'));
     expect(card()).not.toBeInTheDocument();
     expect(marksUnderWay()).toEqual([]);
+    reportPlan([]);
+    expect(card()).not.toBeInTheDocument();
+    // The same list written again is this turn's.
+    reportPlan(PLAN);
+    expect(card()).toHaveTextContent('Read the form');
+    expect(marksUnderWay()).toHaveLength(1);
+    endTurn(notice('turn_error'));
+    expect(card()).not.toBeInTheDocument();
+  });
+
+  it('shows the list as soon as the next turn changes it', async () => {
+    await leftUnfinished();
+    startTurn();
+    expect(card()).not.toBeInTheDocument();
+    reportPlan([
+      { content: 'Read the form', status: 'completed' },
+      { content: 'Check email', status: 'in_progress' },
+      { content: 'Write tests', status: 'pending' },
+    ]);
+    expect(card()).toHaveTextContent('Check email');
+    expect(marksUnderWay()).toHaveLength(1);
+  });
+
+  it('puts the list away when a waiting message starts the next turn at once', async () => {
+    renderWithProviders(<Live />);
+    startTurn();
+    reportPlan(PLAN);
+    expect(await screen.findByRole('region', { name: '計畫' })).toBeInTheDocument();
+    act(() => addItems(TAB, summary()));
+    startTurn();
+    expect(card()).not.toBeInTheDocument();
+    expect(marksUnderWay()).toEqual([]);
+  });
+
+  it('draws the running turn’s list when the view opens mid-turn', async () => {
+    showChat(TAB, { plan: PLAN, isRunning: true, turnStartedAt: 5_000 });
+    renderWithProviders(<Live />);
+    expect(await screen.findByRole('region', { name: '計畫' })).toBeInTheDocument();
   });
 });

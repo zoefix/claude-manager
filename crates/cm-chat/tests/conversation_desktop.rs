@@ -139,10 +139,14 @@ fn takes_the_base_the_sessions_settings_name_from_hello() {
 }
 
 #[test]
-fn keeps_usage_and_the_plan_as_the_session_reports_them_and_a_finished_plan_with_its_turn() {
+fn keeps_usage_and_the_plan_as_the_session_reports_them_and_the_plan_with_its_turn() {
     let mut harness = Harness::started();
+    let unfinished = || {
+        event(json!({ "kind": "plan", "items": [{ "content": "Do it", "status": "in_progress" }] }))
+    };
     harness.lines(vec![
-        event(json!({ "kind": "plan", "items": [{ "content": "Do it", "status": "in_progress" }] })),
+        turn_start("t"),
+        unfinished(),
         event(json!({ "kind": "usage", "context": { "tokens": 10, "window": 100, "percent": 10 }, "rateLimits": [], "cost": { "usd": 0.5 } })),
     ]);
     let desktop = harness.conversation.desktop();
@@ -152,12 +156,15 @@ fn keeps_usage_and_the_plan_as_the_session_reports_them_and_a_finished_plan_with
         Some(0.5)
     );
     assert!(harness.items().is_empty());
-    harness.line(turn_start("t"));
+    // Steps left or not, the next turn starts without it, until it writes one: the same again too.
+    harness.line(turn_start("u"));
+    assert!(harness.conversation.desktop().plan.is_empty());
+    harness.line(unfinished());
     assert_eq!(harness.conversation.desktop().plan.len(), 1);
     harness.line(event(
         json!({ "kind": "plan", "items": [{ "content": "Do it", "status": "completed" }] }),
     ));
-    harness.line(turn_start("u"));
+    harness.line(turn_start("v"));
     assert!(harness.conversation.desktop().plan.is_empty());
 }
 

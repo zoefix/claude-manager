@@ -7,6 +7,7 @@ import { ICON_SM } from './kit/icons';
 import { stillWhenUnseen } from './kit/stillWhenUnseen';
 import styles from './PlanCard.module.css';
 import type { PlanItem } from './protocol';
+import { useTurnPlan } from './useTurnPlan';
 
 const NO_PLAN: readonly PlanItem[] = [];
 /** The gap between the transcript column's children (ChatTranscript.module.css). */
@@ -32,11 +33,16 @@ function StatusMark({ status }: { status: PlanItem['status'] }) {
   );
 }
 
-/** The task list Claude keeps while it works, under the latest message until the turn ends. */
+/**
+ * The task list Claude keeps while it works, under the latest message: the one the running turn
+ * wrote, until that turn ends.
+ */
 export function PlanCard({ tabId }: { tabId: string }) {
   const { t } = useTranslation();
-  const plan = useChatStore((state) => state.chats[tabId]?.plan ?? NO_PLAN);
   const isRunning = useChatStore((state) => state.chats[tabId]?.isRunning === true);
+  const turnStartedAt = useChatStore((state) => state.chats[tabId]?.turnStartedAt ?? null);
+  const written = useChatStore((state) => state.chats[tabId]?.plan ?? NO_PLAN);
+  const plan = useTurnPlan(written, turnStartedAt);
   return (
     <PlanFold isShown={isPlanShown(plan, isRunning)}>
       <section className={styles.plan} aria-label={t('chat.plan.title')}>

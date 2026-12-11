@@ -5,7 +5,7 @@ use super::Conversation;
 use super::desktop_command::DesktopOutcome;
 use crate::wire::{
     BridgeEvent, ChatUsage, ContextCategory, MarketplaceState, McpServerState, PlanItem,
-    PlanStatus, PluginTier, SlashCommand, WorktreeBase,
+    PluginTier, SlashCommand, WorktreeBase,
 };
 
 /// The styles every CLI has, as documented; what is offered until the CLI lists its own.
@@ -118,15 +118,9 @@ impl Desktop {
     pub(super) fn turn_started(&mut self) {
         self.stream_chars = 0;
         self.context = None;
-        // A finished plan belongs to the turn that finished it; one with steps left carries on.
-        if !self.plan.is_empty()
-            && self
-                .plan
-                .iter()
-                .all(|item| item.status == PlanStatus::Completed)
-        {
-            self.plan.clear();
-        }
+        // A plan belongs to the turn that wrote it, steps left or not: the next turn shows one
+        // only once it writes its own, even the same list again.
+        self.plan.clear();
         self.suggestion = None;
     }
 

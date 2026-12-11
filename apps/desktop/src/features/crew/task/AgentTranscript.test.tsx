@@ -328,4 +328,33 @@ describe('a task’s live transcript', () => {
       expect(underWay()).toEqual([]);
     },
   );
+
+  it('leaves an earlier turn’s plan out of the next turn until that turn writes one', async () => {
+    const todos: TeamJobItem = {
+      kind: 'todos',
+      items: [
+        { content: 'Read the form', status: 'in_progress' },
+        { content: 'Write tests', status: 'pending' },
+      ],
+    };
+    const first = events([{ kind: 'started' }, todos, { kind: 'text', text: 'Reading.' }]);
+    renderWithProviders(<Harness initial={first} />);
+    expect(await screen.findByRole('button', { name: /計畫 0\/2/ })).toBeVisible();
+    const ended = [
+      ...first,
+      ...events(
+        [
+          { kind: 'finished', isError: false, text: 'Which form first?' },
+          { kind: 'message', from: 'leader', text: 'The login form.', images: [] },
+          { kind: 'started' },
+          { kind: 'text', text: 'On it.' },
+        ],
+        4,
+      ),
+    ];
+    act(() => show(ended));
+    expect(screen.queryByRole('region', { name: '計畫' })).toBeNull();
+    act(() => show([...ended, ...events([todos], 8)]));
+    expect(screen.getByRole('button', { name: /計畫 0\/2/ })).toBeVisible();
+  });
 });

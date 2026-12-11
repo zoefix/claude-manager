@@ -72,6 +72,7 @@ export type Entry = ChatItem | LiveRow;
 
 export interface LiveItems {
   entries: readonly Entry[];
+  /** The task list the turn going on wrote; none until it writes one, nor once it finished. */
   todos: readonly TeamTodo[];
   /** When the latest run started; null before any. */
   runStartedAt: number | null;
@@ -147,6 +148,7 @@ class Walk {
         this.settle();
         this.run += 1;
         this.runStartedAt = Number.isNaN(at) ? null : at;
+        this.todos = [];
         this.push(this.own(event, { kind: 'run', run: this.run, model: item.model ?? null }));
         return;
       case 'message':
@@ -193,6 +195,7 @@ class Walk {
         return;
       case 'finished':
         this.finished(event, item);
+        this.todos = [];
         return;
     }
   }
