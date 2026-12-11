@@ -309,6 +309,8 @@
         "languageApp": "Same as the app",
         "restoreClipboard": "Restore the clipboard after pasting",
         "sounds": "Play sounds when recording starts and stops",
+        "muteWhileRecording": "Mute other sound while recording",
+        "muteWhileRecordingNote": "Mutes this computer while the microphone records, then puts its sound back as it was",
         "showCapsule": "Show a status capsule while talking in other apps",
         "proxy": "Proxy",
         "proxyNote": "How to reach the recognition and polishing services",

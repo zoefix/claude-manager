@@ -53,6 +53,7 @@ export function defaultVoice(): VoicePreferences {
     restoreClipboard: true,
     sounds: true,
     showCapsule: true,
+    muteWhileRecording: true,
   };
 }
 

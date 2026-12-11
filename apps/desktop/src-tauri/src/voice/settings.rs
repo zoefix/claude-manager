@@ -12,6 +12,7 @@ pub(crate) struct Settings {
     pub(crate) restores_clipboard: bool,
     pub(crate) has_sounds: bool,
     pub(crate) shows_capsule: bool,
+    pub(crate) mutes_output: bool,
 }
 
 impl Settings {
@@ -32,6 +33,7 @@ impl Settings {
             restores_clipboard: preferences.restore_clipboard,
             has_sounds: preferences.sounds,
             shows_capsule: preferences.show_capsule,
+            mutes_output: preferences.mute_while_recording,
         }
     }
 }
@@ -55,6 +57,7 @@ mod tests {
         assert_eq!(settings.trigger, Trigger::platform_default());
         assert_eq!(settings.mode, VoiceMode::Auto);
         assert!(settings.restores_clipboard && settings.has_sounds && settings.shows_capsule);
+        assert!(settings.mutes_output);
     }
 
     #[test]

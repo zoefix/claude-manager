@@ -1,4 +1,6 @@
 //! Windows: the window in front, bringing it back, and Ctrl+V. The clipboard is `clipboard`'s.
+//! Ctrl+V goes out as OpenLess sends it: one `SendInput` of Ctrl down, V down, V up, Ctrl up,
+//! each with its scan code and nothing in `dwExtraInfo`.
 #![allow(unsafe_code)]
 
 mod clipboard;
@@ -20,14 +22,15 @@ use windows_sys::Win32::System::Threading::{
     OpenProcessToken, PROCESS_QUERY_LIMITED_INFORMATION,
 };
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
-    INPUT, INPUT_0, INPUT_KEYBOARD, KEYBD_EVENT_FLAGS, KEYBDINPUT, KEYEVENTF_KEYUP, SendInput,
+    INPUT, INPUT_0, INPUT_KEYBOARD, KEYBD_EVENT_FLAGS, KEYBDINPUT, KEYEVENTF_KEYUP,
+    MAPVK_VK_TO_VSC, MapVirtualKeyW, SendInput,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     BringWindowToTop, GetForegroundWindow, GetWindowThreadProcessId, IsWindow, SetForegroundWindow,
 };
 
-use super::{BRING_BACK_WAIT, RESTORE_AFTER, Refusal, Restore, restore};
-use crate::voice::hotkey::{POSTED_MARK, keys};
+use super::{BRING_BACK_WAIT, RESTORE_AFTER, Refusal, Restore, new_token, restore};
+use crate::voice::hotkey::{keys, posted};
 
 const POLL: Duration = Duration::from_millis(20);
 
@@ -95,9 +98,12 @@ pub(crate) fn paste(
     if abandoned.load(Ordering::SeqCst) {
         return Err(Refusal::Failed);
     }
-    let written = clipboard::write_transient(text).ok_or(Refusal::Failed)?;
+    let token = new_token();
+    let written = clipboard::write(text, &token).ok_or(Refusal::Failed)?;
     if abandoned.load(Ordering::SeqCst) || !post_paste() {
-        if let Some(saved) = &saved {
+        if let Some(saved) = &saved
+            && clipboard::is_ours(written, text, &token)
+        {
             clipboard::put_back(saved);
         }
         return Err(Refusal::Failed);
@@ -106,7 +112,7 @@ pub(crate) fn paste(
     let Some(saved) = saved else {
         return Ok(());
     };
-    match restore(true, i64::from(written), i64::from(clipboard::sequence())) {
+    match restore(true, clipboard::is_ours(written, text, &token)) {
         Restore::Put => clipboard::put_back(&saved),
         Restore::Keep => {}
         Restore::Leave => tracing::debug!("the clipboard changed after the paste; left as is"),
@@ -219,26 +225,29 @@ fn elevation(process: HANDLE) -> Elevation {
     }
 }
 
-/// Ctrl+V, marked so the hotkey's own hook lets it pass.
+/// Ctrl+V. The hotkey's hook knows it as ours by the announcement, so the events carry no
+/// mark of their own.
 fn post_paste() -> bool {
     let key = |code: u16, flags: KEYBD_EVENT_FLAGS| INPUT {
         r#type: INPUT_KEYBOARD,
         Anonymous: INPUT_0 {
             ki: KEYBDINPUT {
                 wVk: code,
-                wScan: 0,
+                wScan: scan_code(code),
                 dwFlags: flags,
                 time: 0,
-                dwExtraInfo: POSTED_MARK as usize,
+                dwExtraInfo: 0,
             },
         },
     };
+    let (control, v) = (keys::windows::CONTROL, keys::windows::V);
     let inputs = [
-        key(keys::windows::CONTROL, 0),
-        key(keys::windows::V, 0),
-        key(keys::windows::V, KEYEVENTF_KEYUP),
-        key(keys::windows::CONTROL, KEYEVENTF_KEYUP),
+        key(control, 0),
+        key(v, 0),
+        key(v, KEYEVENTF_KEYUP),
+        key(control, KEYEVENTF_KEYUP),
     ];
+    posted::expect(&[(control, true), (v, true), (v, false), (control, false)]);
     // SAFETY: an array of initialized INPUTs and its length and element size.
     let sent = unsafe {
         SendInput(
@@ -247,5 +256,23 @@ fn post_paste() -> bool {
             size_of::<INPUT>() as i32,
         )
     };
-    sent == inputs.len() as u32
+    if sent == inputs.len() as u32 {
+        return true;
+    }
+    posted::forget();
+    if sent > 0 {
+        // Part went out: Ctrl must not stay down.
+        posted::expect(&[(control, false)]);
+        let release = [key(control, KEYEVENTF_KEYUP)];
+        // SAFETY: as above.
+        unsafe { SendInput(1, release.as_ptr(), size_of::<INPUT>() as i32) };
+    }
+    false
+}
+
+/// The key's scan code in the current layout, as a real keyboard would send it.
+fn scan_code(code: u16) -> u16 {
+    // SAFETY: takes plain values; 0 when the key has none.
+    let scan = unsafe { MapVirtualKeyW(u32::from(code), MAPVK_VK_TO_VSC) };
+    u16::try_from(scan).unwrap_or(0)
 }

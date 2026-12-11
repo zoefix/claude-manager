@@ -241,6 +241,7 @@ pub(crate) fn run() -> ExitCode {
                     return;
                 }
                 if matches!(event, tauri::RunEvent::Exit) {
+                    voice::shut_down();
                     desktop::shut_down(app);
                 }
                 lifecycle::on_run_event(app, &event);

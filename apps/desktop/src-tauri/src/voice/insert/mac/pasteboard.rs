@@ -1,5 +1,11 @@
-//! macOS: copying the pasteboard to put it back, writing the result for this Mac only and
-//! marked transient and concealed, and putting the copy back.
+//! macOS: copying the pasteboard to put it back, writing the result, telling whether the
+//! pasteboard still holds it, and putting the copy back.
+//!
+//! The result goes in as OpenLess writes it: the pasteboard cleared, then one item with the
+//! text as `public.utf8-plain-text` and our marker. No `org.nspasteboard` transient or
+//! concealed types and no current-host-only contents: the target app sees an ordinary text
+//! copy. (Clipboard managers and Universal Clipboard can therefore see it for the 750 ms
+//! before the original comes back.)
 //!
 //! Some data is made only when read (an app's promise, another device's Universal Clipboard),
 //! which can take long. Another device's clipboard is not read at all, the copy stops after
@@ -12,14 +18,12 @@ use std::time::{Duration, Instant};
 
 use objc2::rc::Retained;
 use objc2::runtime::ProtocolObject;
-use objc2_app_kit::{
-    NSPasteboard, NSPasteboardContentsOptions, NSPasteboardItem, NSPasteboardTypeString,
-    NSPasteboardWriting,
-};
+use objc2_app_kit::{NSPasteboard, NSPasteboardItem, NSPasteboardTypeString, NSPasteboardWriting};
 use objc2_foundation::{NSArray, NSData, NSString};
 
-/// nspasteboard.org's markers: clipboard managers neither keep nor show the text.
-const TRANSIENT: &str = "org.nspasteboard.TransientType";
+use crate::voice::insert::{self, MARKER};
+
+/// nspasteboard.org's marker of a password manager's copy.
 const CONCEALED: &str = "org.nspasteboard.ConcealedType";
 /// What came from another device through Universal Clipboard and is fetched when read.
 const REMOTE: &str = "com.apple.is-remote-clipboard";
@@ -76,20 +80,46 @@ fn is_restorable<'a>(mut types: impl Iterator<Item = &'a str>) -> bool {
     !types.any(|kind| kind == CONCEALED || kind == REMOTE)
 }
 
-/// Writes the text for this Mac only (not Universal Clipboard), marked transient and
-/// concealed; the change count it leaves.
-pub(super) fn write_transient(pasteboard: &NSPasteboard, text: &str) -> isize {
-    pasteboard.prepareForNewContentsWithOptions(NSPasteboardContentsOptions::CurrentHostOnly);
+/// Writes the text as the only item, with our marker holding `token`; the change count it
+/// leaves.
+pub(super) fn write(pasteboard: &NSPasteboard, text: &str, token: &str) -> isize {
+    pasteboard.clearContents();
     let item = NSPasteboardItem::new();
     // SAFETY: an extern static of AppKit, always set.
     let string_type = unsafe { NSPasteboardTypeString };
     item.setString_forType(&NSString::from_str(text), string_type);
-    let empty = NSData::new();
-    for marker in [TRANSIENT, CONCEALED] {
-        item.setData_forType(&empty, &NSString::from_str(marker));
-    }
+    item.setString_forType(&NSString::from_str(token), &NSString::from_str(MARKER));
     write_items(pasteboard, vec![item]);
     pasteboard.changeCount()
+}
+
+/// Whether the pasteboard still holds exactly what [`write`] put there.
+pub(super) fn is_ours(pasteboard: &NSPasteboard, written: isize, text: &str, token: &str) -> bool {
+    let now = pasteboard.changeCount();
+    // Someone else's copy may be a promise that takes long to read: not read once the count
+    // moved.
+    if now != written {
+        return false;
+    }
+    let marker = pasteboard
+        .stringForType(&NSString::from_str(MARKER))
+        .map(|marker| marker.to_string());
+    if marker.as_deref() != Some(token) {
+        return false;
+    }
+    // SAFETY: an extern static of AppKit, always set.
+    let string_type = unsafe { NSPasteboardTypeString };
+    let held = pasteboard
+        .stringForType(string_type)
+        .map(|held| held.to_string());
+    insert::is_ours(
+        written as i64,
+        now as i64,
+        token,
+        marker.as_deref(),
+        text,
+        held.as_deref(),
+    )
 }
 
 pub(super) fn put_back(pasteboard: &NSPasteboard, saved: &Saved) {
@@ -128,11 +158,17 @@ mod tests {
         let plain = ["public.utf8-plain-text", "public.html"];
         assert!(is_restorable(plain.into_iter()));
         assert!(is_restorable(std::iter::empty()));
-        let password = ["public.utf8-plain-text", CONCEALED, TRANSIENT];
+        let password = [
+            "public.utf8-plain-text",
+            CONCEALED,
+            "org.nspasteboard.TransientType",
+        ];
         assert!(!is_restorable(password.into_iter()));
         let from_iphone = ["public.png", REMOTE];
         assert!(!is_restorable(from_iphone.into_iter()));
         // Transient alone (a screenshot tool's copy) may go back.
-        assert!(is_restorable(["public.png", TRANSIENT].into_iter()));
+        assert!(is_restorable(
+            ["public.png", "org.nspasteboard.TransientType"].into_iter()
+        ));
     }
 }

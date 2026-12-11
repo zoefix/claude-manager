@@ -309,6 +309,8 @@
         "languageApp": "アプリの言語に合わせる",
         "restoreClipboard": "貼り付け後にクリップボードを元に戻す",
         "sounds": "開始と終了時に効果音を鳴らす",
+        "muteWhileRecording": "録音中はほかの音をミュート",
+        "muteWhileRecordingNote": "マイクで録音している間はこのコンピュータをミュートし、終わったら元の状態に戻します",
         "showCapsule": "他のアプリで話すときに状態カプセルを表示",
         "proxy": "プロキシ",
         "proxyNote": "認識と整形のサービスへの接続方法",

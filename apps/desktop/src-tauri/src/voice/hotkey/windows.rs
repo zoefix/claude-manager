@@ -17,15 +17,16 @@ use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
     KEYBDINPUT, KEYEVENTF_KEYUP, LASTINPUTINFO, SendInput,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    CallNextHookEx, DispatchMessageW, GetMessageW, HC_ACTION, HHOOK, KBDLLHOOKSTRUCT, MSG,
-    MSLLHOOKSTRUCT, PM_NOREMOVE, PeekMessageW, PostThreadMessageW, SetWindowsHookExW,
-    UnhookWindowsHookEx, WH_KEYBOARD_LL, WH_MOUSE_LL, WM_KEYDOWN, WM_LBUTTONDOWN, WM_MBUTTONDOWN,
-    WM_MOUSEHWHEEL, WM_MOUSEWHEEL, WM_QUIT, WM_RBUTTONDOWN, WM_SYSKEYDOWN, WM_USER, WM_XBUTTONDOWN,
+    CallNextHookEx, DispatchMessageW, GetMessageW, HC_ACTION, HHOOK, KBDLLHOOKSTRUCT,
+    LLKHF_INJECTED, MSG, MSLLHOOKSTRUCT, PM_NOREMOVE, PeekMessageW, PostThreadMessageW,
+    SetWindowsHookExW, UnhookWindowsHookEx, WH_KEYBOARD_LL, WH_MOUSE_LL, WM_KEYDOWN,
+    WM_LBUTTONDOWN, WM_MBUTTONDOWN, WM_MOUSEHWHEEL, WM_MOUSEWHEEL, WM_QUIT, WM_RBUTTONDOWN,
+    WM_SYSKEYDOWN, WM_USER, WM_XBUTTONDOWN,
 };
 
 use super::interpreter::KeyEvent;
 use super::keys::{self, ModifierKind, Modifiers};
-use super::{InstallError, POSTED_MARK, Shared, Sink, lock, now_ms};
+use super::{InstallError, Shared, Sink, lock, now_ms, posted};
 
 /// Input the system saw this long after the hooks last heard anything means they are gone.
 const DEAF_AFTER_MS: u32 = 5_000;
@@ -199,7 +200,7 @@ unsafe extern "system" fn on_mouse(code: i32, message: WPARAM, data: LPARAM) -> 
                 | WM_MOUSEWHEEL
                 | WM_MOUSEHWHEEL
         );
-        if is_pointer && info.dwExtraInfo != POSTED_MARK as usize {
+        if is_pointer {
             let _ = std::panic::catch_unwind(handle_pointer);
         }
     }
@@ -218,12 +219,12 @@ fn handle_pointer() {
 }
 
 fn handle_key(info: &KBDLLHOOKSTRUCT, is_down: bool) -> bool {
-    if info.dwExtraInfo == POSTED_MARK as usize {
-        return false;
-    }
     let Ok(code) = u8::try_from(info.vkCode) else {
         return false;
     };
+    if info.flags & LLKHF_INJECTED != 0 && is_own(u16::from(code), is_down) {
+        return false;
+    }
     CONTEXT.with_borrow_mut(|context| {
         let Some(context) = context.as_mut() else {
             return false;
@@ -253,6 +254,16 @@ fn handle_key(info: &KBDLLHOOKSTRUCT, is_down: bool) -> bool {
         }
         verdict.swallow
     })
+}
+
+/// A key this app sent (they carry no mark): the menu mask, which no keyboard has, or the
+/// paste's next announced key. The hook may report the paste's Ctrl as the left one.
+fn is_own(code: u16, is_down: bool) -> bool {
+    let code = match code {
+        0xA2 => keys::windows::CONTROL,
+        other => other,
+    };
+    code == keys::windows::MENU_MASK || posted::take(code, is_down)
 }
 
 /// The modifiers down now: the system's key state, except for the key of this very event,
@@ -294,7 +305,7 @@ fn mask_menu() {
                 wScan: 0,
                 dwFlags: flags,
                 time: 0,
-                dwExtraInfo: POSTED_MARK as usize,
+                dwExtraInfo: 0,
             },
         },
     };

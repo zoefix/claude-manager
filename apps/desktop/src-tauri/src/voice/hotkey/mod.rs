@@ -7,6 +7,7 @@ mod interpreter;
 pub(crate) mod keys;
 #[cfg(target_os = "macos")]
 mod mac;
+pub(crate) mod posted;
 #[cfg(windows)]
 mod windows;
 
@@ -17,10 +18,6 @@ pub(crate) use self::interpreter::{Action, Interpreter, SessionView};
 pub(crate) use self::keys::Trigger;
 use super::settings::Settings;
 use super::state::HotkeyStatus;
-
-/// Marks keys the app posts itself (Cmd+V, Ctrl+V, Windows' menu mask), so its own hook lets
-/// them pass: macOS `kCGEventSourceUserData`, Windows `dwExtraInfo`.
-pub(crate) const POSTED_MARK: i64 = 0x434D_5643;
 
 /// The interpreter the hook thread and the session share.
 pub(crate) type Shared = Arc<Mutex<Interpreter>>;

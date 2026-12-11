@@ -1,5 +1,7 @@
 //! macOS: the app in front, bringing it back, and Cmd+V. The pasteboard is `pasteboard`'s,
-//! the key for Cmd+V `layout`'s.
+//! the key for Cmd+V `layout`'s. Cmd+V goes out as OpenLess posts it: an event source on the
+//! HID system's state, V down and up with the Command flag (no Command key events, no pause),
+//! nothing in the user-data field, into the HID event stream.
 #![allow(unsafe_code)]
 
 mod layout;
@@ -8,7 +10,7 @@ mod pasteboard;
 use std::ptr::NonNull;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use objc2_app_kit::{
     NSApplicationActivationOptions, NSPasteboard, NSRunningApplication, NSWorkspace,
@@ -16,15 +18,18 @@ use objc2_app_kit::{
 use objc2_application_services::{AXError, AXUIElement};
 use objc2_core_foundation::{CFBoolean, CFRetained, CFString, CFType};
 use objc2_core_graphics::{
-    CGEvent, CGEventField, CGEventFlags, CGEventSource, CGEventSourceStateID, CGEventTapLocation,
+    CGEvent, CGEventFlags, CGEventSource, CGEventSourceStateID, CGEventTapLocation,
 };
 use tauri::AppHandle;
 
-use super::{BRING_BACK_WAIT, RESTORE_AFTER, Refusal, Restore, restore};
-use crate::voice::hotkey::POSTED_MARK;
+use super::{RESTORE_AFTER, Refusal, Restore, new_token, restore};
+use crate::voice::hotkey::posted;
 use crate::voice::permissions;
 
-const POLL: Duration = Duration::from_millis(20);
+/// Bringing the target back: activation asked again this many times, with this pause after
+/// each, until it is in front (about half a second in all).
+const BRING_BACK_ATTEMPTS: u32 = 8;
+const BRING_BACK_PAUSE: Duration = Duration::from_millis(60);
 /// An app that does not answer would hold each Accessibility call for six seconds.
 const AX_TIMEOUT_SECONDS: f32 = 0.25;
 
@@ -98,9 +103,12 @@ pub(crate) fn paste(
     if abandoned.load(Ordering::SeqCst) {
         return Err(Refusal::Failed);
     }
-    let written = pasteboard::write_transient(&board, text);
+    let token = new_token();
+    let written = pasteboard::write(&board, text, &token);
     if abandoned.load(Ordering::SeqCst) || post_paste(key).is_none() {
-        if let Some(saved) = &saved {
+        if let Some(saved) = &saved
+            && pasteboard::is_ours(&board, written, text, &token)
+        {
             pasteboard::put_back(&board, saved);
         }
         return Err(Refusal::Failed);
@@ -109,7 +117,7 @@ pub(crate) fn paste(
     let Some(saved) = saved else {
         return Ok(());
     };
-    match restore(true, written as i64, board.changeCount() as i64) {
+    match restore(true, pasteboard::is_ours(&board, written, text, &token)) {
         Restore::Put => pasteboard::put_back(&board, &saved),
         Restore::Keep => {}
         Restore::Leave => tracing::debug!("the clipboard changed after the paste; left as is"),
@@ -139,26 +147,38 @@ fn bring_back(target: &AppTarget) -> Result<(), Refusal> {
     if app.isTerminated() {
         return Err(Refusal::Gone);
     }
-    app.activateWithOptions(NSApplicationActivationOptions::ActivateAllWindows);
-    // Activation is cooperative since macOS 14 and may be declined; Accessibility asks the
-    // app itself to come forward.
+    // Activation is cooperative since macOS 14 and may be declined or arrive late (another
+    // Space, an Electron app), so it is asked again until the app is in front.
+    for _ in 0..BRING_BACK_ATTEMPTS {
+        activate(&app, target);
+        thread::sleep(BRING_BACK_PAUSE);
+        if frontmost_pid() == Some(target.pid) {
+            return Ok(());
+        }
+    }
+    Err(Refusal::Gone)
+}
+
+/// Asks `app` to come forward with all its windows, and Accessibility to make it frontmost and
+/// its window the main one, raised.
+fn activate(app: &NSRunningApplication, target: &AppTarget) {
+    // Ignored since macOS 14, still honoured by macOS 13.
+    #[allow(deprecated)]
+    let options = NSApplicationActivationOptions::ActivateAllWindows
+        | NSApplicationActivationOptions::ActivateIgnoringOtherApps;
+    app.activateWithOptions(options);
     let element = application(target.pid);
     let frontmost = CFString::from_static_str("AXFrontmost");
     // SAFETY: a live element, an attribute name and a CFBoolean.
     let _ = unsafe { element.set_attribute_value(&frontmost, CFBoolean::new(true)) };
     if let Some(window) = &target.window {
+        let main = CFString::from_static_str("AXMain");
+        // SAFETY: a window element from this app, an attribute name and a CFBoolean.
+        let _ = unsafe { window.0.set_attribute_value(&main, CFBoolean::new(true)) };
         let raise = CFString::from_static_str("AXRaise");
         // SAFETY: a window element from this app, and a standard action name.
         let _ = unsafe { window.0.perform_action(&raise) };
     }
-    let deadline = Instant::now() + BRING_BACK_WAIT;
-    while Instant::now() < deadline {
-        if frontmost_pid() == Some(target.pid) {
-            return Ok(());
-        }
-        thread::sleep(POLL);
-    }
-    Err(Refusal::Gone)
 }
 
 fn frontmost_pid() -> Option<i32> {
@@ -198,18 +218,17 @@ fn is_secure_input() -> bool {
     unsafe { IsSecureEventInputEnabled() != 0 }
 }
 
-/// Cmd+V on `key`, marked so the hotkey's own tap lets it pass.
+/// Cmd+V on `key`. The hotkey's tap knows it as ours by its process and the announcement,
+/// so the events carry no mark of their own.
 fn post_paste(key: u16) -> Option<()> {
-    let source = CGEventSource::new(CGEventSourceStateID::CombinedSessionState)?;
-    for is_down in [true, false] {
-        let event = CGEvent::new_keyboard_event(Some(&source), key, is_down)?;
-        CGEvent::set_flags(Some(&event), CGEventFlags::MaskCommand);
-        CGEvent::set_integer_value_field(
-            Some(&event),
-            CGEventField::EventSourceUserData,
-            POSTED_MARK,
-        );
-        CGEvent::post(CGEventTapLocation::HIDEventTap, Some(&event));
+    // As with no source at all, posting works if the HID system's state is unavailable.
+    let source = CGEventSource::new(CGEventSourceStateID::HIDSystemState);
+    let down = CGEvent::new_keyboard_event(source.as_deref(), key, true)?;
+    let up = CGEvent::new_keyboard_event(source.as_deref(), key, false)?;
+    posted::expect(&[(key, true), (key, false)]);
+    for event in [&*down, &*up] {
+        CGEvent::set_flags(Some(event), CGEventFlags::MaskCommand);
+        CGEvent::post(CGEventTapLocation::HIDEventTap, Some(event));
     }
     Some(())
 }

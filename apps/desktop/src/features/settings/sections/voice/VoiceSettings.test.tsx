@@ -432,6 +432,23 @@ describe('voice input settings', () => {
     unmount();
   });
 
+  it('mutes other sound while recording unless switched off', async () => {
+    pretendPlatform('mac');
+    const connection = await turnedOn();
+    const { user, unmount } = renderWithProviders(<VoiceSettings />, { connection });
+    const mute = await screen.findByRole('switch', { name: '錄音時將其他聲音靜音' });
+    expect(mute).toBeChecked();
+    expect(mute).toHaveAccessibleDescription('麥克風錄音期間讓這台電腦靜音，錄完恢復成原本的狀態');
+    await user.click(mute);
+    await waitFor(async () =>
+      expect((await savedVoice(connection)).muteWhileRecording).toBe(false),
+    );
+    await waitFor(() =>
+      expect(screen.getByRole('switch', { name: '錄音時將其他聲音靜音' })).not.toBeChecked(),
+    );
+    unmount();
+  });
+
   it('drops a test result for settings changed while it ran', async () => {
     pretendPlatform('mac');
     const connection = await turnedOn();

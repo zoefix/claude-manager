@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use cm_proto::{ApiError, VoiceResult};
 use tauri::Emitter;
@@ -121,6 +121,15 @@ impl Actor {
         if self.settings.has_sounds {
             sounds::play(&self.inner.app, Cue::Start);
         }
+        if self.settings.mutes_output {
+            // After the start sound, which muting would silence too.
+            let after = if self.settings.has_sounds {
+                sounds::START_LENGTH
+            } else {
+                Duration::ZERO
+            };
+            self.inner.mute.mute(after);
+        }
         if self.shows_capsule() {
             self.inner.capsule.show(&self.inner.app, Size::Compact);
         }
@@ -148,9 +157,10 @@ impl Actor {
         self.state.phase = Phase::Transcribing;
         self.state.level = 0.0;
         self.publish();
-        if self.settings.has_sounds {
-            sounds::play(&self.inner.app, Cue::Stop);
-        }
+        // The microphone stopped: other sound comes back, then the stop sound plays.
+        self.inner
+            .mute
+            .restore(self.settings.has_sounds.then_some(Cue::Stop));
         let link = self.inner.link.clone();
         let commands = self.inner.commands.clone();
         tauri::async_runtime::spawn(async move {
@@ -297,6 +307,7 @@ impl Actor {
         let Some(mut active) = self.active.take() else {
             return;
         };
+        self.inner.mute.restore(None);
         active.cancelled.store(true, Ordering::SeqCst);
         if let Some(capture) = active.capture.take() {
             capture.stop();

@@ -1,5 +1,10 @@
-//! Windows: copying the clipboard to put it back, writing the result so clipboard history and
-//! monitors leave it out, and putting the copy back.
+//! Windows: copying the clipboard to put it back, writing the result, telling whether the
+//! clipboard still holds it, and putting the copy back.
+//!
+//! The result goes in as OpenLess writes it: `CF_UNICODETEXT` and our registered marker
+//! format, nothing else. No `ExcludeClipboardContentFromMonitorProcessing`,
+//! `CanIncludeInClipboardHistory` or `CanUploadToCloudClipboard`: the target app sees an
+//! ordinary text copy. (Clipboard history can therefore keep it.)
 //!
 //! Copying a format the app that copied it renders on demand (Excel, a remote desktop) can take
 //! seconds; a hung owner would block forever. So an owner that does not answer at once is not
@@ -26,6 +31,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 };
 
 use crate::voice::insert::formats::{self, Offered};
+use crate::voice::insert::{self, MARKER};
 
 const CF_UNICODETEXT: u32 = 13;
 /// Registered formats start here.
@@ -33,6 +39,8 @@ const FIRST_REGISTERED: u32 = 0xC000;
 /// The clipboard is copied for putting back only up to this much, and this long.
 const MAX_SAVED_BYTES: usize = 64 << 20;
 const SAVE_BUDGET: Duration = Duration::from_millis(1_500);
+/// The most read back when telling whether the clipboard still holds our text.
+const MAX_COMPARED_BYTES: usize = 16 << 20;
 /// How long the clipboard's owner may take to show it is not hung.
 const OWNER_ANSWER_MS: u32 = 250;
 const OPEN_ATTEMPTS: u32 = 20;
@@ -150,36 +158,88 @@ fn global_bytes(handle: HANDLE, room: usize) -> Option<Vec<u8>> {
     Some(bytes)
 }
 
-/// Writes the text so clipboard history, the cloud clipboard and monitors leave it out; the
-/// sequence number after.
-pub(super) fn write_transient(text: &str) -> Option<u32> {
-    let mut units: Vec<u16> = text.encode_utf16().filter(|&unit| unit != 0).collect();
-    units.push(0);
-    let text_bytes: Vec<u8> = units.iter().flat_map(|unit| unit.to_le_bytes()).collect();
-    let no = 0u32.to_le_bytes();
+/// Writes the text with our marker holding `token`; the sequence number after.
+pub(super) fn write(text: &str, token: &str) -> Option<u32> {
+    let text_bytes = nul_terminated(&plain(text));
+    let token_bytes = nul_terminated(token);
+    let marker = marker_format()?;
     let owner = Owner::create()?;
     let open = Open::acquire(owner.0)?;
     // SAFETY: the clipboard is open, with our window as its owner.
     if unsafe { EmptyClipboard() } == 0 {
         return None;
     }
-    if !set(CF_UNICODETEXT, &text_bytes) {
+    if !set(CF_UNICODETEXT, &text_bytes) || !set(marker, &token_bytes) {
         return None;
-    }
-    for name in [
-        "ExcludeClipboardContentFromMonitorProcessing",
-        "CanIncludeInClipboardHistory",
-        "CanUploadToCloudClipboard",
-    ] {
-        let wide: Vec<u16> = name.encode_utf16().chain([0]).collect();
-        // SAFETY: a nul-terminated name.
-        let format = unsafe { RegisterClipboardFormatW(wide.as_ptr()) };
-        if format != 0 {
-            set(format, &no);
-        }
     }
     drop(open);
     Some(sequence())
+}
+
+/// Whether the clipboard still holds exactly what [`write`] put there.
+pub(super) fn is_ours(written: u32, text: &str, token: &str) -> bool {
+    let Some(marker) = marker_format() else {
+        return false;
+    };
+    let now = sequence();
+    // Someone else's copy may render on demand: not read at all once the number moved.
+    if now != written {
+        return false;
+    }
+    let Some(_open) = Open::acquire(std::ptr::null_mut()) else {
+        return false;
+    };
+    let held_marker = read_text(marker);
+    if held_marker.as_deref() != Some(token) {
+        return false;
+    }
+    let held_text = read_text(CF_UNICODETEXT);
+    insert::is_ours(
+        i64::from(written),
+        i64::from(now),
+        token,
+        held_marker.as_deref(),
+        &plain(text),
+        held_text.as_deref(),
+    )
+}
+
+/// The text as `CF_UNICODETEXT` can hold it: up to the first nul, so without any.
+fn plain(text: &str) -> String {
+    text.chars()
+        .filter(|&character| character != '\0')
+        .collect()
+}
+
+fn nul_terminated(text: &str) -> Vec<u8> {
+    text.encode_utf16()
+        .chain([0])
+        .flat_map(u16::to_le_bytes)
+        .collect()
+}
+
+fn marker_format() -> Option<u32> {
+    let wide: Vec<u16> = MARKER.encode_utf16().chain([0]).collect();
+    // SAFETY: a nul-terminated name.
+    let format = unsafe { RegisterClipboardFormatW(wide.as_ptr()) };
+    (format != 0).then_some(format)
+}
+
+/// A UTF-16 text format of the open clipboard, up to its nul; `None` when absent or too large.
+fn read_text(format: u32) -> Option<String> {
+    // SAFETY: the clipboard is open; the handle stays the clipboard's and is only read.
+    let handle = unsafe { GetClipboardData(format) };
+    if handle.is_null() {
+        return None;
+    }
+    let bytes = global_bytes(handle, MAX_COMPARED_BYTES)?;
+    let (pairs, _) = bytes.as_chunks::<2>();
+    let units: Vec<u16> = pairs
+        .iter()
+        .map(|pair| u16::from_le_bytes(*pair))
+        .take_while(|&unit| unit != 0)
+        .collect();
+    String::from_utf16(&units).ok()
 }
 
 pub(super) fn put_back(saved: &Saved) {

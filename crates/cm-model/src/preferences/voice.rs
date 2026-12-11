@@ -50,6 +50,9 @@ pub struct VoicePreferences {
     pub sounds: bool,
     /// The floating capsule showing what is heard.
     pub show_capsule: bool,
+    /// Other sound muted while the microphone records: the default output device's mute
+    /// switch, put back as it was when recording stops.
+    pub mute_while_recording: bool,
 }
 
 impl Default for VoicePreferences {
@@ -68,6 +71,7 @@ impl Default for VoicePreferences {
             restore_clipboard: true,
             sounds: true,
             show_capsule: true,
+            mute_while_recording: true,
         }
     }
 }
@@ -181,11 +185,13 @@ mod tests {
         assert_eq!(voice.proxy, VoiceProxy::Direct);
         assert_eq!(voice.output_language, VoiceOutputLanguage::App);
         assert!(voice.restore_clipboard && voice.sounds && voice.show_capsule);
+        assert!(voice.mute_while_recording);
         assert!(voice.validate().is_ok());
         assert_eq!(voice.clone().normalized(), voice);
         let wire = serde_json::to_value(&voice).unwrap();
         assert_eq!(wire["llm"]["temperature"], serde_json::json!(0.3_f32));
         assert_eq!(wire["outputLanguage"], "app");
+        assert_eq!(wire["muteWhileRecording"], true);
         assert_eq!(wire["styles"][0]["isBuiltin"], true);
     }
 
@@ -200,6 +206,20 @@ mod tests {
         assert_eq!(partial.voice.llm.max_tokens, 4096);
         assert_eq!(partial.voice.styles.len(), 3);
         assert!(partial.validate().is_ok());
+        // Saved before the mute switch existed: it is on, as for a new install.
+        let before_mute: Preferences = serde_json::from_str(
+            r#"{"voice":{"enabled":true,"restoreClipboard":false,"sounds":false}}"#,
+        )
+        .unwrap();
+        assert!(before_mute.voice.mute_while_recording);
+        assert!(!before_mute.voice.restore_clipboard && !before_mute.voice.sounds);
+        let off: Preferences =
+            serde_json::from_str(r#"{"voice":{"muteWhileRecording":false}}"#).unwrap();
+        assert!(!off.voice.mute_while_recording);
+        assert!(
+            serde_json::from_str::<Preferences>(r#"{"voice":{"muteWhileRecording":"yes"}}"#)
+                .is_err()
+        );
     }
 
     #[test]

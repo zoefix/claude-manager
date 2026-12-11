@@ -5,7 +5,8 @@
 //!
 //! Recording starts at once and its chunks wait in memory while `voice.start` connects. A
 //! press of a single modifier stays tentative for [`CONFIRM_AFTER`]: a shortcut such as
-//! Option+E within that time leaves no trace (no sound, no capsule, no daemon call).
+//! Option+E within that time leaves no trace (no sound, no muting, no capsule, no daemon
+//! call).
 
 mod course;
 mod inputs;

@@ -22,7 +22,7 @@ use objc2_core_graphics::{
 
 use super::interpreter::KeyEvent;
 use super::keys::{self, Key, ModifierKind, Modifiers, Side, Trigger};
-use super::{InstallError, POSTED_MARK, Shared, Sink, lock, now_ms};
+use super::{InstallError, Shared, Sink, lock, now_ms, posted};
 use crate::voice::permissions;
 
 /// How often the run loop looks at whether it should end, if a stop raced its start.
@@ -223,7 +223,7 @@ fn handle(context: &Context, kind: CGEventType, event: &CGEvent) -> bool {
         }
         return false;
     }
-    if CGEvent::integer_value_field(Some(event), CGEventField::EventSourceUserData) == POSTED_MARK {
+    if is_own_paste(kind, event) {
         return false;
     }
     if is_pointer(kind, event) {
@@ -256,6 +256,19 @@ fn handle(context: &Context, kind: CGEventType, event: &CGEvent) -> bool {
         (context.sink)(action);
     }
     verdict.swallow
+}
+
+/// The paste this app posts, which carries no mark: made by this process, or the next key the
+/// paste announced.
+fn is_own_paste(kind: CGEventType, event: &CGEvent) -> bool {
+    if kind != CGEventType::KeyDown && kind != CGEventType::KeyUp {
+        return false;
+    }
+    let code = CGEvent::integer_value_field(Some(event), CGEventField::KeyboardEventKeycode);
+    let is_announced =
+        u16::try_from(code).is_ok_and(|code| posted::take(code, kind == CGEventType::KeyDown));
+    let source = CGEvent::integer_value_field(Some(event), CGEventField::EventSourceUnixProcessID);
+    is_announced || source == i64::from(std::process::id())
 }
 
 /// A click, or a scroll the person makes (not the momentum that follows it).

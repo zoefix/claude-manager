@@ -1,6 +1,7 @@
 //! Voice input's native half (`docs/voice-input.md`): the global hotkey (`hotkey`), the
 //! microphone (`capture`), the recording's course (`session`), filling in the text
-//! (`insert`), the floating capsule (`overlay`), permissions, sounds, and the daemon's part
+//! (`insert`), other sound muted while recording (`mute`), the floating capsule (`overlay`),
+//! permissions, sounds, and the daemon's part
 //! (`daemon`, the only place that calls it). Started by the main app's setup only: never in a
 //! desktop helper app, a self-test, or a launch refused outside the Applications folder.
 
@@ -10,6 +11,7 @@ mod capture;
 mod daemon;
 mod hotkey;
 mod insert;
+mod mute;
 mod overlay;
 mod permissions;
 mod session;
@@ -47,6 +49,7 @@ pub(crate) struct Inner {
     link: DaemonLink,
     hotkey: Hotkey,
     capsule: Capsule,
+    mute: mute::Mute,
     /// The last state published, for `voice_state`.
     state: Mutex<VoiceState>,
     settings: Mutex<Settings>,
@@ -66,6 +69,7 @@ pub(crate) fn start(app: &AppHandle, link: &DaemonLink) {
         link: link.clone(),
         hotkey,
         capsule: Capsule::default(),
+        mute: mute::Mute::start(app),
         state: Mutex::new(VoiceState::idle()),
         settings: Mutex::new(Settings::default()),
         commands: commands.clone(),
@@ -94,6 +98,11 @@ pub(crate) fn start(app: &AppHandle, link: &DaemonLink) {
         inner: Arc::clone(&inner),
     });
     tauri::async_runtime::spawn(session::run(inner, receiver));
+}
+
+/// The app is quitting: sound muted for a recording comes back now.
+pub(crate) fn shut_down() {
+    mute::shut_down();
 }
 
 /// A hotkey the settings page suspended comes back once the main window loses the keyboard.

@@ -36,4 +36,9 @@ sounds: boolean,
 /**
  * The floating capsule showing what is heard.
  */
-showCapsule: boolean, };
+showCapsule: boolean, 
+/**
+ * Other sound muted while the microphone records: the default output device's mute
+ * switch, put back as it was when recording stops.
+ */
+muteWhileRecording: boolean, };

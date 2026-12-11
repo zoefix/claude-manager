@@ -17,8 +17,13 @@ const LANGUAGES = [
   ['ja', 'settings.general.languageJa'],
 ] as const satisfies readonly (readonly [Exclude<VoiceOutputLanguage, 'app'>, string])[];
 
-type Toggle = 'restoreClipboard' | 'sounds' | 'showCapsule';
-const TOGGLES: readonly Toggle[] = ['restoreClipboard', 'sounds', 'showCapsule'];
+type Toggle = 'restoreClipboard' | 'sounds' | 'muteWhileRecording' | 'showCapsule';
+const TOGGLES: readonly Toggle[] = [
+  'restoreClipboard',
+  'sounds',
+  'muteWhileRecording',
+  'showCapsule',
+];
 
 /** The language polished text comes out in, what happens around pasting, and the way out. */
 export function OutputGroup({
@@ -32,6 +37,7 @@ export function OutputGroup({
   const { data: proxies } = useProxies();
   const languageLabel = useId();
   const proxyLabel = useId();
+  const noteIds = useId();
   const set = (patch: Partial<VoicePreferences>) =>
     choices.change((current) => ({ ...current, ...patch }));
   const isKnownProxy =
@@ -61,10 +67,17 @@ export function OutputGroup({
       </SettingsRow>
       {TOGGLES.map((toggle) => {
         const label = t(`settings.voice.output.${toggle}`);
+        // The label alone does not say that this mutes the whole computer.
+        const note =
+          toggle === 'muteWhileRecording'
+            ? t('settings.voice.output.muteWhileRecordingNote')
+            : undefined;
+        const noteId = note && `${noteIds}-${toggle}`;
         return (
-          <SettingsRow key={toggle} label={label}>
+          <SettingsRow key={toggle} label={label} description={note} descriptionId={noteId}>
             <Switch
               aria-label={label}
+              aria-describedby={noteId}
               isSelected={voice[toggle]}
               onChange={(isOn) => set({ [toggle]: isOn })}
             />

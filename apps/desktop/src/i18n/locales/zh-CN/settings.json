@@ -309,6 +309,8 @@
         "languageApp": "跟随 App 语言",
         "restoreClipboard": "粘贴后恢复剪贴板",
         "sounds": "开始和结束时播放提示音",
+        "muteWhileRecording": "录音时将其他声音静音",
+        "muteWhileRecordingNote": "麦克风录音期间让这台电脑静音，录完恢复成原来的状态",
         "showCapsule": "在其他 App 中说话时显示状态胶囊",
         "proxy": "代理服务器",
         "proxyNote": "连接识别和润色服务的方式",

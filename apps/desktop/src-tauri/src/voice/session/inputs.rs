@@ -79,6 +79,9 @@ impl Actor {
             return;
         }
         let was_enabled = self.settings.is_enabled;
+        if self.settings.mutes_output && !settings.mutes_output {
+            self.inner.mute.restore(None);
+        }
         self.settings = settings.clone();
         *crate::voice::lock(&self.inner.settings) = settings;
         self.inner.refresh_hotkey();

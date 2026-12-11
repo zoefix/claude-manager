@@ -1,6 +1,16 @@
 //! The system's own short sounds when recording starts and ends (`sounds`).
 
+use std::time::Duration;
+
 use tauri::{AppHandle, Runtime};
+
+/// How long the start sound is heard: muting other sound waits this long, or it would mute
+/// the start sound too. macOS's Tink is silent after about 80 ms; Windows' default beep is
+/// longer.
+#[cfg(target_os = "macos")]
+pub(crate) const START_LENGTH: Duration = Duration::from_millis(300);
+#[cfg(not(target_os = "macos"))]
+pub(crate) const START_LENGTH: Duration = Duration::from_millis(500);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Cue {
