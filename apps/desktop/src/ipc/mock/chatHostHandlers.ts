@@ -1,8 +1,11 @@
 // `chatHost.list`, `create`, `update`, `end` and the pictures' calls of the mock's chat hosts.
+import { commandOf } from '@/features/accounts/accountStatus';
+import { defaultProvider } from '@/features/claudeChat/provider';
 import type { MethodName } from '../methods';
-import type { ChatRecord } from '../types';
+import type { ChatRecord, Provider } from '../types';
 import { checkRecord, imageType, MAX_CHAT_HOSTS } from './chatHostLimits';
 import { hostState, hostView, type MockHost, newHost } from './chatHostModel';
+import { requireProvider } from './chats/codexStart';
 import { isLabelled } from './conversations';
 import { sharedFolderFor } from './folderHandlers';
 import type { MockRuntime } from './runtime';
@@ -39,16 +42,19 @@ export function chatHostHandlers(
         }));
     },
     'chatHost.create': (params) => {
-      const { instance, cwd, record } = params as {
+      const { instance, cwd, record, provider } = params as {
         instance: string;
         cwd: string;
         record: unknown;
+        provider?: Provider;
       };
       const entry = runtime.findInstance(instance);
+      const own = provider ?? defaultProvider(entry.instance);
+      requireProvider(runtime, entry.instance, own);
       if (!sharedFolderFor(runtime, entry.instance.id, cwd)) {
         return runtime.fail('folder_not_shared', `${cwd} is not shared with the account`, {
           path: cwd,
-          account: `claude${entry.instance.slot}`,
+          account: commandOf(entry),
         });
       }
       // Ended hosts stay for their tabs to go on from, but hold no place.
@@ -58,7 +64,7 @@ export function chatHostHandlers(
           limit: String(MAX_CHAT_HOSTS),
         });
       }
-      const host = newHost(entry.instance.id, cwd, checked(record), table.appVersion());
+      const host = newHost(entry.instance.id, cwd, checked(record), table.appVersion(), own);
       table.hosts.set(host.id, host);
       table.changed(host);
       return hostView(host);

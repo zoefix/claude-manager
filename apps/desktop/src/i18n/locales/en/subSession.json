@@ -2,7 +2,7 @@
   "subSession": {
     "card": {
       "title": "Start a sub-session?",
-      "lead": "Claude wants to hand this to a new conversation of its own. It shows up under this one in the list and reports back here each time it finishes a turn.",
+      "lead": "{agent} wants to hand this to a new conversation of its own. It shows up under this one in the list and reports back here each time it finishes a turn.",
       "task": "Task",
       "folder": "Folder",
       "worktree": "In a new worktree",
@@ -10,8 +10,13 @@
       "starting": "Starting…",
       "skip": "Skip"
     },
+    "with": "With {agent}",
     "record": {
+      "starting": "Starting the sub-session {title}…",
       "started": "Started the sub-session {title}",
+      "waiting": "The sub-session {title} is waiting for you",
+      "waitingHow": "Open it and answer in its terminal whether to trust the folder. It then starts by itself.",
+      "stuckHow": "It has not started and stays in its terminal. Open it to see what it asks there.",
       "skipped": "Skipped the sub-session {title}",
       "refused": "Couldn’t start the sub-session {title}",
       "open": "Open",
@@ -23,22 +28,46 @@
         "limit": "This conversation already has the most sub-sessions it can have open.",
         "account": "This account already has the most sub-sessions it can have open.",
         "busy": "This account is at the limit you set for tasks at once.",
-        "rate": "Claude asked for too many sub-sessions in the last few minutes.",
+        "rate": "{asker} asked for too many sub-sessions in the last few minutes.",
         "depth": "Sub-sessions can’t be nested any deeper.",
         "repo": "The folder has no git repository with a commit.",
         "closed": "The conversation was closed.",
-        "chatLimit": "Claude Manager already runs as many conversations at once as it can: up to {limit}, not counting ended ones. Close the tabs of a few running conversations you no longer need to make room."
-      }
+        "chatLimit": "Claude Manager already runs as many conversations at once as it can: up to {limit}, not counting ended ones. Close the tabs of a few running conversations you no longer need to make room.",
+        "providerMissing": "This account doesn’t have {agent}.",
+        "notInstalled": "{agent} isn’t installed in this account yet.",
+        "signedOut": "This account’s {agent} isn’t signed in yet.",
+        "serverFailed": "{agent} didn’t start in this account.",
+        "noWorktree": "{agent} can’t start in a new worktree yet.",
+        "nearLimit": "{agent} is close to its usage limit."
+      },
+      "nearLimitUntil": "{agent} is close to its usage limit, which resets {time}.",
+      "signIn": "Sign in to {agent}"
     },
     "report": {
       "title": "Sub-session update",
       "open": "Open {title}",
       "show": "Show the full report",
-      "hide": "Show less"
+      "hide": "Show less",
+      "outcome": {
+        "answer": "{title} finished a turn",
+        "aborted": "{title} stopped before it was finished",
+        "byPerson": "You stopped {title} before it was finished",
+        "error": "{title} stopped with an error",
+        "other": "{title} ended a turn",
+        "cut": "{title} was closed before it was finished. Open it to have it go on",
+        "closed": "{title} is closed. The message it was about to get is kept and goes in once you open it",
+        "waiting": "{title} starts once you answer one question: open it and choose in its terminal whether to trust the folder",
+        "stuck": "{title} has not started and stays in its terminal: open it to see what it asks there",
+        "unstarted": "{title} closed before it got its task, so it never started on it",
+        "plain": "{title} runs in a plain terminal now and no longer reports back here. You can carry on in it",
+        "plainUnstarted": "{title} fell back to a plain terminal before it got its task. You can open it and give it the task yourself",
+        "gone": "{title} can’t run any more and no longer reports back here. What it did is still there, and you can open it again",
+        "goneUnstarted": "{title} couldn’t start, so it never began on its task. Open it to see why"
+      }
     },
     "closeWith": "Close with its sub-sessions",
     "brief": {
-      "startedFrom": "Started by Claude from “{title}”",
+      "startedFrom": "Started by {agent} from “{title}”",
       "openParent": "Go to {title}",
       "task": "Task",
       "context": "Background",

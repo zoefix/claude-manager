@@ -185,7 +185,7 @@ async fn print_switched(app: &mut App, view: &InstanceView, access: &SshAccess, 
             &[
                 ("name", &view.instance.name),
                 ("manager", &manager),
-                ("command", &view.instance.slot.command()),
+                ("command", &view.instance.command()),
             ],
         );
         anstream::println!("{DIM}{hint}{DIM:#}");

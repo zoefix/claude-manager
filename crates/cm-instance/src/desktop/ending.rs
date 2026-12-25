@@ -72,10 +72,19 @@ impl OpenDesktops {
     /// Ends the input of every open session and waits, at most `limit`, until all of them
     /// ended. `None` when none was open.
     pub(crate) async fn end_all(&self, limit: Duration) -> Option<Ended> {
+        self.end(|_| true, limit).await
+    }
+
+    /// The same for the sessions of `app` alone.
+    pub(crate) async fn end_app(&self, app: DesktopApp, limit: Duration) -> Option<Ended> {
+        self.end(|open| open == app, limit).await
+    }
+
+    async fn end(&self, ends: impl Fn(DesktopApp) -> bool, limit: Duration) -> Option<Ended> {
         let open: Vec<OpenDesktop> = {
             let mut open = self.open.lock();
             open.retain(|session| !session.ended.is_cancelled());
-            open.clone()
+            open.iter().filter(|it| ends(it.app)).cloned().collect()
         };
         if open.is_empty() {
             return None;

@@ -29,6 +29,8 @@ impl FromWire for t::Account {
             build_place: w::field(object, "buildPlace", w::de::<t::BuildPlace>)?,
             claude_version: w::field(object, "claudeVersion", w::opt(w::de::<String>))?,
             engine: w::field(object, "engine", w::de::<t::ClaudeEngineSetting>)?,
+            has_claude: w::field(object, "hasClaude", w::opt(w::de::<bool>))?,
+            has_codex: w::field(object, "hasCodex", w::opt(w::de::<bool>))?,
             avatar: w::field(object, "avatar", w::opt(w::de::<String>))?,
             disk_location: w::field(object, "diskLocation", w::opt(w::de::<String>))?,
             sort_order: w::field(object, "sortOrder", w::de::<u32>)?,
@@ -107,6 +109,7 @@ impl FromWire for t::AccountStatus {
             old_disk: w::field(object, "oldDisk", w::opt(w::de::<t::OldDisk>))?,
             claude_code: w::field(object, "claudeCode", w::opt(w::de::<t::ClaudeCodeStatus>))?,
             engines: w::field(object, "engines", w::opt(w::de::<t::ClaudeEngines>))?,
+            codex: w::field(object, "codex", w::opt(w::de::<t::CodexStatus>))?,
         })
     }
 }
@@ -295,6 +298,7 @@ impl FromWire for t::ChatListEntry {
         let object = w::object(json, "chat-list-entry")?;
         Ok(Self {
             chat: w::field(object, "chat", w::de::<t::ChatRef>)?,
+            provider: w::field(object, "provider", w::opt(w::de::<t::ChatProvider>))?,
             title: w::field(object, "title", w::de::<String>)?,
             project: w::field(object, "project", w::de::<String>)?,
             worktree: w::field(object, "worktree", w::opt(w::de::<String>))?,
@@ -350,6 +354,17 @@ impl FromWire for t::ChatNeedTerminal {
             reason: w::field(object, "reason", w::de::<t::AttentionReason>)?,
             is_expired: w::field(object, "isExpired", w::opt(w::de::<bool>))?,
             prompt: w::field(object, "prompt", w::opt(w::de::<t::TerminalPrompt>))?,
+        })
+    }
+}
+
+impl FromWire for t::ChatProvider {
+    fn from_wire(json: &Value) -> Result<Self, WireError> {
+        Ok(match w::text(json, "chat-provider")? {
+            "claude" => Self::Claude,
+            "codex" => Self::Codex,
+            "unknown" => Self::Unknown,
+            _ => Self::Unknown,
         })
     }
 }
@@ -449,6 +464,147 @@ impl FromWire for t::ClientKind {
             "cli" => Self::Cli,
             "gui" => Self::Gui,
             _ => Self::Unknown,
+        })
+    }
+}
+
+impl FromWire for t::CodexSetup {
+    fn from_wire(json: &Value) -> Result<Self, WireError> {
+        let (case, payload) = w::tagged(json, "codex-setup", Some("kind"), None)?;
+        Ok(match case {
+            "waiting" => Self::Waiting,
+            "installing" => Self::Installing((w::de::<t::CodexSetupInstalling>)(payload)?),
+            "ready" => Self::Ready,
+            "failed" => Self::Failed((w::de::<t::CodexSetupFailed>)(payload)?),
+            "unknown" => Self::Unknown,
+            _ => Self::Unknown,
+        })
+    }
+}
+
+impl FromWire for t::CodexSetupFailed {
+    fn from_wire(json: &Value) -> Result<Self, WireError> {
+        let object = w::object(json, "codex-setup-failed")?;
+        Ok(Self {
+            error: w::field(object, "error", w::de::<t::Failure>)?,
+        })
+    }
+}
+
+impl FromWire for t::CodexSetupInstalling {
+    fn from_wire(json: &Value) -> Result<Self, WireError> {
+        let object = w::object(json, "codex-setup-installing")?;
+        Ok(Self {
+            percent: w::field(object, "percent", w::opt(w::de::<u8>))?,
+        })
+    }
+}
+
+impl FromWire for t::CodexSignIn {
+    fn from_wire(json: &Value) -> Result<Self, WireError> {
+        let (case, payload) = w::tagged(json, "codex-sign-in", Some("kind"), None)?;
+        Ok(match case {
+            "unread" => Self::Unread,
+            "signedOut" => Self::SignedOut,
+            "signedIn" => Self::SignedIn((w::de::<t::CodexSignInSignedIn>)(payload)?),
+            "leftBehind" => Self::LeftBehind,
+            "ended" => Self::Ended((w::de::<t::CodexSignInEnded>)(payload)?),
+            "unknown" => Self::Unknown,
+            _ => Self::Unknown,
+        })
+    }
+}
+
+impl FromWire for t::CodexSignInEnded {
+    fn from_wire(json: &Value) -> Result<Self, WireError> {
+        let object = w::object(json, "codex-sign-in-ended")?;
+        Ok(Self {
+            email: w::field(object, "email", w::opt(w::de::<String>))?,
+        })
+    }
+}
+
+impl FromWire for t::CodexSignInSignedIn {
+    fn from_wire(json: &Value) -> Result<Self, WireError> {
+        let object = w::object(json, "codex-sign-in-signed-in")?;
+        Ok(Self {
+            email: w::field(object, "email", w::opt(w::de::<String>))?,
+            plan: w::field(object, "plan", w::opt(w::de::<String>))?,
+            is_key: w::field(object, "isKey", w::de::<bool>)?,
+        })
+    }
+}
+
+impl FromWire for t::CodexSignInStep {
+    fn from_wire(json: &Value) -> Result<Self, WireError> {
+        let (case, payload) = w::tagged(json, "codex-sign-in-step", Some("kind"), None)?;
+        Ok(match case {
+            "starting" => Self::Starting((w::de::<t::CodexSignInStepStarting>)(payload)?),
+            "waiting" => Self::Waiting((w::de::<t::CodexSignInStepWaiting>)(payload)?),
+            "failed" => Self::Failed((w::de::<t::CodexSignInStepFailed>)(payload)?),
+            "unknown" => Self::Unknown,
+            _ => Self::Unknown,
+        })
+    }
+}
+
+impl FromWire for t::CodexSignInStepFailed {
+    fn from_wire(json: &Value) -> Result<Self, WireError> {
+        let object = w::object(json, "codex-sign-in-step-failed")?;
+        Ok(Self {
+            error: w::field(object, "error", w::de::<t::Failure>)?,
+        })
+    }
+}
+
+impl FromWire for t::CodexSignInStepStarting {
+    fn from_wire(json: &Value) -> Result<Self, WireError> {
+        let object = w::object(json, "codex-sign-in-step-starting")?;
+        Ok(Self {
+            is_preparing_browser: w::field(object, "isPreparingBrowser", w::de::<bool>)?,
+        })
+    }
+}
+
+impl FromWire for t::CodexSignInStepWaiting {
+    fn from_wire(json: &Value) -> Result<Self, WireError> {
+        let object = w::object(json, "codex-sign-in-step-waiting")?;
+        Ok(Self {
+            user_code: w::field(object, "userCode", w::opt(w::de::<String>))?,
+            page: w::field(object, "page", w::opt(w::de::<String>))?,
+        })
+    }
+}
+
+impl FromWire for t::CodexSignInWay {
+    fn from_wire(json: &Value) -> Result<Self, WireError> {
+        Ok(match w::text(json, "codex-sign-in-way")? {
+            "browser" => Self::Browser,
+            "deviceCode" => Self::DeviceCode,
+            _ => Self::Unknown,
+        })
+    }
+}
+
+impl FromWire for t::CodexSigningIn {
+    fn from_wire(json: &Value) -> Result<Self, WireError> {
+        let object = w::object(json, "codex-signing-in")?;
+        Ok(Self {
+            way: w::field(object, "way", w::de::<t::CodexSignInWay>)?,
+            step: w::field(object, "step", w::de::<t::CodexSignInStep>)?,
+            started_at: w::field(object, "startedAt", w::de::<String>)?,
+        })
+    }
+}
+
+impl FromWire for t::CodexStatus {
+    fn from_wire(json: &Value) -> Result<Self, WireError> {
+        let object = w::object(json, "codex-status")?;
+        Ok(Self {
+            setup: w::field(object, "setup", w::de::<t::CodexSetup>)?,
+            version: w::field(object, "version", w::opt(w::de::<String>))?,
+            sign_in: w::field(object, "signIn", w::de::<t::CodexSignIn>)?,
+            signing_in: w::field(object, "signingIn", w::opt(w::de::<t::CodexSigningIn>))?,
         })
     }
 }
@@ -1323,6 +1479,7 @@ impl FromWire for t::CrewProject {
             default_verifier: w::field(object, "defaultVerifier", w::opt(w::de::<String>))?,
             news_minutes: w::field(object, "newsMinutes", w::opt(w::de::<u32>))?,
             max_watches: w::field(object, "maxWatches", w::opt(w::de::<u32>))?,
+            switch_codex_accounts: w::field(object, "switchCodexAccounts", w::opt(w::de::<bool>))?,
             created_at: w::field(object, "createdAt", w::de::<String>)?,
             updated_at: w::field(object, "updatedAt", w::de::<String>)?,
         })
@@ -1356,6 +1513,7 @@ impl FromWire for t::CrewQuestionKind {
             "plan" => Self::Plan,
             "terminal" => Self::Terminal,
             "command" => Self::Command,
+            "question" => Self::Question,
             _ => Self::Unknown,
         })
     }
@@ -2118,6 +2276,8 @@ impl FromWire for t::FailureCode {
             "account_archive_unsupported" => Self::AccountArchiveUnsupported,
             "account_archive_source_changed" => Self::AccountArchiveSourceChanged,
             "account_copy_restricted" => Self::AccountCopyRestricted,
+            "codex_worktrees_left_out" => Self::CodexWorktreesLeftOut,
+            "codex_sign_in_in_keyring" => Self::CodexSignInInKeyring,
             "file_in_use" => Self::FileInUse,
             "file_name_invalid" => Self::FileNameInvalid,
             "file_too_large" => Self::FileTooLarge,
@@ -2200,6 +2360,18 @@ impl FromWire for t::FailureCode {
             "voice_resource_not_granted" => Self::VoiceResourceNotGranted,
             "chat_limit_reached" => Self::ChatLimitReached,
             "conversations_not_mounted" => Self::ConversationsNotMounted,
+            "provider_missing" => Self::ProviderMissing,
+            "codex_not_installed" => Self::CodexNotInstalled,
+            "codex_server_failed" => Self::CodexServerFailed,
+            "codex_signed_out" => Self::CodexSignedOut,
+            "codex_settings_broken" => Self::CodexSettingsBroken,
+            "codex_sign_in_timed_out" => Self::CodexSignInTimedOut,
+            "codex_device_code_off" => Self::CodexDeviceCodeOff,
+            "codex_not_removed" => Self::CodexNotRemoved,
+            "claude_not_removed" => Self::ClaudeNotRemoved,
+            "codex_conversation_archived" => Self::CodexConversationArchived,
+            "codex_conversation_missing" => Self::CodexConversationMissing,
+            "worktree_failed" => Self::WorktreeFailed,
             _ => Self::Unknown,
         })
     }
@@ -2555,6 +2727,16 @@ impl FromWire for t::Progress {
     }
 }
 
+impl FromWire for t::Provider {
+    fn from_wire(json: &Value) -> Result<Self, WireError> {
+        Ok(match w::text(json, "provider")? {
+            "claude" => Self::Claude,
+            "codex" => Self::Codex,
+            _ => Self::Unknown,
+        })
+    }
+}
+
 impl FromWire for t::Proxy {
     fn from_wire(json: &Value) -> Result<Self, WireError> {
         let object = w::object(json, "proxy")?;
@@ -2725,6 +2907,7 @@ impl FromWire for t::SessionInfo {
             id: w::field(object, "id", w::de::<String>)?,
             account: w::field(object, "instance", w::de::<String>)?,
             kind: w::field(object, "kind", w::de::<t::SessionKind>)?,
+            provider: w::field(object, "provider", w::opt(w::de::<t::Provider>))?,
             client: w::field(object, "client", w::de::<t::ClientKind>)?,
             cwd: w::field(object, "cwd", w::de::<String>)?,
             origin: w::field(object, "origin", w::de::<String>)?,
@@ -3033,6 +3216,7 @@ impl FromWire for t::TeamMemberRef {
         let (case, payload) = w::tagged(json, "team-member-ref", None, None)?;
         Ok(match case {
             "account" => Self::Account((w::de::<String>)(payload)?),
+            "codex" => Self::Codex((w::de::<String>)(payload)?),
             "agent" => Self::Agent((w::de::<String>)(payload)?),
             _ => Self::Unknown,
         })

@@ -8,6 +8,7 @@
 
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use cm_chat_proto::Provider;
 use zeroize::Zeroizing;
 
 use super::PushKey;
@@ -19,7 +20,8 @@ use super::fields::{
     EXPLANATION, ID_LEN, KIND, KIND_CREW_GOAL, KIND_CREW_REPLY, KIND_CREW_TASK, KIND_CREW_WORKER,
     KIND_FAILED, KIND_FINISHED, KIND_NEEDS_YOU, KIND_QUOTA_REACHED, KIND_QUOTA_RESTORED,
     KIND_WITHDRAW, LINE, MESSAGE_FIELDS, NEED, NEED_APPROVAL, NEED_PLAN_REVIEW, NEED_QUESTION,
-    QUESTION, QUESTION_COUNT, QUOTA_UNTIL, QUOTA_WINDOW, TITLE, TOOL,
+    PROVIDER, PROVIDER_CODEX, QUESTION, QUESTION_COUNT, QUOTA_UNTIL, QUOTA_WINDOW, TITLE, TOOL,
+    WORDS,
 };
 use super::frame::{self, MAX_PADDED_LEN, PREFIX_LEN};
 use super::limits::{
@@ -31,6 +33,7 @@ use super::message::{
     PushActions, PushMessage, PushMessageDetail, PushMessageKind, PushQuota, PushText,
 };
 use super::notification::{MAX_BODY_LEN, MAX_COLLAPSE_ID_LEN, MAX_TITLE_LEN};
+use super::words;
 use crate::api::{MAX_QUOTA_KIND_LEN, is_quota_kind};
 use crate::codec::{FIELD_OVERHEAD, Field, Fields, Writer};
 use crate::error::{Error, FormatError};
@@ -68,8 +71,9 @@ pub(super) const MAX_FIELDS_LEN: usize = field_len(1)
     + field_len(8)
     + 3 * field_len(MAX_CREW_ID_LEN)
     + field_len(MAX_MEMBER_LEN)
+    + field_len(1)
     + field_len(1);
-// What is left is for fields a newer computer adds.
+// What is left is for the card's words by their codes, and for fields a newer computer adds.
 const _: () = assert!(PREFIX_LEN + MAX_FIELDS_LEN <= MAX_PADDED_LEN);
 
 impl PushMessageKind {
@@ -118,8 +122,19 @@ impl PushMessage {
 
     pub(crate) fn encode(&self) -> Result<Zeroizing<Vec<u8>>, FormatError> {
         self.check()?;
+        frame::pad(&self.fields()?.into_bytes())
+    }
+
+    /// Whether one notification has room for all of it.
+    pub(super) fn has_room(&self) -> bool {
+        self.fields()
+            .is_ok_and(|fields| PREFIX_LEN + fields.len() <= MAX_PADDED_LEN)
+    }
+
+    fn fields(&self) -> Result<Writer, FormatError> {
+        let words = words::sealed(&self.words, self.detail.as_ref())?;
         let (kind, need) = self.kind.codes();
-        let mut fields = Writer::with_capacity(MAX_FIELDS_LEN);
+        let mut fields = Writer::with_capacity(MAX_FIELDS_LEN + field_len(words.len()));
         fields.field_u8(KIND, kind)?;
         fields.field(COMPUTER, self.computer.as_bytes())?;
         fields.field(ACCOUNT, &self.account)?;
@@ -161,6 +176,9 @@ impl PushMessage {
             Some(PushMessageDetail::Error { reason }) => write_text(&mut fields, ERROR, reason)?,
             Some(PushMessageDetail::Line { text }) => write_text(&mut fields, LINE, text)?,
         }
+        if !words.is_empty() {
+            fields.field(WORDS, &words)?;
+        }
         if let Some(quota) = &self.quota {
             fields.field(QUOTA_WINDOW, quota.window.as_bytes())?;
             if let Some(until) = quota.until_millis {
@@ -170,7 +188,12 @@ impl PushMessage {
         if let Some(crew) = &self.crew {
             crew.write(&mut fields)?;
         }
-        frame::pad(&fields.into_bytes())
+        match self.provider {
+            Provider::Claude => {}
+            Provider::Codex => fields.field_u8(PROVIDER, PROVIDER_CODEX)?,
+            Provider::Unknown => return Err(FormatError::Value("the provider")),
+        }
+        Ok(fields)
     }
 
     fn cut_marks(&self) -> u16 {
@@ -309,6 +332,15 @@ impl PushMessage {
             .map(Field::u16)
             .transpose()?
             .unwrap_or(0);
+        let provider = match fields
+            .optional(PROVIDER, "the provider")
+            .map(Field::u8)
+            .transpose()?
+        {
+            None => Provider::Claude,
+            Some(PROVIDER_CODEX) => Provider::Codex,
+            Some(_) => Provider::Unknown,
+        };
         let crew = PushCrew::read(&fields, cut)?;
         let kind =
             PushMessageKind::read(code, need, card.is_some() && conversation.is_some(), &crew);
@@ -317,6 +349,7 @@ impl PushMessage {
             computer: ComputerId::from_bytes(fields.required(COMPUTER, "the computer")?.array()?),
             account: fields.required(ACCOUNT, "the account")?.array()?,
             conversation,
+            provider,
             card: card.filter(|_| kind.has_card()),
             title: PushText {
                 text: fields
@@ -325,6 +358,7 @@ impl PushMessage {
                 is_cut: cut & CUT_TITLE != 0,
             },
             detail: read_detail(&fields, kind, cut)?,
+            words: Vec::new(),
             quota: read_quota(&fields, kind)?,
             crew: kind.is_crew().then_some(crew),
             actions: PushActions::NONE,
@@ -342,6 +376,9 @@ impl PushMessage {
             .transpose()?
             .map_or(PushActions::NONE, PushActions::from_bits);
         message.actions = carried.within(message.ceiling());
+        if let Some(sealed) = fields.optional(WORDS, "the words") {
+            message.words = words::opened(sealed.bytes(), message.detail.as_ref());
+        }
         Ok(message)
     }
 }
@@ -444,3 +481,7 @@ mod quota_tests;
 #[cfg(test)]
 #[path = "crew_tests.rs"]
 mod crew_tests;
+
+#[cfg(test)]
+#[path = "provider_tests.rs"]
+mod provider_tests;

@@ -2,23 +2,29 @@
 //! existed before it, where a conversation is open, which account started it, how each
 //! account's sync is doing, and each account's conversation list.
 
+mod between;
+mod codex;
 mod delete;
 mod directory;
 mod in_desktop;
 mod index;
 mod labels;
+mod own;
 mod projects;
 mod removal;
 mod rewound;
 mod status;
 
-pub(crate) use delete::delete;
+pub(crate) use between::forget as forget_between;
+pub(crate) use codex::forget as forget_codex;
+pub(crate) use delete::{delete, unsure};
 pub(crate) use in_desktop::continue_in_desktop;
 pub(crate) use index::{
-    Indexes, arrange_projects, follow, index, index_besides_windows, index_for_lists,
-    index_for_titles, link, pause_host_reads,
+    Indexes, arrange_projects, changed as index_changed, follow, index, index_besides_windows,
+    index_for_lists, index_for_titles, link, pause_host_reads,
 };
-pub(crate) use labels::{labels, pin, rename};
+pub(crate) use labels::{carry as carry_label, changed as labels_changed, labels, pin, rename};
+pub(crate) use own::delete_own;
 pub(crate) use projects::ProjectCounts;
 pub(crate) use rewound::settle_rewind;
 pub(crate) use status::status;

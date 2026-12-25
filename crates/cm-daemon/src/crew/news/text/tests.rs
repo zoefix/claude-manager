@@ -107,6 +107,7 @@ fn one_telling_holds_what_a_conversation_takes() {
         why: "y".repeat(9000),
         family: None,
         others: Vec::new(),
+        left_to_user: None,
     };
     let (text, _) = worded([&news].into_iter(), 50, 1);
     assert!(text.contains("and 460 more") && text.len() < 6000);
@@ -165,6 +166,76 @@ fn many_unread_warnings_do_not_cut_off_the_end_of_a_merge() {
     assert_eq!(text.matches(&format!("</data {mark}>")).count(), 1);
 }
 
+/// Each advice to give others the work of an agent at its limit says so of another account's of
+/// the same agent where that is the user's to say, and reads as ever where it is not.
+#[test]
+fn another_accounts_of_the_same_agent_takes_work_only_as_the_user_says() {
+    let news = |left_to_user| {
+        let quota = |is_held| News::Quota {
+            worker: "w".into(),
+            window: "weekly".into(),
+            percent: 92,
+            resets_at: None,
+            members: vec!["m".into()],
+            is_held,
+            left_to_user,
+        };
+        let runs_out = |room| News::QuotaRunsOut {
+            worker: "w".into(),
+            window: "5-hour".into(),
+            runs_out_at: jiff::Timestamp::UNIX_EPOCH,
+            resets_at: None,
+            members: vec!["m".into()],
+            room,
+            left_to_user,
+        };
+        let used_up = News::MemberUnavailable {
+            worker: "w".into(),
+            members: vec!["m".into()],
+            tasks: vec!["t1".into()],
+            resting: true,
+            until: None,
+            why: String::new(),
+            family: None,
+            others: Vec::new(),
+            left_to_user,
+        };
+        [
+            (used_up, "Next: nothing, or move a task that cannot wait."),
+            (
+                quota(true),
+                "Next: give new work to others if it cannot wait.",
+            ),
+            (quota(false), "Next: give long work to others if you can."),
+            (
+                runs_out(vec!["other".into()]),
+                "Next: move waiting work there, or plan a handover.",
+            ),
+            (
+                runs_out(Vec::new()),
+                "Next: plan a handover, or let its work wait for the reset.",
+            ),
+        ]
+    };
+    for (told, next) in news(None) {
+        assert!(entry(&told, "b").ends_with(next), "{told:?}");
+        assert!(!serde_json::to_string(&told).unwrap().contains("left_to"));
+    }
+    for own in cm_model::Provider::ALL {
+        let name = own.name();
+        for (told, next) in news(Some(own)) {
+            let text = entry(&told, "b");
+            let asks = format!(
+                "{next} To another account's {name} only if the user says so: ask with ask_user, \
+                 naming that account and that these accounts may be restricted for it, as \
+                 {name}'s terms do not allow getting around a limit by rotating accounts."
+            );
+            assert!(text.ends_with(&asks), "{text}");
+            assert!(!text.contains("No card has room now"), "{text}");
+        }
+    }
+}
+
 #[test]
 fn a_family_at_its_limit_names_the_cards_that_go_on() {
     let news = News::MemberUnavailable {
@@ -176,6 +247,7 @@ fn a_family_at_its_limit_names_the_cards_that_go_on() {
         why: String::new(),
         family: Some("Claude/GPT".into()),
         others: vec!["neon".into()],
+        left_to_user: None,
     };
     let text = entry(&news, "b");
     assert!(
@@ -200,6 +272,7 @@ fn a_window_running_out_says_when_and_where_there_is_room() {
         resets_at: Some(at("2026-12-07T12:00:00Z")),
         members: vec!["back".into()],
         room,
+        left_to_user: None,
     };
     let text = entry(&news(vec!["front".into()]), "b");
     assert!(

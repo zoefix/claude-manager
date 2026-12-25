@@ -36,6 +36,22 @@ describe('a conversation that is over', () => {
     expect(bodyOf(over, 'assistant-1')).toMatchObject({ text: 'half a sen', isStreaming: false });
   });
 
+  it('leaves what was asked in passing as it was said', () => {
+    const log = new DaemonLog();
+    const questions = [
+      { text: 'Which colour?', options: [{ label: 'Blue' }, { label: 'Red' }], isMulti: false },
+      { text: 'What is it called?', options: [], isMulti: false },
+    ];
+    const ask = { kind: 'question' as const, questions, isInPassing: true };
+    log.add('asked-1', { kind: 'card', ask, state: { state: 'pending' } });
+    const over = endViewer(opened(log).viewer, NOW);
+    expect(bodyOf(over, 'asked-1')).toEqual({
+      kind: 'assistant',
+      text: 'Which colour?\n- Blue\n- Red\n\nWhat is it called?',
+      isStreaming: false,
+    });
+  });
+
   it('keeps every item that had come to its end as it was', () => {
     const { viewer } = opened(cutShort());
     const over = endViewer(viewer, NOW);
@@ -81,5 +97,13 @@ describe('a conversation that is over', () => {
 
   it('has nothing out of reach when all of it is held', () => {
     expect(endViewer(opened(cutShort()).viewer, NOW).pastProblem).toBeNull();
+  });
+
+  it('can still be asked for what came before, where its agent’s past is read at any time', () => {
+    const asked = requestEarlier(opened(cutShort(), 200, 'o1').viewer).viewer;
+    const over = endViewer(asked, NOW, true);
+    expect(over).toMatchObject({ loadingEarlier: null, pastProblem: null });
+    expect(over.status.isLive).toBe(false);
+    expect(requestEarlier(over).actions).toEqual([{ kind: 'loadEarlier', cursor: 'o1' }]);
   });
 });

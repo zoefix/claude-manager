@@ -5,7 +5,7 @@ import { sampleInstance } from '@/test/fixtures';
 import { renderWithProviders } from '@/test/renderWithProviders';
 import { startChatTab } from './chatTabStart';
 import { TerminalView } from './TerminalView';
-import { connectTerminal, mountTerminal, unmountTerminal } from './terminalRegistry';
+import { connectTerminal, focusTerminal, mountTerminal, unmountTerminal } from './terminalRegistry';
 import { useTerminalStore } from './terminalStore';
 
 vi.mock('./terminalRegistry', () => ({
@@ -25,9 +25,9 @@ const FOLDER = '/Users/me/Developer/app';
 const view = sampleInstance('work');
 
 /** The tab as the tab strip draws it: from the store, so what changes there reaches the view. */
-function Live({ id }: { id: string }) {
+function Live({ id, onFocus }: { id: string; onFocus?: () => void }) {
   const tab = useTerminalStore((state) => state.tabs[id]);
-  return tab ? <TerminalView tab={tab} view={view} /> : null;
+  return tab ? <TerminalView tab={tab} view={view} onFocus={onFocus} /> : null;
 }
 
 function open(worktree?: WorktreeLaunch) {
@@ -42,8 +42,27 @@ afterEach(() => {
   useTerminalStore.getState().closeAll();
   vi.mocked(startChatTab).mockClear();
   vi.mocked(connectTerminal).mockClear();
+  vi.mocked(focusTerminal).mockClear();
   vi.mocked(mountTerminal).mockClear();
   vi.mocked(unmountTerminal).mockClear();
+});
+
+describe('a tab that comes on screen', () => {
+  const open = (provider: 'claude' | 'codex') =>
+    useTerminalStore.getState().openTab(1, 'claude', FOLDER, { chat: true, provider });
+
+  it('gives its terminal the keyboard', async () => {
+    const id = open('claude');
+    renderWithProviders(<Live id={id} />);
+    await waitFor(() => expect(focusTerminal).toHaveBeenCalledExactlyOnceWith(id));
+  });
+
+  it('gives it to what stands there where it has none', async () => {
+    const onFocus = vi.fn();
+    renderWithProviders(<Live id={open('codex')} onFocus={onFocus} />);
+    await waitFor(() => expect(onFocus).toHaveBeenCalledOnce());
+    expect(focusTerminal).not.toHaveBeenCalled();
+  });
 });
 
 describe('a new Claude tab', () => {

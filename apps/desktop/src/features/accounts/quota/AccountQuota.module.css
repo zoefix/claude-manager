@@ -1,0 +1,119 @@
+/*
+ * A line for each agent, in the columns of the row it stands in: whose it is under the picture,
+ * then its windows side by side, and at the end when they were read.
+ */
+.quota {
+  display: grid;
+  grid-template-columns: subgrid;
+  row-gap: 3px;
+  font-size: var(--text-caption);
+  line-height: var(--leading-secondary);
+  color: var(--color-text-tertiary);
+  animation: var(--motion-fade-in);
+}
+
+.group {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: start;
+}
+
+.name {
+  grid-column: 1;
+  white-space: nowrap;
+  color: var(--color-text-secondary);
+}
+
+/*
+ * As wide with one window as with two, and with room beside them for when they were read whether
+ * it is told or not: the bars line up all the way down the list.
+ */
+.windows {
+  grid-area: 1 / 2 / auto / -1;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1px 28px;
+  min-width: 0;
+  max-width: 708px;
+  margin-inline-end: 124px;
+}
+
+/* The words have the room of the longest there usually are, so the bars are as long on every line. */
+.window {
+  --_label: 4em;
+  --_reset: 9.9em;
+  display: grid;
+  grid-template-columns:
+    minmax(var(--_label), auto) minmax(32px, 1fr) minmax(2.7em, auto)
+    minmax(var(--_reset), auto);
+  align-items: center;
+  column-gap: 8px;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+:root:lang(zh) .window {
+  --_label: 3.5em;
+  --_reset: 8.3em;
+}
+
+:root:lang(ja) .window {
+  --_label: 3.5em;
+  --_reset: 11.2em;
+}
+
+.value {
+  font-weight: var(--weight-semibold);
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+  color: var(--color-text-secondary);
+  transition: color var(--duration-panel) var(--ease);
+}
+
+.window[data-tone="warn"] .value {
+  color: var(--color-warn);
+}
+
+.window[data-tone="full"] .value {
+  color: var(--color-danger);
+}
+
+/* An old reading lets go of its tone: more may be used since. */
+.window[data-stale] .value {
+  font-weight: var(--weight-medium);
+  color: var(--color-text-tertiary);
+}
+
+.reset,
+.read {
+  font-variant-numeric: tabular-nums;
+}
+
+.read {
+  grid-area: 1 / 2 / auto / -1;
+  justify-self: end;
+  white-space: nowrap;
+}
+
+/* On a line of its own above the windows, none of which it is. */
+.limit {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--color-danger);
+}
+
+.limit svg:global(.lucide) {
+  flex: none;
+  width: 12px;
+  height: 12px;
+}
+
+/* Too narrow for two: one under the other. */
+@container accounts (width < 800px) {
+  .windows {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

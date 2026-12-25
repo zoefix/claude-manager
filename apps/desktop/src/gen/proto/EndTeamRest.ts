@@ -2,6 +2,15 @@
 import type { InstanceId } from "./InstanceId";
 
 /**
- * Parameters of `crew.endRest`: the account or the agent on this computer, never both.
+ * Parameters of `crew.endRest`: an account's Claude, an account's Codex or an agent on this
+ * computer, one of the three.
  */
-export type EndTeamRest = { helper?: InstanceId, agent?: string, };
+export type EndTeamRest = { 
+/**
+ * The account whose Claude it is.
+ */
+helper?: InstanceId, agent?: string, 
+/**
+ * The account whose Codex it is.
+ */
+codex?: InstanceId, };

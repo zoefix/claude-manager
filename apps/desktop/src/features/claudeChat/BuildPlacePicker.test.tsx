@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { useTerminalStore } from '@/features/terminal/terminalStore';
 import { createMockConnection } from '@/ipc/mock';
-import type { InstanceView } from '@/ipc/types';
+import type { InstanceView, Provider } from '@/ipc/types';
 import { pretendPlatform } from '@/test/fixtures';
 import { renderWithProviders } from '@/test/renderWithProviders';
 import { BuildPlacePicker } from './BuildPlacePicker';
@@ -16,7 +16,7 @@ function Picker() {
 }
 
 /** A chat tab of the mock account in `slot`: Work (1) builds on this computer, Research in Linux. */
-function openTab(slot: number) {
+function openTab(slot: number, provider: Provider = 'claude') {
   useTerminalStore.setState((state) => ({
     tabs: {
       ...state.tabs,
@@ -26,6 +26,7 @@ function openTab(slot: number) {
         kind: 'claude',
         cwd: '/Users/me/Projects/app',
         chat: true,
+        provider,
         title: 'app',
         phase: 'ready',
         exitCode: null,
@@ -62,7 +63,7 @@ describe('BuildPlacePicker', () => {
     expect(host).toHaveAttribute('aria-checked', 'true');
     expect(within(host).getByText('Mac 原生效能')).toBeVisible();
     expect(host).toHaveAccessibleDescription(
-      'Mac 原生效能，編譯與測試交給這台 Mac 執行，沙箱只跑 Claude',
+      'Mac 原生效能，編譯與測試交給這台 Mac 執行，沙箱只跑對話',
     );
     const linux = within(menu).getByRole('menuitemradio', { name: '沙箱隔離' });
     expect(linux).toHaveAttribute('aria-checked', 'false');
@@ -94,9 +95,20 @@ describe('BuildPlacePicker', () => {
     const host = within(menu).getByRole('menuitemradio', { name: '硬體加速' });
     expect(within(host).getByText('Windows 原生效能')).toBeVisible();
     expect(host).toHaveAccessibleDescription(
-      'Windows 原生效能，編譯與測試交給這台電腦執行，沙箱只跑 Claude',
+      'Windows 原生效能，編譯與測試交給這台電腦執行，沙箱只跑對話',
     );
     expect(within(menu).queryByText(/Mac/)).toBeNull();
+  });
+
+  it('is the same choice in a conversation with Codex', async () => {
+    const connection = createMockConnection({ live: false, latency: 0 });
+    const work = await slotOf('Work', connection);
+    openTab(work.instance.slot, 'codex');
+    const { user } = renderWithProviders(<Picker />, { connection });
+    await user.click(await screen.findByRole('button', { name: '硬體加速' }));
+    await user.click(await screen.findByRole('menuitemradio', { name: '沙箱隔離' }));
+    await screen.findByRole('button', { name: '沙箱隔離' });
+    expect((await slotOf('Work', connection)).instance.buildPlace).toBe('linux');
   });
 
   it('shows nothing for a tab whose account is unknown', async () => {

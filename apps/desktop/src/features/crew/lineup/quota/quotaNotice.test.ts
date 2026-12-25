@@ -36,6 +36,20 @@ describe('the nearly-full notice', () => {
     expect(toast?.description).toBe('已用 92%，目前新任務照常開始');
   });
 
+  it.each([
+    ['codex', 'Work · Codex 的每週額度快滿了'],
+    ['claude', 'Work · Claude 的每週額度快滿了'],
+    // One this version does not know is not called by another's name.
+    ['later', 'Work 的每週額度快滿了'],
+  ])('says whose it is beside the account where the daemon does: %s', (provider, title) => {
+    const notice: Notice = {
+      code: 'crew_quota_nearly_full',
+      instance: null,
+      params: { name: 'Work', provider, window: 'weekly', percent: '92', holds: 'false' },
+    };
+    expect(quotaNoticeToast(notice, t, now, 'zh-TW')?.title).toBe(title);
+  });
+
   it('is only about the quota', () => {
     const other = { code: 'something_else', instance: null } as unknown as Notice;
     expect(quotaNoticeToast(other, t, now, 'zh-TW')).toBeNull();

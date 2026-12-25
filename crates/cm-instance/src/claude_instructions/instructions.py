@@ -1,4 +1,4 @@
-"""Reads and replaces ~/.claude/CLAUDE.md as the account's own Linux user.
+"""Reads and replaces ~/.claude/CLAUDE.md or ~/.codex/AGENTS.md as the account's own Linux user.
 
 Never follows a symbolic link, never replaces anything but a regular file, and swaps in a
 complete new file with rename(2). Every answer starts with one JSON line; a read follows it
@@ -17,8 +17,8 @@ import stat
 import sys
 
 MAX_BYTES = 256 * 1024
-FOLDER = ".claude"
-NAME = "CLAUDE.md"
+# Whose instructions: their folder in the home folder, and the file in it.
+FILES = {"claude": (".claude", "CLAUDE.md"), "codex": (".codex", "AGENTS.md")}
 HEADER_LIMIT = 256
 REVISION = re.compile(r"[0-9a-f]{64}")
 
@@ -34,17 +34,17 @@ def report(output, state, home, **fields):
     output.write(line.encode("utf-8") + b"\n")
 
 
-def open_folder(home, create):
-    """The ~/.claude folder, or None when it does not exist and `create` is false."""
+def open_folder(home, name, create):
+    """The folder `name` in the home folder, or None when there is none and `create` is false."""
     parent = os.open(home, os.O_RDONLY | os.O_DIRECTORY)
     try:
         if create:
             try:
-                os.mkdir(FOLDER, 0o700, dir_fd=parent)
+                os.mkdir(name, 0o700, dir_fd=parent)
             except FileExistsError:
                 pass
         try:
-            folder = os.open(FOLDER, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=parent)
+            folder = os.open(name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=parent)
         except FileNotFoundError:
             return None
         except OSError as error:
@@ -59,11 +59,11 @@ def open_folder(home, create):
     return folder
 
 
-def read_current(folder):
+def read_current(folder, name):
     """The file's bytes and permission bits, or None when there is no file."""
     try:
         descriptor = os.open(
-            NAME, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_NOCTTY, dir_fd=folder
+            name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_NOCTTY, dir_fd=folder
         )
     except FileNotFoundError:
         return None
@@ -90,12 +90,13 @@ def read_current(folder):
         os.close(descriptor)
 
 
-def read(output, home):
-    folder = open_folder(home, create=False)
+def read(output, home, file):
+    folder_name, name = file
+    folder = open_folder(home, folder_name, create=False)
     if folder is None:
         return report(output, "missing", home)
     try:
-        current = read_current(folder)
+        current = read_current(folder, name)
     finally:
         os.close(folder)
     if current is None:
@@ -104,8 +105,8 @@ def read(output, home):
     output.write(current[0])
 
 
-def replace(folder, data, mode):
-    temporary = "." + NAME + "." + secrets.token_hex(8) + ".tmp"
+def replace(folder, name, data, mode):
+    temporary = "." + name + "." + secrets.token_hex(8) + ".tmp"
     descriptor = os.open(
         temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600, dir_fd=folder
     )
@@ -118,7 +119,7 @@ def replace(folder, data, mode):
             os.fsync(descriptor)
         finally:
             os.close(descriptor)
-        os.rename(temporary, NAME, src_dir_fd=folder, dst_dir_fd=folder)
+        os.rename(temporary, name, src_dir_fd=folder, dst_dir_fd=folder)
     except BaseException:
         try:
             os.unlink(temporary, dir_fd=folder)
@@ -128,7 +129,7 @@ def replace(folder, data, mode):
     os.fsync(folder)
 
 
-def write(source, output, home):
+def write(source, output, home, file):
     header = source.readline(HEADER_LIMIT)
     if not header.endswith(b"\n"):
         raise ValueError("invalid header")
@@ -145,30 +146,32 @@ def write(source, output, home):
         raise ValueError("not text")
     data.decode("utf-8")
 
-    folder = open_folder(home, create=True)
+    folder_name, name = file
+    folder = open_folder(home, folder_name, create=True)
     try:
         # Two saves from Claude Manager never interleave; the lock ends with the descriptor.
         fcntl.flock(folder, fcntl.LOCK_EX)
-        current = read_current(folder)
+        current = read_current(folder, name)
         found = None if current is None else hashlib.sha256(current[0]).hexdigest()
         if found != expected:
             return report(output, "changed", home)
         if current is None or current[0] != data:
-            replace(folder, data, 0o644 if current is None else current[1])
+            replace(folder, name, data, 0o644 if current is None else current[1])
     finally:
         os.close(folder)
     report(output, "saved", home)
 
 
 def main(arguments, source, output):
-    if len(arguments) != 1 or arguments[0] not in ("read", "write"):
+    if len(arguments) != 2 or arguments[0] not in FILES or arguments[1] not in ("read", "write"):
         raise ValueError("invalid operation")
+    file = FILES[arguments[0]]
     home = pwd.getpwuid(os.getuid()).pw_dir
     try:
-        if arguments[0] == "read":
-            read(output, home)
+        if arguments[1] == "read":
+            read(output, home, file)
         else:
-            write(source, output, home)
+            write(source, output, home, file)
     except Refused as refusal:
         report(output, "refused", home, reason=refusal.reason)
 

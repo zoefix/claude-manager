@@ -29,6 +29,17 @@ describe('parseHistoryMessage', () => {
     expect(sessions.map((session) => session.isHeadless)).toEqual([true, undefined]);
   });
 
+  it('marks one as the daemon passes it on, too', () => {
+    const row = { id: ID, title: 'Script', prompt: 'Run', updatedAt: 5 };
+    const message = parseHistoryMessage({
+      type: 'history_list',
+      requestId: 'h-2',
+      sessions: [{ ...row, isHeadless: true }, { ...row, isHeadless: 'yes' }, row],
+    });
+    const sessions = message?.type === 'history_list' ? message.sessions : [];
+    expect(sessions.map((session) => session.isHeadless)).toEqual([true, undefined, undefined]);
+  });
+
   it('reads a list and drops rows it cannot trust', () => {
     const message = parseHistoryMessage({
       type: 'history_list',
@@ -127,6 +138,26 @@ describe('parseHistoryMessage', () => {
     ).toEqual([
       { model: 'claude-opus-5-5', effort: 'high' },
       { model: 'claude-haiku-5-5', effort: null },
+      { model: 'claude-haiku-5-5', effort: null },
+      null,
+      null,
+      null,
+    ]);
+  });
+
+  it('reads it as the daemon passes it on, too', () => {
+    const agent = { k: 'tool', id: 't', name: 'Agent', input: {}, output: '' };
+    const items = [
+      { ...agent, agentRun: { model: 'claude-opus-5-5', effort: 'high' } },
+      { ...agent, agentRun: { model: 'claude-haiku-5-5', effort: null } },
+      { ...agent, agentRun: { effort: 'high' } },
+      { ...agent, agentRun: null },
+      { ...agent, agentRun: 'claude-opus-5-5' },
+    ];
+    const message = parseHistoryMessage({ type: 'history_chunk', requestId: 'h-1', items });
+    const read = message?.type === 'history_chunk' ? message.items : [];
+    expect(read.map((item) => (item.k === 'tool' ? item.agentRun : undefined))).toEqual([
+      { model: 'claude-opus-5-5', effort: 'high' },
       { model: 'claude-haiku-5-5', effort: null },
       null,
       null,

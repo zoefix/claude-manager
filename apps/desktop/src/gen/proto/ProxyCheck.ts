@@ -3,7 +3,7 @@ import type { ProxyLocation } from "./ProxyLocation";
 
 /**
  * What a proxy check found: the address Claude sees, asked through the proxy, or the one other
- * sites see while Claude's own site does not say.
+ * sites see while Claude's own site does not say, and for those who do without Claude.
  */
 export type ProxyCheck = { exitIp: string, 
 /**

@@ -11,7 +11,7 @@ pub(crate) fn account(store: &mut Store) -> Instance {
     named(store, "work")
 }
 
-fn named(store: &mut Store, name: &str) -> Instance {
+pub(crate) fn named(store: &mut Store, name: &str) -> Instance {
     store
         .create_instance(NewInstanceRecord {
             id: InstanceId::generate(),
@@ -28,6 +28,8 @@ fn named(store: &mut Store, name: &str) -> Instance {
             sync_host_sessions: false,
             claude_version: None,
             disk_location: None,
+            has_claude: true,
+            has_codex: false,
             created_at: Timestamp::UNIX_EPOCH,
         })
         .unwrap()

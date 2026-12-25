@@ -20,6 +20,7 @@ mod lead_verify;
 pub(super) mod member;
 mod member_board;
 mod member_schema;
+mod own;
 mod report_board;
 
 use std::sync::Arc;
@@ -36,6 +37,8 @@ use super::grants::{Grants, LeadAdmission};
 use super::limits::{Line, NoSlot};
 use crate::mcp::GuestPipe;
 use crate::mcp::builtin_rpc::{self, Progress, Settings};
+
+pub(crate) use self::own::OwnTools;
 
 /// A member's run connects to `builtin:task/<task>/<token>`.
 pub(crate) const TASK_SERVER_PREFIX: &str = "builtin:task/";

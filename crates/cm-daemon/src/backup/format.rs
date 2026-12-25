@@ -9,10 +9,12 @@
 //! Version 2 is version 1 with proxies that are not SOCKS5 (`protocol`, `detail` and the
 //! Xray node as `core`). Version 3 is version 2 with SOCKS5 servers behind a front node, which
 //! have a `detail` and a `core` too. Version 4 is version 3 with proxies that go through another
-//! one of the backup first (`front`, its id). A backup is the first version that can hold its
-//! proxies, so older Apps read all they can run; they refuse a newer one rather than dial its
-//! proxies the wrong way. A SOCKS5 server with a `detail` but no `core` comes from an older App
-//! that did not know its front node: it is restored like that, and refused when it is used.
+//! one of the backup first (`front`, its id). Version 5 is version 4 with accounts that have
+//! Codex alone (`hasClaude`). A backup is the first version that can hold its proxies and
+//! accounts, so older Apps read all they can run; they refuse a newer one rather than dial its
+//! proxies the wrong way, or give an account with Codex alone a Claude nobody wants. A SOCKS5
+//! server with a `detail` but no `core` comes from an older App that did not know its front node:
+//! it is restored like that, and refused when it is used.
 
 use std::collections::BTreeMap;
 use std::num::NonZeroU16;
@@ -34,7 +36,9 @@ use super::error::{BackupError, Damage};
 
 pub(super) const FORMAT: &str = "cm-backup";
 /// The newest version this App reads and writes.
-pub(super) const VERSION: u32 = FRONT_PROXY_VERSION;
+pub(super) const VERSION: u32 = CODEX_ALONE_VERSION;
+/// The first version with accounts that have Codex alone.
+const CODEX_ALONE_VERSION: u32 = 5;
 /// The first version with proxies that go through another one first.
 const FRONT_PROXY_VERSION: u32 = 4;
 /// The first version with SOCKS5 servers behind a front node.
@@ -120,6 +124,12 @@ pub(super) struct BackupInstance {
     /// Left out for 自動, the default, so older backups read as before.
     #[serde(default, skip_serializing_if = "is_auto_engine")]
     pub(super) engine: cm_model::ClaudeEngineSetting,
+    /// Whether the account has Claude; left out when it does, as all did in older backups.
+    #[serde(default = "has_it", skip_serializing_if = "is_had")]
+    pub(super) has_claude: bool,
+    /// Whether the account has OpenAI's Codex; left out when it does not.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub(super) has_codex: bool,
     /// The account's picture, base64 of its PNG; left out when it has none or it did not fit
     /// (`avatars::BUDGET`). Older Apps read past it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -165,6 +175,25 @@ impl BackupProxy {
             (true, true) => FRONT_NODE_VERSION,
         }
     }
+}
+
+impl BackupInstance {
+    /// The first version that can hold this account.
+    pub(super) fn needed_version(&self) -> u32 {
+        if self.has_claude {
+            SOCKS_VERSION
+        } else {
+            CODEX_ALONE_VERSION
+        }
+    }
+}
+
+fn has_it() -> bool {
+    true
+}
+
+fn is_had(has: &bool) -> bool {
+    *has
 }
 
 fn is_auto_engine(engine: &cm_model::ClaudeEngineSetting) -> bool {
@@ -299,16 +328,20 @@ impl Payload {
                 updated_at: proxy.updated_at,
             })
             .collect();
+        let instances: Vec<BackupInstance> =
+            settings.instances.into_iter().map(Into::into).collect();
+        let accounts = instances.iter().map(BackupInstance::needed_version);
         Ok(Self {
             format: FORMAT.to_owned(),
             version: proxies
                 .iter()
                 .map(BackupProxy::needed_version)
+                .chain(accounts)
                 .max()
                 .unwrap_or(SOCKS_VERSION),
             created_at,
             app_version: cm_proto::VERSION.to_owned(),
-            instances: settings.instances.into_iter().map(Into::into).collect(),
+            instances,
             proxies,
             folders: settings
                 .folders
@@ -337,6 +370,8 @@ impl Payload {
                     .proxy_id
                     .and_then(|id| self.proxies.iter().find(|proxy| proxy.id == id))
                     .map(|proxy| proxy.name.clone()),
+                has_claude: instance.has_claude,
+                has_codex: instance.has_codex,
             })
             .collect();
         accounts.sort_by_key(|account| account.slot);
@@ -398,6 +433,8 @@ impl From<Instance> for BackupInstance {
             build_place: instance.build_place,
             claude_version: instance.claude_version.map(|version| version.to_string()),
             engine: instance.engine,
+            has_claude: instance.has_claude,
+            has_codex: instance.has_codex,
             avatar_image: None,
             sort_order: instance.sort_order,
             created_at: instance.created_at,
@@ -435,6 +472,10 @@ pub(super) fn decode(json: &[u8]) -> Result<Payload, BackupError> {
 fn count(len: usize) -> u32 {
     u32::try_from(len).unwrap_or(u32::MAX)
 }
+
+#[cfg(test)]
+#[path = "codex_tests.rs"]
+mod codex_tests;
 
 #[cfg(test)]
 #[path = "protocol_tests.rs"]
@@ -650,10 +691,10 @@ mod tests {
     #[test]
     fn other_formats_and_newer_versions_are_unsupported() {
         let mut json = json_of(&payload());
-        json["version"] = json!(5);
+        json["version"] = json!(6);
         assert!(matches!(
             decode_value(&json),
-            Err(BackupError::Unsupported { version: 5, .. })
+            Err(BackupError::Unsupported { version: 6, .. })
         ));
         json["version"] = json!(1);
         json["format"] = json!("something-else");

@@ -3,4 +3,4 @@
 /**
  * Why a conversation that runs nowhere cannot be taken up again now.
  */
-export type CannotResume = "noRecord" | "folderGone" | "engineOff" | "enginePaused" | "unknown";
+export type CannotResume = "noRecord" | "folderGone" | "engineOff" | "enginePaused" | "archived" | "missing" | "unknown";

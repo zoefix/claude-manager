@@ -16,13 +16,18 @@
 //!   that account stopped or failed, which the person opening the goal starts again.
 //! - Where this computer cannot tell, the conversation is taken up as ever and Claude Code's own
 //!   words decide.
+//!
+//! A conversation with Codex is its account's alone, and only that Codex tells whether it is
+//! there: it is taken up as ever, and once that found none, a new one goes on.
 
-use cm_model::InstanceId;
-use cm_proto::{CrewGoalWaitReason, CrewGoalWaitWhy, CrewGoalWaiting};
+use cm_model::{InstanceId, Provider};
+use cm_proto::{
+    CrewGoalWaitReason, CrewGoalWaitWhy, CrewGoalWaiting, TeamMemberName, TeamMemberRef,
+};
 
 use super::account::Standing;
 use super::pending::Handover;
-use super::pick::{Lead, named};
+use super::pick::Lead;
 use super::start::{TakeUp, lead_name};
 use super::{Leads, Slot, account, lock};
 use crate::chat::{self, KeptRecord, Records, Sight, record_size};
@@ -69,7 +74,7 @@ impl Awaited {
 }
 
 impl Slot {
-    /// Claude Code found no record of `session`.
+    /// The lead's program found no record of `session`.
     pub(super) fn found_no_record(&self, session: &str) {
         let mut met = lock(&self.record);
         met.not_found = match met.not_found.take() {
@@ -237,20 +242,36 @@ impl Leads {
         if let Some(wait) = waits_on() {
             return wait;
         }
-        let is_same = goal.lead == Some(lead.account);
+        let before = goal.lead.as_ref();
+        let is_same = before == Some(&lead.worker());
+        let last = match (lead.provider, before) {
+            (Provider::Codex, _) => {
+                let is_gone = is_same && slot.refusals(session) > 0;
+                return if is_gone {
+                    Record::Missing
+                } else {
+                    Record::AsIs
+                };
+            }
+            (Provider::Claude, None) => None,
+            (Provider::Claude, Some(TeamMemberRef::Account(last))) => Some(*last),
+            // Another agent's stays with it.
+            (Provider::Claude, Some(_)) => return Record::AsIs,
+        };
         if !is_same {
-            if !account::are_synced(daemon, goal.lead, lead.account).await {
+            if !account::are_synced(daemon, last, lead.account).await {
                 return Record::AsIs;
             }
-            if let Some(last) = goal.lead
+            if let Some(last) = last
                 && let Some(why) = self
                     .waits_for_last(daemon, slot, last, session, is_asked)
                     .await
             {
                 let cards = self.core.leads(&goal.project);
+                let worker = TeamMemberRef::Account(last);
                 return Record::Wait(Awaited {
                     account: last,
-                    name: lead_name(daemon, &cards, last).await.name,
+                    name: lead_name(daemon, &cards, &worker).await.name,
                     why,
                 });
             }
@@ -278,7 +299,7 @@ impl Leads {
             Verdict::Takes => Record::AsIs,
             Verdict::Waits(why) => Record::Wait(Awaited {
                 account: lead.account,
-                name: lead.account_name.clone(),
+                name: lead.worker_name.clone(),
                 why,
             }),
             Verdict::Leaves => {
@@ -393,7 +414,10 @@ impl Leads {
         };
         let waiting = CrewGoalWaiting {
             reason: CrewGoalWaitReason::ClaudeNotReady,
-            worker: Some(named(account, name)),
+            worker: Some(TeamMemberName {
+                worker: TeamMemberRef::Account(account),
+                name,
+            }),
             until: None,
             detail: Some(detail),
             why: Some(why),

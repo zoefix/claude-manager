@@ -20,6 +20,11 @@ export interface ErrorText {
   hint: string;
 }
 
+/** Both, where there is one line for them. */
+export function inOneLine({ title, hint }: ErrorText): string {
+  return `${title}${i18n.language === 'en' ? '. ' : '。'}${hint}`;
+}
+
 type Catalog = Record<string, ErrorText | undefined>;
 
 const catalogs: Record<Language, Catalog> = {
@@ -285,6 +290,39 @@ function proxyFrontText(error: ApiError, language: Language): ErrorText | null {
   }
 }
 
+/** What kept a conversation from its worktree, by the word its sandbox has for it. */
+const WORKTREE_REASONS = {
+  no_git: 'noGit',
+  not_repository: 'notRepository',
+  no_commits: 'noCommits',
+  gone: 'gone',
+  taken: 'taken',
+  branch: 'branch',
+  slow: 'slow',
+} as const;
+
+/** Why a conversation could not begin in its worktree; for any other reason, as git put it. */
+function worktreeText(error: ApiError, language: Language): ErrorText | null {
+  const general = catalogEntry(error.code, language);
+  if (error.code !== 'worktree_failed' || !general) return null;
+  const { reason = '', detail } = error.params ?? {};
+  const { title } = general;
+  const t = i18n.getFixedT(language);
+  if (Object.hasOwn(WORKTREE_REASONS, reason)) {
+    const why = WORKTREE_REASONS[reason as keyof typeof WORKTREE_REASONS];
+    return { title, hint: t(`errorReason.worktree.${why}`) };
+  }
+  return detail ? { title, hint: t('errorReason.worktree.failed', { detail }) } : null;
+}
+
+/**
+ * The keychain answers and keeps nothing for the proxy, whose settings came from another computer
+ * or whose item was deleted: it has to be entered again, and trying again does not help.
+ */
+export function isProxyNotStored(error: ApiError): boolean {
+  return error.code === 'keychain_failed' && error.params?.reason === 'not_stored';
+}
+
 /** Known reasons refine a general protocol code without displaying raw daemon text. */
 function reasonText(error: ApiError, language: Language): ErrorText | null {
   const raw = error.params?.reason ?? '';
@@ -314,6 +352,10 @@ function reasonText(error: ApiError, language: Language): ErrorText | null {
       hint: t('continueInDesktop.openThere.hint'),
     };
   }
+  // It has no window there that could be closed: it ends once what was asked of it is done.
+  if (error.code === 'conversation_in_use' && error.params?.place === 'terminal') {
+    return { title: t('errorReason.inTerminal.title'), hint: t('errorReason.inTerminal.hint') };
+  }
   // Not a layout or version mismatch, which is what the catalog's text is about.
   if (error.code === 'account_archive_unsupported' && raw === 'linux_disk_damaged') {
     return {
@@ -323,6 +365,20 @@ function reasonText(error: ApiError, language: Language): ErrorText | null {
   }
   const proxy = proxyLinkText(error, language) ?? proxyFrontText(error, language);
   if (proxy) return proxy;
+  if (isProxyNotStored(error)) {
+    const name = error.params?.proxy;
+    // Only one that the company manages has no name to say.
+    if (!name) {
+      return {
+        title: t('errorReason.proxyNotStored.unnamed'),
+        hint: t('managedProxy.problemHint'),
+      };
+    }
+    return {
+      title: t('errorReason.proxyNotStored.title', { proxy: name }),
+      hint: t('errorReason.proxyNotStored.hint'),
+    };
+  }
   // The catalog's own title is about proxy passwords; its hint fits the phone pairings too.
   if (error.code === 'keychain_failed' && raw === 'phone_pairings') {
     return {
@@ -350,6 +406,37 @@ function reasonText(error: ApiError, language: Language): ErrorText | null {
       hint: t('sharePages.errors.lockedHint'),
     };
   }
+  // The person's own link: trying again as it is would only say so again.
+  if (error.code === 'codex_not_removed' && raw === 'linked') {
+    return {
+      title: catalogEntry('codex_not_removed', language)?.title ?? '',
+      hint: t('errorReason.codexLinked'),
+    };
+  }
+  if (error.code === 'claude_not_removed' && raw === 'linked') {
+    return {
+      title: catalogEntry('claude_not_removed', language)?.title ?? '',
+      hint: t('errorReason.claudeLinked'),
+    };
+  }
+  // No file is wrong by itself: two of them reach a server of one name in different ways.
+  const server = error.params?.server;
+  if (error.code === 'codex_settings_broken' && server) {
+    return {
+      title: t('errorReason.codexSameServer.title'),
+      hint: t('errorReason.codexSameServer.hint', { server }),
+    };
+  }
+  // The person's own `codex` had a server listening first, and that one is what does not go along.
+  const version = error.params?.version;
+  if (error.code === 'codex_server_failed' && version) {
+    return {
+      title: t('errorReason.codexOtherVersion.title'),
+      hint: t('errorReason.codexOtherVersion.hint', { version }),
+    };
+  }
+  const worktree = worktreeText(error, language);
+  if (worktree) return worktree;
   if (error.code === 'update_failed' && raw === 'elevation_declined') {
     return {
       title: t('errorReason.updateDeclined.title'),

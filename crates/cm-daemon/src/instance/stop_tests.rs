@@ -18,11 +18,11 @@ use crate::events::EventBus;
 use crate::options::Timing;
 use crate::runtime::{Account, Runtime, SessionIo};
 
-const STOP_TIMEOUT: Duration = Duration::from_secs(15);
+pub(super) const STOP_TIMEOUT: Duration = Duration::from_secs(15);
 /// What a simulated account with Claude Desktop open adds, as a real one does.
 const DESKTOP_END_TIME: Duration = Duration::from_secs(15);
 
-fn registry(dir: &std::path::Path) -> InstanceRegistry {
+pub(super) fn registry(dir: &std::path::Path) -> InstanceRegistry {
     let timing = Timing::default();
     InstanceRegistry::new(ActorContext {
         events: EventBus::new(),
@@ -41,7 +41,7 @@ fn registry(dir: &std::path::Path) -> InstanceRegistry {
 }
 
 /// A running simulated account whose graceful stop takes `takes`.
-async fn running(registry: &InstanceRegistry, takes: Duration) -> InstanceHandle {
+pub(super) async fn running(registry: &InstanceRegistry, takes: Duration) -> InstanceHandle {
     let handle = registry.spawn(instance());
     handle.start(true).await.unwrap();
     match handle.account() {

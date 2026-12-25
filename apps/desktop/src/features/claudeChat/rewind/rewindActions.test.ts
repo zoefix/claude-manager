@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { chatHostOf, holdChatHost, hostClientOf } from '@/features/terminal/chatHosts';
 import { useTerminalStore } from '@/features/terminal/terminalStore';
 import { toastQueue } from '@/ui/Toast';
 import { takeHandover } from '../branch/handover';
@@ -39,6 +40,7 @@ const ITEMS: ChatItem[] = [
   { kind: 'assistant', id: 'text-2', text: 'Done too.' },
 ];
 const POINT: RewindPoint = { promptId: 'user-1', ref: REF, text: 'fix the login' };
+const BEFORE_YES: RewindPoint = { promptId: 'yes', ref: REF, text: '', isPlan: true };
 
 let TAB = '';
 let bridge: PlayedBridge;
@@ -85,6 +87,22 @@ describe('rewind points', () => {
     });
   });
 
+  it('are before the yes to a plan, which leaves nothing to write again', () => {
+    const items: ChatItem[] = [
+      { kind: 'assistant', id: 'plan', text: '1. Do it' },
+      {
+        kind: 'notice',
+        id: 'yes',
+        code: 'codex_plan_go_ahead',
+        detail: '',
+        params: { ref: REF },
+      },
+      { kind: 'assistant', id: 'work', text: 'Done.' },
+    ];
+    expect(rewindPointAfter(items, 'plan')).toEqual(BEFORE_YES);
+    expect(rewindPointAfter(items, 'work')).toBeNull();
+  });
+
   it('give the last turn none: it is the present', () => {
     expect(rewindPointAfter(ITEMS, 'text-2')).toBeNull();
     expect(rewindPointAfter(ITEMS, 'missing')).toBeNull();
@@ -103,6 +121,16 @@ describe('rewind', () => {
     expect(useTerminalStore.getState().tabs[opened]).toMatchObject({ resume: COPY });
     expect(takeHandover(opened)?.text).toBe('fix the login\n\ndraft');
     expect(typed()).toEqual([]);
+  });
+
+  it('plans again once back before the yes to a plan', async () => {
+    const done = rewind(TAB, BEFORE_YES, 'conversation', null);
+    await vi.waitFor(() => expect(bridge.sent('copy_session')).toHaveLength(1));
+    expect(bridge.sent('copy_session')[0]).toMatchObject({ at: REF, mode: 'before' });
+    await answerCopy();
+    expect(await done).toBe('done');
+    const opened = tabs()[0] ?? '';
+    expect(useTerminalStore.getState().tabs[opened]).toMatchObject({ resume: COPY, mode: 'plan' });
   });
 
   it('hands the files to the terminal’s /rewind and shows it, touching nothing else', async () => {
@@ -166,6 +194,17 @@ describe('rewind', () => {
       expect(await rewind(TAB, POINT, kind, null)).toBe('busy');
     }
     expect(typed()).toEqual([]);
+  });
+
+  it('takes back only what the agent can', async () => {
+    const [host, client] = [chatHostOf(TAB), hostClientOf(TAB)];
+    if (!host || !client) throw new Error('the tab has no host');
+    holdChatHost(TAB, { ...host, provider: 'codex' }, client);
+    for (const kind of ['both', 'files'] as const) {
+      expect(await rewind(TAB, POINT, kind, null)).toBe('failed');
+    }
+    expect(typed()).toEqual([]);
+    expect(chat()?.pendingRewind).toBeNull();
   });
 
   it('stays in the chat view when the menu could not be opened', async () => {

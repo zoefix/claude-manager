@@ -18,10 +18,11 @@ use cm_daemon::Endpoints;
 use cm_daemon::auth::fake::{FakeAccountServer, FakeFeedback};
 use cm_platform::SecretStore;
 use cm_proto::{
-    AddFeedbackImage, ErrorCode, FeedbackDraft, FeedbackItemKind, FeedbackKind, FeedbackTarget,
-    InstanceTarget, InstanceView, PrepareFeedback, StartInstance, StopInstance, SubmitFeedback,
-    method,
+    AddFeedbackImage, CodexSignInWay, ErrorCode, FeedbackDraft, FeedbackItemKind, FeedbackKind,
+    FeedbackTarget, InstanceTarget, InstanceView, PrepareFeedback, StartInstance, StopInstance,
+    SubmitFeedback, method,
 };
+use common::codex::Work;
 use common::disks::{self, Disk};
 use common::membership::{self, EMAIL};
 use common::real::{RealDaemon, exit_ip_service};
@@ -338,7 +339,7 @@ async fn reports_carry_cleaned_diagnostics_and_resume_after_a_failure() {
     assert_eq!(report.kind, "bug");
     assert_eq!(report.account.as_ref().unwrap().1, "Work");
     assert_eq!(report.platform.as_deref(), Some("macos"));
-    assert!(report.system["os"].as_str().unwrap().starts_with("macOS"));
+    assert_eq!(report.system["os"], cm_platform::os_version());
     let entries = unzip(report);
     let entry_names: Vec<&str> = entries.iter().map(|(name, _)| name.as_str()).collect();
     assert!(entry_names.contains(&"manifest.json"));
@@ -497,4 +498,24 @@ async fn a_report_has_the_logs_beside_a_disk_elsewhere_but_not_where_it_is() {
     assert_eq!(told["place"], "elsewhere");
     assert_eq!(told["missing"], true);
     daemon.stop().await;
+}
+
+/// Whose Codex it is stays on this computer, and so does what would let somebody else in.
+#[tokio::test]
+async fn a_report_says_that_codex_is_signed_in_and_not_who_it_is() {
+    const WHO: &str = "codex.person@corp-mail.test";
+    let work = Work::signed_in(WHO).await;
+    work.await_person(CodexSignInWay::DeviceCode).await;
+    let copies = copies(&prepare(&work.window).await);
+    let system: serde_json::Value = serde_json::from_str(&copies["system.json"]).unwrap();
+    let codex = &system["accounts"][0]["status"]["codex"];
+    let signed_in = serde_json::json!({ "kind": "signedIn", "isKey": false });
+    assert_eq!(codex["signIn"], signed_in);
+    assert_eq!(codex["setup"]["kind"], "ready");
+    for (name, copy) in &copies {
+        for secret in [WHO, "SECR-CODE", "auth.openai.com"] {
+            assert!(!copy.contains(secret), "{name}: {copy}");
+        }
+    }
+    work.daemon.stop().await;
 }

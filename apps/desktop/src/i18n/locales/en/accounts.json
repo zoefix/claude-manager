@@ -43,14 +43,14 @@
       }
     },
     "create": "Create account",
-    "created": "Created {name}. Its terminal command is {command}",
+    "created": "Created {name}. {count, plural, one {Its terminal command is {commands}} other {Its terminal commands are {commands}}}",
     "sheetTitle": "Add account",
     "nameErrors": {
       "empty": "Enter a name.",
       "too_long": "Use 40 characters or fewer.",
       "control_character": "Names can’t contain control characters.",
       "only_digits": "Names can’t be only digits.",
-      "looks_like_command": "Names can’t look like a command such as claude2.",
+      "looks_like_command": "Names can’t look like a command such as claude2 or codex2.",
       "looks_like_id": "Names can’t look like an identifier.",
       "taken": "There’s already an account called “{name}”."
     }
@@ -72,9 +72,10 @@
     "delete": "Delete account…",
     "restartToApply": "Some changes take effect after a restart",
     "saved": "Saved",
+    "names": "{names} and {last}",
     "iconBadge": {
       "hide": "Hide avatar badge",
-      "description": "This account’s Claude and Chrome show only the app icon in the Dock",
+      "description": "The Dock shows only the app icon for this account’s {apps}",
       "windows": {
         "description": "This account shows only the app icon on the taskbar"
       },
@@ -105,9 +106,9 @@
       "inbound": "To let devices on your network connect to the sandbox, use <ports>{section}</ports>"
     },
     "launchOptions": {
-      "title": "Claude launch options",
       "footer": "Changes apply to Claude sessions opened afterwards. Sessions already running keep their options.",
       "experimental": "Experimental",
+      "about": "About {option}",
       "items": {
         "chrome": {
           "label": "Claude in Chrome",
@@ -237,9 +238,24 @@
       "nicMacFixed": "Fixed for this account: the guest network configuration is pinned to it"
     },
     "personalization": {
-      "title": "Instructions for Claude Code",
-      "description": "This account’s Claude Code follows these instructions in every project and conversation, such as which language to reply in or how to write code. They’re saved in ~/.claude/CLAUDE.md in the account’s sandbox.",
-      "editorLabel": "CLAUDE.md contents",
+      "title": "Instructions",
+      "aboutLabel": "About the instructions",
+      "whose": "Whose instructions to edit",
+      "claude": {
+        "title": "Instructions for Claude Code",
+        "description": "This account’s Claude Code follows these instructions in every project and conversation, such as which language to reply in or how to write code. They’re saved in ~/.claude/CLAUDE.md in the account’s sandbox.",
+        "editorLabel": "CLAUDE.md contents",
+        "stoppedDescription": "CLAUDE.md lives in this account’s sandbox. Start it to read and edit the file.",
+        "changedOutside": "CLAUDE.md changed in the sandbox while you were editing, for example when Claude Code saved a memory."
+      },
+      "codex": {
+        "title": "Instructions for Codex",
+        "description": "This account’s Codex follows these instructions in every project and conversation, such as which language to reply in or how to write code. They’re saved in ~/.codex/AGENTS.md in the account’s sandbox.",
+        "editorLabel": "AGENTS.md contents",
+        "stoppedDescription": "AGENTS.md lives in this account’s sandbox. Start it to read and edit the file.",
+        "changedOutside": "AGENTS.md changed in the sandbox while you were editing.",
+        "inProjects": "In a project without an AGENTS.md, Codex reads the CLAUDE.md there, so you don’t need to write a second file."
+      },
       "placeholder": "For example:\n- Always reply in English\n- Write code comments in English\n- Explain the plan before changing code, then list how it was verified",
       "notCreated": "Not created yet; saving creates it",
       "unsaved": "Not saved",
@@ -250,39 +266,69 @@
       "discard": "Discard changes",
       "loading": "Reading from the sandbox…",
       "stoppedTitle": "The sandbox isn’t running",
-      "stoppedDescription": "CLAUDE.md lives in this account’s sandbox. Start it to read and edit the file.",
       "start": "Start the sandbox",
       "starting": "The sandbox is starting",
       "stopping": "The sandbox is stopping",
       "loadsWhenReady": "The file loads as soon as it’s ready.",
       "draftKept": "The sandbox stopped. Your changes stay here and can be saved once it starts again.",
-      "changedOutside": "CLAUDE.md changed in the sandbox while you were editing, for example when Claude Code saved a memory.",
       "reload": "Load new version",
       "keepMine": "Keep my version"
     },
     "taskLimit": {
       "title": "Tasks at once",
-      "description": "How many sub-sessions Claude opens on its own and collaboration tasks this account runs at the same time. Conversations you open yourself aren’t limited.",
+      "description": "How many sub-sessions opened by {names}, plus running collaboration tasks, this account can have at the same time. Conversations you open yourself aren’t limited.",
       "label": "Limit",
       "auto": "Automatic",
       "autoMeaning": "Automatic: no limit of its own. Collaboration tasks follow each member card’s number at once; sub-sessions as before."
     },
     "claudeVersion": {
       "title": "Claude Code",
-      "label": "Version",
       "installed": "Installed",
       "nextStart": "Applies the next time the account starts"
+    },
+    "provider": {
+      "list": "Coding agents",
+      "standing": "{name}, {state}",
+      "signIn": "Sign-in",
+      "openWith": "Opening",
+      "launchOptions": "Launch options",
+      "version": "Version",
+      "more": "More for {name}",
+      "about": {
+        "claude": "Anthropic’s coding agent",
+        "codex": "OpenAI’s coding agent"
+      },
+      "state": {
+        "waiting": "Not installed yet",
+        "preparing": "Getting ready to install",
+        "installing": "Installing",
+        "notInstalled": "Couldn’t be installed",
+        "notStarted": "Didn’t start",
+        "signedOut": "Not signed in",
+        "signingIn": "Signing in",
+        "signedIn": "Signed in",
+        "needsAuthorization": "Not authorized yet",
+        "ended": "Needs to sign in again",
+        "leftBehind": "Needs to sign in again",
+        "unsure": "Sign-in unknown"
+      },
+      "add": {
+        "title": "Add another agent",
+        "one": "{name}, {about}",
+        "button": "Add {name}"
+      }
     }
   },
   "deleteAccount": {
     "title": "Delete “{name}”?",
-    "body": "This deletes {name}’s sandbox with everything in it, including the Claude sign-in. Folders on your Mac stay as they are.",
+    "body": "This deletes {name}’s sandbox with everything in it, including its sign-ins. Folders on your Mac stay as they are.",
+    "codexConversations": "Codex conversations kept on this computer are deleted too.",
     "alsoDeleteProxy": "Also delete the proxy “{proxy}”",
     "confirmLabel": "Type {command} to confirm",
     "confirm": "Delete account",
     "deleted": "Deleted {name}",
     "windows": {
-      "body": "This deletes {name}’s sandbox with everything in it, including the Claude sign-in. Folders on this PC stay as they are."
+      "body": "This deletes {name}’s sandbox with everything in it, including its sign-ins. Folders on this PC stay as they are."
     }
   },
   "accountTransfer": {
@@ -334,6 +380,16 @@
       "excludesList": "/resume history, old project links, open Claude conversations, shared folder contents",
       "projectLinksExcluded": "Keeps the sandbox’s software and settings. Old project links, open Claude conversations and shared folder contents stay behind.",
       "compatibility": "Imports only into Windows x64 computers whose app version is within 10 releases of this one."
+    },
+    "codex": {
+      "exportHint": "Keeps the original account; leaves out conversations and the Codex sign-in",
+      "excludesList": "All conversations, old project links and what’s in shared folders",
+      "goes": "Takes along the settings, instructions, skills and subagents you wrote, with any keys in those settings. Leaves out the sign-in, conversations, images and worktrees, so sign in to Codex again after importing.",
+      "exportAnyway": "Export anyway",
+      "signInAgain": "Sign in again after importing",
+      "historyExcluded": "No conversation history",
+      "projectLinksExcluded": "Keeps the sandbox’s software and settings. Old project links, open conversations and shared folder contents stay behind.",
+      "imported": "Start the account, then sign in to Codex again."
     },
     "progress": {
       "stage": {
@@ -429,6 +485,7 @@
     "versions": "The versions of Claude Code and Claude Manager",
     "notReported": "Conversations, prompts, code, file names and file contents are not reported.",
     "desktopApp": "Sign in to Claude Desktop with this account. Only its Code tab is reported, not Chat.",
+    "codex": "Claude Manager reports nothing of Codex’s sessions or usage.",
     "desktopOnly": {
       "badge": "Desktop managed",
       "title": "Only Claude Desktop’s conversations are reported",
@@ -481,7 +538,7 @@
     "importingUnnamed": "Importing an account from your company",
     "importingShort": "Importing",
     "imported": "Imported “{name}” from your company",
-    "importedCommand": "Its terminal command is {command}",
+    "importedCommand": "{count, plural, one {Its terminal command is {commands}} other {Its terminal commands are {commands}}}",
     "open": "Open",
     "failed": "Couldn’t import an account from your company",
     "failedNamed": "Couldn’t import “{name}” from your company",

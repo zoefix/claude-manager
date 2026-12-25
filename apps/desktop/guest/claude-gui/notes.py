@@ -23,6 +23,7 @@ MAX_NOTES_SCAN = 100000
 MAX_NOTES_DEPTH = 32
 NOTES_SWEEP_S = 24 * 3600
 NOTES_GRACE_S = 2 * 24 * 3600
+CODEX_ID = re.compile(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}")
 
 
 def is_notes_id(value):
@@ -133,6 +134,29 @@ def claim_sweep(root, now):
         os.close(stamp)
 
 
+def codex_ids(left):
+    """The ids in the names of the records Codex keeps, `rollout-<time>-<id>.jsonl`, archived ones
+    too; None when there are more than `left`. The app's own service has no CODEX_HOME, a terminal
+    may."""
+    homes = {os.path.join(NOTES_HOME, ".codex"), os.environ.get("CODEX_HOME")}
+    kept_in = ("sessions", "archived_sessions")
+    found, folders = set(), [os.path.join(home, name) for home in homes if home for name in kept_in]
+    while folders:
+        try:
+            with os.scandir(folders.pop()) as entries:
+                for entry in entries:
+                    left -= 1
+                    if left < 0:
+                        return None
+                    if entry.is_dir():
+                        folders.append(entry.path)
+                    else:
+                        found.update(CODEX_ID.findall(entry.name))
+        except (FileNotFoundError, NotADirectoryError):
+            pass
+    return found
+
+
 def session_ids():
     """Every session id that has a file; None when they could not all be listed."""
     found, left = set(), MAX_NOTES_SCAN
@@ -151,9 +175,10 @@ def session_ids():
                             return None
                         if entry.name.endswith(".jsonl"):
                             found.add(entry.name[:-6])
+        codex = codex_ids(left)
     except OSError:
         return None
-    return found
+    return None if codex is None else found | codex
 
 
 def is_group_kept(root, members, group, live, now):

@@ -54,16 +54,13 @@
     "thisComputerHint": "不用選資料夾，適合排查電腦問題這類小任務；檔案放在這個帳號自己的資料夾",
     "thisComputerShort": "不用選資料夾，適合排查問題等小任務",
     "newTab": "新增對話或 Shell",
-    "newClaudeTab": "新增 Claude 對話",
-    "newClaudeTabOnThisComputer": "在這臺電腦上新增 Claude 對話",
     "onThisComputer": "在這臺電腦上",
     "newShellTab": "新增 Shell",
     "reopenClosed": "重新開啟上次關閉的對話",
     "chooseFolder": "選擇資料夾…",
     "recentFolders": "最近使用的資料夾",
-    "claudeTab": "Claude，{folder}",
     "shellTab": "Shell，{folder}",
-    "claudeNamedTab": "{title}，Claude，{place}",
+    "terminalTab": "終端機，{folder}",
     "close": "關閉",
     "closeOthers": "關閉其他",
     "starting": "正在啟動",
@@ -71,12 +68,10 @@
     "failed": "無法開啟",
     "cliSessions": "另有 {count, plural, other {# 個工作階段}}在終端機",
     "cliSessionsTitle": "在終端機中執行",
-    "sessionKindClaude": "Claude",
     "sessionKindShell": "Shell",
     "startedAgo": "{time}開始",
-    "claudeWorktreeTab": "Claude，{folder}，worktree {name}",
     "worktreeTitle": "資料夾：{folder}\n分支：{branch}\n路徑：{path}",
-    "newClaudeWorktreeTab": "新增 Claude 對話（Worktree）",
+    "newWorktreeTab": "新增 {name} 對話（Worktree）",
     "worktrees": "Worktree…",
     "hidePanel": "隱藏對話列表",
     "showPanel": "顯示對話列表",
@@ -136,6 +131,7 @@
     "delete": {
       "title": "要刪除「{title}」嗎？",
       "body": "會永久刪除這段對話的紀錄，以及它的子代理紀錄、檔案檢查點與待辦清單，無法復原。同步到其他帳號或這台電腦的，也會一起消失。",
+      "bodyRecord": "會刪掉這段對話的紀錄和它的子代理紀錄，之後找不回來。這台電腦上留著的那一份也會一起刪掉。",
       "running": "它正在這個分頁執行，會先結束再刪除，分頁也會關閉。",
       "subSessions": "它的 {count, plural, other {# 個子對話}}是各自的對話，不會一起刪除，會留在列表上。",
       "worktree": "Worktree 和裡面的檔案會保留。",
@@ -143,10 +139,13 @@
       "confirmRunning": "結束並刪除",
       "deleting": "正在刪除…",
       "done": "已刪除「{title}」",
+      "kept": "「{title}」還沒有真的刪掉",
+      "keptLead": "它還有分出去的對話在用，先從列表拿掉，等那些也刪了再一起刪。",
       "inUse": {
         "thisComputer": "這段對話正開在這台電腦的 Claude Code。請先在那裡結束它，再刪除。",
         "account": "這段對話正開在「{name}」。請先在那個帳號結束它，再刪除。",
-        "linux": "這段對話還在這個帳號的其他地方執行，例如終端機。要結束它並刪除嗎？"
+        "linux": "這段對話還在這個帳號的其他地方執行，例如終端機。要結束它並刪除嗎？",
+        "terminal": "這段對話正在終端機裡執行。請等它跑完，再刪除。"
       }
     }
   },
@@ -199,14 +198,14 @@
     "stepPending": "{step}，尚未開始"
   },
   "setup": {
-    "title": "正在為 {name} 安裝 Claude Code",
+    "title": "正在為 {name} 安裝 {program}",
     "duration": "約需 1～3 分鐘",
     "steps": "安裝步驟",
     "linuxStarted": "沙箱已啟動",
     "step": {
       "system": "準備系統",
       "packages": "安裝必要套件",
-      "claudeCode": "下載並安裝 Claude Code"
+      "agent": "下載並安裝 {program}"
     },
     "retrying": "上次安裝沒有完成，正在重試…",
     "versionUnavailable": "Claude Code 沒有 {version} 這個版本，請改選其他版本或最新版。",
@@ -223,7 +222,7 @@
     }
   },
   "chat": {
-    "region": "Claude 對話",
+    "region": "{name} 對話",
     "placeholder": "想做什麼都可以",
     "suggestion": {
       "key": "Tab",
@@ -247,6 +246,8 @@
     "paneLabel": "顯示方式",
     "paneChat": "對話",
     "paneTerminal": "終端機",
+    "goOnInTerminal": "在終端機繼續",
+    "backToChat": "回到對話",
     "showTerminal": "到終端機看",
     "shellNote": "這裡不會執行 {mark} 指令，會當成一句話送給 Claude。要執行，請到終端機輸入。",
     "jumpToLatest": "跳到最新",
@@ -263,7 +264,7 @@
     "turnStopped": "已停止這一輪。",
     "turnStoppedTasks": "已停止這一輪。還有 {count} 個背景任務在執行。",
     "turnStoppedForYou": "先回你，再接著做",
-    "turnInterrupted": "上一輪意外中斷，沒有做完。要接著做，傳一則訊息告訴 Claude。",
+    "turnInterrupted": "上一輪意外中斷，沒有做完。要接著做，傳一則訊息告訴 {name}。",
     "turnNotStarted": "有一則訊息送出後，Claude 沒有及時開始回答。請到終端機看一下：如果文字還在輸入框裡，按 Enter 就能送出。",
     "turnError": "這一輪因錯誤結束",
     "submitFailed": "訊息沒有送出",
@@ -297,7 +298,16 @@
     "stopped": {
       "title": "已停止",
       "afterStart": "啟動帳號後能看更早的",
-      "afterContinue": "繼續後能看更早的"
+      "afterContinue": "繼續後能看更早的",
+      "afterBringBack": "拿回來後能看更早的",
+      "notKept": "更早的沒有留下來",
+      "notKeptHere": "更早的沒有留在這台電腦上，啟動帳號後能看",
+      "kept": "看到的是留在這台電腦上的內容，到 {time} 為止",
+      "past": "這段對話沒有在進行",
+      "archived": "這段對話已經從列表拿掉",
+      "bringBack": "拿回來",
+      "missing": "{name} 那邊已經沒有這段對話的紀錄",
+      "readOnly": "只能看，不能接著聊"
     },
     "thinking": "思考過程",
     "thinkingLive": "思考中…",
@@ -320,7 +330,7 @@
       "title": "允許使用 {tool}？",
       "titleTarget": "允許 {tool}：{target}？",
       "denyWithReason": "拒絕並說明",
-      "reasonLabel": "告訴 Claude 為什麼拒絕",
+      "reasonLabel": "告訴 {name} 為什麼拒絕",
       "reasonPlaceholder": "選填，例如：先不要動這個檔案",
       "denySend": "拒絕",
       "position": "{current}/{total}",
@@ -343,16 +353,22 @@
       "subjectSeparator": "、"
     },
     "question": {
-      "label": "Claude 的問題",
+      "label": "{name} 的問題",
+      "inPassing": "{name} 沒有停下來等你，想好了再回答就行。",
       "submit": "送出",
       "skip": "略過",
       "other": "其他",
       "otherLabel": "「{question}」的其他答案",
+      "answerLabel": "「{question}」的答案",
       "otherPlaceholder": "輸入你的答案",
+      "secretNote": "你輸入的內容不會顯示在對話裡，但 {name} 會收到，並留在它自己的記錄裡。",
+      "showAnswer": "顯示答案",
+      "hideAnswer": "隱藏答案",
+      "answered": "已回答",
       "dismissed": "已略過問題"
     },
     "planApproval": {
-      "title": "Claude 想照這個計畫開始",
+      "title": "{name} 想照這個計畫開始",
       "approve": "開始執行",
       "keepPlanning": "繼續規劃",
       "approved": "已批准計畫。",
@@ -364,7 +380,7 @@
       "recordMode": "之後用「{mode}」",
       "modeFailed": "計畫已核准，但沒能切換到「{mode}」。請用輸入框下方的模式選單切換。",
       "keepWithNote": "繼續規劃並說明",
-      "noteLabel": "告訴 Claude 要改什麼",
+      "noteLabel": "告訴 {name} 要改什麼",
       "notePlaceholder": "選填，例如：把第 2 步拆小一點"
     },
     "image": {
@@ -393,13 +409,14 @@
       "saved": "圖片已儲存",
       "saveFailed": "圖片沒有存成功，請再試一次。",
       "unavailable": "讀不到這張圖片，按這裡再試一次",
+      "asleep": "啟動帳號後能看",
       "broken": "這張圖片顯示不出來，檔案可能壞了或不完整。"
     },
     "picture": {
       "open": "打開圖片",
-      "changed": "Claude 讀過之後，這個檔案又改過。這是它現在的樣子。",
+      "changed": "{name} 讀過之後，這個檔案又改過。這是它現在的樣子。",
       "notSharedTitle": "圖片不在共用資料夾裡",
-      "notShared": "它只在「{name}」的沙箱裡，這裡打不開。請 Claude 把它存到共用資料夾，再讀一次，就能從這裡打開。",
+      "notShared": "它只在「{name}」的沙箱裡，這裡打不開。請 {agent} 把它存到共用資料夾，再讀一次，就能從這裡打開。",
       "tooLarge": "圖片超過 64 MB，不能在這裡打開。",
       "notPicture": "這個檔案已經不是能顯示的圖片，不能在這裡打開。",
       "unreadable": "讀不到這張圖片。它可能還沒從 iCloud 下載完，或正被別的程式使用，也可能沒有讀取權限。"
@@ -423,7 +440,7 @@
       "linux": "沙箱隔離",
       "hostTag": "Mac 原生效能",
       "linuxTag": "一般效能",
-      "hostDetail": "編譯與測試交給這台 Mac 執行，沙箱只跑 Claude",
+      "hostDetail": "編譯與測試交給這台 Mac 執行，沙箱只跑對話",
       "linuxDetail": "編譯與測試全部留在沙箱裡，不動用這台 Mac",
       "about": "{tag}，{detail}",
       "changedHost": "已改為硬體加速：編譯與測試交給這台 Mac",
@@ -431,7 +448,7 @@
       "failed": "沒能切換編譯位置",
       "windows": {
         "hostTag": "Windows 原生效能",
-        "hostDetail": "編譯與測試交給這台電腦執行，沙箱只跑 Claude",
+        "hostDetail": "編譯與測試交給這台電腦執行，沙箱只跑對話",
         "linuxDetail": "編譯與測試全部留在沙箱裡，不動用這台電腦",
         "changedHost": "已改為硬體加速：編譯與測試交給這台電腦",
         "changedLinux": "已改為沙箱隔離：編譯與測試留在沙箱裡"
@@ -589,6 +606,7 @@
       "runningOnHost": "正在電腦上執行 {what}",
       "startedOnHost": "在電腦上開始執行 {what}",
       "started": "開始執行 {what}",
+      "heldBack": "擋下了指令",
       "waiting": "等 {what} 跑完",
       "waited": "等 {what} 跑完",
       "looking": "正在看進度",
@@ -671,7 +689,7 @@
       "partial": "這段對話很長，這裡只顯示最近的部分。",
       "previewFailed": "讀不到這段對話的內容。",
       "showEarlier": "顯示更早的內容",
-      "resumeFailed": "讀不到這段對話先前的內容，但 Claude 仍記得。",
+      "resumeFailed": "讀不到這段對話先前的內容，但 {name} 仍記得。",
       "resumePartial": "這段對話很長，上方只顯示最近的部分。",
       "loading": "正在讀取對話",
       "past": {
@@ -682,6 +700,11 @@
         "unreadDetail": "正在自動重試，讀到後會直接顯示在這裡。也可以先到終端機看。",
         "nothing": "沒有讀到先前的對話",
         "nothingDetail": "這裡顯示不出先前的內容，可以到終端機看。",
+        "asleep": "先前的內容還在沙箱裡",
+        "asleepDetail": "啟動帳號後就看得到。",
+        "gone": "這裡沒有可以看的內容",
+        "archivedDetail": "拿回來之後就看得到。",
+        "missingDetail": "這台電腦上沒有留下這段對話的內容。",
         "cut": "更早的內容太多，這裡不再顯示，可以到終端機看。",
         "retry": "再試",
         "terminal": "到終端機看"
@@ -743,6 +766,7 @@
       "result": "結果",
       "output": "輸出",
       "noOutput": "還沒有輸出。",
+      "unreadable": "現在讀不到它的輸出。",
       "noDetails": "CLI 沒有提供其他內容。",
       "exitCode": "結束代碼 {code}",
       "exitCodeNote": "結束代碼 {code}：{note}",
@@ -769,7 +793,11 @@
       "forkReplyHint": "在新分頁保留到這則回覆接著聊；原本的對話不受影響。",
       "rewindTitle": "倒回到這則訊息？",
       "rewindBody": "Claude 會重新啟動，進行中的 {count, plural, other {# 個背景任務}}會停止。原本的對話仍可從歷史對話找回。",
+      "rewindStops": "進行中的 {count, plural, other {# 個背景任務}}會停止。原本的對話會留在列表上。",
       "rewindConfirm": "倒回",
+      "forkRunningTitle": "把正在進行的這一輪也帶過去？",
+      "forkRunningBody": "新對話會帶上這一輪到目前為止的內容，然後停在那裡；原本的對話照常做下去。",
+      "forkRunningConfirm": "分出新對話",
       "failed": "沒辦法從這則訊息分出對話",
       "failedLead": "原本的對話沒有任何改變。",
       "notSaved": "這則訊息還沒寫入紀錄，請稍候再試。"
@@ -813,6 +841,7 @@
         "baseFreshUnknown": "從預設起點開始",
         "baseFreshUnknownDetail": "遠端的預設分支；沒有遠端時是目前的分支",
         "baseFreshDetail": "遠端的預設分支，Claude Code 的預設",
+        "baseFreshPlainDetail": "遠端的預設分支",
         "baseHead": "從目前的分支開始",
         "baseHeadDetail": "{branch}，包含還沒推送的 commit",
         "branchPreview": "分支會叫 worktree-{name}",
@@ -840,6 +869,7 @@
         "clean": "乾淨",
         "unknown": "狀態不明",
         "collab": "協作",
+        "kept": "{name} 自己開的",
         "noBranch": "沒有分支",
         "resume": "接回對話",
         "newChat": "開新對話",
@@ -850,6 +880,7 @@
         "copyPath": "複製路徑",
         "remove": "移除…",
         "removeInUse": "有分頁或程式正在使用，不能移除",
+        "removeKept": "{name} 自己開的，不能在這裡移除",
         "noSession": "這個 worktree 還沒有對話",
         "removeTitle": "要移除「{name}」嗎？",
         "removeBody": "這個 worktree 還有 {work}。移除後，檔案與分支 {branch} 都會刪除，無法復原。",
@@ -933,6 +964,8 @@
       "discarded": "已刪除等待中的訊息",
       "sent": "等待中的訊息已送出",
       "titleAsking": "{count, plural, other {# 則等待中}} · 回答上面的問題後送出",
+      "titleChoosing": "{count, plural, other {# 則等待中}} · 在終端機裡選好後送出",
+      "titleStarting": "{count, plural, other {# 則等待中}} · {program} 開始後送出",
       "imagesLost": "有 {count, plural, other {# 張相片}}沒能取回，請重新加入。",
       "endLost": "只取回了這則訊息開頭的 2000 個字，後面的沒能取回。"
     },
@@ -945,6 +978,10 @@
       "files": "只有檔案",
       "filesDetail": "到終端機還原，對話維持現狀",
       "limit": "只會還原 Claude 用編輯工具改過的檔案；只由指令（例如 rm、mv、sed）改動的檔案不會還原。",
+      "alone": "對話",
+      "aloneDetail": "下一則訊息會放回輸入框，原本的對話會留在列表上",
+      "alonePlanDetail": "計畫會重新等你核准，原本的對話會留在列表上",
+      "filesStay": "檔案不會跟著倒回：在這之後改過的檔案維持現狀。",
       "handoverTitle": "到終端機還原檔案",
       "handoverBody": "接下來會切到終端機並開啟 /rewind 選單。請選「{prompt}」這一則，再選 Restore code。選單裡沒有 Restore code，表示這之後沒有可以還原的檔案變更。",
       "handoverConfirm": "到終端機",
@@ -1117,9 +1154,9 @@
     "recovery": {
       "rebuilding": {
         "runnerFailed": "背景服務處理這段對話時出錯，正在重新接上…",
-        "bridgeEnded": "和 Claude Code 的連線中斷了，正在重新接上…",
-        "claudeEnded": "Claude Code 意外結束了，正在重新開啟…",
-        "startFailed": "Claude Code 沒能開起來，正在再試一次…",
+        "bridgeEnded": "和 {program} 的連線中斷了，正在重新接上…",
+        "claudeEnded": "{program} 意外結束了，正在重新開啟…",
+        "startFailed": "{program} 沒能開起來，正在再試一次…",
         "unknown": "對話中斷了，正在重新接上…"
       },
       "rebuildingHint": "可以照常輸入，接上後就會送出。",
@@ -1127,11 +1164,15 @@
       "stopped": "{cause}，對話接連中斷 {attempt, plural, other {# 次}}，已停止自動重新接上。",
       "cause": {
         "runnerFailed": "背景服務出錯",
-        "bridgeEnded": "和 Claude Code 的連線中斷",
-        "claudeEnded": "Claude Code 意外結束",
-        "startFailed": "Claude Code 開不起來",
+        "bridgeEnded": "和 {program} 的連線中斷",
+        "claudeEnded": "{program} 意外結束",
+        "startFailed": "{program} 開不起來",
         "unknown": "原因不明"
       }
+    },
+    "noTools": {
+      "what": "電腦太忙，這段對話沒接上 Claude Manager 的工具。",
+      "hint": "等電腦沒那麼忙了，關掉這段對話再打開，就會接上。"
     },
     "recordGone": {
       "title": "找不到這段對話的紀錄",
@@ -1153,6 +1194,18 @@
       "failed": "沒能關閉選單。請打開終端機，在那裡按 Esc。"
     },
     "inTerminal": "Claude Code 正在終端機裡問一個這裡看不到的問題。",
+    "startPrompt": {
+      "trust": {
+        "what": "{program} 停在終端機裡，等你選要不要信任這個資料夾。",
+        "hint": "選好後會自動回到這裡，現在傳的訊息到時會自動送出。",
+        "action": "到終端機裡選"
+      },
+      "unread": {
+        "what": "{program} 停在終端機裡，還沒有開始。",
+        "hint": "打開看看它在等什麼。開始後會自動回到這裡，現在傳的訊息到時會自動送出。",
+        "action": "打開終端機看看"
+      }
+    },
     "markdown": {
       "taskDone": "已完成",
       "taskOpen": "未完成"
@@ -1183,24 +1236,33 @@
         "weeklySonnet": "Sonnet 的每週額度用完了",
         "other": "額度用完了"
       },
+      "named": {
+        "fiveHour": "{name} 的 5 小時額度用完了",
+        "weekly": "{name} 的每週額度用完了",
+        "weeklyOpus": "Opus 的每週額度用完了",
+        "weeklySonnet": "Sonnet 的每週額度用完了",
+        "other": "{name} 的額度用完了"
+      },
       "until": "{used}，{time} 恢復",
+      "stopped": "{name} 現在不能用",
       "kept": "{count, plural, other {# 則}}訊息先留著，不會自動送出",
       "reset": "現在可以送出了",
       "unsent": "{count, plural, other {# 則}}訊息還沒送出，再送一則時會一起送出。不要的先收回或刪除。",
-      "sendNowHint": "不等額度恢復，現在就送出"
+      "sendNowHint": "不等額度恢復，現在就送出",
+      "tryNowHint": "現在就送出，再試一次"
     },
     "turnFailed": {
-      "overloaded": "Claude 的伺服器現在太忙，這一輪沒有做完。",
-      "server": "Claude 的伺服器出了問題，這一輪沒有做完。",
-      "busy": "Claude 的伺服器暫時限制了請求（不是你的額度用完），這一輪沒有做完。",
-      "network": "和 Claude 的連線出了問題，這一輪沒有做完。",
-      "certificate": "這個網路用了 Claude Code 不信任的憑證，連不上 Claude，這一輪沒有做完。",
-      "signIn": "Claude 的登入失效了，要重新登入才能接著做。",
-      "signedIn": "因為 Claude 的登入失效，這一輪沒有做完。",
+      "overloaded": "{name} 的伺服器現在太忙，這一輪沒有做完。",
+      "server": "{name} 的伺服器出了問題，這一輪沒有做完。",
+      "busy": "{name} 的伺服器暫時限制了請求（不是你的額度用完），這一輪沒有做完。",
+      "network": "和 {name} 的連線出了問題，這一輪沒有做完。",
+      "certificate": "這個網路用了 {program} 不信任的憑證，連不上 {name}，這一輪沒有做完。",
+      "signIn": "{name} 的登入失效了，要重新登入才能接著做。",
+      "signedIn": "因為 {name} 的登入失效，這一輪沒有做完。",
       "signInAgain": "登入",
       "credit": "帳號的餘額不足，儲值後才能接著做。",
       "overLength": "內容超過了 Claude 一次能讀的長度，這一輪沒有做完。送出 /compact 壓縮對話，或把訊息寫短一點，再試一次。",
-      "messageTooLong": "這則訊息連同附件超過了 Claude 一次能讀的長度，這一輪沒有做完。請寫短一點，或少放一些附件，再送一次。",
+      "messageTooLong": "這則訊息連同附件超過了 {name} 一次能讀的長度，這一輪沒有做完。請寫短一點，或少放一些附件，再送一次。",
       "tooLong": "這段對話太長，已經接不下去了。請開一段新的對話再繼續。",
       "goOnHint": "按「繼續」接著做，不會把你的話再送一次。",
       "goOnWords": "繼續"

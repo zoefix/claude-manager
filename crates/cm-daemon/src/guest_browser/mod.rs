@@ -3,12 +3,14 @@
 //!
 //! - A page goes to the account's Google Chrome stream (`desktop.open`). While none runs it
 //!   waits (a few, for a few minutes), the app is asked to open one (`desktop.wanted`, also in
-//!   the snapshot), and the app is brought up if no window of it listens.
+//!   the snapshot), and the app is brought up if no window of it listens. Whoever asked can take
+//!   it back until then ([`WaitingPage`]), as a sign-in that is over does.
 //! - What a program inside Linux asks to open (a terminal's link, or the account's hub) comes
 //!   through [`GuestBrowser::from_guest`]: web pages are shown, a `claude://` link goes back to
 //!   the account's Claude Desktop, anything else is ignored. It is untrusted and rate limited,
 //!   and no address is logged with its query. One that comes from the official sign-in page is
-//!   told to `crate::engines::offers`, by the account alone.
+//!   told to `crate::engines::offers`, and one that goes to OpenAI's to `crate::codex`, each by
+//!   the account alone.
 //! - A sign-in of Claude Code asked for while Linux has no Google Chrome waits: `logins`
 //!   installs it and shows the page then. No page is ever handed to another browser.
 //!
@@ -36,6 +38,7 @@ use tokio::time::Instant;
 
 use crate::events::EventBus;
 use crate::login::Logins;
+pub(crate) use crate::streams::desktop::WaitingPage;
 use crate::streams::desktop::{DesktopSessions, Link, Shown};
 
 /// Where Linux's apps are shown as apps of this computer: a Dock app of its own on macOS, a
@@ -55,6 +58,8 @@ pub(crate) struct GuestBrowser {
     logins: Arc<Logins>,
     /// The accounts whose Claude Desktop the official sign-in page returned to.
     returns: broadcast::Sender<InstanceId>,
+    /// The accounts in whose Linux a program asked for OpenAI's sign-in page.
+    openai: broadcast::Sender<InstanceId>,
     /// When Linux asked lately, by account and what for.
     asked: Mutex<HashMap<(InstanceId, Kind), VecDeque<Instant>>>,
 }
@@ -90,6 +95,7 @@ impl GuestBrowser {
             events,
             logins,
             returns: broadcast::Sender::new(RETURNS),
+            openai: broadcast::Sender::new(RETURNS),
             asked: Mutex::default(),
         })
     }
@@ -105,38 +111,44 @@ impl GuestBrowser {
         self.returns.subscribe()
     }
 
+    /// The accounts in whose Linux a program asks for OpenAI's sign-in page from now on, as
+    /// `codex login` does in a terminal.
+    pub(crate) fn openai_sign_ins(&self) -> broadcast::Receiver<InstanceId> {
+        self.openai.subscribe()
+    }
+
     /// Shows `url`, or only the browser itself, in the Google Chrome of the account
     /// `instance`, as the person asked: it may take the focus. The caller has checked the
-    /// account and the address.
-    pub(crate) fn show(&self, instance: InstanceId, url: Option<&Url>) {
-        self.deliver(instance, url, false);
+    /// account and the address. Returns the page where it has to wait.
+    pub(crate) fn show(&self, instance: InstanceId, url: Option<&Url>) -> Option<WaitingPage> {
+        self.deliver(instance, url, false, true)
     }
 
     /// The same for a page a program in Linux asked for, which must not take the focus.
-    pub(crate) fn show_from_guest(&self, instance: InstanceId, url: &Url) {
-        self.deliver(instance, Some(url), true);
+    pub(crate) fn show_from_guest(&self, instance: InstanceId, url: &Url) -> Option<WaitingPage> {
+        self.deliver(instance, Some(url), true, false)
     }
 
     /// Shows the page of a sign-in the person has waited for since Google Chrome was missing.
     /// Chrome opens by itself for it, as they were told; the page takes no focus in one that
     /// runs already.
-    pub(crate) fn show_awaited(&self, instance: InstanceId, url: &Url) {
-        let page = Link {
-            url: url.as_str().to_owned(),
-            from_guest: true,
-        };
-        let shown = self.desktop.show_page(instance, Some(page));
-        if matches!(shown, Shown::Wanted { .. }) {
-            self.show(instance, None);
-        }
+    pub(crate) fn show_awaited(&self, instance: InstanceId, url: &Url) -> Option<WaitingPage> {
+        self.deliver(instance, Some(url), true, true)
     }
 
-    fn deliver(&self, instance: InstanceId, url: Option<&Url>, from_guest: bool) {
+    /// `from_guest`: it must not take the focus. `is_persons`: Chrome may open by itself for it.
+    fn deliver(
+        &self,
+        instance: InstanceId,
+        url: Option<&Url>,
+        from_guest: bool,
+        is_persons: bool,
+    ) -> Option<WaitingPage> {
         let link = url.map(|url| Link {
             url: url.as_str().to_owned(),
             from_guest,
         });
-        let shown = self.desktop.show_page(instance, link);
+        let (shown, waiting) = self.desktop.show(instance, link, is_persons);
         tracing::debug!(%instance, ?shown, has_page = url.is_some(), "a page for Google Chrome");
         // A page reaches a running Google Chrome by itself; without one, asking for the
         // browser raises the window it has. What only Linux asked for never brings the app or
@@ -156,6 +168,7 @@ impl GuestBrowser {
                 self.logins.bring_up_app_unless_watched();
             }
         }
+        waiting
     }
 
     /// A program in `instance`'s Linux asked to open `link`.
@@ -179,6 +192,9 @@ impl GuestBrowser {
         match asked {
             Asked::Page(url) => {
                 tracing::debug!(%instance, host = url.host_str().unwrap_or(""), "Linux asked to open a page");
+                if crate::login::is_openai_authorization(&url) {
+                    let _ = self.openai.send(instance);
+                }
                 self.show_from_guest(instance, &url);
             }
             Asked::Claude(link) => {

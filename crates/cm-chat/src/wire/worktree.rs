@@ -1,6 +1,7 @@
 //! What the bridge answers about the folder's repository and its worktrees
 //! (`worktree/worktreeProtocol.ts`, from `guest/claude-gui/worktrees.py`).
 
+use cm_chat_proto::Provider;
 use serde::Serialize;
 use serde_json::Value;
 
@@ -87,7 +88,14 @@ pub struct WorktreeRow {
     pub changes: Option<u64>,
     pub ahead: Option<u64>,
     pub last_active_at: Option<u64>,
+    /// The last conversation there, if any; the bridge knows Claude's alone.
     pub session: Option<String>,
+    /// Whom it is with.
+    #[serde(skip_serializing_if = "Provider::is_claude")]
+    pub provider: Provider,
+    /// Whose own program made it, at a place of its own: the app shows it and leaves it alone.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub keeper: Option<Provider>,
     pub is_busy: bool,
     pub is_locked: bool,
 }
@@ -124,6 +132,9 @@ const REPO_STATES: &[(&str, RepoState)] = &[
     ("no_commits", RepoState::NoCommits),
     ("no_git", RepoState::NoGit),
 ];
+
+/// Claude Code keeps none but those the app looks after too.
+const KEEPERS: &[(&str, Provider)] = &[("codex", Provider::Codex)];
 
 const REMOVE_REASONS: &[(&str, RemoveReason)] = &[
     ("", RemoveReason::None),
@@ -177,6 +188,7 @@ fn parse_repo(raw: &Object) -> Option<RepoInfo> {
 
 fn parse_row(raw: &Value) -> Option<WorktreeRow> {
     let raw = raw.as_object()?;
+    let keeper = raw.get("keeper").filter(|keeper| !keeper.is_null());
     Some(WorktreeRow {
         path: guest_path(raw.get("path"))?,
         name: worktree_name(raw.get("name"))?,
@@ -185,6 +197,12 @@ fn parse_row(raw: &Value) -> Option<WorktreeRow> {
         ahead: count(raw.get("ahead")),
         last_active_at: time(raw.get("lastActiveAt")),
         session: session_id(raw.get("session")),
+        provider: Provider::Claude,
+        // One kept by who knows whom is not shown as the app's own, which can be removed.
+        keeper: match keeper {
+            Some(keeper) => Some(one_of(Some(keeper), KEEPERS)?),
+            None => None,
+        },
         is_busy: is_true(raw.get("isBusy")),
         is_locked: is_true(raw.get("isLocked")),
     })

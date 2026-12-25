@@ -1,11 +1,9 @@
 import {
-  Copy,
   Ellipsis,
   FolderPlus,
   Play,
   RotateCw,
   Settings2,
-  Sparkle,
   Square,
   SquareTerminal,
   Trash,
@@ -20,20 +18,23 @@ import {
 import { useTranslation } from 'react-i18next';
 import { useDialogs } from '@/app/dialogs';
 import { SHORTCUTS } from '@/app/shortcuts';
+import { accountSetup } from '@/features/accounts/accountSetup';
 import {
-  commandOf,
   isActive,
   isBusy,
   isHeld,
   isOutOfReach,
-  isSettingUp,
   networkCutBy,
 } from '@/features/accounts/accountStatus';
 import { AccountAvatar } from '@/features/accounts/avatar/AccountAvatar';
+import { CommandLabels } from '@/features/accounts/CommandLabels';
+import { CopyCommandItems } from '@/features/accounts/CopyCommandItems';
 import { CrewSeatsBadge } from '@/features/accounts/crewSeats/CrewSeatsBadge';
 import { MonitoredBadge } from '@/features/accounts/MonitoredBadge';
 import type { useAccountActions } from '@/features/accounts/useAccountActions';
 import { useAccountStatus } from '@/features/accounts/useAccountStatus';
+import { ProviderIcon } from '@/features/claudeChat/ProviderIcon';
+import { providerName } from '@/features/claudeChat/provider';
 import { PluginToolbarButtons } from '@/features/plugins/frame/PluginToolbarButtons';
 import type { InstanceView } from '@/ipc/types';
 import { classNames } from '@/ui/classNames';
@@ -46,6 +47,7 @@ import { useMeterDensity } from './meters/useMeterDensity';
 import { NewTabLabel } from './NewTabLabel';
 import { ProxyCapsule } from './ProxyCapsule';
 import { useAutoProxyCheck } from './useAutoProxyCheck';
+import { useOfferedProviders } from './useOfferedProviders';
 import type { useOpenTab } from './useOpenTab';
 import styles from './WorkspaceToolbar.module.css';
 
@@ -86,8 +88,9 @@ export function WorkspaceToolbar({ view, actions, tabs }: WorkspaceToolbarProps)
   const dialogs = useDialogs();
   const status = useAccountStatus(view);
   const { current, defaultFolder } = tabs;
+  const offered = useOfferedProviders(view, tabs.usual);
   const { instance } = view;
-  const { state, setup } = view.status;
+  const { state } = view.status;
   useAutoProxyCheck(instance.proxyId, state.kind === 'running');
   const header = useRef<HTMLElement>(null);
   const density = useMeterDensity(header, state.kind === 'running');
@@ -98,10 +101,7 @@ export function WorkspaceToolbar({ view, actions, tabs }: WorkspaceToolbarProps)
   // Running as usual says nothing here: the sidebar's dot already does, and the meters take the
   // room. Anything else (starting, stopped, failing, cut off) says what's going on.
   const isUsual =
-    state.kind === 'running' &&
-    !isSettingUp(setup) &&
-    setup?.kind !== 'failed' &&
-    !networkCutBy(view.status);
+    state.kind === 'running' && !accountSetup(instance, view.status) && !networkCutBy(view.status);
   const detail = status.detail;
   const isDiskOutOfUse = status.diskMissing !== undefined || state.kind === 'moving';
 
@@ -113,7 +113,7 @@ export function WorkspaceToolbar({ view, actions, tabs }: WorkspaceToolbarProps)
           <h1 className={styles.name} tabIndex={-1} data-page-title>
             {instance.name}
           </h1>
-          <span className={styles.command}>{commandOf(view)}</span>
+          <CommandLabels view={view} />
           <MonitoredBadge status={view.status} />
           <p className={styles.status} data-tauri-drag-region>
             {!isUsual && (
@@ -177,18 +177,24 @@ export function WorkspaceToolbar({ view, actions, tabs }: WorkspaceToolbarProps)
                 {t('common.restart')}
               </MenuItem>
               <MenuSeparator />
-              <MenuItem
-                id="claude"
-                textValue={t('tabs.newClaudeTab')}
-                icon={<Sparkle />}
-                shortcut={SHORTCUTS.claudeTab.display}
-                isDisabled={outOfReach}
-                onAction={() => tabs.openDefault('claude')}
-              >
-                <NewTabLabel tabs={tabs} folder={current.kind === 'project' ? current.path : null}>
-                  {t('tabs.newClaudeTab')}
-                </NewTabLabel>
-              </MenuItem>
+              {offered.map((provider) => (
+                <MenuItem
+                  key={provider}
+                  id={provider}
+                  textValue={t('codex.chat.newTab', { name: providerName(provider) })}
+                  icon={<ProviderIcon provider={provider} />}
+                  shortcut={provider === tabs.usual ? SHORTCUTS.claudeTab.display : undefined}
+                  isDisabled={outOfReach}
+                  onAction={() => tabs.openDefault('claude', provider)}
+                >
+                  <NewTabLabel
+                    tabs={tabs}
+                    folder={current.kind === 'project' ? current.path : null}
+                  >
+                    {t('codex.chat.newTab', { name: providerName(provider) })}
+                  </NewTabLabel>
+                </MenuItem>
+              ))}
               <MenuItem
                 id="shell"
                 textValue={t('tabs.newShellTab')}
@@ -212,9 +218,7 @@ export function WorkspaceToolbar({ view, actions, tabs }: WorkspaceToolbarProps)
               >
                 {t('workspace.shareFolder')}
               </MenuItem>
-              <MenuItem id="copy" icon={<Copy />} onAction={() => void actions.copyCommand()}>
-                {t('account.copyCommand')}
-              </MenuItem>
+              <CopyCommandItems view={view} onCopy={actions.copyCommand} />
               <MenuSeparator />
               <MenuItem id="settings" icon={<Settings2 />} onAction={actions.openSettings}>
                 {t('account.settings')}

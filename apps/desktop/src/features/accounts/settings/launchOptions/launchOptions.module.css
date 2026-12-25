@@ -1,16 +1,9 @@
 /* One option of the catalog, laid out like a settings row. */
 .option {
   display: grid;
-  min-width: 0;
-}
-
-/* The switch stands beside the name and description; a note runs on under them. */
-.head {
-  display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   column-gap: 16px;
-  row-gap: 6px;
   min-width: 0;
 }
 
@@ -41,7 +34,7 @@
   letter-spacing: 0.01em;
   white-space: nowrap;
   color: var(--color-link);
-  background: var(--color-tint-info);
+  background: color-mix(in srgb, var(--color-accent) 10%, transparent);
 }
 
 /* What the option adds to a session, quiet beside its name. */
@@ -71,19 +64,21 @@
   text-wrap: pretty;
 }
 
-/* What to know before turning it on: a short line each, a step quieter than the description. */
+/* Taller than the line it stands on, which stays as high as the others. */
+.about {
+  align-self: center;
+  margin-block: -3px;
+  margin-inline-start: -5px;
+}
+
+/* What to know before turning it on: a short line each. */
 .note {
   display: grid;
-  grid-row: 2;
-  grid-column: 1;
-  gap: 3px;
+  gap: 5px;
   min-width: 0;
   margin: 0;
   padding: 0;
   list-style: none;
-  font-size: var(--text-caption);
-  line-height: var(--leading-caption);
-  color: var(--color-text-tertiary);
 }
 
 .noteLine {
@@ -96,18 +91,13 @@
 .noteLine::before {
   content: "";
   position: absolute;
-  top: calc(var(--leading-caption) / 2 - 1.5px);
+  top: calc(0.775em - 1.5px);
   inset-inline-start: 2px;
   width: 3px;
   height: 3px;
   border-radius: 50%;
   background: currentColor;
   opacity: 0.6;
-}
-
-.switch {
-  grid-row: 1;
-  grid-column: 2;
 }
 
 @media (prefers-contrast: more) {

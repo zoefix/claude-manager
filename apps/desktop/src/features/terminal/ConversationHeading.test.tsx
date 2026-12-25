@@ -1,4 +1,4 @@
-import { screen, waitFor } from '@testing-library/react';
+import { act, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { type ChatState, INITIAL_CHAT } from '@/features/claudeChat/chatModel';
 import { useChatStore } from '@/features/claudeChat/chatStore';
@@ -114,6 +114,82 @@ describe('the conversation’s heading', () => {
     expect(heading).toHaveTextContent(/^Shell，app$/);
     expect(screen.getByText('Shell，')).toHaveClass('visually-hidden');
     expect(document.querySelector('.place')).toBeNull();
+    unmount();
+  });
+});
+
+describe('whose agent the conversation on screen is with', () => {
+  const NAME = '修正登入錯誤';
+  const line = (heading: HTMLElement) => heading.closest('.heading')?.textContent;
+
+  function showWith(has: 'signedIn' | null, tab: Partial<TerminalTab>) {
+    const connection = createMockConnection({ live: false, latency: 0 });
+    if (has) connection.scenarios.codex.play(1, has);
+    const rendered = show({ connection });
+    const [tabId = ''] = useTerminalStore.getState().order[1] ?? [];
+    act(() => useTerminalStore.getState().updateTab(tabId, tab));
+    return rendered;
+  }
+
+  it.each([
+    ['Codex', 'codex'],
+    ['Claude', undefined],
+  ] as const)('is said after the title where the account has both: %s', async (name, provider) => {
+    const { unmount } = showWith('signedIn', { provider });
+    const tag = await screen.findByText(name);
+    const heading = screen.getByRole('heading', { level: 2, name: NAME });
+    expect(heading.nextElementSibling).toBe(tag);
+    expect(line(heading)).toBe(`${NAME}${name}app`);
+    unmount();
+  });
+
+  it.each([
+    ['in an account with one of them', null, { provider: 'codex' }, `${NAME}app`],
+    ['of a shell, which is nobody’s', 'signedIn', { kind: 'shell' }, /^Shell，/],
+  ] as const)('goes unsaid %s', async (_, has, tab, said) => {
+    const { queryClient, unmount } = showWith(has, tab);
+    await screen.findByRole('heading', { level: 2 });
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+    const words = line(screen.getByRole('heading', { level: 2 }));
+    expect(words).toMatch(said);
+    expect(words).not.toMatch(/Claude|Codex/);
+    unmount();
+  });
+});
+
+describe('a terminal in which a conversation goes on', () => {
+  const continues = { provider: 'codex', session: 'the-session', folder: FOLDER } as const;
+
+  function showTerminal(hasChat: boolean) {
+    const connection = createMockConnection({ live: false, latency: 0 });
+    connection.scenarios.codex.play(1, 'signedIn');
+    const store = useTerminalStore.getState();
+    if (hasChat) {
+      const chat = store.openTab(1, 'claude', FOLDER, { chat: true, provider: 'codex' });
+      store.updateTab(chat, { phase: 'ready' });
+      const said = { sessionId: continues.session, title: '修正登入錯誤' };
+      useChatStore.setState({ chats: { [chat]: { ...INITIAL_CHAT, phase: 'active', ...said } } });
+    }
+    const terminal = store.openTab(1, 'shell', FOLDER, { continues });
+    return renderWithProviders(<Heading tabId={terminal} />, { connection });
+  }
+
+  it('is named as its chat, saying it is the terminal to a screen reader only', async () => {
+    const { unmount } = showTerminal(true);
+    const agent = await screen.findByText('Codex');
+    const heading = screen.getByRole('heading', { level: 2, name: '終端機，修正登入錯誤' });
+    expect(screen.getByText('終端機，')).toHaveClass('visually-hidden');
+    expect(heading.nextElementSibling).toBe(agent);
+    expect(place('app')).toBeInTheDocument();
+    unmount();
+  });
+
+  it('goes by its folder while neither a chat nor the list has a name for it', async () => {
+    const { unmount } = showTerminal(false);
+    expect(
+      await screen.findByRole('heading', { level: 2, name: '終端機，app' }),
+    ).toBeInTheDocument();
+    expect(await screen.findByText('Codex')).toBeInTheDocument();
     unmount();
   });
 });

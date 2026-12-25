@@ -12,7 +12,7 @@ pub(crate) enum PortCommand {
     Interfaces,
     /// Forward a host TCP port to a running account; this never starts the sandbox.
     Add {
-        /// Account name, number, claudeN command, or id.
+        /// Account name, number, claudeN or codexN command, or id.
         #[arg(long)]
         account: String,
         /// Local port to listen on.

@@ -14,7 +14,7 @@ import { useSubSessionStore } from '@/features/claudeChat/subSession/subSessionS
 import { createMockConnection, type MockConnection } from '@/ipc/mock';
 import { APP as CWD } from '@/ipc/mock/chats/tabTestKit';
 import { ids } from '@/ipc/mock/fixtures';
-import type { ChatHost } from '@/ipc/types';
+import type { ChatHost, Provider } from '@/ipc/types';
 import { sampleInstance } from '@/test/fixtures';
 import { installChatHosting } from './chatHosting';
 import { applyChatHostEvent, resetChatHosts } from './chatHosts';
@@ -35,6 +35,12 @@ export const VIEW = sampleInstance('work');
 export const SLOT = VIEW.instance.slot;
 
 type RequestItem = Extract<ChatItem, { kind: 'request' }>;
+
+/** What a new chat tab may be opened with: Claude's in the CLI's own mode, unless it says so. */
+interface NewChat {
+  mode?: ChatMode;
+  provider?: Provider;
+}
 
 export const terminal = () => useTerminalStore.getState();
 
@@ -155,6 +161,13 @@ export function playHeldChats() {
     }
   };
 
+  /** Opens a chat tab, which its view starts. */
+  const open = (options: NewChat = {}): string => {
+    const tabId = terminal().openTab(SLOT, 'claude', CWD, { chat: true, ...options });
+    mountViews();
+    return tabId;
+  };
+
   const restore = () =>
     restoreHeldTabs({
       client: connection.client,
@@ -196,13 +209,11 @@ export function playHeldChats() {
       vi.useRealTimers();
     },
 
+    open,
+
     /** Opens a chat tab and waits for its conversation to be there. */
-    async openChat(options: { mode?: ChatMode } = {}): Promise<string> {
-      const tabId = terminal().openTab(SLOT, 'claude', CWD, {
-        chat: true,
-        ...(options.mode ? { mode: options.mode } : {}),
-      });
-      mountViews();
+    async openChat(options: NewChat = {}): Promise<string> {
+      const tabId = open(options);
       await until(
         () =>
           tabOf(tabId).phase === 'ready' &&

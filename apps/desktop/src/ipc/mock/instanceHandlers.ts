@@ -1,3 +1,4 @@
+import { commandOf } from '@/features/accounts/accountStatus';
 import {
   instanceNameProblem,
   isValidLocale,
@@ -174,6 +175,7 @@ export function instanceHandlers(
         // As the daemon gives every new account: the fullscreen interface for `claudeN`.
         claudeOptions: ['fullscreen'],
         ...(claudeVersion ? { claudeVersion } : {}),
+        ...(params.hasCodex ? { hasClaude: params.hasClaude ?? true, hasCodex: true } : {}),
         avatar: null,
         ...place,
         sortOrder: Math.max(0, ...state.instances.map((other) => other.instance.sortOrder)) + 1,
@@ -187,6 +189,9 @@ export function instanceHandlers(
         pendingRestart: false,
         signedInAs: null,
         lastError: null,
+        ...(params.hasCodex
+          ? { codex: { setup: { kind: 'waiting' }, signIn: { kind: 'unread' } } }
+          : {}),
       },
       provisioned: false,
       firstBootDone: false,
@@ -287,7 +292,7 @@ export function instanceHandlers(
 
   const remove: Handler<'instance.delete'> = async ({ id, confirm, deleteProxy }) => {
     const entry = runtime.findInstance(id);
-    const expected = `claude${entry.instance.slot}`;
+    const expected = commandOf(entry);
     if (confirm !== expected) {
       runtime.fail('confirmation_mismatch', 'the confirmation does not match', { expected });
     }

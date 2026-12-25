@@ -4,7 +4,13 @@
 import { type TerminalTab, useTerminalStore } from '@/features/terminal/terminalStore';
 import { useChatStore } from '../chatStore';
 import { conversationTitle } from './subSessionActions';
-import { keepLink, nameSubSession, useSubSessionStore } from './subSessionStore';
+import {
+  keepLink,
+  moveLink,
+  nameSubSession,
+  takeLeftLink,
+  useSubSessionStore,
+} from './subSessionStore';
 
 const terminal = () => useTerminalStore.getState();
 const chats = () => useChatStore.getState().chats;
@@ -54,6 +60,9 @@ function relink(tabId: string, session: string, previous: string | null): void {
   const { tabs, order } = terminal();
   const tab = tabs[tabId];
   if (!tab) return;
+  takeLeftLink(tabId, session);
+  // Its agent named it: what it went by until then is an id nobody was given.
+  if (tab.standIn && tab.standIn !== session) moveLink(tab.standIn, session);
   const slotTabs = (order[tab.slot] ?? []).flatMap((id) => tabs[id] ?? []);
   const { links, titles } = useSubSessionStore.getState();
   if (tab.parent) link(tab, tab.parent, previous);

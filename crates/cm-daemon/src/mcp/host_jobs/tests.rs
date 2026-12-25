@@ -20,6 +20,7 @@ fn caller() -> HubCaller {
     HubCaller {
         pid: 4000,
         session: Some("01920000-0000-7000-8000-00000000beef".to_owned()),
+        conversation: None,
     }
 }
 
@@ -59,6 +60,19 @@ fn shell(script: &str) -> u32 {
     let pid = child.id();
     std::thread::spawn(move || child.wait());
     pid
+}
+
+/// Holds a lock file of the build slots as a build or a waiter does.
+fn hold(path: &Path) -> fs::File {
+    let file = OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(path)
+        .unwrap();
+    file.try_lock().unwrap();
+    file
 }
 
 fn is_gone(pid: u32) -> bool {
@@ -548,26 +562,15 @@ async fn reads_who_builds_and_who_waits() {
     let id = folder.file_name().unwrap().to_str().unwrap();
     let builds = dir.path().join("builds");
     fs::create_dir_all(&builds).unwrap();
-    let held = |name: &str| {
-        let file = OpenOptions::new()
-            .read(true)
-            .write(true)
-            .create(true)
-            .truncate(false)
-            .open(builds.join(name))
-            .unwrap();
-        file.try_lock().unwrap();
-        file
-    };
     let note = |name: &str, text: String| fs::write(builds.join(name), text).unwrap();
-    let _slot = held("slot-1.lock");
+    let _slot = hold(&builds.join("slot-1.lock"));
     note(
         "slot-1.json",
         format!(r#"{{"account":"A","connection":"{id}","command":"cargo test","since":1000}}"#),
     );
     fs::write(builds.join("slot-2.lock"), "").unwrap();
     note("slot-2.json", r#"{"account":"gone"}"#.to_owned());
-    let _ticket = held("ticket-7.lock");
+    let _ticket = hold(&builds.join("ticket-7.lock"));
     note(
         "ticket-7.json",
         r#"{"account":"B\u0007","since":2000}"#.to_owned(),
@@ -581,4 +584,49 @@ async fn reads_who_builds_and_who_waits() {
     assert_eq!(queue.queued.len(), 1);
     assert_eq!(queue.queued[0].account, "B");
     assert_eq!(queue.queued[0].instance, None);
+}
+
+#[tokio::test]
+async fn a_build_that_goes_on_after_its_session_still_says_whose_it_is() {
+    let dir = tempfile::tempdir().unwrap();
+    let jobs = registry(dir.path());
+    let instance = InstanceId::generate();
+    let owner = JobOwner::Member {
+        task: "t1".to_owned(),
+    };
+    jobs.note_caller(instance, &caller(), owner.clone()).await;
+    let connection = jobs.open(instance, Some(&caller())).await.unwrap();
+    let folder = folder_of(&connection);
+    write(
+        &folder,
+        "d1",
+        &record(RecordKind::Detached, "d1", shell("sleep 30")),
+    );
+    let builds = dir.path().join("builds");
+    fs::create_dir_all(&builds).unwrap();
+    let forgotten = uuid::Uuid::now_v7().to_string();
+    let connections = [folder.file_name().unwrap().to_str().unwrap(), &forgotten];
+    let _held = [("slot-1", connections[0]), ("slot-2", connections[1])].map(|(slot, id)| {
+        let note = format!(r#"{{"account":"A","connection":"{id}","command":"cargo test"}}"#);
+        fs::write(builds.join(format!("{slot}.json")), note).unwrap();
+        hold(&builds.join(format!("{slot}.lock")))
+    });
+
+    connection.close().await;
+    // The second is the daemon after a restart.
+    for jobs in [&jobs, &registry(dir.path())] {
+        let running = jobs.build_queue().await.running;
+        let whose: Vec<_> = running
+            .iter()
+            .map(|entry| (entry.instance, entry.owner.as_ref()))
+            .collect();
+        assert_eq!(whose, [(Some(instance), Some(&owner)), (None, None)]);
+        assert!(
+            running
+                .iter()
+                .all(|entry| entry.account == "A" && entry.command == "cargo test")
+        );
+    }
+    let build = jobs.find(&owner, "d1").await.unwrap();
+    jobs.stop(&build.key).await.unwrap();
 }

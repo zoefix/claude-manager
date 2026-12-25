@@ -1,0 +1,36 @@
+replying · mode bypass · model gpt-5.5 · effort unknown
+user "hello"
+says "hello"
+end done
+user "from b"
+says "for b"
+end done · tokens 11 in 7 out 0/0 cache
+user "from b, without a name"
+says "for b again"
+end done · tokens 11 in 7 out 0/0 cache
+user "from b"
+says "w0 "
+user "from a"
+says "for both"
+end done · tokens 11 in 7 out 0/0 cache
+user "from b"
+says "w0 "
+user "from a"
+says "steered"
+end done · tokens 11 in 7 out 0/0 cache
+user "from b"
+says "w0 "
+notice turn_stopped
+end stopped
+user "from b, asking first"
+tool Bash done "echo yes > card.txt" · given "{\"command\":\"echo yes > card.txt\"}" · gave "" · a command's
+card Bash "echo yes > card.txt" · because "如果选「始终允许」：以后一模一样的命令都不再问，也不受 Codex 自己的限制（能改这个账号能改的任何文件，也能联网），对这个账号的所有 Codex 对话都有效。" · or always rule user "echo yes > card.txt" · in full "echo yes > card.txt\n\ncwd: /home/lab/work" → cancelled
+says "written"
+end done · tokens 22 in 14 out 0/0 cache
+user "from a"
+user "from b"
+says "for both"
+end done · tokens 11 in 7 out 0/0 cache
+user "from b"
+says "w0 " [still typing]
+usage 18 of 258400 tokens

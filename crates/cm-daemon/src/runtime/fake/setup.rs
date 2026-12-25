@@ -1,7 +1,8 @@
 //! Claude Code's first-time setup, simulated: the steps a real account reports (packages
 //! from the app's own copies, so without a download), with the installer's download progress
 //! once a second, then done for good. Google Chrome, the account's browser, comes once setup
-//! is done, as after a later boot: here at once.
+//! is done, as after a later boot: here at once. An account without Claude is done after the
+//! packages, and takes Claude Code's own step when it gets Claude.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -12,6 +13,7 @@ use tokio::sync::watch;
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 
+use super::claude::taken_away;
 use super::{FakeRuntime, lock};
 use crate::runtime::{ReportFn, RuntimeUpdate};
 
@@ -25,6 +27,7 @@ pub(super) struct Simulation {
     pub(super) id: InstanceId,
     pub(super) report: Arc<ReportFn>,
     pub(super) setup: watch::Sender<Option<SetupState>>,
+    pub(super) has_claude: watch::Receiver<bool>,
     /// Before the first step.
     pub(super) pause: Duration,
     /// How long each step takes.
@@ -32,29 +35,70 @@ pub(super) struct Simulation {
 }
 
 impl Simulation {
+    /// Whether Linux has all that the account is to have.
+    pub(super) fn is_complete(&self) -> bool {
+        let has_claude_code = lock(&self.runtime.claude_code).contains(&self.id);
+        self.is_set_up() && (has_claude_code || !*self.has_claude.borrow())
+    }
+
+    fn is_set_up(&self) -> bool {
+        lock(&self.runtime.provisioned).contains(&self.id)
+    }
+
     fn set(&self, state: SetupState) {
         (self.report)(RuntimeUpdate::Setup(state.clone()));
         self.setup.send_replace(Some(state));
     }
 }
 
-/// Runs the setup until it is done or `ended` (the account stopped) is cancelled.
+/// Sees to the setup, whenever something is missing, until `ended` (the account stopped) is
+/// cancelled.
 pub(super) async fn run(simulation: Simulation, ended: CancellationToken) {
+    let mut has_claude = simulation.has_claude.clone();
+    let keeping = async {
+        loop {
+            has_claude.borrow_and_update();
+            if !simulation.is_complete() {
+                simulate(&simulation).await;
+            }
+            if has_claude.changed().await.is_err() {
+                return;
+            }
+        }
+    };
     tokio::select! {
-        () = simulate(&simulation) => {}
+        () = keeping => {}
         () = ended.cancelled() => {}
     }
 }
 
 async fn simulate(simulation: &Simulation) {
-    tokio::time::sleep(simulation.pause).await;
-    for step in [SetupStep::System, SetupStep::Packages] {
-        simulation.set(SetupState::Running {
-            step,
-            progress: None,
-        });
-        tokio::time::sleep(simulation.step).await;
+    if !simulation.is_set_up() {
+        tokio::time::sleep(simulation.pause).await;
+        for step in [SetupStep::System, SetupStep::Packages] {
+            simulation.set(SetupState::Running {
+                step,
+                progress: None,
+            });
+            tokio::time::sleep(simulation.step).await;
+        }
     }
+    tokio::select! {
+        biased;
+        () = taken_away(simulation.has_claude.clone()) => {}
+        () = install_claude_code(simulation) => {
+            lock(&simulation.runtime.claude_code).insert(simulation.id);
+        }
+    }
+    // A Chrome that cannot be installed holds nothing back.
+    if !lock(&simulation.runtime.no_chrome).contains(&simulation.id) {
+        lock(&simulation.runtime.desktops).insert((simulation.id, DesktopApp::Chrome));
+    }
+    lock(&simulation.runtime.provisioned).insert(simulation.id);
+    simulation.set(SetupState::Done);
+}
+
+async fn install_claude_code(simulation: &Simulation) {
     let started = Instant::now();
     let seconds = simulation.step.as_secs_f64().max(0.001);
     loop {
@@ -81,12 +125,6 @@ async fn simulate(simulation: &Simulation) {
         });
         tokio::time::sleep(PROGRESS_INTERVAL.min(simulation.step - elapsed)).await;
     }
-    // A Chrome that cannot be installed holds nothing back.
-    if !lock(&simulation.runtime.no_chrome).contains(&simulation.id) {
-        lock(&simulation.runtime.desktops).insert((simulation.id, DesktopApp::Chrome));
-    }
-    lock(&simulation.runtime.provisioned).insert(simulation.id);
-    simulation.set(SetupState::Done);
 }
 
 fn whole(value: f64) -> u32 {
@@ -102,6 +140,13 @@ mod tests {
     use crate::children::ChildRegistry;
 
     fn simulation(step: Duration) -> (Simulation, Arc<Mutex<Vec<SetupState>>>) {
+        simulation_with(step, watch::Sender::new(true).subscribe())
+    }
+
+    fn simulation_with(
+        step: Duration,
+        has_claude: watch::Receiver<bool>,
+    ) -> (Simulation, Arc<Mutex<Vec<SetupState>>>) {
         let reports = Arc::new(Mutex::new(Vec::new()));
         let seen = Arc::clone(&reports);
         let report: ReportFn = Box::new(move |update| {
@@ -118,10 +163,54 @@ mod tests {
             id: InstanceId::generate(),
             report: Arc::new(report),
             setup: watch::Sender::new(Some(SetupState::Pending)),
+            has_claude,
             pause: Duration::from_millis(100),
             step,
         };
         (simulation, reports)
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_account_takes_claude_codes_step_only_while_it_has_claude() {
+        let has_claude = watch::Sender::new(false);
+        let (simulation, reports) = simulation_with(Duration::from_secs(3), has_claude.subscribe());
+        let runtime = Arc::clone(&simulation.runtime);
+        let id = simulation.id;
+        let ended = CancellationToken::new();
+        let running = tokio::spawn(run(simulation, ended.clone()));
+        let steps = || {
+            let mut steps: Vec<Option<SetupStep>> = Vec::new();
+            for state in reports.lock().unwrap().drain(..) {
+                let step = match state {
+                    SetupState::Running { step, .. } => Some(step),
+                    _ => None,
+                };
+                if steps.last() != Some(&step) {
+                    steps.push(step);
+                }
+            }
+            steps
+        };
+        let (system, packages) = (Some(SetupStep::System), Some(SetupStep::Packages));
+        let claude_code = Some(SetupStep::ClaudeCode);
+        tokio::time::sleep(Duration::from_secs(60)).await;
+        assert_eq!(steps(), [system, packages, None]);
+        assert!(!lock(&runtime.claude_code).contains(&id));
+
+        // Taken away again while it is installed: that ends at once.
+        has_claude.send_replace(true);
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        has_claude.send_replace(false);
+        tokio::time::sleep(Duration::from_secs(60)).await;
+        assert_eq!(steps(), [claude_code, None]);
+        assert!(!lock(&runtime.claude_code).contains(&id));
+
+        has_claude.send_replace(true);
+        tokio::time::sleep(Duration::from_secs(60)).await;
+        assert_eq!(steps(), [claude_code, None]);
+        assert!(lock(&runtime.claude_code).contains(&id));
+        ended.cancel();
+        running.await.unwrap();
     }
 
     #[tokio::test(start_paused = true)]

@@ -56,6 +56,7 @@ async fn export_as(
             password: password(),
             overwrite: false,
             without_browser: false,
+            without_codex_worktrees: false,
             operation,
         })
         .await

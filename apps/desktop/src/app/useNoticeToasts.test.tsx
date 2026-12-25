@@ -5,7 +5,7 @@ import type { LinkedWindowInfo } from '@/ipc/client';
 import { createMockConnection, type MockConnection } from '@/ipc/mock';
 import { mockLinkedWindow } from '@/ipc/mock/linkedWindow';
 import { queryKeys } from '@/ipc/queryKeys';
-import type { DaemonEvent, Notice } from '@/ipc/types';
+import type { CrewTask, DaemonEvent, Notice } from '@/ipc/types';
 import { ids } from '@/test/fixtures';
 import { renderWithProviders } from '@/test/renderWithProviders';
 import { toastQueue } from '@/ui/Toast';
@@ -166,6 +166,21 @@ describe('協作’s notices', () => {
     const { unmount } = await renderListener(connection, mockLinkedWindow('Ada'));
     act(() => send({ event: 'notice', data }));
     await findToast(title);
+    unmount();
+  });
+
+  it('say conversation where who does the task has no terminal', async () => {
+    const connection = createMockConnection({ live: false, latency: 0 });
+    const send = eventFeed(connection);
+    const { queryClient, unmount } = await renderListener(connection, mockLinkedWindow('Ada'));
+    const task = { id: 't1', worker: { codex: ids.work } } as CrewTask;
+    queryClient.setQueryData(queryKeys.crewOpenTasks(goal.project), [task]);
+    const params = { ...goal, task: task.id, member: '前端', minutes: '10', kind: 'permission' };
+    act(() =>
+      send({ event: 'notice', data: { code: 'crew_terminal_waits', instance: null, params } }),
+    );
+    const toast = await findToast('前端在「登入頁」的對話裡等你 10 分鐘了');
+    expect(toast.getByText('等你在對話裡授權')).toBeInTheDocument();
     unmount();
   });
 });

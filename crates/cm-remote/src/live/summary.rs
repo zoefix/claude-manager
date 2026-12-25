@@ -3,6 +3,7 @@
 //! means there is none. Reading is lenient: unknown keys are ignored and missing ones take their
 //! defaults.
 
+use cm_chat_proto::Provider;
 use serde::{Deserialize, Serialize};
 
 /// Everything a phone's Live Activity shows of one computer.
@@ -49,6 +50,10 @@ pub enum LivePhase {
 #[serde(default)]
 pub struct LiveItem {
     pub k: LiveItemKind,
+    /// Whose conversation it is, for a phone that tells them apart: left out for Claude, for
+    /// 協作, and for a phone not given `codex`.
+    #[serde(skip_serializing_if = "Provider::is_claude")]
+    pub pv: Provider,
     pub s: LiveItemState,
     /// Detail: a conversation's title as its list has it, or a goal's.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -120,6 +125,10 @@ pub struct LiveNeed {
     /// The item of `i` it belongs to.
     pub i: u8,
     pub k: LiveNeedKind,
+    /// Who asks, for a phone that names them: left out for Claude, for 協作, whose words name the
+    /// member, and for a phone not given `codex`.
+    #[serde(skip_serializing_if = "Provider::is_claude")]
+    pub pv: Provider,
     /// With [`LiveNeedKind::Crew`]: the crew need's code, as a notification's.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub c: Option<u8>,

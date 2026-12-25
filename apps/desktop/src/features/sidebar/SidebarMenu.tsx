@@ -28,6 +28,8 @@ import { useBothSides } from '@/features/accounts/startChoice/useBothSides';
 import { useChatStore } from '@/features/claudeChat/chatStore';
 import { hostPath } from '@/features/claudeChat/fileLinks';
 import { endedSession } from '@/features/claudeChat/ownSession';
+import { ProviderIcon } from '@/features/claudeChat/ProviderIcon';
+import { canDo, hasDesktopApp } from '@/features/claudeChat/provider';
 import { requestCloseTab, requestCloseTabs } from '@/features/claudeChat/worktree/worktreeClose';
 import { useTabWorktree } from '@/features/claudeChat/worktree/worktreeStore';
 import { useContinueInDesktop } from '@/features/continueInDesktop/useContinueInDesktop';
@@ -37,19 +39,22 @@ import { currentLanguage } from '@/i18n';
 import { describeError } from '@/i18n/errorText';
 import { useHost } from '@/ipc/DaemonProvider';
 import { toApiError } from '@/ipc/errors';
-import type { InstanceView } from '@/ipc/types';
+import type { InstanceView, Provider } from '@/ipc/types';
 import { isWindows } from '@/lib/platform';
 import { ContextMenu } from '@/ui/ContextMenu';
 import { MenuItem, MenuSeparator } from '@/ui/Menu';
 import { showToast } from '@/ui/Toast';
 import { useAwayFolder } from './awayFolder';
 import { BulkDialogs } from './projectBulk/BulkDialogs';
+import { BulkMenuItem } from './projectBulk/BulkMenuItem';
 import { BulkStrip } from './projectBulk/BulkStrip';
 import { useBulkMenu } from './projectBulk/useBulkMenu';
 import { type ProjectBulk, useProjectBulk } from './projectBulk/useProjectBulk';
 import type { MenuPoint } from './RowParts';
+import { rowProvider } from './rowProvider';
 import type { RowTitle } from './rowTitles';
 import {
+  type BulkAction,
   type ConversationAction,
   conversationGroups,
   type ProjectAction,
@@ -63,6 +68,7 @@ import {
   type ShellNode,
   type SidebarTree,
 } from './sidebarTree';
+import { startInFolder, useStartsInFolder } from './startInFolder';
 import type { SidebarOpen } from './useSidebarOpen';
 
 export type MenuRequest =
@@ -198,9 +204,11 @@ function RowItems({
   const tabCount = [...tree.byKey.values()].filter(
     (other) => !isTaskRow(other) && other.tab !== null,
   ).length;
+  const provider = node.kind === 'conversation' ? rowProvider(node) : undefined;
   const cantGo = isPlugins ? t('continueInDesktop.afterPlugin') : desktop.blocked;
   const canGoAtAll =
     desktop.isSupported &&
+    hasDesktopApp(provider) &&
     node.kind === 'conversation' &&
     !node.isLinuxOnly &&
     indexed?.isHeadless !== true;
@@ -217,23 +225,28 @@ function RowItems({
     isAccountRunning: view.status.state.kind === 'running',
     isLinuxOnly: node.kind === 'conversation' && node.isLinuxOnly,
     desktop: canGoAtAll ? (cantGo === undefined ? 'ready' : 'blocked') : 'none',
+    canBranch: canDo(provider, 'branch'),
+    canDelete: canDo(provider, 'delete'),
   });
   const folder =
-    indexed?.cwd ?? (worktree?.path && tab ? hostPath(worktree.path, tab.cwd) : node.projectPath);
+    indexed?.cwd ??
+    tab?.continues?.folder ??
+    (worktree?.path && tab ? hostPath(worktree.path, tab.cwd) : node.projectPath);
   const copy = (text: string, done: string) =>
     host.copyText(text).then(() => showToast({ title: done, tone: 'success' }), failed);
   const withSession = (act: (id: string) => unknown) => () => {
     if (session) void act(session);
+  };
+  const takeUp = () => {
+    if (node.kind === 'conversation') opener.resume(node);
   };
   const run: Record<ConversationAction, () => void> = {
     rename: () => onRename(node.key),
     pin: withSession((id) => changes.pin(id, true)),
     unpin: withSession((id) => changes.pin(id, false)),
     // All three go the way a click does: whether the account can start, and where else it is open.
-    continue: () => opener.open(node),
-    resume: () => {
-      if (node.kind === 'conversation') opener.resume(node);
-    },
+    continue: takeUp,
+    resume: takeUp,
     continueInDesktop: () => {
       const going = (tab && endedSession(tab)) ?? session;
       if (going) desktop.start(going, name);
@@ -300,6 +313,12 @@ function RowItems({
   ));
 }
 
+/** What a folder's menu does that is not about all of its conversations at once. */
+type OneAction = Exclude<ProjectAction, BulkAction>;
+
+const isBulk = (action: ProjectAction): action is BulkAction =>
+  action === 'openAll' || action === 'stopOpening' || action === 'closeAll';
+
 function ProjectItems({
   view,
   tree,
@@ -321,23 +340,20 @@ function ProjectItems({
   const position = tree.projects.findIndex((other) => other.key === project.key);
   const awayOf = useAwayFolder(view.instance.id);
   const away = project.isLinuxOnly ? awayOf(project.path) : null;
-  const all = useBulkMenu(project, bulk, away);
+  const starts = useStartsInFolder(view, project.path);
+  const all = useBulkMenu(project, bulk, away, starts.providers);
   const groups = projectGroups({
     ...all.facts,
     isLinuxOnly: project.isLinuxOnly,
+    providers: starts.providers,
     position,
     total: tree.projects.length,
     isArranged,
     isSearching,
   });
-  const { openAll, stopOpening, closeAll } = all.items;
-  const run: Record<ProjectAction, () => void> = {
-    newConversation: () =>
-      sides.beforeTab(() => openTerminalTab(slot, 'claude', project.path, { chat: true })),
+  const run: Record<OneAction, (provider?: Provider) => void> = {
+    newConversation: (provider) => startInFolder(sides, view, project.path, provider),
     newShell: () => sides.beforeTab(() => openTerminalTab(slot, 'shell', project.path)),
-    openAll: openAll.run,
-    stopOpening: stopOpening.run,
-    closeAll: closeAll.run,
     reveal: () => void host.revealInFinder(project.path).catch(failed),
     copyPath: () =>
       void host
@@ -347,12 +363,8 @@ function ProjectItems({
     moveDown: () => onMoveProject(project.key, 1),
     resetOrder: onResetOrder,
   };
-  const words: Record<ProjectAction, string> = {
-    newConversation: t('sidebar.project.new'),
+  const words: Record<Exclude<OneAction, 'newConversation'>, string> = {
     newShell: t('sidebar.project.newShell'),
-    openAll: openAll.name,
-    stopOpening: stopOpening.name,
-    closeAll: closeAll.name,
     reveal: t(isWindows() ? 'common.windows.showInFinder' : 'common.showInFinder'),
     copyPath: t('tabs.menu.copyPath'),
     moveUp: t('sidebar.project.moveUp'),
@@ -366,22 +378,22 @@ function ProjectItems({
   return groups.map((group, index) => (
     <Fragment key={group[0]?.action}>
       {index > 0 && <MenuSeparator />}
-      {group.map(({ action, isDisabled }) => {
-        const about = action in all.items ? all.items[action as keyof typeof all.items] : null;
+      {group.map(({ action, provider, isDisabled }) => {
+        const id = provider ? `${action}:${provider}` : action;
+        const row = { id, isDisabled, icon: PROJECT_ICONS[action] };
+        if (isBulk(action)) return <BulkMenuItem key={id} {...row} item={all.items[action]} />;
+        const name =
+          action === 'newConversation' ? starts.nameOf(provider ?? starts.usual) : words[action];
         return (
           <MenuItem
-            key={action}
-            id={action}
-            icon={PROJECT_ICONS[action]}
-            isDisabled={isDisabled}
-            textValue={words[action]}
-            aria-label={isDisabled ? undefined : about?.label}
+            key={id}
+            {...row}
+            {...(provider ? { icon: <ProviderIcon provider={provider} isTinted /> } : {})}
+            textValue={name}
             shortcut={keys[action]}
-            trailing={isDisabled ? undefined : about?.figure}
-            detail={isDisabled ? about?.reason : undefined}
-            onAction={run[action]}
+            onAction={() => run[action](provider)}
           >
-            {words[action]}
+            {name}
           </MenuItem>
         );
       })}

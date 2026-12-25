@@ -59,7 +59,7 @@ impl Turn {
     }
 }
 
-pub(super) fn millis_between(from: Timestamp, to: Timestamp) -> u64 {
+pub(crate) fn millis_between(from: Timestamp, to: Timestamp) -> u64 {
     u64::try_from(to.as_millisecond() - from.as_millisecond()).unwrap_or(0)
 }
 
@@ -74,7 +74,7 @@ fn input_path(input: Option<&Value>) -> Option<String> {
 }
 
 /// One file's change, merged into what the turn already changed of it.
-fn note_change(files: &mut Vec<FileChange>, change: FileChange) {
+pub(crate) fn note_change(files: &mut Vec<FileChange>, change: FileChange) {
     match files.iter_mut().find(|file| file.path == change.path) {
         Some(file) => {
             file.added = file.added.saturating_add(change.added);
@@ -154,14 +154,17 @@ impl Conversation {
         files
     }
 
-    /// Settles what is still open: running calls become `calls`, waiting cards `cards`.
+    /// Settles what is still open of the agent's: running calls become `calls`, waiting cards
+    /// and those being carried out `cards`.
     fn settle_open_items(&mut self, calls: ToolState, cards: &CardState) {
         let open: Vec<String> = self
             .items
             .iter()
             .filter(|entry| match &entry.item.body {
                 ItemBody::Tool(call) => call.state == ToolState::Running,
-                ItemBody::Card(_) => entry.is_waiting_card(),
+                ItemBody::Card(_) => {
+                    (entry.is_waiting_card() && !entry.is_own) || entry.is_starting_card()
+                }
                 _ => false,
             })
             .map(|entry| entry.item.id.clone())
@@ -286,6 +289,7 @@ impl Conversation {
         }
         self.close_block();
         self.settle_open_items(ToolState::Error, &cards);
+        self.cancel_own_cards();
         let now = self.now;
         self.tasks_mut().settle_all(now);
         self.turn = super::turn::Turn {
@@ -297,6 +301,7 @@ impl Conversation {
         self.end_desktop_switches();
         self.relaunch = None;
         self.is_dialog_waiting = false;
+        self.trust = None;
         self.forget_menu();
         self.abandon_delivery();
         self.abandon_reach();

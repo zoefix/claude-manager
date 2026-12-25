@@ -3,6 +3,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::id::ChatRef;
 use crate::item::ChatItem;
+use crate::provider::Provider;
 use crate::status::{ChatControls, ChatStatus, QueuedMessage};
 
 /// One change to a conversation, numbered from 1 for each `epoch` of its log.
@@ -94,6 +95,10 @@ pub struct ChatEventBatch {
 #[serde(rename_all = "camelCase")]
 pub struct ChatSnapshot {
     pub chat: ChatRef,
+    /// Whose agent it is with; absent for Claude.
+    #[serde(default, skip_serializing_if = "Provider::is_claude")]
+    #[cfg_attr(feature = "ts", ts(as = "Option<Provider>", optional))]
+    pub provider: Provider,
     pub epoch: String,
     #[cfg_attr(feature = "ts", ts(type = "number"))]
     pub next: u64,
@@ -111,6 +116,23 @@ pub struct ChatSnapshot {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub earlier: Option<String>,
+    /// Its own record is out of reach, and this comes from what the computer kept of it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub kept: Option<KeptCopy>,
+}
+
+/// What a computer kept of a conversation, to be read while its own record is out of reach.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct KeptCopy {
+    /// What was said later is not in it.
+    pub until: Timestamp,
+    /// Nor is how the conversation began, for which there was no room.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[cfg_attr(feature = "ts", ts(as = "Option<bool>", optional))]
+    pub is_cut: bool,
 }
 
 /// `chat.open`: the events after `after` when the daemon still has them in `epoch`, else a

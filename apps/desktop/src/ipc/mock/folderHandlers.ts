@@ -1,3 +1,4 @@
+import { commandOf } from '@/features/accounts/accountStatus';
 import { isWithin } from '@/lib/paths';
 import type { Methods } from '../methods';
 import type { FolderView } from '../types';
@@ -77,7 +78,7 @@ function refusal(path: string, ownFolders: string[]): Refusal | null {
 export function folderHandlers(runtime: MockRuntime) {
   const resolveIds = (references: string[]) =>
     references.map((reference) => runtime.findInstance(reference).instance.id);
-  const commandFor = (id: string) => `claude${runtime.findInstance(id).instance.slot}`;
+  const commandFor = (id: string) => commandOf(runtime.findInstance(id));
   const refusalOf = (path: string) => {
     const { dataDir, logDir } = runtime.systemStatus();
     return refusal(path, [dataDir, logDir, runtime.state.shortcuts.dir]);
@@ -173,7 +174,7 @@ export function folderHandlers(runtime: MockRuntime) {
     if (!folder.instances.includes(account)) {
       runtime.fail('folder_not_shared', `${folder.path} is not shared with the account`, {
         path: folder.path,
-        account: `claude${entry.instance.slot}`,
+        account: commandOf(entry),
       });
     }
     folder.readOnly = folder.instances.filter((other) =>

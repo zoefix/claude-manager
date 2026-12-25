@@ -10,8 +10,9 @@ mod ssh;
 use std::ffi::OsString;
 use std::path::PathBuf;
 
+use clap::builder::{PossibleValuesParser, TypedValueParser};
 use clap::{Args, FromArgMatches, Parser, Subcommand, ValueEnum};
-use cm_model::Language;
+use cm_model::{Language, Provider};
 
 pub(crate) use guard::GuardCommand;
 pub(crate) use localize::command;
@@ -32,12 +33,18 @@ fn task_limit(text: &str) -> Result<cm_proto::TaskLimitChange, String> {
         .ok_or_else(|| format!("expected auto or 1 to {}", cm_model::MAX_TASK_LIMIT))
 }
 
+/// One of the agents an account can have, by its name: `claude` or `codex`.
+fn provider() -> impl TypedValueParser<Value = Provider> {
+    PossibleValuesParser::new(Provider::ALL.map(Provider::as_str))
+        .try_map(|name| name.parse::<Provider>())
+}
+
 #[derive(Debug, Parser)]
 #[command(
     name = "cm",
     version,
-    about = "Run several Claude Code accounts side by side, each in its own sandbox behind its own proxy.",
-    after_help = "Each account also has a shortcut command: claude1, claude2, …"
+    about = "Run several Claude Code and Codex accounts side by side, each in its own sandbox behind its own proxy.",
+    after_help = "Each account also has commands of its own, such as claude1 and codex1"
 )]
 pub(crate) struct Cli {
     #[command(subcommand)]
@@ -61,12 +68,15 @@ pub(crate) enum Command {
         /// Proxy server for all of the account's traffic (name or id).
         #[arg(long)]
         proxy: String,
+        /// What the account is to have: Claude, Codex, or both by giving this twice. Only Claude if it isn't given.
+        #[arg(long, value_name = "PROVIDER", value_parser = provider())]
+        with: Vec<Provider>,
         #[command(flatten)]
         settings: AccountSettings,
     },
     /// Change an account's settings.
     Edit {
-        /// Account name, number, claudeN command, or id.
+        /// Account name, number, claudeN or codexN command, or id.
         account: String,
         /// New name.
         #[arg(long)]
@@ -74,6 +84,15 @@ pub(crate) enum Command {
         /// Proxy server (name or id).
         #[arg(long)]
         proxy: Option<String>,
+        /// Add Claude or Codex to the account.
+        #[arg(long, value_name = "PROVIDER", value_parser = provider())]
+        add: Option<Provider>,
+        /// Remove Claude or Codex from the account, after asking. Its conversations, sign-in, settings, and skills stay in the account; to delete them too, remove it in the app.
+        #[arg(long, value_name = "PROVIDER", value_parser = provider(), conflicts_with = "add")]
+        remove: Option<Provider>,
+        /// With --remove: the command that goes with it, such as claude2 or codex2, to skip the prompt.
+        #[arg(long, value_name = "COMMAND", requires = "remove")]
+        confirm: Option<String>,
         #[command(flatten)]
         settings: AccountSettings,
         /// Let the sandbox and the account browser reach private (LAN) addresses directly from this computer.
@@ -82,15 +101,15 @@ pub(crate) enum Command {
         /// Turn a Claude Code launch option on or off for sessions opened from now on, such as chrome=on (adds --chrome), skip-permissions=on (adds --dangerously-skip-permissions) or code-mode=on (sets CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1 for interactive sessions); fullscreen=off keeps claudeN in a terminal on Claude Code's classic interface. Repeatable.
         #[arg(long = "launch-option", value_name = "ID=on|off")]
         launch_options: Vec<String>,
-        /// How many of Claude's own sub-sessions and delegated tasks run at once in the account: 1 to 1024, or auto for no limit of its own. Conversations you open yourself do not count.
+        /// How many sub-sessions that conversations open themselves, and delegated tasks, run at once in the account: 1 to 1024, or auto for no limit of its own. Conversations you open yourself do not count.
         #[arg(long, value_name = "auto|N", value_parser = task_limit)]
         task_limit: Option<cm_proto::TaskLimitChange>,
     },
     /// Delete an account and its sandbox files.
     Delete {
-        /// Account name, number, claudeN command, or id.
+        /// Account name, number, claudeN or codexN command, or id.
         account: String,
-        /// The account's command, such as claude2, to skip the prompt.
+        /// The account's command, such as claude2 or codex2, to skip the prompt.
         #[arg(long, value_name = "COMMAND")]
         confirm: Option<String>,
         /// Also delete its proxy server when no other account uses it.
@@ -111,7 +130,7 @@ pub(crate) enum Command {
     Restart(Targets),
     /// Open a shell in an account, or run a command there.
     Shell {
-        /// Account name, number, claudeN command, or id.
+        /// Account name, number, claudeN or codexN command, or id.
         account: String,
         #[command(flatten)]
         terminal: TerminalChoice,
@@ -121,11 +140,21 @@ pub(crate) enum Command {
     },
     /// Run Claude Code in an account, in the current folder.
     Claude {
-        /// Account name, number, claudeN command, or id.
+        /// Account name, number, claudeN or codexN command, or id.
         account: String,
         #[command(flatten)]
         terminal: TerminalChoice,
         /// Arguments for Claude Code.
+        #[arg(last = true, value_name = "ARGS")]
+        args: Vec<String>,
+    },
+    /// Run Codex in an account, in the current folder.
+    Codex {
+        /// Account name, number, claudeN or codexN command, or id.
+        account: String,
+        #[command(flatten)]
+        terminal: TerminalChoice,
+        /// Arguments for Codex.
         #[arg(last = true, value_name = "ARGS")]
         args: Vec<String>,
     },
@@ -150,7 +179,7 @@ pub(crate) enum Command {
     /// Control the background service.
     #[command(subcommand)]
     Daemon(DaemonCommand),
-    /// Install or check the terminal commands: cm, claude1, claude2, …
+    /// Install or check the terminal commands: cm, claude1, codex1, …
     #[command(subcommand)]
     Shortcuts(ShortcutsCommand),
     /// Save, inspect, or restore an encrypted backup of the settings.
@@ -165,7 +194,7 @@ pub(crate) enum Command {
     /// See or put back what Claude Manager took out of shared git repositories.
     #[command(subcommand)]
     Guard(GuardCommand),
-    /// This computer's MCP servers that every account's Claude Code gets.
+    /// This computer's MCP servers that every account gets.
     #[command(subcommand)]
     Mcp(McpCommand),
     /// Forward local or LAN TCP ports to services inside the sandbox.
@@ -257,7 +286,7 @@ impl Switch {
 #[derive(Debug, Args)]
 #[group(required = true, multiple = false)]
 pub(crate) struct Targets {
-    /// Account name, number, claudeN command, or id.
+    /// Account name, number, claudeN or codexN command, or id.
     pub(crate) account: Option<String>,
     /// Every account.
     #[arg(long)]
@@ -368,7 +397,7 @@ pub(crate) enum FolderCommand {
     ReadOnly {
         /// The shared folder.
         path: PathBuf,
-        /// The account (name, number, claudeN command, or id).
+        /// The account (name, number, claudeN or codexN command, or id).
         account: String,
         /// Let the account change the folder again.
         #[arg(long)]
@@ -494,7 +523,7 @@ pub(crate) enum BackupCommand {
 
 #[derive(Debug, Subcommand)]
 pub(crate) enum AccountArchiveCommand {
-    /// Export the account's sandbox data, excluding Claude Code conversations.
+    /// Export the account's sandbox data, excluding conversations and the sign-in to Codex.
     Export {
         /// Account name, number, command, or id.
         account: String,
@@ -503,6 +532,9 @@ pub(crate) enum AccountArchiveCommand {
         /// Replace an existing archive file.
         #[arg(long)]
         overwrite: bool,
+        /// Export even if worktrees of Codex stay behind.
+        #[arg(long)]
+        without_worktrees: bool,
     },
     /// Authenticate and inspect the complete archive without importing it.
     Inspect {
@@ -651,6 +683,58 @@ mod tests {
             panic!("expected an edit command");
         };
         assert_eq!(settings.claude_version, None);
+    }
+
+    #[test]
+    fn claude_and_codex_are_named_when_creating_and_one_at_a_time_when_editing() {
+        use clap::error::ErrorKind;
+        let made_with = |args: &[&str]| -> Result<Vec<Provider>, ErrorKind> {
+            let args = [&["cm", "create", "Work", "--proxy", "p"][..], args].concat();
+            match parsed(&args).map_err(|error| error.kind())?.command {
+                Some(Command::Create { with, .. }) => Ok(with),
+                other => panic!("expected a create command, got {other:?}"),
+            }
+        };
+        assert_eq!(made_with(&[]), Ok(Vec::new()));
+        assert_eq!(
+            made_with(&["--with", "claude", "--with", "codex"]),
+            Ok(Provider::ALL.to_vec())
+        );
+        assert_eq!(
+            made_with(&["--with", "Codex"]),
+            Err(ErrorKind::InvalidValue)
+        );
+
+        type Edited = (Option<Provider>, Option<Provider>, Option<String>);
+        let edited = |args: &[&str]| -> Result<Edited, ErrorKind> {
+            let args = [&["cm", "edit", "Work"][..], args].concat();
+            match parsed(&args).map_err(|error| error.kind())?.command {
+                Some(Command::Edit {
+                    add,
+                    remove,
+                    confirm,
+                    ..
+                }) => Ok((add, remove, confirm)),
+                other => panic!("expected an edit command, got {other:?}"),
+            }
+        };
+        let (claude, codex) = (Some(Provider::Claude), Some(Provider::Codex));
+        assert_eq!(edited(&[]), Ok((None, None, None)));
+        assert_eq!(edited(&["--add", "codex"]), Ok((codex, None, None)));
+        assert_eq!(
+            edited(&["--remove", "claude", "--confirm", "claude2"]),
+            Ok((None, claude, Some("claude2".into())))
+        );
+        for (args, problem) in [
+            (
+                &["--add", "codex", "--remove", "claude"][..],
+                ErrorKind::ArgumentConflict,
+            ),
+            (&["--confirm", "codex2"], ErrorKind::MissingRequiredArgument),
+            (&["--add", "other"], ErrorKind::InvalidValue),
+        ] {
+            assert_eq!(edited(args), Err(problem), "{args:?}");
+        }
     }
 
     fn edited_task_limit(args: &[&str]) -> Option<cm_proto::TaskLimitChange> {

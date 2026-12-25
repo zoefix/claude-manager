@@ -36,6 +36,23 @@ pub(super) fn status_json() -> Value {
             {"name": "audit", "state": "failed", "detail": format!("exit 1: {}", said())},
             {"name": "notes", "state": "installed"},
         ],
+        "codex": {
+            "setup": {"kind": "failed", "error": {
+                "code": "codex_not_installed", "message": "Codex is not installed in this account",
+                "params": {"account": "Work", "detail": said()},
+            }},
+            "signIn": {
+                "kind": "signedIn", "email": "zoe-SECRET@example.com", "plan": "SECRET",
+                "isKey": false,
+            },
+            "signingIn": {
+                "way": "deviceCode", "startedAt": AT,
+                "step": {
+                    "kind": "waiting", "userCode": "ABCD-SECRET",
+                    "page": "https://auth.example.com/SECRET",
+                },
+            },
+        },
     })
 }
 
@@ -62,6 +79,8 @@ pub(super) fn view_json(id: InstanceId) -> Value {
         task_limit: None,
         build_place: Default::default(),
         engine: Default::default(),
+        has_claude: true,
+        has_codex: true,
         claude_version: None,
         avatar: None,
         disk_location: None,

@@ -1,6 +1,7 @@
 //! The guard end to end: real FSEvents on temporary folders, and the real `/usr/bin/git` (the
 //! Command Line Tools) where git's behavior matters. A temporary home folder keeps both away
-//! from the user's own configuration.
+//! from the user's own configuration. macOS only: the guard is told of no changes on Linux.
+#![cfg(target_os = "macos")]
 #![allow(clippy::unwrap_used)]
 
 #[cfg(unix)]

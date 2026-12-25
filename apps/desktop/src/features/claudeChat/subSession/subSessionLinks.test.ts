@@ -2,14 +2,18 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { useTerminalStore } from '@/features/terminal/terminalStore';
 import { useChatStore } from '../chatStore';
 import { showChat } from '../chatTestKit';
+import { carrySubSession, sessionTabOf, subSessionIdOf } from './subSessionIds';
 import { followSubSessions } from './subSessionLinks';
 import { keepLink, nameSubSession, useSubSessionStore } from './subSessionStore';
 
 const PARENT = '11111111-1111-4111-8111-111111111111';
 const CHILD = '22222222-2222-4222-8222-222222222222';
+const STAND_IN = '33333333-3333-4333-8333-333333333333';
+const REWOUND = '44444444-4444-4444-8444-444444444444';
 
 const terminal = () => useTerminalStore.getState();
 const chats = () => useChatStore.getState();
+const links = () => useSubSessionStore.getState().links;
 
 /** A chat tab whose session says hello with `session`. */
 function sessionIn(tabId: string, session: string): void {
@@ -119,5 +123,82 @@ describe('a sub-session put back nested after its page loaded again', () => {
     });
     expect(useSubSessionStore.getState().titles[child]).toBe('Fix login');
     expect(useSubSessionStore.getState().links[CHILD]?.title).toBe('Fix login');
+  });
+});
+
+describe('a sub-session whose agent names its conversation itself', () => {
+  /** Opens a tab under `parent`, if any, whose conversation has no name of its own yet. */
+  function openUnder(parent: string | undefined): string {
+    const child = terminal().openTab(1, 'claude', '/work/app', {
+      chat: true,
+      provider: 'codex',
+      ...(parent ? { parent } : {}),
+    });
+    terminal().updateTab(child, { standIn: STAND_IN });
+    return child;
+  }
+
+  function nested(): { parent: string; child: string } {
+    followSubSessions();
+    const parent = terminal().openTab(1, 'claude', '/work/app', { chat: true });
+    sessionIn(parent, PARENT);
+    const child = openUnder(parent);
+    nameSubSession(child, 'Fix login');
+    sessionIn(child, STAND_IN);
+    return { parent, child };
+  }
+
+  it('is linked by its name once it has one, and by nothing it went by until then', () => {
+    const { child } = nested();
+    expect(Object.keys(links())).toEqual([STAND_IN]);
+    sessionIn(child, CHILD);
+    expect(links()).toEqual({
+      [CHILD]: { parent: PARENT, title: 'Fix login', at: expect.any(Number) },
+    });
+    expect(subSessionIdOf(child)).toBe(CHILD);
+  });
+
+  it('is what another agent’s stays linked to, once it is the parent and gets its name', () => {
+    followSubSessions();
+    const parent = openUnder(undefined);
+    sessionIn(parent, STAND_IN);
+    const child = terminal().openTab(1, 'claude', '/work/app', {
+      chat: true,
+      parent,
+      resume: CHILD,
+    });
+    nameSubSession(child, 'Fix login');
+    sessionIn(child, CHILD);
+    expect(links()[CHILD]).toMatchObject({ parent: STAND_IN, title: 'Fix login' });
+    sessionIn(parent, PARENT);
+    expect(links()).toEqual({
+      [CHILD]: { parent: PARENT, title: 'Fix login', at: expect.any(Number) },
+    });
+  });
+
+  it('is linked by its name when it got that while the app was away', () => {
+    followSubSessions();
+    keepLink(STAND_IN, { parent: PARENT, title: 'Fix login', at: 1 });
+    const parent = terminal().openTab(1, 'claude', '/work/app', { chat: true });
+    const child = openUnder(parent);
+    sessionIn(child, CHILD);
+    expect(links()).toEqual({ [CHILD]: { parent: PARENT, title: 'Fix login', at: 1 } });
+  });
+
+  it('keeps its title and the id its parent was given when it starts over in another tab', () => {
+    const { parent, child } = nested();
+    sessionIn(child, CHILD);
+    const next = openUnder(parent);
+    carrySubSession(child, next, undefined);
+    chats().remove(child);
+    terminal().closeTab(child);
+    useSubSessionStore.setState({ titles: {} });
+    for (const session of [STAND_IN, REWOUND]) {
+      sessionIn(next, session);
+      expect(useSubSessionStore.getState().titles[next]).toBe('Fix login');
+      expect(sessionTabOf(1, CHILD)).toBe(next);
+    }
+    expect(Object.keys(links()).sort()).toEqual([CHILD, REWOUND]);
+    expect(links()[REWOUND]).toMatchObject({ parent: PARENT, title: 'Fix login', id: CHILD });
   });
 });

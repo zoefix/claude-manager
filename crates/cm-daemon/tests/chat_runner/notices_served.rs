@@ -122,6 +122,7 @@ fn is_over(notice: &DeskNotice) -> bool {
 
 fn over(waiting: Option<u32>, is_desktop: bool) -> DeskNoticeBody {
     DeskNoticeBody::QuotaRestored {
+        provider: None,
         window: "five_hour".to_owned(),
         waiting,
         is_desktop,

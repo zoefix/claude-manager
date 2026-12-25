@@ -5,8 +5,8 @@ mod common;
 use cm_chat_proto::{
     AttentionReason, CHAT_PROTOCOL, Capability, ChatHello, ChatHelloReply, ChatImageChunk,
     ChatImageQuery, ChatItemsPage, ChatItemsQuery, ChatListChanged, ChatListEntry, ChatListPage,
-    ChatListQuery, ChatNeed, ConversationState, ImageType, ItemTextPage, ItemTextQuery,
-    MarkChatSeen, ViewerRef,
+    ChatListQuery, ChatNeed, ConversationState, ImageType, ItemTextPage, ItemTextQuery, KeptCopy,
+    MarkChatSeen, Provider, ViewerRef,
 };
 use common::{AT, INSTANCE, at, chat, chat_json, instance, pins};
 use serde_json::{Value, json};
@@ -14,6 +14,7 @@ use serde_json::{Value, json};
 fn entry() -> ChatListEntry {
     ChatListEntry {
         chat: chat(),
+        provider: Provider::Claude,
         title: "Fix auth".to_owned(),
         project: "app".to_owned(),
         worktree: Some("auth".to_owned()),
@@ -71,6 +72,24 @@ fn pins_the_list() {
         &ChatListChanged { entry: entry() },
         json!({ "entry": entry_json() }),
     );
+}
+
+/// An entry of Claude's says nothing of a provider, and one that says nothing is Claude's, as
+/// before there was another.
+#[test]
+fn only_an_entry_that_is_not_claudes_names_its_provider() {
+    assert_eq!(entry_json().get("provider"), None);
+    pins(&entry(), entry_json());
+    let mut codex = entry();
+    codex.provider = Provider::Codex;
+    let mut json = entry_json();
+    json["provider"] = json!("codex");
+    pins(&codex, json);
+    // One a newer computer added is kept as unknown rather than failing the whole list.
+    let mut newer = entry_json();
+    newer["provider"] = json!("later");
+    let read: ChatListEntry = serde_json::from_value(newer).expect("deserializes");
+    assert_eq!(read.provider, Provider::Unknown);
 }
 
 #[test]
@@ -140,8 +159,20 @@ fn pins_history_paging_item_text_and_images() {
         &ChatItemsPage {
             items: Vec::new(),
             earlier: Some("c-0".to_owned()),
+            kept: None,
         },
         json!({ "items": [], "earlier": "c-0" }),
+    );
+    pins(
+        &ChatItemsPage {
+            items: Vec::new(),
+            earlier: None,
+            kept: Some(KeptCopy {
+                until: at(),
+                is_cut: false,
+            }),
+        },
+        json!({ "items": [], "kept": { "until": AT } }),
     );
     pins(
         &ItemTextQuery {

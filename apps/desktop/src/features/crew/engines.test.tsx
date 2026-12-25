@@ -137,7 +137,7 @@ describe('what waits for an authorization', () => {
     const rail = await findRail();
     // The tray asks for the authorization once; the task is listed with the others that wait.
     const tray = await within(rail).findByRole('region', { name: /^等你決定，/ });
-    expect(tray).toHaveTextContent('要授權一次才能做事');
+    expect(tray).toHaveTextContent('Personal 的 Claude 要授權一次才能做事');
     expect(tray).not.toHaveTextContent('要重新登入');
     await unfoldRail(rail, '等待中', user);
     const row = await within(rail).findByRole('button', { name: /^登入頁無障礙檢查.*要授權一次/ });
@@ -159,7 +159,7 @@ describe('what waits for an authorization', () => {
 
   it('is asked for in a goal’s place, which goes on once it is given', async () => {
     const { user, call } = await open('desktopOnly', `/team?goal=${goalIds.release}`);
-    const panel = (await screen.findByRole('heading', { name: 'Personal 要授權一次' }))
+    const panel = (await screen.findByRole('heading', { name: 'Personal 的 Claude 要授權一次' }))
       .parentElement as HTMLElement;
     await user.click(await within(panel).findByRole('button', { name: '授權 Personal 的桌面版' }));
     await authorize(user);

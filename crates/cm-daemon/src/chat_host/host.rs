@@ -4,10 +4,11 @@
 use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
-use cm_model::{ChatEngine, InstanceId, Preferences};
+use cm_model::{ChatEngine, InstanceId, Preferences, Provider};
 use cm_proto::chat::ChatRef;
 use cm_proto::{
-    ChatHost, ChatHostEndedBy, ChatHostRecovery, ChatHostRole, ChatHostState, ChatRecord, Event,
+    ChatHost, ChatHostEndedBy, ChatHostRecovery, ChatHostRole, ChatHostState, ChatRecord,
+    ChatRecoveryState, Event,
 };
 use jiff::Timestamp;
 use tokio::sync::{Notify, watch};
@@ -109,6 +110,14 @@ impl HostState {
         self.is_removed || (self.ended.is_none() && self.ending.is_some())
     }
 
+    /// Whether the daemon takes its conversation up again after a break and it is not back yet.
+    /// Nobody asked for that: it starts no account that somebody stopped meanwhile.
+    pub(crate) fn is_rebuilding(&self) -> bool {
+        self.recovery
+            .as_ref()
+            .is_some_and(|recovery| recovery.state == ChatRecoveryState::Rebuilding)
+    }
+
     /// Whether a window ended its `claude`, which has yet to go.
     pub(crate) fn is_claude_closing(&self) -> bool {
         self.is_closed && self.terminal.as_ref().is_some_and(Role::is_active)
@@ -189,6 +198,8 @@ impl HostState {
 pub(crate) struct Host {
     pub(crate) id: String,
     pub(crate) instance: InstanceId,
+    /// Whom its conversation is with, for good.
+    pub(crate) provider: Provider,
     pub(crate) cwd: String,
     pub(crate) app_version: String,
     pub(crate) created_at: Timestamp,
@@ -243,6 +254,7 @@ impl Host {
         let Saved {
             id,
             instance,
+            provider,
             cwd,
             app_version,
             record,
@@ -288,6 +300,7 @@ impl Host {
         Self {
             id,
             instance,
+            provider,
             cwd,
             app_version,
             created_at,
@@ -358,6 +371,7 @@ impl Host {
         ChatHost {
             id: self.id.clone(),
             instance: self.instance,
+            provider: self.provider,
             cwd: self.cwd.clone(),
             record: state.record.clone(),
             revision: state.revision,
@@ -398,6 +412,7 @@ impl Host {
             self.app_version.clone(),
             state.record.clone(),
         );
+        saved.provider = self.provider;
         saved.revision = state.revision;
         saved.created_at = self.created_at;
         saved.touched_at = state.touched_at;

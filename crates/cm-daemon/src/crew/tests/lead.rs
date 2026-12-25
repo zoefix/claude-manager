@@ -292,6 +292,7 @@ async fn a_merge_closes_the_task_and_a_conflict_changes_nothing() {
         .await
         .unwrap();
     run.turn_ended("bye").await;
+    fixture.until(&task, CrewTaskState::Done).await;
     *fixture.places.merges.lock().unwrap() = vec![
         Ok(Merged::Done {
             commit: "c".repeat(40),

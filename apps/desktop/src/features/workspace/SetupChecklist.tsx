@@ -1,21 +1,27 @@
 import { SquareTerminal } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useDialogs } from '@/app/dialogs';
+import { accountSetup } from '@/features/accounts/accountSetup';
 import { isProxyHidden } from '@/features/accounts/hiddenProxy';
+import { defaultProvider, programName } from '@/features/claudeChat/provider';
 import { useProxy, useTraffic } from '@/ipc/queries';
 import type { InstanceView, SetupState, SetupStep } from '@/ipc/types';
 import { Button } from '@/ui/Button';
+import { ProgressBar } from '@/ui/ProgressBar';
 import styles from './SetupChecklist.module.css';
 import { SetupDownload } from './SetupDownload';
 import { StartupPanel, type StartupStep, stepStatus } from './StartupPanel';
 import { useStepDownload } from './useStepDownload';
 
 /** Google Chrome installs in the background after these. */
-const SETUP_STEPS: readonly SetupStep[] = ['system', 'packages', 'claudeCode'];
+const SETUP_STEPS = ['system', 'packages', 'agent'] as const;
+/** The program of the agent the account goes by. */
+const AGENT_STEP = 2;
+const STEP_INDEX: Record<SetupStep, number> = { system: 0, packages: 1, claudeCode: AGENT_STEP };
 
 /** The step setup is on; a failed attempt starts over from the first one when it retries. */
 export function setupStepIndex(setup: SetupState | undefined): number {
-  if (setup?.kind === 'running') return SETUP_STEPS.indexOf(setup.step);
+  if (setup?.kind === 'running') return STEP_INDEX[setup.step];
   return setup?.kind === 'done' ? SETUP_STEPS.length : 0;
 }
 
@@ -25,28 +31,36 @@ interface SetupChecklistProps {
   onOpenShell?: () => void;
 }
 
-/** Claude Code being installed inside Linux the first time, while a Claude tab waits. */
+/** The account's first-time setup, while a conversation with the agent it ends with waits. */
 export function SetupChecklist({ view, onOpenShell }: SetupChecklistProps) {
   const { t } = useTranslation();
   const dialogs = useDialogs();
   const proxy = useProxy(view.instance.proxyId);
   const traffic = useTraffic(view.instance.id);
   const { setup, proxyHealth } = view.status;
-  const current = setupStepIndex(setup);
+  const left = accountSetup(view.instance, view.status);
+  const program = programName(defaultProvider(view.instance));
+  // Claude Code is one of Linux's own steps; any other agent comes once those are done.
+  const isAtAgent = left !== null && (setup === undefined || setup.kind === 'done');
+  const current = isAtAgent ? AGENT_STEP : setupStepIndex(setup);
   const download = useStepDownload(setup, traffic);
   const attempt = download?.progress?.attempt ?? 1;
   const steps: StartupStep[] = [
     { id: 'linux', label: t('setup.linuxStarted'), status: 'done' },
     ...SETUP_STEPS.map((step, index): StartupStep => {
-      const label = t(`setup.step.${step}`);
-      const isDownloading = download?.step === step;
+      const label = t(`setup.step.${step}`, { program });
+      const isDownloading = download !== null && STEP_INDEX[download.step] === index;
+      const percent = index === AGENT_STEP ? left?.percent : undefined;
+      const measured = percent !== undefined && (
+        <ProgressBar value={percent} aria-label={label} detail={`${percent}%`} />
+      );
       return {
         id: step,
         label,
         status: stepStatus(index, current),
         detail:
           isDownloading && attempt >= 2 ? t('setup.progress.attempt', { attempt }) : undefined,
-        extra: isDownloading ? <SetupDownload label={label} download={download} /> : undefined,
+        extra: isDownloading ? <SetupDownload label={label} download={download} /> : measured,
       };
     }),
   ];
@@ -69,7 +83,7 @@ export function SetupChecklist({ view, onOpenShell }: SetupChecklistProps) {
       ? t('setup.versionUnavailable', { version: missingVersion })
       : switchVersion !== null
         ? t('setup.switchFailed', { version: switchVersion })
-        : setup?.kind === 'failed'
+        : left?.error
           ? t('setup.retrying')
           : isRefused
             ? t(isHidden ? 'managedProxy.setupAuthFailed' : 'setup.proxyAuthFailed')
@@ -82,7 +96,7 @@ export function SetupChecklist({ view, onOpenShell }: SetupChecklistProps) {
 
   return (
     <StartupPanel
-      title={t('setup.title', { name: view.instance.name })}
+      title={t('setup.title', { name: view.instance.name, program })}
       meta={t('setup.duration')}
       steps={steps}
       stepsLabel={t('setup.steps')}
@@ -97,7 +111,8 @@ export function SetupChecklist({ view, onOpenShell }: SetupChecklistProps) {
                 dialogs.open({
                   kind: 'accountSettings',
                   instanceId: view.instance.id,
-                  section: 'linux',
+                  section: 'general',
+                  field: 'claudeVersion',
                 })
               }
             >

@@ -23,6 +23,7 @@ use std::time::{Duration, Instant};
 /// level holds one open descriptor.
 const MAX_DEPTH: usize = 128;
 /// Size of the `getattrlist` reply: length, returned attributes, private size.
+#[cfg(target_os = "macos")]
 const REPLY_LEN: usize = 4 + mem::size_of::<libc::attribute_set_t>() + 8;
 
 /// What to count for each regular file.
@@ -257,7 +258,14 @@ fn lstat_at(parent: RawFd, name: &CStr) -> io::Result<libc::stat> {
     Ok(unsafe { stat.assume_init() })
 }
 
+/// No file system here says how much of a file is its own.
+#[cfg(target_os = "linux")]
+fn private_bytes_at(_parent: RawFd, _name: &CStr) -> io::Result<Option<u64>> {
+    Ok(None)
+}
+
 /// The private size from `getattrlist`, or `None` when the volume does not report it.
+#[cfg(target_os = "macos")]
 fn private_bytes_at(parent: RawFd, name: &CStr) -> io::Result<Option<u64>> {
     let mut request = libc::attrlist {
         bitmapcount: libc::ATTR_BIT_MAP_COUNT,
@@ -295,6 +303,7 @@ fn private_bytes_at(parent: RawFd, name: &CStr) -> io::Result<Option<u64>> {
 
 /// Reads the reply: its length, the attribute set it returned, then the private size if the
 /// set says it is there.
+#[cfg(target_os = "macos")]
 fn parse_private_size(reply: &[u8; REPLY_LEN]) -> Option<u64> {
     let word = |offset: usize| -> Option<u32> {
         let bytes = reply.get(offset..offset + 4)?;
@@ -485,6 +494,7 @@ mod tests {
         assert!(!meter.is_complete());
     }
 
+    #[cfg(target_os = "macos")]
     #[test]
     fn replies_without_the_private_size_are_ignored() {
         let mut reply = [0_u8; REPLY_LEN];

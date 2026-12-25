@@ -49,7 +49,11 @@
     "showRuntimeLogs": "顯示記錄",
     "moveToApplications": "移到應用程式資料夾並重新開啟…",
     "revealApp": "在 Finder 中顯示",
-    "openDeveloperSettings": "前往開發者設定"
+    "openDeveloperSettings": "前往開發者設定",
+    "showCodexSetup": "看安裝進度",
+    "openCodexSettings": "前往 Codex 設定",
+    "signInToCodex": "登入 Codex",
+    "openShell": "打開終端機去改"
   },
   "errorReason": {
     "terminalImage": {
@@ -83,6 +87,26 @@
         "title": "無法準備沙箱執行環境",
         "hint": "原因寫在記錄檔。"
       }
+    },
+    "codexLinked": "~/.codex 連到了別的資料夾，所以沒有動它。先把連結拿掉，或者不勾「一起刪掉」，再移除一次。",
+    "claudeLinked": "Claude 自己的資料夾（例如 ~/.claude）連到了別的資料夾，所以沒有動它。先把連結拿掉，或者不勾「一起刪掉」，再移除一次。",
+    "codexSameServer": {
+      "title": "Codex 的設定合不起來",
+      "hint": "這個資料夾自己的 .codex/config.toml 和帳號裡都有叫「{server}」的 MCP 伺服器，連接的方式卻不一樣。請再試一次；還是不行，就把其中一個換個名字。"
+    },
+    "codexOtherVersion": {
+      "title": "Codex 沒能打開這段對話",
+      "hint": "沙箱裡正在執行的是另外開的 Codex {version}，不是 Claude Manager 裝的那一版。等這個帳號裡的事都做完，再重新啟動帳號，就會換回來。"
+    },
+    "worktree": {
+      "noGit": "這個帳號的沙箱沒有安裝 git。裝好後再試一次，或者不用 worktree，直接在資料夾裡開始。",
+      "notRepository": "這個資料夾不是 git 儲存庫，不能用 worktree。請直接在資料夾裡開始。",
+      "noCommits": "這個儲存庫還沒有任何 commit。請先 commit 一次再試，或者不用 worktree，直接在資料夾裡開始。",
+      "gone": "要開啟的 worktree 已經不在了。請選另一個，或者開新的。",
+      "taken": "已經有這個名稱的資料夾，或者另一段對話正在建立它。請換一個名稱，或者稍後再試。",
+      "branch": "已經有同名的分支，裡面有別處沒有的 commit，或者正在別的地方使用。請換一個名稱。",
+      "slow": "git 花了太久，沒能建好。請再試一次。",
+      "failed": "原因：{detail}"
     },
     "updateDeclined": {
       "title": "沒有取得系統管理員權限",
@@ -135,8 +159,17 @@
       "ownWorksHint": "請檢查「{proxy}」的位址和連接埠。有些服務商只接受特定地區的連線，可以換一個前置節點再試。",
       "inUse": "要先經過它的代理：{proxies}。請先讓這些代理改為經過別的代理，或直接連線。"
     },
+    "proxyNotStored": {
+      "title": "「{proxy}」這個代理要重新填一次",
+      "unnamed": "代理要重新填一次",
+      "hint": "這台電腦上沒有存著它的連結或密碼。填好以後再啟動帳號。"
+    },
     "phonePairings": {
       "title": "無法讀取或儲存手機的配對"
+    },
+    "inTerminal": {
+      "title": "這段對話正在終端機裡執行",
+      "hint": "請等它跑完，再打開。"
     },
     "chromeKeyring": {
       "title": "無法讀取或儲存保護 Google Chrome 登入資料的密碼"

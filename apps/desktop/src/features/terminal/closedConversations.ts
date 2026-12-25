@@ -3,9 +3,10 @@
 import { create } from 'zustand';
 import { useChatStore } from '@/features/claudeChat/chatStore';
 import { ownSession } from '@/features/claudeChat/ownSession';
+import { saidProvider } from '@/features/claudeChat/provider';
 import { isRecordGone } from '@/features/claudeChat/recovery/goneRecords';
 import { isStandIn } from '@/features/claudeChat/viewer/daemonLink';
-import type { ErrorCode } from '@/ipc/types';
+import type { ErrorCode, Provider } from '@/ipc/types';
 import { lastUsed } from './tabRecency';
 import { type TerminalTab, useTerminalStore } from './terminalStore';
 
@@ -13,6 +14,8 @@ export interface ClosedConversation {
   session: string;
   /** The project folder its tab was in. */
   cwd: string;
+  /** Whose agent it is with; left out it is Claude. */
+  provider?: Provider;
   /** The person was told that the conversations in there open in the account's Linux alone. */
   isToldLinuxOnly?: true;
 }
@@ -36,7 +39,7 @@ export const useClosedConversations = create<Record<number, readonly ClosedConve
 );
 
 /** What the tab's conversation is taken up by; null for a shell, and where nothing was said. */
-function sessionToReopen(tab: TerminalTab): string | null {
+export function sessionToReopen(tab: TerminalTab): string | null {
   if (tab.kind !== 'claude' || !tab.chat || isRecordGone(tab)) return null;
   const chat = useChatStore.getState().chats[tab.id];
   const own = chat ? ownSession(chat, tab) : null;
@@ -63,7 +66,7 @@ export function noteClosed(ids: readonly string[]): void {
   for (const tab of going) {
     const session = sessionToReopen(tab);
     if (!session) continue;
-    const one = { session, cwd: tab.cwd };
+    const one = { session, cwd: tab.cwd, ...saidProvider(tab.provider) };
     useClosedConversations.setState((state) => {
       const others = without(state[tab.slot], session);
       const closed = isFolderAway(tab) ? [one, ...others] : [...others, one];

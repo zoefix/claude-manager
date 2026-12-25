@@ -101,6 +101,10 @@ impl Conversation {
             DesktopAction::Refresh { .. }
             | DesktopAction::SetEngine { .. }
             | DesktopAction::AnswerAppRequest { .. } => Err(CommandRefused::NotOffered),
+            // The CLI knows one speed beside its own, and takes nothing in the middle of a turn.
+            DesktopAction::SetTier { .. } | DesktopAction::TellNow => {
+                Err(CommandRefused::NotOffered)
+            }
         };
         if let Ok(result) = &outcome {
             self.desktop_keys.remember(&key, self.now, result);

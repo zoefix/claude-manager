@@ -1,7 +1,7 @@
-import { Check } from 'lucide-react';
 import { type ReactNode, useId } from 'react';
 import { Radio } from 'react-aria-components';
 import type { StartSide } from '@/app/uiPreferences';
+import { ChoiceMark } from '@/ui/ChoiceMark';
 import { SideArt } from './SideArt';
 import styles from './SideCard.module.css';
 
@@ -62,9 +62,7 @@ export function SideCard({
           </span>
           <span className={styles.head}>
             <span className={styles.name}>{name}</span>
-            <span className={styles.mark} aria-hidden="true">
-              <Check />
-            </span>
+            <ChoiceMark isSelected={isSelected} isDisabled={isDisabled} />
           </span>
           <span id={`${id}-summary`} className={styles.summary}>
             {summary}

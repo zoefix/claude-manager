@@ -42,6 +42,17 @@
   - 標上 `#[ignore]`。
   - 在測試檔開頭寫明執行方式與前置條件。
 
+### 在 Linux 上編譯與測試
+
+- Linux 只用來編譯與測試，不出 Linux 版產品。macOS 與 Windows 的程式碼不為它改變行為，發版前的整套檢查照舊在 macOS 上跑。
+- cm-platform 的 Linux 部分：成檔的放在 `crates/cm-platform/src/linux/`；幾行就說完的留在原檔，用 `cfg` 分開。
+- 不支援的一律回 `ErrorKind::Unsupported`，不 panic、不假裝成功：鑰匙圈（測試用 `MemoryStore`）、虛擬化（帳號不能執行）、保持喚醒與睡眠通知、資料夾變動通知。
+- 新增平台函式時依序選：
+  1. Linux 有同樣的辦法（`/proc`、`statvfs`、標準函式庫）就寫一份真的，小而清楚。
+  2. 沒有就用 `linux::unsupported` 回錯誤。
+- 不要用「不是 Windows」代表 macOS：只有 macOS 有的寫 `target_os = "macos"`，兩邊都能用的才寫 `unix`。
+- 只在 macOS 有意義的測試標上 `#[cfg_attr(target_os = "linux", ignore = "macOS only: <一句英文原因>")]`；整個檔案都是，就在檔頭寫 `#![cfg(target_os = "macos")]` 與原因。「在 Linux 上沒過」不是原因。
+
 ## 安全
 
 - 所有外部輸入都要驗證並設上限，包括 IPC、檔案、網路與 guest 輸出。

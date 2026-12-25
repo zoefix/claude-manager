@@ -36,6 +36,9 @@ pub(crate) async fn clear(
     sessions: &[String],
     quiet: Duration,
 ) -> Result<ClearedScratch> {
+    if !inner.has_claude() {
+        return Ok(ClearedScratch::default());
+    }
     let machine = inner.ready_machine()?;
     let request = serde_json::json!({
         "user": machine.user.name,

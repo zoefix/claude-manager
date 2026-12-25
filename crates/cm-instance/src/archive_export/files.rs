@@ -1,15 +1,15 @@
 use std::fs::{File, OpenOptions};
 use std::io;
 use std::path::{Path, PathBuf};
-use std::time::SystemTime;
+use std::time::{Duration, SystemTime};
 
 use cm_vm::seed::{GuestNetwork, GuestUser, SeedConfig, SeedKeys};
 use cm_vm::{MacAddress, NicSpec, ShareKey, ShareSet, SharedDir, VmSpec, disk};
-use uuid::Uuid;
 
+use super::cleanup::Worker;
 use super::diagnostic::at;
+use super::leftovers;
 use crate::error::{InstanceError, Result};
-use crate::instance_dir::InstanceDir;
 use crate::runtime::Inner;
 use crate::store::InstanceRecord;
 
@@ -46,7 +46,7 @@ pub(super) struct Plan {
     pub user: GuestUser,
     pub auth: cm_guest::GuestAuth,
     pub spec: VmSpec,
-    pub worker: super::cleanup::Worker,
+    pub worker: Worker,
     pub room: super::space::Room,
 }
 
@@ -101,18 +101,10 @@ pub(super) fn prepare(inner: &Inner, workspace: PathBuf) -> Result<Plan> {
     })()
     .map_err(InstanceError::io("reading the source disk identity"))?;
     let image = at("open-base-image", inner.images.current())?.ok_or(InstanceError::NoBaseImage)?;
-    let id = Uuid::new_v4();
-    let worker = tempfile::Builder::new()
-        .prefix(&id.to_string())
-        .rand_bytes(0)
-        .tempdir_in(&inner.paths.instances)
-        .map_err(InstanceError::io("creating a private export worker"))?;
-    #[cfg(windows)]
-    cm_platform::create_private_dir(worker.path()).map_err(|e| {
-        InstanceError::io("protecting the export worker")(io::Error::other(e.to_string()))
-    })?;
-    let worker = super::cleanup::Worker::new(worker)?;
-    let dir = InstanceDir::new(&inner.paths.instances, id);
+    // The room they take may be what this export needs.
+    leftovers::clear(&inner.paths.instances, Duration::ZERO);
+    let worker = at("create-worker", Worker::create(&inner.paths.instances))?;
+    let (id, dir) = (worker.id(), worker.dir().clone());
     at("prepare-worker-directories", dir.create_private_dirs())?;
     let input = workspace.join("input");
     let output = workspace.join("output");

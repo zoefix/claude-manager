@@ -1,27 +1,7 @@
-/* The share used slides in from the left (transform only), so a new reading glides. */
+/* The crew's own colors on the bar that every page draws (features/quota/QuotaTrack). */
 .track {
-  --_used: 0%;
   --_fill: var(--crew-text-4);
-  display: block;
-  flex: 1;
-  min-width: 0;
-  height: 4px;
-  overflow: hidden;
-  border-radius: 999px;
   background: var(--crew-line-2);
-}
-
-.fill {
-  display: block;
-  width: 100%;
-  height: 100%;
-  border-radius: inherit;
-  background: var(--_fill);
-  transform: translateX(calc(var(--_used) - 100%));
-  transition:
-    transform var(--duration-panel) var(--ease),
-    background-color var(--duration-panel) var(--ease),
-    opacity var(--duration-panel) var(--ease);
 }
 
 .track[data-tone="warn"] {
@@ -32,26 +12,9 @@
   --_fill: var(--color-danger-dot);
 }
 
-/* An hour-old reading still shows where it was, faintly and in grey: more may be used since. */
+/* An hour-old reading still shows where it was, in grey: more may be used since. */
 .track[data-stale] {
   --_fill: var(--crew-text-4);
-}
-
-.track[data-stale] .fill {
-  opacity: 0.45;
-}
-
-.track[data-reset] .fill {
-  opacity: 0;
-}
-
-/* With less motion a new reading lands where it is; only its color and fade still ease. */
-@media (prefers-reduced-motion: reduce) {
-  .fill {
-    transition:
-      background-color var(--duration-fade) var(--ease),
-      opacity var(--duration-fade) var(--ease);
-  }
 }
 
 @media (prefers-contrast: more) {
@@ -65,9 +28,5 @@
 
   .track[data-stale] {
     --_fill: var(--crew-text-4);
-  }
-
-  .track[data-stale]:not([data-reset]) .fill {
-    opacity: 0.7;
   }
 }

@@ -75,7 +75,7 @@ pub(super) fn children(service: &ChatService, parent: &Live) -> Vec<(Arc<Live>, 
 }
 
 /// The one of `children` Claude knows as `id`: by the session it was started under, else by the
-/// one it is in now.
+/// one it is in now, or the stand-in it was told to have started as.
 pub(super) fn find<'a>(
     children: &'a [(Arc<Live>, RunnerStatus)],
     id: &str,
@@ -84,7 +84,10 @@ pub(super) fn find<'a>(
     let started = started.find(|(_, status)| sub_session_id(status) == id);
     started.or_else(|| {
         let mut now = children.iter();
-        now.find(|(_, status)| status.chat.session == id)
+        now.find(|(live, status)| {
+            let stand_in = live.stand_in.as_ref();
+            status.chat.session == id || stand_in.is_some_and(|chat| chat.session == id)
+        })
     })
 }
 

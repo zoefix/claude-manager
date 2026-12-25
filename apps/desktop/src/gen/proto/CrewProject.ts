@@ -91,4 +91,10 @@ newsMinutes?: number,
  * Watches each goal's lead keeps pending at once, `MIN_CREW_WATCHES` to
  * `MAX_CREW_WATCHES`; members' waits do not count. The person's only; always sent.
  */
-maxWatches?: number, createdAt: string, updatedAt: string, };
+maxWatches?: number, 
+/**
+ * Once the usage of an account's Codex is used up, work goes on with another account's
+ * Codex among the project's cards by itself (`docs/crew.md`〈額度用完自動換帳號〉). Off unless
+ * the person turned it on, on this computer.
+ */
+switchCodexAccounts?: boolean, createdAt: string, updatedAt: string, };

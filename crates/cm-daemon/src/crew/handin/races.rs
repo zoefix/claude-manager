@@ -5,7 +5,9 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use cm_proto::{ApiError, ChangeCrewHandIn, CrewHandInState, CrewHandInStep, CrewTask, TeamActor};
+use cm_proto::{
+    ApiError, ChangeCrewHandIn, CrewHandInState, CrewHandInStep, CrewTask, CrewTaskState, TeamActor,
+};
 use pretty_assertions::assert_eq;
 use serde_json::json;
 use tokio::task::JoinHandle;
@@ -49,6 +51,7 @@ async fn a_message_that_comes_while_it_is_handed_in_is_gone_on_with_instead() {
     let report = json!({"outcome": "succeeded", "summary": "x"});
     fixture.member(&task, "report", report).await.unwrap();
     run.turn_ended("bye").await;
+    fixture.until(&task, CrewTaskState::Done).await;
     let merging = {
         let crew = Arc::clone(&fixture.crew);
         let (goal, id) = (fixture.goal.clone(), task.clone());

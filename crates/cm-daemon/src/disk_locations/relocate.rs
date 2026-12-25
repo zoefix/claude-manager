@@ -99,7 +99,7 @@ async fn find(
             let dir = locations.dir_at(account.id, Some(location));
             if let Err(error) = dir.check_location() {
                 tracing::warn!(instance = %account.id, %error, "the account's disk is not in the folder it was looked for in");
-                return Err(not_here(there.root, Some(account.slot.command())));
+                return Err(not_here(there.root, Some(account.command())));
             }
         }
         Ok(there.root)
@@ -119,7 +119,7 @@ async fn ensure_still(daemon: &Daemon, id: DiskLocationId) -> Result<(), ApiErro
             record.instance == account.id && (record.from == Some(id) || record.to == Some(id))
         });
         let state = daemon.instances.status(account.id).state;
-        let command = account.slot.command();
+        let command = account.command();
         match state {
             InstanceState::Moving { .. } if is_there || is_on_its_way => {
                 return Err(ApiError::new(

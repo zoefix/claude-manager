@@ -4,10 +4,11 @@
 
 mod common;
 
-use cm_model::BackupPassword;
+use cm_model::{BackupPassword, ProxyCredentials};
+use cm_platform::SecretStore;
 use cm_proto::{
     AccountArchiveProgress, ArchiveOperation, ArchiveOperationTarget, ArchiveStage,
-    CreateAccountArchive, ErrorCode, Event, InstancePatch, InstanceState, InstanceTarget,
+    CreateAccountArchive, ErrorCode, Event, InstancePatch, InstanceState, InstanceTarget, NewProxy,
     OpenAccountArchive, StartInstance, StopInstance, UpdateInstance, method,
 };
 use common::{TestDaemon, create_instance, next_event};
@@ -67,6 +68,7 @@ async fn a_named_export_and_inspection_report_their_stages_and_bytes() {
             password: open(&path).password,
             overwrite: false,
             without_browser: false,
+            without_codex_worktrees: false,
             operation: Some(export.clone()),
         })
         .await
@@ -166,6 +168,7 @@ async fn full_account_roundtrip_keeps_persistent_data_and_refuses_a_running_sour
         password: open(&path).password,
         overwrite: false,
         without_browser: false,
+        without_codex_worktrees: false,
         operation: None,
     };
     let foreign = common::ready_instance(&client, "Unrelated source")
@@ -232,10 +235,7 @@ async fn full_account_roundtrip_keeps_persistent_data_and_refuses_a_running_sour
         .await
         .unwrap();
     assert!(!summary.includes_linux);
-    assert_eq!(
-        summary.schema,
-        if cfg!(target_os = "macos") { 3 } else { 2 }
-    );
+    assert_eq!(summary.schema, 3);
     assert_eq!(summary.conversation_scope, "excluded");
     assert_eq!(summary.account_id, instance.id);
     let mut wrong = open(&path);
@@ -334,6 +334,61 @@ async fn full_account_roundtrip_keeps_persistent_data_and_refuses_a_running_sour
 }
 
 #[tokio::test]
+async fn an_export_asks_for_a_proxy_again_that_is_not_stored_here() {
+    let _archive_test = ARCHIVE_TEST.lock().await;
+    let source = TestDaemon::start().await;
+    let client = source.client().await;
+    let credentials = ProxyCredentials {
+        username: "user".into(),
+        password: "pass".into(),
+    };
+    let proxy = client
+        .call::<method::ProxyCreate>(NewProxy {
+            name: "Route".into(),
+            host: "127.0.0.1".into(),
+            port: 1080,
+            credentials: Some(credentials.clone()),
+            link: None,
+            front: None,
+        })
+        .await
+        .unwrap()
+        .id;
+    let account = create_instance(&client, "Moved here", Some(proxy))
+        .await
+        .instance;
+    let output = tempfile::tempdir().unwrap();
+    let path = std::fs::canonicalize(output.path())
+        .unwrap()
+        .join("asked.cmaccount");
+    let export = || {
+        client.call::<method::AccountArchiveCreate>(CreateAccountArchive {
+            instance_id: account.id,
+            path: path.to_str().unwrap().into(),
+            password: open(&path).password,
+            overwrite: false,
+            without_browser: false,
+            without_codex_worktrees: false,
+            operation: None,
+        })
+    };
+    source.secrets.delete_proxy_credentials(proxy).unwrap();
+    let error = export().await.unwrap_err();
+    assert_eq!(error.code, ErrorCode::KeychainFailed);
+    assert_eq!(error.param("reason"), Some("not_stored"), "{error:?}");
+    assert_eq!(error.param("proxy"), Some("Route"), "{error:?}");
+    assert!(!path.exists());
+
+    source
+        .secrets
+        .set_proxy_credentials(proxy, &credentials)
+        .unwrap();
+    export().await.unwrap();
+    assert!(path.exists());
+    source.stop().await;
+}
+
+#[tokio::test]
 async fn simulated_linux_disk_cannot_claim_a_real_history_exclusion_proof() {
     let _archive_test = ARCHIVE_TEST.lock().await;
     let source = TestDaemon::start().await;
@@ -356,6 +411,7 @@ async fn simulated_linux_disk_cannot_claim_a_real_history_exclusion_proof() {
             password: open(&path).password,
             overwrite: false,
             without_browser: false,
+            without_codex_worktrees: false,
             operation: None,
         })
         .await
@@ -405,6 +461,7 @@ async fn claude_desktops_keyring_password_goes_with_the_copy_under_the_new_accou
                 password: open(&path).password,
                 overwrite: false,
                 without_browser: false,
+                without_codex_worktrees: false,
                 operation: None,
             })
             .await

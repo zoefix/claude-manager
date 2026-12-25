@@ -6,7 +6,7 @@ import { useInstances } from '@/ipc/queries';
 import type { ClaudeEngine, CrewWorker, TeamMemberRef } from '@/ipc/types';
 import { useNow } from '@/lib/useFormat';
 import { problemWords, workerWords } from '../../model/words';
-import { workerOf } from '../../model/workers';
+import { accountOf, workerOf } from '../../model/workers';
 import { EngineFixButton } from '../../ui/EngineFixButton';
 import { useWhen } from '../../useWhen';
 import { canTryNow, holdsNewStarts } from '../model/cards';
@@ -60,10 +60,8 @@ export function WorkerState({
   const words = worker
     ? workerWords(t, worker, now, clock)
     : { text: problemWords(t, 'gone'), tone: 'danger' as const };
-  const view =
-    'account' in reference
-      ? instances?.find((each) => each.instance.id === reference.account)
-      : undefined;
+  const account = accountOf(reference);
+  const view = account ? instances?.find((each) => each.instance.id === account) : undefined;
   const openAccount = view && (
     <Button
       className={styles.action}
@@ -94,7 +92,7 @@ export function WorkerState({
           {t('crewLineup.editor.tryNow')}
         </Button>
       ) : view && worker && isSignIn(worker) ? (
-        <EngineFixButton account={view.instance.id} engine={engine} fallback={openAccount} />
+        <EngineFixButton worker={reference} engine={engine} fallback={openAccount} />
       ) : (
         openAccount
       )}

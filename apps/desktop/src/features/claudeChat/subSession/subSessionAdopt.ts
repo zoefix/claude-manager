@@ -8,6 +8,7 @@ import { tabOfHost } from '@/features/terminal/chatHosts';
 import { readHostRecord } from '@/features/terminal/hostRecord';
 import { useTerminalStore } from '@/features/terminal/terminalStore';
 import type { ChatHost } from '@/ipc/types';
+import { saidProvider } from '../provider';
 import { runsConversation } from '../viewer/daemonJoin';
 import { type DaemonLink, linkOf } from '../viewer/daemonLink';
 import { daemonChatOf } from '../viewer/daemonStore';
@@ -61,6 +62,7 @@ function open(tabId: string, start: Started, host: ChatHost): void {
     parent: tabId,
     isBackground: true,
     resume: start.session,
+    ...saidProvider(host.provider),
   });
   nameSubSession(child, start.title);
 }

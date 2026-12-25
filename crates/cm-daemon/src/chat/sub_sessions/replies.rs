@@ -5,25 +5,31 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use cm_chat::wire::Decision;
-use cm_chat_proto::{ChatEndReason, ConversationState, ModelChoice};
+use cm_chat_proto::{ChatEndReason, ConversationState, ModelChoice, SubSessionRefusal};
 use cm_proto::chat::desktop::{AppRequestKind, ChatAppRequest};
 use serde_json::{Map, Value};
 use tokio::time::Instant;
 
+use super::agents::{Agents, own_limit_words, problem_words};
 use super::answers::answer_bridge;
-use super::model::{SessionStatus, parent_message, parse_message};
+use super::exchanges::Fate;
+use super::model::{Parent, SessionStatus, parent_message, parse_message};
 use super::outbox::Parcel;
 use super::switch_words::{NONE_OPEN, name_of, said};
 use super::switching::run_with;
-use super::{SubSessions, delivery, family};
+use super::{SubSessions, delivery, exchanges, family};
 use crate::chat::runners::{RunnerStatus, RunsWith};
-use crate::chat::service::Live;
+use crate::chat::service::{ChatService, Live};
 use crate::chat::worktree_paths::guest_folder;
 
 /// Messages one sub-session may be sent by its parent in a while, so two Claudes can't loop on.
 const MAX_MESSAGES: usize = 10;
 const MESSAGE_WINDOW: Duration = Duration::from_secs(10 * 60);
 const MAX_LISTED: usize = 32;
+/// The person was asked whether the two go on, and said no.
+const STOPPED: &str = "The person chose to stop here, after the two of you went back and forth \
+     many times: the message was not sent. Do not send it again: end your turn and say how \
+     things stand. Once the person writes in either conversation, you can reach it again.";
 /// What a goal's 駕駛員 and a task's member are told of these tools: their own do the same for them.
 pub(super) const CREWS: &str = "This conversation belongs to a crew, which starts no sub-sessions \
      and has none to list or message. A pilot hands work out with the crew tools; a member does \
@@ -36,15 +42,18 @@ pub(super) fn status_of(status: &RunnerStatus) -> SessionStatus {
         Some(_) => return SessionStatus::Ended,
         None => {}
     }
+    if super::start::waits_to_begin(status) {
+        return SessionStatus::Waiting;
+    }
     if !status.is_linked {
         return SessionStatus::Starting;
     }
-    match status.status.state {
+    match status.agent_state() {
         ConversationState::Replying => SessionStatus::Working,
         ConversationState::NeedsApproval
         | ConversationState::NeedsAnswer
         | ConversationState::NeedsPlanReview => SessionStatus::Waiting,
-        _ if status.status.need.is_some() => SessionStatus::Waiting,
+        _ if status.agent_waits() => SessionStatus::Waiting,
         _ if status.status.is_unseen => SessionStatus::Unseen,
         _ => SessionStatus::Idle,
     }
@@ -104,8 +113,9 @@ fn menu_rows(runs: &RunsWith) -> Vec<Value> {
     menu.iter().map(row).collect()
 }
 
-/// The conversation's sub-sessions, what each runs with and what they may be switched to, and
-/// the group's notes folder when it is in a group.
+/// The conversation's sub-sessions, what each runs with and what they may be switched to, how the
+/// account's agents stand where it has several, and the group's notes folder when it is in a
+/// group.
 pub(super) async fn list(rules: &SubSessions, live: &Arc<Live>, bridge: &str) {
     let Some(service) = rules.service() else {
         return;
@@ -123,8 +133,13 @@ pub(super) async fn list(rules: &SubSessions, live: &Arc<Live>, bridge: &str) {
         .iter()
         .zip(&runs)
         .map(|((child, status), runs)| {
-            let waiting = delivery::waiting_for(rules, &child.host.id);
-            let words = status_of(status).words();
+            let mut waiting = delivery::waiting_for(rules, &child.host.id);
+            let mut words = status_of(status).words();
+            let halted = exchanges::standing_of(rules, live, status);
+            if let Some((halted, held)) = halted.filter(|_| status.ended.is_none()) {
+                words = halted;
+                waiting += held;
+            }
             let mut row = Map::new();
             row.insert("id".to_owned(), family::sub_session_id(status).into());
             row.insert("title".to_owned(), family::title_of(child, status).into());
@@ -134,6 +149,9 @@ pub(super) async fn list(rules: &SubSessions, live: &Arc<Live>, bridge: &str) {
                 words.to_owned()
             };
             row.insert("status".to_owned(), said.into());
+            if child.host.provider != live.host.provider {
+                row.insert("agent".to_owned(), child.host.provider.name().into());
+            }
             row.insert(
                 "folder".to_owned(),
                 guest_folder(&child.host.cwd).unwrap_or_default().into(),
@@ -155,6 +173,11 @@ pub(super) async fn list(rules: &SubSessions, live: &Arc<Live>, bridge: &str) {
     put_runs_with(&mut now, &own);
     answers.insert("own".to_owned(), Value::Object(now));
     answers.insert("models".to_owned(), Value::Array(menu_rows(&own)));
+    let (archive, account) = (&*service.surroundings.archive, live.host.instance);
+    let agents = Agents::of(archive, account, live.host.provider).await;
+    if let Some(standing) = agents.with_limits(archive, account).standing() {
+        answers.insert("agents".to_owned(), standing.into());
+    }
     if is_in_group
         && let Some(group) = family::group_of(&service, live).await
         && let Some(notes) = super::start::notes_of(live, &group).await
@@ -162,6 +185,55 @@ pub(super) async fn list(rules: &SubSessions, live: &Arc<Live>, bridge: &str) {
         answers.insert("notes".to_owned(), Value::String(notes));
     }
     allow(live, bridge, answers).await;
+}
+
+/// Why the limits of two with different agents keep a message of `live`'s from `child`. One near
+/// its limits is handed nothing; and near its own, a conversation hands nothing on by itself, as
+/// what is left there is the person's. A turn they began may spend it.
+fn near_limits(
+    rules: &SubSessions,
+    service: &ChatService,
+    live: &Live,
+    child: &Live,
+) -> Option<String> {
+    let limit_of = |one: &Live| {
+        let engine = one.runner.status().borrow().running.engine;
+        let archive = &service.surroundings.archive;
+        archive.near_limit(one.host.instance, one.host.provider, engine)
+    };
+    if let Some(limit) = limit_of(child) {
+        let refusal = SubSessionRefusal::NearLimit;
+        return problem_words(child.host.provider, refusal, limit.resets_at);
+    }
+    let limit = limit_of(live)?;
+    let is_persons = rules.lock().consent.is_persons(&live.host.id);
+    (!is_persons).then(|| own_limit_words(live.host.provider, limit))
+}
+
+/// Why `child` is sent nothing from `live` now, in words for the model: it had too many messages
+/// lately, or, between two with different agents, limits are nearly used up. How often those go
+/// back and forth is counted apart (`exchanges.rs`).
+fn why_not(
+    rules: &SubSessions,
+    service: &ChatService,
+    live: &Live,
+    child: &Live,
+) -> Option<String> {
+    if exchanges::is_between(live, child) {
+        return near_limits(rules, service, live, child);
+    }
+    let mut state = rules.lock();
+    let now = Instant::now();
+    let recent = state.messaged.entry(child.host.id.clone()).or_default();
+    recent.retain(|at| now.saturating_duration_since(*at) < MESSAGE_WINDOW);
+    if recent.len() < MAX_MESSAGES {
+        recent.push(now);
+        return None;
+    }
+    Some(
+        "That sub-session has had many messages lately; ask the person before sending more."
+            .to_owned(),
+    )
 }
 
 /// A message for one of the conversation's sub-sessions, by the id Claude knows it by.
@@ -200,43 +272,46 @@ pub(super) async fn message(
         .await;
         return;
     }
-    let is_allowed = {
-        let mut state = rules.lock();
-        let now = Instant::now();
-        let recent = state.messaged.entry(child.host.id.clone()).or_default();
-        recent.retain(|at| now.saturating_duration_since(*at) < MESSAGE_WINDOW);
-        let is_allowed = recent.len() < MAX_MESSAGES;
-        if is_allowed {
-            recent.push(now);
-        }
-        is_allowed
-    };
-    if !is_allowed {
-        deny(
-            live,
-            bridge,
-            "That sub-session has had many messages lately; ask the person before sending more.",
-        )
-        .await;
+    let is_between = exchanges::is_between(live, child);
+    if let Some(why) = why_not(rules, &service, live, child) {
+        deny(live, bridge, &why).await;
         return;
     }
     let own = live.runner.status().borrow().clone();
     let is_now = delivery::can_take(rules, child).await;
-    let text = parent_message(&family::title_of(live, &own), &request.message);
-    if !delivery::post(rules, child, Parcel::Message { text }) {
-        deny(
-            live,
-            bridge,
-            "Too many messages wait for that sub-session already.",
-        )
-        .await;
-        return;
-    }
+    let title = family::title_of(live, &own);
+    let parent = Parent {
+        title: &title,
+        agent: is_between.then_some(live.host.provider),
+    };
+    let text = parent_message(parent, &request.message);
+    let fate = if is_between {
+        exchanges::send(rules, live, child, status, text)
+    } else if delivery::post(rules, child, Parcel::Message { text }) {
+        Fate::Sent
+    } else {
+        Fate::NoRoom
+    };
+    let outcome = match fate {
+        Fate::Sent if is_now => "delivered",
+        Fate::Sent => "queued",
+        Fate::Held => "held",
+        Fate::Stopped => {
+            deny(live, bridge, STOPPED).await;
+            return;
+        }
+        Fate::NoRoom => {
+            deny(
+                live,
+                bridge,
+                "Too many messages wait for that sub-session already.",
+            )
+            .await;
+            return;
+        }
+    };
     let mut answers = Map::new();
-    answers.insert(
-        "outcome".to_owned(),
-        Value::from(if is_now { "delivered" } else { "queued" }),
-    );
+    answers.insert("outcome".to_owned(), Value::from(outcome));
     answers.insert("id".to_owned(), family::sub_session_id(status).into());
     answers.insert("title".to_owned(), family::title_of(child, status).into());
     allow(live, bridge, answers).await;

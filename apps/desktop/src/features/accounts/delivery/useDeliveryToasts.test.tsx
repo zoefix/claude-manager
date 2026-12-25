@@ -2,7 +2,8 @@ import { act, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createMockConnection, type MockConnection } from '@/ipc/mock';
 import { queryKeys } from '@/ipc/queryKeys';
-import type { DaemonEvent, DeliveryUpdate } from '@/ipc/types';
+import type { DaemonEvent, DeliveryUpdate, InstanceView } from '@/ipc/types';
+import { sampleInstance } from '@/test/fixtures';
 import { renderWithProviders } from '@/test/renderWithProviders';
 import { toastQueue } from '@/ui/Toast';
 import { DeliveryProgress } from './DeliveryProgress';
@@ -62,6 +63,28 @@ describe('an account the company delivers', () => {
     await waitFor(() => expect(router.state.location.pathname).toBe('/accounts/5'));
     // Nothing is left on its way in.
     expect(screen.queryByRole('progressbar')).toBeNull();
+    unmount();
+  });
+
+  it('names the command of each agent it came with', async () => {
+    const connection = createMockConnection({ live: false, latency: 0 });
+    const send = eventFeed(connection);
+    const { queryClient, unmount } = await renderListener(connection);
+    const { instance, status } = sampleInstance('personal');
+    act(() => {
+      queryClient.setQueryData<InstanceView[]>(queryKeys.instances, [
+        { instance: { ...instance, hasCodex: true }, status },
+      ]);
+    });
+    send({
+      id: 'd3',
+      fileName: 'Personal.cmaccount',
+      state: 'imported',
+      instance: instance.id,
+      accountName: 'Personal',
+    });
+    const toast = await findToast('公司交付的帳號「Personal」已匯入');
+    expect(toast.getByText('終端機指令是 claude2、codex2')).toBeInTheDocument();
     unmount();
   });
 

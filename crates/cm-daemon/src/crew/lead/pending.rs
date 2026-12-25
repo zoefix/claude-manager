@@ -9,8 +9,8 @@ use std::collections::HashSet;
 use std::path::Path;
 use std::sync::Arc;
 
-use cm_model::InstanceId;
-use cm_proto::{CrewHandoverNote, TeamHandoverCause};
+use cm_model::{InstanceId, Provider};
+use cm_proto::{CrewHandoverNote, TeamHandoverCause, TeamMemberName, TeamMemberRef};
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
@@ -28,6 +28,8 @@ pub(super) const MAX_QUEUED: usize = 32;
 const MAX_CARRIED_BYTES: usize = MAX_BYTES / 8;
 const LEFT_OUT: &str = "[Claude Manager left out earlier messages of the user here: too many \
     waited. Ask the user what they said.]";
+/// Begins the key of what a new conversation is told again (`Queued::told_again`).
+const AGAIN_KEY: &str = "again-";
 /// What the old 協作 kept as the daemon's own words, which its tasks' ends made stale.
 const OLD_UPDATE: &str = "[Collaboration update]";
 
@@ -40,9 +42,10 @@ pub(super) enum Stood {
 }
 
 /// Why the goal changes hands, until a lead takes it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(super) struct Handover {
+    /// `None` where it leaves nobody: there is only something to go on with.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) from: Option<Left>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -60,6 +63,9 @@ pub(super) struct Handover {
     /// The id of the lead card a planned switch goes to.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) to: Option<String>,
+    /// The next accounts' agents found used up as well (`next_account`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(super) passed: Vec<TeamMemberRef>,
 }
 
 /// Why the goal's conversation is to be left for a new one.
@@ -115,10 +121,26 @@ pub(super) struct Measured {
 #[serde(rename_all = "camelCase")]
 pub(super) struct Left {
     pub(super) account: InstanceId,
+    /// Whose agent there it was.
+    #[serde(default, skip_serializing_if = "Provider::is_claude")]
+    pub(super) provider: Provider,
     /// Its card's name.
     pub(super) card: String,
-    /// The account's own name.
+    /// What the crew calls it.
     pub(super) name: String,
+}
+
+impl Left {
+    pub(super) fn worker(&self) -> TeamMemberRef {
+        TeamMemberRef::of(self.account, self.provider)
+    }
+
+    pub(super) fn named(&self) -> TeamMemberName {
+        TeamMemberName {
+            worker: self.worker(),
+            name: self.name.clone(),
+        }
+    }
 }
 
 /// A message of the person's that waits.
@@ -184,6 +206,15 @@ impl Queued {
     pub(super) fn of(text: String) -> Self {
         Self::new(uuid::Uuid::new_v4().simple().to_string(), text)
     }
+
+    /// What a turn cut short was to answer, for a conversation that has none of it.
+    pub(super) fn told_again(text: String) -> Self {
+        let own = Self::of(text);
+        Self {
+            key: format!("{AGAIN_KEY}{}", own.key),
+            ..own
+        }
+    }
 }
 
 /// As it is read back; the old 協作 kept the words alone.
@@ -228,7 +259,8 @@ pub(super) struct Pending {
     /// written, so it starts again under the same id.
     #[serde(default)]
     pub(super) is_fresh: bool,
-    /// `line` goes only along with something else: no turn was cut short.
+    /// `line` goes only along with something else: no turn was cut short, or the person stopped
+    /// that one.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub(super) is_quiet: bool,
     /// The conversion's note, until a turn read it in the instructions.
@@ -318,6 +350,20 @@ impl Pending {
         self.line = Some(line);
         self.is_fresh = is_fresh;
         self.is_quiet = is_quiet;
+    }
+
+    /// The person stopped the turn the next lead was to go on with, and what that one was to
+    /// answer. The brief of a new conversation, which knows nothing else, goes along with what
+    /// comes next.
+    pub(super) fn stop_going_on(&mut self) {
+        self.handover = None;
+        self.queued
+            .retain(|queued| !queued.key.starts_with(AGAIN_KEY));
+        if self.is_fresh {
+            self.is_quiet = true;
+        } else {
+            self.line = None;
+        }
     }
 
     /// The person's `messages` wait before all others.
@@ -571,6 +617,31 @@ mod tests {
     }
 
     #[test]
+    fn a_turn_the_person_stopped_is_left_alone_and_a_brief_goes_along() {
+        let mut pending = Pending {
+            handover: Some(Handover {
+                is_interrupted: true,
+                ..Handover::default()
+            }),
+            ..Pending::default()
+        };
+        pending.begin_with("[Pilot taken up again] Continue.".into(), false, false);
+        pending.stop_going_on();
+        assert_eq!(pending, Pending::default());
+        pending.begin_with("A brief".into(), true, false);
+        pending.carry_first([Queued::told_again("How far is it?".into())]);
+        assert_eq!(texts(&pending, false), ["A brief", "How far is it?"]);
+        pending.stop_going_on();
+        assert!(
+            texts(&pending, false).is_empty(),
+            "nothing begins by itself"
+        );
+        pending.carry([Queued::new("k1".into(), "And Safari?".into())]);
+        pending.stop_going_on();
+        assert_eq!(texts(&pending, false), ["A brief", "And Safari?"]);
+    }
+
+    #[test]
     fn pictures_stay_with_their_message_and_go_with_it() {
         let dir = tempfile::tempdir().unwrap();
         let folder = dir.path().join("crew-leads");
@@ -609,6 +680,7 @@ mod tests {
         let handover = Handover {
             from: Some(Left {
                 account: InstanceId::generate(),
+                provider: Provider::Claude,
                 card: "駕駛員".into(),
                 name: "Work".into(),
             }),
@@ -622,6 +694,7 @@ mod tests {
                 cause: TeamHandoverCause::NearlyFull,
             }),
             to: Some("mpers1".into()),
+            passed: vec![TeamMemberRef::Codex(InstanceId::generate())],
         };
         change(&folder, "oabc12", |pending| {
             pending.stood = Some(Stood::Waiting);
@@ -634,6 +707,29 @@ mod tests {
         );
         change(&folder, "oabc12", |pending| *pending = Pending::default());
         assert!(!folder.join("oabc12.next").exists());
+    }
+
+    /// A file from before an account could have more than Claude reads as it did.
+    #[test]
+    fn the_lead_it_leaves_says_whose_agent_it_was_unless_that_is_claudes() {
+        let account = InstanceId::generate();
+        let left = |provider| Left {
+            account,
+            provider,
+            card: "駕駛員".into(),
+            name: "Work".into(),
+        };
+        let before = serde_json::json!({ "account": account, "card": "駕駛員", "name": "Work" });
+        let claude = left(Provider::Claude);
+        assert_eq!(serde_json::to_value(&claude).unwrap(), before);
+        assert_eq!(serde_json::from_value::<Left>(before).unwrap(), claude);
+        assert_eq!(claude.worker(), TeamMemberRef::Account(account));
+
+        let codex = left(Provider::Codex);
+        let kept = serde_json::to_value(&codex).unwrap();
+        assert_eq!(kept["provider"], "codex");
+        assert_eq!(serde_json::from_value::<Left>(kept).unwrap(), codex);
+        assert_eq!(codex.worker(), TeamMemberRef::Codex(account));
     }
 
     #[test]

@@ -1,6 +1,6 @@
 import { act, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { goThrough } from '@/features/proxies/proxyTestKit';
+import { fill, goThrough } from '@/features/proxies/proxyTestKit';
 import { createMockConnection } from '@/ipc/mock';
 import { type ProxyReport, rememberReport } from '@/ipc/proxyChecks';
 import { useInstanceById } from '@/ipc/queries';
@@ -32,6 +32,32 @@ describe('the account’s connection settings', () => {
     const lisbon = proxies.find((candidate) => candidate.name === 'Lisbon');
     const research = await connection.client.call('instance.get', { instance: ids.research });
     expect(research.instance.proxyId).toBe(lisbon?.id);
+    unmount();
+    connection.dispose();
+  });
+
+  it('has a proxy added from its menu tested for its own agents, and shows that at once', async () => {
+    const connection = createMockConnection({ live: false, latency: 0 });
+    connection.scenarios.codex.takeClaudeOut(4);
+    const call = vi.spyOn(connection.client, 'call');
+    const { user, unmount } = renderWithProviders(<Section />, { connection });
+    await user.click(await screen.findByRole('button', { name: /代理伺服器$/ }));
+    await user.click(await screen.findByRole('option', { name: '新增代理伺服器…' }));
+    const editor = within(await screen.findByRole('dialog'));
+    await fill(user, editor.getByRole('textbox', { name: '名稱' }), 'Lisbon');
+    // The server of a proxy that sends Claude another way than everybody else.
+    await fill(user, editor.getByRole('textbox', { name: '位址' }), 'sg.example.net');
+    await user.click(editor.getByRole('button', { name: '測試連線' }));
+    const found = /^已連線 · 198\.51\.100\.77/;
+    await editor.findByText(found, undefined, { timeout: 3000 });
+    expect(call).toHaveBeenCalledWith(
+      'proxy.testDraft',
+      expect.objectContaining({ providers: ['codex'] }),
+    );
+    await user.click(editor.getByRole('button', { name: '新增' }));
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(await screen.findByText(found)).toBeVisible();
     unmount();
     connection.dispose();
   });
@@ -187,8 +213,13 @@ describe('a proxy that sends sites different ways', () => {
   };
 
   /** The settings of an account whose proxy was found as `report` says. */
-  async function settingsWith(report: ProxyReport, id: string, proxyId: string) {
-    const { queryClient, unmount } = renderWithProviders(<Section id={id} />);
+  async function settingsWith(
+    report: ProxyReport,
+    id: string,
+    proxyId: string,
+    connection = createMockConnection({ live: false, latency: 0 }),
+  ) {
+    const { queryClient, unmount } = renderWithProviders(<Section id={id} />, { connection });
     const follow = await screen.findByRole('switch', { name: '時區與語言跟隨代理伺服器' });
     act(() => rememberReport(queryClient, proxyId, report));
     await screen.findByText(/^已連線 · 198\.51\.100\.138/);
@@ -212,6 +243,14 @@ describe('a proxy that sends sites different ways', () => {
   ])('has nothing to say when it %s', async (_, report) => {
     const { unmount } = await settingsWith(report, ids.research, ids.taipei);
     expect(screen.queryByText(/分流/)).not.toBeInTheDocument();
+    unmount();
+  });
+
+  it('says nothing of Claude to an account with Codex alone', async () => {
+    const connection = createMockConnection({ live: false, latency: 0 });
+    connection.scenarios.codex.takeClaudeOut(4);
+    const { unmount } = await settingsWith(SPLIT, ids.research, ids.taipei, connection);
+    expect(screen.queryByText(/Claude/)).not.toBeInTheDocument();
     unmount();
   });
 

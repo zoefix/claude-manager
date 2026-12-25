@@ -2,14 +2,16 @@ import { useNavigate } from '@tanstack/react-router';
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useDialogs } from '@/app/dialogs';
+import { rememberProvider } from '@/features/claudeChat/prefs/startProvider';
+import { providersOf, saidProvider } from '@/features/claudeChat/provider';
 import { useErrorToast } from '@/features/errors/useErrorToast';
 import { openTerminalTab } from '@/features/terminal/tabActions';
+import { openBesideDesktop } from '@/features/workspace/besideDesktop';
 import { useCurrentFolder } from '@/features/workspace/currentFolder';
 import { useThisComputer } from '@/features/workspace/thisComputer';
 import { useDaemon, useHost } from '@/ipc/DaemonProvider';
-import type { InstanceView } from '@/ipc/types';
+import type { InstanceView, Provider } from '@/ipc/types';
 import { showToast } from '@/ui/Toast';
-import { commandOf } from './accountStatus';
 import { useAccountBrowser } from './browser/useAccountBrowser';
 import { useAccountDesktop } from './desktop/useAccountDesktop';
 import { useBothSides } from './startChoice/useBothSides';
@@ -43,12 +45,17 @@ export function useAccountActions(view: InstanceView) {
   return useMemo(() => {
     const context = { instanceId: id };
     const report = (error: unknown) => showError(error, context);
+    const openIn = (path: string, provider: Provider) => {
+      // With one agent alone there was nothing to choose, and nothing for the folder to keep.
+      if (providersOf(view.instance).length > 1) rememberProvider(id, path, provider);
+      openTerminalTab(slot, 'claude', path, saidProvider(provider));
+    };
     // On "This computer" when no folder is given; its folder is made the first time.
-    const openClaudeTab = (folder?: string) => {
-      if (folder) openTerminalTab(slot, 'claude', folder);
+    const openTab = (provider: Provider, folder?: string) => {
+      if (folder) openIn(folder, provider);
       else {
         void thisComputer().then((path) => {
-          if (path) openTerminalTab(slot, 'claude', path);
+          if (path) openIn(path, provider);
         });
       }
       void navigate({ to: '/accounts/$slot', params: { slot } });
@@ -78,12 +85,13 @@ export function useAccountActions(view: InstanceView) {
       },
       openDesktop: () => sides.beforeDesktop(desktop.open),
       /** A new conversation in the account's current folder, as its page would open one. */
-      newClaudeTab: () =>
-        sides.beforeTab(() => openClaudeTab(current.kind === 'project' ? current.path : undefined)),
+      newConversation: (provider: Provider) =>
+        openBesideDesktop(sides, provider, () =>
+          openTab(provider, current.kind === 'project' ? current.path : undefined),
+        ),
       /** The terminal a notice asks the person to sign in from, beside 桌面版 on purpose. */
-      openSignInTab: () => openClaudeTab(),
-      copyCommand: async () => {
-        const command = commandOf(view);
+      openSignInTab: () => openTab('claude'),
+      copyCommand: async (command: string) => {
         await host.copyText(command);
         showToast({ title: t('account.commandCopied', { command }), tone: 'success' });
       },

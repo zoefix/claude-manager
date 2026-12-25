@@ -29,6 +29,8 @@ fn account(timezone: &str) -> Instance {
         task_limit: None,
         build_place: Default::default(),
         engine: Default::default(),
+        has_claude: true,
+        has_codex: false,
         claude_version: None,
         disk_location: None,
         avatar: None,

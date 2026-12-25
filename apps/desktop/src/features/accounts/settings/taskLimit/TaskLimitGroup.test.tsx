@@ -77,7 +77,7 @@ describe('the account’s tasks at once', () => {
     expect(screen.getByRole('heading', { name: '同時進行的任務' })).toBeInTheDocument();
     expect(
       screen.getByText(
-        'Claude 自己開的子對話與協作任務，這個帳號同時最多幾個；你手動開的對話不受限制。',
+        'Claude 自己開的子對話、正在跑的協作任務，合起來同時最多幾個；你手動開的對話不受限制。',
       ),
     ).toBeInTheDocument();
     expect(limit).toBeEnabled();

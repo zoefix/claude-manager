@@ -5,12 +5,13 @@ copy one stopped account. The source account remains in place and can be used
 again after export. This is independent of the settings-only `.cmbackup` format.
 
 Supported pairs are macOS/aarch64 to macOS/aarch64 and Windows/x86_64 to
-Windows/x86_64. The App accepts archive schemas 1 to 5 made by an App of the same
+Windows/x86_64. The App accepts archive schemas 1 to 6 made by an App of the same
 major and minor version at most ten releases older or newer (0.1.18 to 0.1.38 for
 0.1.28). A change that an older App cannot import bumps the schema or the minor
 version. Schema 4 is schema 3 whose proxy is not SOCKS5, and schema 5 is schema 3 whose
 proxy is a SOCKS5 server behind a front node (see "Proxies that run in Xray"); copies with
-any other SOCKS5 proxy or none stay schema 2 or 3. A prepared Linux account already contains its complete
+any other SOCKS5 proxy or none stay schema 2 or 3. Schema 6 is an account with Codex alone,
+whatever its proxy (see "Codex"). A prepared Linux account already contains its complete
 raw disk and does not need its original base-image download to be present during
 import.
 
@@ -29,7 +30,10 @@ import.
   time zone (`isTimezoneSettled`) counts for nothing in a copy: only a time zone the person
   chose is right on arrival. Archives from before import with nothing said.
 - App state and other persistent data inside those virtual disks, excluding the
-  Linux Claude Code conversation stores described below.
+  Linux Claude Code conversation stores described below, and of Codex all but what the
+  person wrote (see "Codex").
+- Which agents the account has (`hasClaude`, `hasCodex`); archives from before there was a
+  choice have Claude alone.
 
 New archives keep `external_folders: []` for reader compatibility and omit all
 external host-folder references and contents. Older archives
@@ -114,7 +118,10 @@ remaining compatible with the guest's directory pins. Cleanup retains unexpected
 inner directories, reopens the root with delete access, checks its original identity
 and deletes only the empty directory by that handle. Worker shutdown waits for the
 QEMU runner and held files; private worker cleanup retries briefly while service
-handles are released, and refuses a replaced directory.
+handles are released, and refuses a replaced directory. A worker directory that
+still cannot be removed stays for the next time and is only logged: the export
+ends as it would have. What a daemon that was killed left of either is removed at
+the next start, or before the next export.
 It reconstructs GPT and fresh supported ext4/FAT/swap filesystems,
 preserving file data, owners, modes, ACLs, extended attributes and filesystem
 identities while omitting the Linux Claude Code conversation stores. It never
@@ -238,6 +245,56 @@ import keeps it. Deleting the account later forgets it, as for any account.
 The owner chose (2026-11-26) to carry it whoever is signed in, imports from a file and company
 deliveries alike: the seat-copy checks above read only Claude Code's sign-in, and nothing
 public tells who Claude Desktop is signed in as (`docs/monitoring.md`, 「帳號副本」).
+
+## Codex
+
+OpenAI gives a sign-in to one computer: used on two, one of them is signed out sooner or
+later. So a copy never has it, and whoever imports one signs in to Codex again.
+
+Of every user's `~/.codex` only what the person wrote goes along, by name (`CODEX_GOES` in
+`cm-archive-copy.py`): `config.toml`, `<name>.config.toml` of a profile, `AGENTS.md`,
+`AGENTS.override.md`, `hooks.json`, `environments.toml`, and the folders `prompts`, `rules`,
+`skills`, `agents` and `themes`. Whatever else is there stays behind, and so does what a later
+Codex may add: `auth.json`, `installation_id`, the conversations and their databases, logs,
+pictures and worktrees. The rule is the other way round for Claude, whose stores are named one
+by one and left out.
+
+- A link in there is never copied, whatever it is called: it could bring `auth.json` along
+  under another name. Of a linked setting only the link is lost; the file it leads to goes
+  along where it is, unless it is one that stays behind.
+- Another folder that Codex was told to use may be a project's, so there the sign-in, the
+  number, the conversations and the databases are left out by name and the rest goes along. A
+  file that reads as a ChatGPT sign-in stays behind wherever it was put.
+- Keys the person wrote into those settings go along, as those in Claude's do.
+- What Claude Manager itself puts there belongs to the computer and is written anew at the
+  first start: its files in `/etc/codex`, the program in `/usr/local/lib/cm/codex`,
+  `cm-codex.service` and its switch, and `/etc/cm/codex-servers.json`, which have this
+  computer's addresses, ports and tokens. Nothing starts Codex before that. A file of the
+  person's own in `/etc/codex` goes along.
+- Linux's own log (`/var/log/journal`) has what the service of Codex wrote: its errors, with the
+  addresses of servers it could not reach, and commands it gave to `sudo`. A file of that log
+  with a line of `cm-codex.service` stays behind whole. All others go along, so an account that
+  never had Codex loses nothing.
+- Conversations kept on the computer (`codex-conversations/`) are not among the entries above.
+
+The worker counts the folders of `~/.codex/worktrees` before it copies anything, when it reads
+who is signed in. Where there are any the export ends with `codex_worktrees_left_out` and their
+`count`, for changes in them may be nowhere else; with `withoutCodexWorktrees` it goes on
+without them.
+
+With `cli_auth_credentials_store = "keyring"` Codex keeps its sign-in in Linux's login keyring,
+among others (Claude Desktop's is there too). It cannot be taken out of that file, so the
+export ends with `codex_sign_in_in_keyring` until somebody signs out of Codex, which does
+remove it. The worker looks for the name Codex saves it under, and unlocks nothing.
+
+An account with Codex alone is schema 6, with any proxy or none: an App from before would show
+it as one with Claude. One that has both keeps the schema it had; an older App imports it as
+an account with Claude, whose Linux has Codex's settings and no sign-in.
+
+An import records in the same transaction that the sign-in stayed behind
+(`codex_accounts.sign_in`: `leftBehind`), so the account says 「需要重新登入 Codex」 before it was
+ever started. Codex itself only says that nobody is signed in, which changes nothing; the first
+sign-in ends it. Nothing else of the old computer's records comes along.
 
 ## Copies on macOS and Windows
 
@@ -376,14 +433,22 @@ shows the numbers, nothing more. A cancelled export stops the worker
 and removes its workspace and the unfinished file; an import can be cancelled until it starts
 adding the account.
 
+Until it is finished, a copy is `.cm-export-<uuid>.part` beside the file the person asked for. A
+note in local App data says so from before that is made until it is renamed or removed. What a
+daemon that was killed left there is removed at the next start, or before the next export: only
+the file the note names, only a regular file, and only while the disk it was on is there again.
+Until then the note stays; where a folder or a link has the name by now, only the note goes.
+
 Failures name what was being worked on (destination, account files, Linux disk,
 workspace, archive file) and map common system refusals to their own codes: no space
 (with the needed and available bytes when the shortage is known before writing), access
 denied, a file another program holds, a name or path the disk refuses, a file too large for
-the disk's format, and account files that changed while they were copied. Paths stay out of
-messages. On Windows, opening an account file that another program holds is retried for a few
-seconds, and putting the finished file in place for up to two minutes while a virus scanner
-holds it.
+the disk's format, and account files that changed while they were copied. A proxy whose link or
+password this computer does not keep has to be entered again, which is told apart from a secret
+store that can't be read. An export never says that a file is damaged: what is invalid there is
+something of the account, which can't be copied then. Paths stay out of messages. On Windows,
+opening an account file that another program holds is retried for a few seconds, and putting the
+finished file in place for up to two minutes while a virus scanner holds it.
 
 ## Commit and recovery
 

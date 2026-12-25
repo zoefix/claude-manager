@@ -15,9 +15,11 @@
 //! # Google Chrome as that account's browser (`chrome.rs`); without CM_CHAIN_REUSE on a fresh one
 //! CM_CHAIN_REUSE=1 cargo test -p cm-daemon --features fake --test desktop_real_vm -- --ignored --nocapture google_chrome
 //! # that account's daemon for the app (CM_HOME=$CM_CHAIN_HOME CM_PROFILE=dev), until Ctrl-C or
-//! # `touch $CM_CHAIN_HOME/chain/stop`
+//! # `touch $CM_CHAIN_HOME/chain/stop`; without an account the person makes theirs in the app
 //! cargo test -p cm-daemon --features fake --test desktop_real_vm -- --ignored --nocapture serve
 //! ```
+//!
+//! OpenAI's Codex in an account has its own tests in `codex/mod.rs`.
 //!
 //! `scripts/macos/guest-chrome-e2e.sh` runs these steps with their settings.
 //!
@@ -35,6 +37,8 @@
 
 #[path = "desktop_real_vm/chrome.rs"]
 mod chrome;
+#[path = "desktop_real_vm/codex/mod.rs"]
+mod codex;
 mod common;
 #[path = "desktop_real_vm/daemon.rs"]
 mod daemon;
@@ -42,6 +46,8 @@ mod daemon;
 mod features;
 #[path = "desktop_real_vm/home.rs"]
 mod home;
+#[path = "desktop_real_vm/keyrings.rs"]
+mod keyrings;
 #[path = "desktop_real_vm/linux.rs"]
 mod linux;
 #[path = "desktop_real_vm/report.rs"]
@@ -67,6 +73,7 @@ use cm_proto::{
 
 use crate::daemon::ChainDaemon;
 use crate::home::{ACCOUNT_NAME, Home, Saved};
+use crate::keyrings::Keyrings;
 use crate::report::{Report, megabytes, rate};
 use crate::screen::Screen;
 use crate::socks::DevSocks;
@@ -301,48 +308,60 @@ async fn serve_for_the_app() {
     ));
     let log = home.aux.join("daemon-serve.log");
     logging(&log);
-    let saved = home
-        .saved()
-        .expect("run opens_claude_desktop_from_scratch_then_reuses_it first; it makes the account");
+    let saved = home.saved();
     let socks = prepare(&home, &report).await;
     let secrets = Arc::new(MemoryStore::new());
-    let key = saved.account.to_string();
     let password = home.saved_password();
     give_saved_password(&home, &secrets);
+    let keyrings = Keyrings::new(&home);
+    let given = keyrings.give(&secrets);
+    report.line(format!("keyring passwords kept by an earlier run: {given}"));
     let daemon = ChainDaemon::launch(&home, Arc::clone(&secrets)).await;
     let client = daemon.client().await;
-    client
-        .call::<method::ProxyUpdate>(UpdateProxy {
-            id: saved.proxy,
-            // A copy of a home may run its proxy on another port (`CM_CHAIN_SOCKS_PORT`).
-            patch: ProxyPatch {
-                port: Some(socks.port),
-                ..ProxyPatch::default()
-            },
-            credentials: CredentialsChange::Set(socks.credentials()),
-            front: FrontChange::Keep,
-        })
-        .await
-        .unwrap();
+    let keeper = tokio::spawn(keyrings.keep(daemon.client().await, Arc::clone(&secrets)));
     let stop_file = home.aux.join("stop");
     let _ = std::fs::remove_file(&stop_file);
-    let setup = Arc::new(Mutex::new(Vec::new()));
-    let watcher = tokio::spawn(watch_account(
-        daemon.options(),
-        saved.account,
-        Arc::clone(&report),
-        Arc::clone(&setup),
-    ));
-    report.line(format!(
-        "ready: account {} ({ACCOUNT_NAME}) on {}; keyring password {}",
-        saved.command,
-        daemon.paths.socket().display(),
-        if password.is_some() {
-            "given"
-        } else {
-            "not saved yet"
+    let socket = daemon.paths.socket();
+    let watcher = match &saved {
+        Some(saved) => {
+            client
+                .call::<method::ProxyUpdate>(UpdateProxy {
+                    id: saved.proxy,
+                    // A copy of a home may run its proxy on another port (`CM_CHAIN_SOCKS_PORT`).
+                    patch: ProxyPatch {
+                        port: Some(socks.port),
+                        ..ProxyPatch::default()
+                    },
+                    credentials: CredentialsChange::Set(socks.credentials()),
+                    front: FrontChange::Keep,
+                })
+                .await
+                .unwrap();
+            report.line(format!(
+                "ready: account {} ({ACCOUNT_NAME}) on {}; keyring password {}",
+                saved.command,
+                socket.display(),
+                if password.is_some() {
+                    "given"
+                } else {
+                    "not saved yet"
+                }
+            ));
+            Some(tokio::spawn(watch_account(
+                daemon.options(),
+                saved.account,
+                Arc::clone(&report),
+                Arc::default(),
+            )))
         }
-    ));
+        None => {
+            report.line(format!(
+                "ready: no account of this tool's on {}; make one in the app",
+                socket.display()
+            ));
+            None
+        }
+    };
     report.line(format!(
         "app: CM_HOME={} CM_PROFILE=dev CM_DAEMON_BIN=/usr/bin/false <target folder>/debug/claude-manager",
         home.root.display()
@@ -355,17 +374,23 @@ async fn serve_for_the_app() {
     let why = tokio::select! {
         _ = tokio::signal::ctrl_c() => "Ctrl-C",
         () = until_exists(&stop_file) => "the stop file",
+        () = daemon.until_ended() => "the app stopped it",
         () = tokio::time::sleep(limit) => "the time limit",
     };
     report.line(format!("stopping after {why}"));
     let _ = std::fs::remove_file(&stop_file);
-    let now = secrets.desktop_keyring(&key).unwrap();
-    report.check(
-        "the keyring password stayed the one Linux knows",
-        password.is_none() || now.as_deref().map(Vec::as_slice) == password.as_deref(),
-        if now.is_none() { "none yet" } else { "present" },
-    );
-    watcher.abort();
+    if let Some(saved) = &saved {
+        let now = secrets.desktop_keyring(&saved.account.to_string()).unwrap();
+        report.check(
+            "the keyring password stayed the one Linux knows",
+            password.is_none() || now.as_deref().map(Vec::as_slice) == password.as_deref(),
+            if now.is_none() { "none yet" } else { "present" },
+        );
+    }
+    if let Some(watcher) = watcher {
+        watcher.abort();
+    }
+    keeper.abort();
     drop(client);
     let stopped = daemon.stop().await;
     report.check(
@@ -428,7 +453,7 @@ async fn fresh_account(
         .iter()
         .filter(|view| view.instance.name.as_str() == ACCOUNT_NAME)
     {
-        let command = view.instance.slot.command();
+        let command = view.instance.command();
         let deleted = client
             .call::<method::InstanceDelete>(DeleteInstance {
                 id: view.instance.id,
@@ -466,6 +491,8 @@ async fn fresh_account(
             share_sessions: false,
             sync_host_sessions: false,
             claude_version: None,
+            has_claude: true,
+            has_codex: false,
         })
         .await
         .unwrap();
@@ -478,7 +505,7 @@ async fn fresh_account(
         })
         .await
         .unwrap();
-    let command = created.instance.slot.command();
+    let command = created.instance.command();
     report.line(format!(
         "new account {command} ({account}), {} MiB, {} CPUs",
         created.instance.resources.memory_mib, created.instance.resources.cpus

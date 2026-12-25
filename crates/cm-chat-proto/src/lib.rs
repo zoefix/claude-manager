@@ -16,6 +16,7 @@
 //! (`docs/daemon-chat/remote.md`, 第二期契約).
 
 mod card;
+mod codex;
 mod command;
 mod crew_call;
 pub mod desktop;
@@ -26,6 +27,7 @@ mod item;
 mod lenient;
 pub mod limits;
 mod list;
+mod provider;
 mod redact;
 mod request;
 mod rights;
@@ -37,10 +39,11 @@ mod validate;
 mod version;
 
 pub use card::{
-    Card, CardAnswer, CardAsk, CardState, OptionKind, OptionScope, Overruled, PermissionDecision,
-    PermissionOption, PlanDecision, Question, QuestionAnswer, QuestionOption, SubSessionRefusal,
-    ViewerKind, ViewerRef,
+    Card, CardAnswer, CardAsk, CardPlace, CardState, CardWords, OptionKind, OptionScope, Overruled,
+    PermissionDecision, PermissionOption, PlanDecision, Question, QuestionAnswer, QuestionOption,
+    SubSessionRefusal, ViewerKind, ViewerRef,
 };
+pub use codex::{CodexBlock, CodexProblem};
 pub use command::{
     AddChatImage, ChatAction, ChatCommand, ChatCommandResult, ChatImageAdded, ChatStarted,
     ResumeChat, SendWhen, StartChat, TerminalSize, WorktreeStart,
@@ -51,7 +54,7 @@ pub use crew_call::{
 pub use engine::{ClaudeEngine, EngineBlock, EngineId, EngineObstacle, EngineStanding};
 pub use event::{
     ChatEndReason, ChatEvent, ChatEventBatch, ChatEventBody, ChatOpened, ChatSnapshot, CloseChat,
-    OpenChat,
+    KeptCopy, OpenChat,
 };
 pub use id::{ChatRef, InstanceId, is_session_id};
 pub use item::{
@@ -64,13 +67,14 @@ pub use list::{
     ChatImageChunk, ChatImageQuery, ChatItemsPage, ChatItemsQuery, ChatListChanged, ChatListEntry,
     ChatListPage, ChatListQuery, ItemTextPage, ItemTextQuery, MarkChatSeen,
 };
+pub use provider::Provider;
 pub use redact::{StreamRedaction, sees_desktop_fields};
 pub use request::{RequestError, ViewerRequest, parse_request};
 pub use rights::is_slash_command;
 pub use status::{
     AttentionReason, CannotResume, CannotSend, CannotStart, ChatControls, ChatNeed, ChatStatus,
-    ConversationState, ModelChoice, PermissionModeId, QueuedMessage, QueuedStage, Switching,
-    TerminalOption, TerminalPrompt,
+    ConversationState, ModelChoice, ModelTier, PermissionModeId, QueuedMessage, QueuedStage,
+    STANDARD_TIER, Switching, TerminalOption, TerminalPrompt,
 };
 pub use tool::{FileChange, PatchHunk, Source, ToolCall, ToolCategory, ToolDetail, ToolState};
 pub use validate::is_level_name;

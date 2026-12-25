@@ -1,10 +1,11 @@
 // Whether a tab opened out of sight got its conversation going.
 import { useChatStore } from '@/features/claudeChat/chatStore';
+import { tabProvider } from '@/features/claudeChat/tabProvider';
 import { refusedEngine } from '@/features/engines/engineRefusal';
 import { chatHostOf, onHeldHostChange } from '@/features/terminal/chatHosts';
 import { useStartWaits } from '@/features/terminal/startWait';
 import { useTerminalStore } from '@/features/terminal/terminalStore';
-import type { ApiError } from '@/ipc/types';
+import type { ApiError, Provider } from '@/ipc/types';
 
 export type StartOutcome =
   | { kind: 'opened' }
@@ -18,8 +19,8 @@ export type StartOutcome =
 export interface StartingAccount {
   /** The account's Linux, as far as it is known; `failed`: it did not come up, or broke down. */
   accountState(): 'running' | 'starting' | 'failed' | 'down' | 'unknown';
-  /** Whether it still gets its Claude Code, which every conversation in it waits for. */
-  isSettingUp(): boolean;
+  /** Whether it still gets the program of `agent`, which every conversation with it waits for. */
+  isSettingUp(agent: Provider): boolean;
   /** Hears of every change of the account. */
   onAccountChange(listener: () => void): () => void;
 }
@@ -57,7 +58,8 @@ export function isUp(tabId: string): boolean {
 
 /** Whether it waits for something else first, which takes its own time and says when it is over. */
 function isHeldUp(tabId: string, account: StartingAccount): boolean {
-  if (account.accountState() === 'starting' || account.isSettingUp()) return true;
+  if (account.accountState() === 'starting') return true;
+  if (account.isSettingUp(tabProvider(tabId))) return true;
   // Only its account's page starts it (`BackgroundSessions`): until that shows, nobody has.
   if (chatHostOf(tabId) === null) return true;
   return useStartWaits.getState().tabs[tabId]?.kind === 'conversations_moving';

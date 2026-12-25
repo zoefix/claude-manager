@@ -1,7 +1,7 @@
 //! What a notification of 協作 is about, read from the crew as it stands when it goes: its title,
 //! its ids, what it waits for and the words that go with it.
 
-use cm_chat_proto::ChatRef;
+use cm_chat_proto::{ChatRef, Provider};
 use cm_proto::{
     CrewAskKind, CrewDueStage, CrewGoal, CrewNext, CrewQuestionKind, CrewTask, CrewTaskState,
     CrewWaitReason, TeamMemberRef,
@@ -12,13 +12,30 @@ use cm_remote::{PushCrewNeed, PushTrigger};
 use super::crew::Subject;
 use super::crew_alerts::Alert;
 use super::crew_news::waits_for_records;
-use super::crew_words::Own;
+use super::crew_words::{Own, command_waits};
 use crate::remote::crew::view::{View, account, need_of};
+
+/// Whose account a notification names, and which of its two it is about.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) struct Whose {
+    pub(crate) account: [u8; 16],
+    pub(crate) provider: Provider,
+}
+
+impl Whose {
+    fn of(worker: &TeamMemberRef) -> Self {
+        let provider = worker.provider().map(cm_proto::provider::wire);
+        Self {
+            account: account_bytes(worker.account()),
+            provider: provider.unwrap_or_default(),
+        }
+    }
+}
 
 /// What a notification says, before the phone has its say.
 pub(crate) struct Said {
     pub(crate) title: String,
-    pub(crate) account: [u8; 16],
+    pub(crate) whose: Whose,
     project: String,
     goal: String,
     task: String,
@@ -29,6 +46,8 @@ pub(crate) struct Said {
     pub(crate) own: Option<Own>,
     /// With it, `title` is the account's name, or empty.
     pub(crate) alert: Option<Alert>,
+    /// Whose agent cannot work, where `title` is its account's own name and does not say.
+    pub(crate) agent: Option<cm_model::Provider>,
 }
 
 /// Every open task that needs the person, and every goal not archived.
@@ -63,11 +82,8 @@ pub(crate) fn chat_of(view: &View, subject: &Subject) -> Option<ChatRef> {
     }
 }
 
-fn account_bytes(worker: &TeamMemberRef) -> [u8; 16] {
-    match worker {
-        TeamMemberRef::Account(id) => account(*id).as_uuid().into_bytes(),
-        TeamMemberRef::Agent(_) => [0; 16],
-    }
+fn account_bytes(id: Option<cm_model::InstanceId>) -> [u8; 16] {
+    id.map_or([0; 16], |id| account(id).as_uuid().into_bytes())
 }
 
 /// What a notification about `subject` says now; `None` once there is nothing to say.
@@ -85,7 +101,7 @@ pub(crate) fn said_of(view: &View, subject: &Subject, line: Option<&str>) -> Opt
                     .is_some_and(|question| question.kind == Some(CrewQuestionKind::Command));
             Some(Said {
                 title: shown.title,
-                account: account_bytes(&task.worker),
+                whose: Whose::of(&task.worker),
                 project: task.project,
                 goal: task.goal,
                 task: task.id,
@@ -97,6 +113,7 @@ pub(crate) fn said_of(view: &View, subject: &Subject, line: Option<&str>) -> Opt
                     .map(|question| question.text.text),
                 own: is_command.then_some(Own::Command),
                 alert: None,
+                agent: None,
             })
         }
         // Only that a thread waits: nothing of what was posted goes out.
@@ -105,10 +122,10 @@ pub(crate) fn said_of(view: &View, subject: &Subject, line: Option<&str>) -> Opt
             if goal.is_archived {
                 return None;
             }
-            let lead = goal.lead.as_ref().map(|lead| account_bytes(&lead.worker));
+            let lead = goal.lead.as_ref().map(|lead| Whose::of(&lead.worker));
             Some(Said {
                 title: view.goal(&goal).title,
-                account: lead.unwrap_or_default(),
+                whose: lead.unwrap_or_default(),
                 project: goal.project,
                 goal: goal.id,
                 task: String::new(),
@@ -117,6 +134,7 @@ pub(crate) fn said_of(view: &View, subject: &Subject, line: Option<&str>) -> Opt
                 words: None,
                 own: Some(Own::Thread),
                 alert: None,
+                agent: None,
             })
         }
         Subject::Decision(id) => {
@@ -145,10 +163,10 @@ pub(crate) fn said_of(view: &View, subject: &Subject, line: Option<&str>) -> Opt
             } else {
                 Own::Lineup
             };
-            let lead = goal.lead.as_ref().map(|lead| account_bytes(&lead.worker));
+            let lead = goal.lead.as_ref().map(|lead| Whose::of(&lead.worker));
             Some(Said {
                 title: view.goal(&goal).title,
-                account: lead.unwrap_or_default(),
+                whose: lead.unwrap_or_default(),
                 project: goal.project,
                 goal: goal.id,
                 task: String::new(),
@@ -157,19 +175,22 @@ pub(crate) fn said_of(view: &View, subject: &Subject, line: Option<&str>) -> Opt
                 words: None,
                 own: Some(own),
                 alert: None,
+                agent: None,
             })
         }
         Subject::Alert(alert) => {
             if !concerns_crew(view, *alert) {
                 return None;
             }
-            let worker = alert.account().map(TeamMemberRef::Account);
+            let id = alert.account();
             Some(Said {
-                title: worker
-                    .as_ref()
-                    .and_then(|worker| view.crew.name_of(worker))
+                title: id
+                    .and_then(|id| view.crew.account_name(id))
                     .unwrap_or_default(),
-                account: worker.as_ref().map_or([0; 16], account_bytes),
+                whose: Whose {
+                    account: account_bytes(id),
+                    ..Whose::default()
+                },
                 project: String::new(),
                 goal: String::new(),
                 task: String::new(),
@@ -178,6 +199,7 @@ pub(crate) fn said_of(view: &View, subject: &Subject, line: Option<&str>) -> Opt
                 words: None,
                 own: None,
                 alert: Some(*alert),
+                agent: None,
             })
         }
         Subject::Goal(id) | Subject::Reply(id) => {
@@ -193,11 +215,11 @@ pub(crate) fn said_of(view: &View, subject: &Subject, line: Option<&str>) -> Opt
             if is_reply && goal.is_archived {
                 return None;
             }
-            let lead = goal.lead.as_ref().map(|lead| account_bytes(&lead.worker));
+            let lead = goal.lead.as_ref().map(|lead| Whose::of(&lead.worker));
             let places = view.places_of_goal(&goal.project, &goal.folder);
             Some(Said {
                 title: view.goal(&goal).title,
-                account: lead.unwrap_or_default(),
+                whose: lead.unwrap_or_default(),
                 project: goal.project,
                 goal: goal.id,
                 task: String::new(),
@@ -206,14 +228,21 @@ pub(crate) fn said_of(view: &View, subject: &Subject, line: Option<&str>) -> Opt
                 words: line.map(|line| places.words(line)),
                 own: None,
                 alert: None,
+                agent: None,
             })
         }
         Subject::Worker(worker) => {
             let name = view.crew.name_of(worker)?;
             let problem = view.crew.problem_of(worker)?;
+            let account = worker
+                .account()
+                .and_then(|account| view.crew.account_name(account));
+            let agent = worker
+                .provider()
+                .filter(|_| account.as_deref() == Some(name.as_str()));
             Some(Said {
                 title: name,
-                account: account_bytes(worker),
+                whose: Whose::of(worker),
                 project: String::new(),
                 goal: String::new(),
                 task: String::new(),
@@ -222,6 +251,7 @@ pub(crate) fn said_of(view: &View, subject: &Subject, line: Option<&str>) -> Opt
                 words: None,
                 own: None,
                 alert: None,
+                agent,
             })
         }
     }
@@ -235,7 +265,7 @@ fn concerns_crew(view: &View, alert: Alert) -> bool {
             Alert::LinuxStopped(account) => project
                 .members
                 .iter()
-                .any(|member| member.worker == TeamMemberRef::Account(account)),
+                .any(|member| member.worker.account() == Some(account)),
             Alert::Crashed | Alert::GitGuard(_) | Alert::FilesLow => true,
         };
         is_concerned
@@ -248,7 +278,8 @@ fn concerns_crew(view: &View, alert: Alert) -> bool {
     })
 }
 
-pub(crate) fn trigger_of<'a>(subject: &Subject, said: &'a Said) -> PushTrigger<'a> {
+/// What `said` is told as, to a phone in `language`.
+pub(crate) fn trigger_of<'a>(subject: &Subject, said: &'a Said, language: &str) -> PushTrigger<'a> {
     match subject {
         Subject::Task(_) => PushTrigger::CrewTask {
             project: &said.project,
@@ -256,7 +287,10 @@ pub(crate) fn trigger_of<'a>(subject: &Subject, said: &'a Said) -> PushTrigger<'
             task: &said.task,
             member: &said.member,
             need: said.need,
-            question: said.words.as_deref(),
+            question: match said.own {
+                Some(Own::Command) => Some(command_waits(language)),
+                _ => said.words.as_deref(),
+            },
         },
         Subject::Goal(_) | Subject::Decision(_) | Subject::Thread(_) => PushTrigger::CrewGoal {
             project: &said.project,
@@ -325,6 +359,23 @@ fn worker_need(problem: cm_proto::CrewProblem) -> PushCrewNeed {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_notification_says_which_of_an_accounts_two_it_is_about() {
+        let id = cm_model::InstanceId::generate();
+        let bytes = id.as_uuid().into_bytes();
+        for (worker, account, provider) in [
+            (TeamMemberRef::Account(id), bytes, Provider::Claude),
+            (TeamMemberRef::Codex(id), bytes, Provider::Codex),
+            (
+                TeamMemberRef::Agent("codex".to_owned()),
+                [0; 16],
+                Provider::Claude,
+            ),
+        ] {
+            assert_eq!(Whose::of(&worker), Whose { account, provider });
+        }
+    }
 
     /// A phone of the third version words a goal's decision as the computer does; an older one
     /// reads each need but a question as one it does not know, and words it as any.

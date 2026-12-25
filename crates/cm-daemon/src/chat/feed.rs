@@ -5,17 +5,24 @@
 //! runner's snapshot: its log has another `epoch`, and Claude's requests of the app the old one
 //! had are withdrawn. It ends when the viewer leaves, falls behind (`lagged`), or the
 //! conversation's last runner ends.
+//!
+//! A phone goes on calling a conversation what it opened it by, since nothing tells it of another
+//! id: its feed goes on without a word when Codex names the conversation, or names it again, and
+//! when Claude Code names a copy (`phone_ids.rs`).
 
 use std::collections::HashMap;
 use std::sync::Arc;
 
+use cm_model::Provider;
 use cm_proto::chat::limits::batch_limit;
 use cm_proto::chat::{Capability, ChatAppRequest, ChatOpened, ChatRef, OpenChat};
 use tokio::sync::broadcast;
-use tokio::sync::broadcast::error::RecvError;
+use tokio::sync::broadcast::error::{RecvError, TryRecvError};
 use tokio::time::Instant;
 
+use super::codex;
 use super::desktop::DesktopFeed;
+use super::opening;
 use super::queue::{BATCH_EVERY, Batcher, ChatPush, Outbox};
 use super::runners::{Opened, RunnerEvent};
 use super::service::{ChatService, Live};
@@ -40,23 +47,17 @@ pub(super) struct Feed {
 }
 
 /// Where a log stands after what a viewer opened with.
-fn position(opened: &ChatOpened, request: &OpenChat) -> (ChatRef, String, u64, Option<u64>) {
+fn position(opened: &ChatOpened, request: &OpenChat) -> (String, u64, Option<u64>) {
     match opened {
-        ChatOpened::Snapshot(snapshot) => (
-            snapshot.chat.clone(),
-            snapshot.epoch.clone(),
-            snapshot.next,
-            None,
-        ),
+        ChatOpened::Snapshot(snapshot) => (snapshot.epoch.clone(), snapshot.next, None),
         ChatOpened::Events {
             next, has_later, ..
         } => (
-            request.chat.clone(),
             request.epoch.clone().unwrap_or_default(),
             *next,
             has_later.then_some(*next),
         ),
-        ChatOpened::Unknown => (request.chat.clone(), String::new(), 1, None),
+        ChatOpened::Unknown => (String::new(), 1, None),
     }
 }
 
@@ -69,7 +70,8 @@ impl Feed {
         request: &OpenChat,
         outbox: Outbox,
     ) -> Self {
-        let (chat, epoch, next, more_after) = position(&opened.opened, request);
+        let (epoch, next, more_after) = position(&opened.opened, request);
+        let chat = opened.chat;
         let limit = batch_limit(viewer.kind());
         let wants_desktop = viewer.is_desktop()
             && (viewer.has(Capability::DesktopControls) || viewer.has(Capability::Tasks));
@@ -145,7 +147,7 @@ impl Feed {
             let keep_on = tokio::select! {
                 () = self.outbox.closed() => false,
                 () = runner.finished() => {
-                    self.flush();
+                    self.last_words().await;
                     false
                 }
                 received = self.events.recv() => self.heard(received).await,
@@ -166,6 +168,22 @@ impl Feed {
                 return;
             }
         }
+    }
+
+    /// The conversation's last runner is gone. What it told may still be unread, its end above
+    /// all: that goes out before the feed ends.
+    async fn last_words(&mut self) {
+        loop {
+            let received = match self.events.try_recv() {
+                Ok(event) => Ok(event),
+                Err(TryRecvError::Lagged(missed)) => Err(RecvError::Lagged(missed)),
+                Err(TryRecvError::Empty | TryRecvError::Closed) => break,
+            };
+            if !self.heard(received).await {
+                return;
+            }
+        }
+        self.flush();
     }
 
     /// The pages after one that said more follow, each with its own subscription.
@@ -193,8 +211,9 @@ impl Feed {
                     self.more_after = has_later.then_some(*next);
                 }
                 other => {
-                    let (chat, epoch, next, _) = position(other, &request);
-                    self.batcher = Batcher::new(chat, epoch, next, batch_limit(self.viewer.kind()));
+                    let (epoch, next, _) = position(other, &request);
+                    let limit = batch_limit(self.viewer.kind());
+                    self.batcher = Batcher::new(opened.chat.clone(), epoch, next, limit);
                     self.outbox.send(ChatPush::Opened(other.clone()));
                 }
             }
@@ -223,6 +242,11 @@ impl Feed {
             }
             Ok(RunnerEvent::Succeeded { .. }) => true,
             Ok(RunnerEvent::Named { stand_in, chat }) if stand_in == self.chat => {
+                if self.viewer.is_phone() {
+                    self.batcher.rename(chat.clone());
+                    self.watch_as(chat);
+                    return true;
+                }
                 self.follow(chat).await
             }
             Ok(RunnerEvent::Named { .. }) => true,
@@ -247,6 +271,28 @@ impl Feed {
         }
     }
 
+    /// Whether the viewer goes on calling the conversation what it opened it by, where the
+    /// rebuilt runner's goes by `chat`.
+    fn keeps_its_id(&self, chat: &ChatRef) -> bool {
+        self.viewer.is_phone()
+            && match self.live.host.provider {
+                // After a `/clear` it is another.
+                Provider::Claude => self.live.id_now(&self.chat) == *chat,
+                Provider::Codex => true,
+            }
+    }
+
+    /// The conversation goes by `chat` from now on, and is watched as that.
+    fn watch_as(&mut self, chat: ChatRef) {
+        self.watching = Watching::new(
+            &self.service.watchers,
+            chat.clone(),
+            Some(&self.live.host),
+            self.viewer.kind(),
+        );
+        self.chat = chat;
+    }
+
     /// The runner it followed ended: the one rebuilt after it goes on here, from its snapshot.
     /// False once none follows.
     async fn rebuilt(&mut self) -> bool {
@@ -255,30 +301,28 @@ impl Feed {
             epoch: Some(self.batcher.epoch().to_owned()),
             after: Some(self.batcher.next().saturating_sub(1)),
         };
-        let Ok(mut opened) = self.live.runner.open(request.clone()).await else {
+        // Until then the viewer keeps what it has.
+        let opened = opening::opened(&self.live, &request, codex::NEXT_LOOK).await;
+        let Ok(mut opened) = opened else {
             return false;
         };
         self.service
             .lead_into_record(&self.live, &mut opened.opened)
             .await;
-        let (chat, epoch, seq, more_after) = position(&opened.opened, &request);
+        let (epoch, seq, more_after) = position(&opened.opened, &request);
+        let chat = opened.chat;
         tracing::debug!(viewer = %self.viewer.id, "a chat viewer goes on with a rebuilt runner");
-        if chat != self.chat && !self.outbox.send(ChatPush::Followed { chat: chat.clone() }) {
+        let is_told = chat != self.chat && !self.keeps_its_id(&chat);
+        if is_told && !self.outbox.send(ChatPush::Followed { chat: chat.clone() }) {
             return false;
         }
         if !self.outbox.send(ChatPush::Opened(opened.opened)) {
             return false;
         }
-        if chat != self.chat {
-            self.watching = Watching::new(
-                &self.service.watchers,
-                chat.clone(),
-                Some(&self.live.host),
-                self.viewer.kind(),
-            );
-        }
         self.batcher = Batcher::new(chat.clone(), epoch, seq, batch_limit(self.viewer.kind()));
-        self.chat = chat;
+        if chat != self.chat {
+            self.watch_as(chat);
+        }
         self.events = opened.events;
         self.more_after = more_after;
         self.flush_at = None;
@@ -309,18 +353,17 @@ impl Feed {
         self.service
             .lead_into_record(&self.live, &mut opened.opened)
             .await;
-        let (chat, epoch, seq, more_after) = position(&opened.opened, &request);
+        let (epoch, seq, more_after) = position(&opened.opened, &request);
         if !self.outbox.send(ChatPush::Opened(opened.opened)) {
             return false;
         }
-        self.watching = Watching::new(
-            &self.service.watchers,
-            chat.clone(),
-            Some(&self.live.host),
-            self.viewer.kind(),
+        self.batcher = Batcher::new(
+            opened.chat.clone(),
+            epoch,
+            seq,
+            batch_limit(self.viewer.kind()),
         );
-        self.batcher = Batcher::new(chat.clone(), epoch, seq, batch_limit(self.viewer.kind()));
-        self.chat = chat;
+        self.watch_as(opened.chat);
         self.events = opened.events;
         self.more_after = more_after;
         self.flush_at = None;
@@ -354,3 +397,7 @@ async fn sleep_or_never(at: Option<Instant>) {
         None => std::future::pending().await,
     }
 }
+
+#[cfg(all(test, feature = "fake", unix))]
+#[path = "feed_tests.rs"]
+mod tests;

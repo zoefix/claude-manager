@@ -50,7 +50,9 @@ describe('an account whose Claude Code sign-in ended', () => {
     const { user, unmount } = renderWithProviders(<AccountRow view={view} />, { connection });
     const notice = await screen.findByRole('status');
     expect(
-      within(notice).getByText('Work 的 CLI 登入已結束。重新登入之前，不會派協作任務給它。'),
+      within(notice).getByText(
+        'Work 的 Claude CLI 登入已結束。重新登入之前，不會派協作任務給 Claude。',
+      ),
     ).toBeVisible();
     const signIn = within(notice).getByRole('button', { name: '登入 CLI' });
     const login = screen.getByText(email).closest('p');

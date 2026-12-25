@@ -1,0 +1,5 @@
+failed · mode bypass · model gpt-5.5 · effort unknown
+user "go"
+notice turn_error · detail "Overloaded · Selected model is at capacity. Please try a different model."
+end error
+usage ? of ? tokens · five_hour 64% · seven_day 41%

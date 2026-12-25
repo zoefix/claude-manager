@@ -14,7 +14,7 @@ use serde_json::{Value, json};
 const LINES: &str = include_str!("../newsLines.json");
 
 /// Every kind the desktop knows, as `newsLines.ts` names them.
-const KINDS: [&str; 58] = [
+const KINDS: [&str; 59] = [
     "question",
     "approval",
     "approvalSame",
@@ -73,6 +73,7 @@ const KINDS: [&str; 58] = [
     "noProgress",
     "merges",
     "ruleDecided",
+    "nextAccount",
 ];
 
 /// Every kind of Claude Manager's own board posts the desktop knows (`postLines`).

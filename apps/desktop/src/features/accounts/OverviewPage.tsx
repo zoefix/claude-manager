@@ -2,6 +2,7 @@ import { Plus, Users } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useDialogs } from '@/app/dialogs';
 import { SHORTCUTS } from '@/app/shortcuts';
+import { useFreshQuota } from '@/features/quota/useFreshQuota';
 import { useInstances } from '@/ipc/queries';
 import { SkeletonRows } from '@/lib/motion/SkeletonRows';
 import { useListMotion } from '@/lib/motion/useListMotion';
@@ -14,6 +15,7 @@ import { Tooltip } from '@/ui/Tooltip';
 import { AccountRow } from './AccountRow';
 import { isActive } from './accountStatus';
 import styles from './OverviewPage.module.css';
+import { useAccountInFront } from './quota/useAccountInFront';
 
 export function OverviewPage() {
   const { t } = useTranslation();
@@ -22,6 +24,8 @@ export function OverviewPage() {
   const accounts = instances ?? [];
   const running = accounts.filter((view) => isActive(view.status.state)).length;
   const rows = useListMotion(instances, (view) => view.instance.id);
+  const inFront = useAccountInFront(accounts);
+  useFreshQuota(inFront.view);
 
   const addAccount = (
     <Tooltip content={t('overview.addAccount')} shortcut={SHORTCUTS.newAccount.display}>
@@ -57,7 +61,12 @@ export function OverviewPage() {
       {accounts.length > 0 && (
         <ListGroup {...rows.listProps} className={styles.list} aria-label={t('overview.list')}>
           {rows.entries.map((entry) => (
-            <AccountRow key={entry.key} view={entry.item} motion={rows.rowProps(entry)} />
+            <AccountRow
+              key={entry.key}
+              view={entry.item}
+              looking={inFront.lookingProps(entry.item.instance.id)}
+              motion={rows.rowProps(entry)}
+            />
           ))}
         </ListGroup>
       )}

@@ -22,8 +22,19 @@ const NEVER_METHODS: &[&str] = &[
     "engine.signOut",
     "engine.declineOffer",
     "login.dismiss",
+    // Codex: signing it in and out, and which of Claude and Codex an account has.
+    "instance.addProvider",
+    "instance.removeProvider",
+    "codex.signIn",
+    "codex.openSignInPage",
+    "codex.cancelSignIn",
+    "codex.signOut",
+    "codex.refresh",
+    "codex.models",
     // What every conversation of an account is told to follow.
     "instructions.set",
+    "codex.instructions",
+    "codex.saveInstructions",
     // The Claude Manager membership.
     "auth.status",
     "auth.signInOptions",
@@ -140,6 +151,7 @@ const NEVER_PREFIXES: &[&str] = &[
     "plugin.",
     "store.",
     "voice.",
+    "codex.",
 ];
 
 const NEVER_EVENTS: &[&str] = &[

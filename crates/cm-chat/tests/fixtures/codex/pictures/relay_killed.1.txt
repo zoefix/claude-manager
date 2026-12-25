@@ -1,0 +1,6 @@
+replying · mode acceptedits · model gpt-5.5 · effort unknown
+user "hi"
+says "hello"
+end done · tokens 11 in 7 out 0/0 cache
+user "go"
+usage 18 of 258400 tokens

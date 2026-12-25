@@ -442,6 +442,24 @@ pub fn said_json(said: &Said) -> Value {
                 ),
             ],
         ),
+        Said::NextAccount {
+            title,
+            worker,
+            members,
+            to,
+            to_members,
+            is_nearly,
+        } => object(
+            "nextAccount",
+            vec![
+                ("title", some(title.as_str())),
+                ("worker", some(worker.as_str())),
+                ("members", some(members.clone())),
+                ("to", some(to.as_str())),
+                ("toMembers", some(to_members.clone())),
+                ("isNearly", some(*is_nearly)),
+            ],
+        ),
     }
 }
 

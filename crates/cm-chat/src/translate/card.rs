@@ -46,6 +46,7 @@ pub fn pending_card(request: &PermissionRequest) -> Option<Card> {
                 .into_iter()
                 .map(|(question, _)| question)
                 .collect(),
+            is_in_passing: false,
         },
         RequestKind::Plan => plan_ask(request.input.as_ref()),
         RequestKind::Session => super::sub_session_ask(request.input.as_ref()),
@@ -53,6 +54,7 @@ pub fn pending_card(request: &PermissionRequest) -> Option<Card> {
     Some(Card {
         ask,
         state: CardState::Pending,
+        words: Vec::new(),
     })
 }
 
@@ -201,6 +203,7 @@ fn questions_of(input: Option<&Value>) -> Vec<(Question, String)> {
                     })
                     .collect(),
                 is_multi: entry.get("multiSelect").and_then(Value::as_bool) == Some(true),
+                is_secret: false,
             };
             Some((question, text.to_owned()))
         })
@@ -237,7 +240,7 @@ pub fn need_of(ask: &CardAsk) -> Option<ChatNeed> {
             tool: tool.clone(),
             subject: subject.clone(),
         }),
-        CardAsk::Question { questions } => Some(ChatNeed::Questions {
+        CardAsk::Question { questions, .. } => Some(ChatNeed::Questions {
             count: u8::try_from(questions.len()).unwrap_or(u8::MAX),
         }),
         CardAsk::PlanReview { .. } => Some(ChatNeed::PlanReview),

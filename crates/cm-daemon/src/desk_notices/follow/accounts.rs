@@ -1,12 +1,14 @@
-//! The accounts as cards name them, and those that have to sign in to Claude again.
+//! The accounts as cards name them, and those that have to sign in to Claude again. Their
+//! sign-ins to Codex are followed beside it ([`codex`]).
 
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use cm_model::{Instance, InstanceId};
+use cm_model::{Instance, InstanceId, Provider};
 use cm_proto::{DeskNoticeAccount, DeskNoticeEnd, Event, InstanceStatus, InstanceView};
 use jiff::Timestamp;
 
+use super::codex;
 use crate::desk_notices::card::Owner;
 use crate::desk_notices::chats::{sign_in, sign_in_id};
 use crate::desk_notices::{NoticeWindow, text};
@@ -22,11 +24,13 @@ pub(super) struct Follower {
     window: Arc<NoticeWindow>,
     named: HashMap<InstanceId, DeskNoticeAccount>,
     signed_in: HashMap<InstanceId, SignedIn>,
+    codex: codex::Follower,
 }
 
 impl Follower {
     pub(super) fn new(window: Arc<NoticeWindow>) -> Self {
         Self {
+            codex: codex::Follower::new(Arc::clone(&window)),
             window,
             named: HashMap::new(),
             signed_in: HashMap::new(),
@@ -77,11 +81,19 @@ impl Follower {
     }
 
     fn removed(&mut self, id: InstanceId) {
+        self.codex.status(id, None);
         self.signed_in.remove(&id);
-        self.window.change(|stack, _| stack.over(&sign_in_id(id)));
+        self.over(id);
+    }
+
+    /// Whoever said that the account has to sign in, it does not any more.
+    fn over(&self, id: InstanceId) {
+        let card = sign_in_id(id, Provider::Claude);
+        self.window.change(|stack, _| stack.over(&card));
     }
 
     fn status(&mut self, id: InstanceId, status: &InstanceStatus) {
+        self.codex.status(id, status.codex.as_ref());
         let now = SignedIn {
             name: status.signed_in_as.clone(),
             has_ended: status.sign_in_ended,
@@ -92,11 +104,10 @@ impl Follower {
         }
         let owner = Owner::Account(id);
         if now.has_ended {
-            let card = sign_in(id, Timestamp::now(), None);
+            let card = sign_in(id, Provider::Claude, Timestamp::now(), None);
             self.window.set(&owner, vec![card], |_| DeskNoticeEnd::Over);
         } else if now.name.is_some() {
-            // Whoever said it has to, it has done so.
-            self.window.change(|stack, _| stack.over(&sign_in_id(id)));
+            self.over(id);
         } else {
             self.window.clear(&owner, DeskNoticeEnd::Over);
         }

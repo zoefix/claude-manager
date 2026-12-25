@@ -1,0 +1,251 @@
+{
+  "codex": {
+    "account": {
+      "aboutLabel": "關於 Codex",
+      "about": {
+        "what": "Codex 是 OpenAI 的程式助手，在這個帳號的沙箱裡執行，用的是帳號的共用資料夾。",
+        "login": "它用 ChatGPT 帳號登入，額度也算在那個帳號上。",
+        "key": "要用 API 金鑰：已經登入的先登出。在這個帳號的終端機裡打開 <code>codex</code>，選 <code>Sign in another way</code>，再選 <code>Use an OpenAI API key</code>。"
+      },
+      "setup": {
+        "waiting": "還沒安裝",
+        "nextStart": "下次啟動帳號時會裝好",
+        "thenSignIn": "啟動帳號後會裝好，再在這裡登入",
+        "startNow": "啟動沙箱",
+        "preparing": "正在準備安裝",
+        "installing": "正在安裝",
+        "meanwhile": "{others} 照常使用",
+        "progress": "Codex 的安裝進度",
+        "failed": "Codex 沒有裝好",
+        "again": "再裝一次",
+        "installed": "已安裝",
+        "notStarted": "Codex 沒有啟動成功",
+        "stillNotStarted": "Codex 還是沒有啟動成功",
+        "openTerminal": "打開終端機",
+        "triesOnStart": "啟動帳號後會再試。"
+      },
+      "version": "版本 {version}",
+      "leftBehind": "登入沒有跟著帳號副本過來",
+      "who": {
+        "key": "用 API 金鑰登入",
+        "unnamed": "用 ChatGPT 帳號登入"
+      },
+      "with": {
+        "chatgpt": "ChatGPT 帳號",
+        "key": "API 金鑰",
+        "later": "Codex 準備好以後就能登入"
+      },
+      "state": {
+        "signedOut": "尚未登入",
+        "signedIn": "已登入",
+        "ended": "需要重新登入",
+        "leftBehind": "需要重新登入 Codex",
+        "unsure": "不確定是否登入",
+        "signingIn": "正在登入"
+      },
+      "signIn": {
+        "title": "登入 {name} 的 Codex",
+        "button": "登入 Codex",
+        "again": "重新登入",
+        "steps": "登入進度",
+        "finish": "在這個帳號的 Chrome 裡完成登入",
+        "byItself": "登入好了，這裡會自己完成。",
+        "getCode": "取得代碼",
+        "enterCode": "在網頁上輸入這個代碼",
+        "codeIs": "登入代碼：{code}",
+        "copyCode": "複製代碼",
+        "openCodePage": "打開輸入代碼的網頁",
+        "codeFirst": "要先在 ChatGPT 的安全性設定裡允許用代碼登入；公司或學校的帳號由管理員開啟。",
+        "useCode": "用代碼登入",
+        "useChrome": "用 Chrome 登入",
+        "failed": "沒能登入 Codex",
+        "stopped": "登入停了"
+      },
+      "signOut": {
+        "button": "登出",
+        "title": "要登出 Codex 嗎？",
+        "body": "登出的是 {who}。對話記錄會留著，再用 Codex 時得重新登入。",
+        "bodyUnnamed": "對話記錄會留著，再用 Codex 時得重新登入。"
+      },
+      "endedNotice": "{name} 的 Codex 需要重新登入。",
+      "othersFine": "{others} 不受影響。"
+    },
+    "chat": {
+      "newTab": "新增 {name} 對話",
+      "newTabOnThisComputer": "在這臺電腦上新增 {name} 對話",
+      "installing": "正在安裝 {name}…",
+      "installingPercent": "正在安裝 {name}… {percent}%",
+      "agent": {
+        "label": "程式助手",
+        "is": "程式助手：{name}",
+        "hint": "傳送第一則訊息前都可以換",
+        "fixed": "這段對話會一直用 {name}。要用 {other}，請新增對話。",
+        "changed": "已改用 {name}"
+      },
+      "image": {
+        "only": "這張相片",
+        "nth": "第 {index} 張相片（共 {count} 張）",
+        "format": "這則訊息沒有送出：{name} 讀不了{which}。請換成 PNG、JPEG、GIF 或 WebP 格式的再傳。",
+        "size": "這則訊息沒有送出：{which}超過 8 MB。請換一張小一點的再傳。",
+        "storage": "這則訊息沒有送出：{which}沒能存進這個帳號的沙箱。請再傳一次。",
+        "gone": "這則訊息沒有送出：{which}已經不在這台電腦上了。請重新加入，再傳一次。",
+        "leftOut": "「{name}」超過 8 MB，沒有加入"
+      },
+      "model": {
+        "header": "模型 · 此資料夾"
+      },
+      "mode": {
+        "defaultDetail": "可以直接查看檔案；修改檔案、連網等動作前都先詢問",
+        "acceptEditsDetail": "直接修改專案裡的檔案；用 git 提交、連網、修改專案以外的檔案時仍會詢問",
+        "planDetail": "先給計畫，你同意了才動手",
+        "bypassBody": "Codex 可以不經確認就修改檔案、執行任何指令，包括這個帳號可寫入的共用資料夾。只有這個分頁受影響，下一則訊息起生效。Codex 自己仍會拒絕 rm -f 和 rm -rf，但可能換別的方式刪除檔案。",
+        "failed": "無法切換模式，請稍後再試。"
+      },
+      "planApproval": {
+        "leave": "先不執行",
+        "notePlaceholder": "例如：把第 2 步拆小一點"
+      },
+      "next": {
+        "model": "模型 · 下一則訊息起生效",
+        "effort": "思考強度 · 下一則訊息起生效",
+        "mode": "權限模式 · 下一則訊息起生效",
+        "from": "下則訊息起",
+        "modeUntil": "這一輪仍是「{now}」，下一則訊息起改為「{next}」。",
+        "using": "下一則訊息起使用 {what}",
+        "speed": "速度 · 下一則訊息起生效"
+      },
+      "who": {
+        "self": "Codex ",
+        "subagent": "子代理",
+        "named": "子代理「{name}」"
+      },
+      "card": {
+        "runs": "{who}要執行一條指令。",
+        "types": "{who}要在一個已經打開的終端機裡輸入內容。",
+        "typesInto": "{who}要在正在執行「{command}」的終端機裡輸入內容。",
+        "connects": "{who}要連到 {host}。",
+        "connectsOver": "{who}要連到 {host}（{protocol}）。",
+        "withoutLimits": "這條指令被 Codex 自己的限制擋住了，沒有執行成功。這次會不受限制地再執行一次：能改這個帳號能改的任何檔案，也能連網。",
+        "morePermissions": "這條指令還要更多權限，列在下面。",
+        "commandUnknown": "沒有收到要執行的是哪條指令。",
+        "reason": "Codex 說：「{reason}」",
+        "ruleSame": "如果選「{always}」：以後一模一樣的指令都不再詢問，也不受 Codex 自己的限制（能改這個帳號能改的任何檔案，也能連網），對這個帳號的所有 Codex 對話都有效。",
+        "rulePrefix": "如果選「{always}」：以後開頭是「{command}」的指令都不再詢問，也不受 Codex 自己的限制（能改這個帳號能改的任何檔案，也能連網），對這個帳號的所有 Codex 對話都有效。",
+        "ruleTool": "如果選「{always}」：以後使用這個工具都不再詢問，對這個帳號的所有 Codex 對話都有效。",
+        "edits": "{who}要修改檔案。",
+        "changesUnknown": "沒有收到要修改的內容。",
+        "deletes": "會刪除 {files}。",
+        "moves": "會移動或改名：{files}。",
+        "opensFolder": "允許之後，它在這段對話裡還能直接修改「{folder}」裡的任何檔案，不再詢問。",
+        "usesTool": "{who}要使用這個工具。",
+        "asks": "{who}問：{question}",
+        "andMore": "{files} 等 {count} 個檔案",
+        "fileAdded": "（新檔案）",
+        "fileDeleted": "（刪除這個檔案）",
+        "fileMoved": "（移到 {to}）"
+      },
+      "notice": {
+        "retrying": "連線中斷了，Codex 正在重試…",
+        "retryingWith": "連線中斷了，Codex 正在重試（{detail}）…",
+        "offline": "連不上網路。Codex 會一直重試，連上後接著做。",
+        "recovered": "連線中斷過，已經恢復。",
+        "saidAgain": "連線中斷過，上面那則沒說完，下面重新說了一次。",
+        "cut": "連線中斷了，上面那則沒說完。",
+        "cutThen": "上面那則沒說完。{trying}",
+        "server": "MCP 伺服器「{server}」",
+        "someServer": "有個 MCP 伺服器",
+        "wantsForm": "{who}要你填一份表單。這裡還不支援，已經替你取消。",
+        "wantsAddress": "{who}要你開啟一個網址。這裡還不支援，已經替你取消。",
+        "wantsPermissions": "{who}還想要更多權限。這裡還不能給，已經拒絕。",
+        "planGoesAhead": "計畫已核准，開始執行。",
+        "compacted": "對話已經壓縮，Codex 會照摘要繼續。",
+        "warning": "Codex 提醒：「{detail}」"
+      },
+      "permission": {
+        "always": "之後都允許 {subject}",
+        "everywhere": "對這個帳號的所有 {name} 對話都有效",
+        "truncated": "內容過長，這裡只顯示開頭，後面的看不到。沒把握就先拒絕，請 {name} 分成幾步來做。"
+      },
+      "shellNote": "這裡不會執行 {mark} 指令，會當成一句話傳給 {name}。",
+      "turnFailed": {
+        "overLength": "內容超過了 {name} 一次能讀的長度，這一輪沒有做完。可以送出 /compact 壓縮對話再繼續，也可以新增一段對話，或把訊息寫短一點再試一次。"
+      },
+      "eventsLost": "有部分內容沒有傳到這裡。重新打開這段對話，就能看到完整的內容。",
+      "limit": {
+        "minutes": "{count} 分鐘",
+        "hours": "{count} 小時",
+        "days": "{count} 天"
+      },
+      "past": {
+        "unreadDetail": "正在自動重試，讀到後會直接顯示在這裡。",
+        "nothingDetail": "這裡顯示不出先前的內容，請再試一次。",
+        "cut": "更早的內容太多，這裡不再顯示。"
+      },
+      "find": {
+        "earlierCut": "更早的內容沒有找"
+      },
+      "toolView": {
+        "cut": "輸出太長，後面還有 {count} 個字元沒有顯示。"
+      },
+      "mcp": {
+        "authHint": "需要登入：在這個帳號的終端機執行 <code>{command}</code>，登入好後再按「重新連線」。",
+        "copyCommand": "複製指令",
+        "reconnectFailedLead": "請稍後再試一次。"
+      },
+      "tasks": {
+        "stopFailedLead": "請再試一次。",
+        "noDetails": "沒有其他內容。"
+      },
+      "effort": {
+        "usual": "預設"
+      },
+      "speed": {
+        "header": "速度 · 這段對話",
+        "standard": "標準速度",
+        "changed": "速度改為「{name}」，下一則訊息起生效",
+        "failed": "無法把速度改為「{name}」"
+      },
+      "command": {
+        "compact": "把前面的對話整理成摘要，騰出空間",
+        "review": "審查還沒提交的變更",
+        "reviewBranch": "審查和另一個分支不同的地方，後面寫那個分支的名稱",
+        "reviewCommit": "審查某一次提交，後面寫它的編號",
+        "new": "在同一個資料夾新增一段對話",
+        "model": "選擇模型、思考強度和速度",
+        "skills": "列出這段對話可以用的技能",
+        "mcp": "查看 MCP 伺服器",
+        "usage": "查看用量和上下文",
+        "skill": "技能",
+        "noSkills": "這段對話還沒有可以用的技能"
+      },
+      "queue": {
+        "tellNow": "現在就告訴它",
+        "tellNowHint": "不打斷它，它做下一步之前就會讀到",
+        "tellFailed": "沒能告訴它，訊息還在等待",
+        "sendHint": "Enter 排入等待，{tell} 現在就告訴它，{now} 停下來馬上送出",
+        "handedTitle": "{count, plural, other {# 則已送到}} · {stage}",
+        "stage": {
+          "handed": "下一步就會讀",
+          "interrupting": "正在停止，接著就送出",
+          "compacting": "壓縮完對話就會讀"
+        }
+      },
+      "turnedDown": {
+        "mark": "已拒絕",
+        "run": "沒有執行 {target}",
+        "use": "沒有使用 {name}",
+        "step": "沒有做這一步",
+        "files": "沒有修改 {count} 個檔案",
+        "notRun": "這一步沒有獲准執行。",
+        "unchanged": "這次修改沒有獲准，檔案沒有改動。"
+      },
+      "subagent": {
+        "prompt": "交辦內容",
+        "reading": "正在讀它做了什麼…",
+        "accountOff": "帳號開著時才看得到。啟動帳號後再試一次。",
+        "gone": "它做過什麼，這裡已經查不到了。",
+        "unread": "暫時讀不出來。"
+      }
+    }
+  }
+}

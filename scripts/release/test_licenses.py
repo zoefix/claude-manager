@@ -116,6 +116,22 @@ class Rendering(Folder):
         self.assertEqual(self.render(sections), self.render(list(reversed(sections))))
 
 
+class Downloaded(Folder):
+    def test_codex_comes_with_its_notice_and_the_license(self):
+        made = licenses.codex(ROOT)
+        self.assertRegex(made.version, r"^\d+\.\d+\.\d+")
+        self.assertTrue(made.origin.endswith("/rust-v" + made.version))
+        files = dict(made.files)
+        self.assertTrue(files["NOTICE"].startswith("OpenAI Codex\nCopyright 2025 OpenAI\n"))
+        self.assertIn("Ratatui", files["NOTICE"])
+        self.assertIn("Version 2.0, January 2004", files["LICENSE"])
+
+    def test_a_notices_file_without_it_stops_the_script(self):
+        self.write("THIRD-PARTY-NOTICES.md", "### OpenAI Codex\n\nNothing here.\n\n## More\n")
+        with self.assertRaisesRegex(licenses.Failure, "no release or no NOTICE"):
+            licenses.codex(self.folder)
+
+
 class Npm(Folder):
     def package_folder(self, store_name, name, manifest):
         folder = self.folder / "node_modules/.pnpm" / store_name / "node_modules" / name

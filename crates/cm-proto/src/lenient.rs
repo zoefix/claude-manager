@@ -259,6 +259,15 @@ mod tests {
     }
 
     #[test]
+    fn a_task_whose_worker_only_a_later_version_knows_still_reads() {
+        let mut task = stopped("t00001", &json!({"reason": "quiet"}));
+        let mut left = read_and_written::<CrewTask>(&task);
+        task["worker"] = json!({"boat": "b1"});
+        left["worker"] = json!({"unknown": null});
+        assert_eq!(read_and_written::<CrewTask>(&task), left);
+    }
+
+    #[test]
     fn a_goal_reads_without_what_a_later_version_added_to_it() {
         let none = Value::Null;
         let lead = json!({"worker": {"agent": "a7k2"}, "name": "Work"});

@@ -1,0 +1,64 @@
+# `codex` in a terminal: the official program with these arguments, once the account's service
+# listens. Without that it would start a server of its own, from another copy of itself (490 MB
+# below ~/.codex/packages). When the service does not start, Codex says best what is wrong.
+# What does without a server only has the settings for the whole machine made anew first.
+# Told: root (empty but in tests), uid and home of the account's user.
+needed() {
+    # Somebody else, or somebody who keeps Codex's files in another place.
+    [ "$(id -u)" = "$uid" ] || return
+    place=${CODEX_HOME:-${HOME:-}/.codex}
+    [ "${place%/}" = "$home/.codex" ] || return
+    what=service
+    # What is known to do without a server; whatever is not may start one.
+    case "${1:-}" in
+    exec | e | review | login | logout | mcp | plugin | update | doctor) what=settings ;;
+    sandbox | debug | archive | unarchive | delete | features | exec-server) what=settings ;;
+    migrate-rollouts | migrate-nfs-db) what=settings ;;
+    app-server) [ "${2:-}" = daemon ] || what=settings ;;
+    completion | help) return ;;
+    esac
+    for word in "$@"; do
+        case "$word" in
+        --) break ;;
+        --no-daemon) what=settings ;;
+        --help | -h | --version | -V) return ;;
+        esac
+    done
+    echo "$what"
+}
+
+# Where the conversation is to work, whose settings count as well: here, or where they say.
+place_of() {
+    place=
+    while [ $# -gt 0 ]; do
+        case "$1" in
+        --) break ;;
+        -C | --cd) place=${2:-} ;;
+        --cd=*) place=${1#--cd=} ;;
+        -C*) place=${1#-C} && place=${place#=} ;;
+        esac
+        shift
+    done
+    case "$place" in
+    /*) printf '%s\n' "$place" ;;
+    *) printf '%s\n' "$(pwd -P)${place:+/$place}" ;;
+    esac
+}
+
+case $(needed "$@") in
+service)
+    # A start can take half a minute, which without a word looks like nothing at all.
+    {
+        sleep 2 3>&- && kill -0 "$$" && echo 'Starting Codex...' >&3
+    } 3>&2 </dev/null >/dev/null 2>&1 &
+    sudo -n "$root/usr/local/libexec/cm/codex-service" start "$(place_of "$@")" \
+        </dev/null >/dev/null 2>&1
+    kill "$!" 2>/dev/null
+    wait "$!" 2>/dev/null
+    ;;
+settings)
+    sudo -n "$root/usr/local/libexec/cm/codex-settings" "$(place_of "$@")" \
+        </dev/null >/dev/null 2>&1
+    ;;
+esac
+exec "$root/usr/local/lib/cm/codex/current/bin/codex" "$@"

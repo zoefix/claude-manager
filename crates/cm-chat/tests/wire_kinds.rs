@@ -3,8 +3,8 @@
 
 mod common;
 
-use common::{assert_equal, assert_matches, event_of, parse};
-use serde_json::json;
+use common::{assert_equal, assert_matches, event_of, normalize, parse};
+use serde_json::{Value, json};
 
 const SESSION: &str = "33333333-2222-4333-8444-555555555555";
 
@@ -151,6 +151,12 @@ fn reads_background_work() {
     );
     assert_equal(
         event_of(
+            &json!({ "kind": "task_output", "task": "bash_1", "text": "", "isUnreadable": true }),
+        ),
+        &json!({ "kind": "task_output", "task": "bash_1", "text": "", "isUnreadable": true }),
+    );
+    assert_equal(
+        event_of(
             &json!({ "kind": "tasks_inflight", "tasks": [{ "id": "t", "type": "bash" }, { "type": "x" }] }),
         ),
         &json!({ "kind": "tasks_inflight", "tasks": [{ "id": "t", "type": "bash", "description": "", "command": "", "detail": "" }] }),
@@ -281,7 +287,10 @@ fn reads_past_sessions() {
         &json!({
             "type": "history_list",
             "requestId": "h-1",
-            "sessions": [{ "id": SESSION, "title": "Fix", "prompt": "", "updatedAt": 5, "isHeadless": true }],
+            "sessions": [
+                { "id": SESSION, "title": "Fix", "prompt": "", "updatedAt": 5, "isHeadless": true },
+                { "id": SESSION, "title": "", "prompt": "", "updatedAt": 5 },
+            ],
             "isPartial": false,
         }),
     );
@@ -351,6 +360,18 @@ fn reads_past_sessions() {
     );
 }
 
+/// The page goes by these names (`history/historyParity.test.ts`), which are not all the bridge's.
+#[test]
+fn passes_past_sessions_on_as_written_down() {
+    let written: Value = serde_json::from_str(include_str!("fixtures/past_sessions.json")).unwrap();
+    let cases = written["cases"].as_array().unwrap();
+    assert!(!cases.is_empty());
+    for case in cases {
+        let passed_on = normalize(case["daemon"].clone());
+        assert_eq!(parse(&case["bridge"]), Some(passed_on), "{}", case["name"]);
+    }
+}
+
 #[test]
 fn reads_the_repository_and_its_worktrees() {
     assert_equal(
@@ -379,6 +400,14 @@ fn reads_the_repository_and_its_worktrees() {
         list.and_then(|line| line["worktrees"].get(0).cloned()),
         &json!({ "path": "/w/0", "changes": 2, "lastActiveAt": 1, "session": null, "isBusy": false }),
     );
+    // Who keeps it goes unsaid for the app's own, and one kept by nobody known is not listed.
+    let kept = |keeper: Value| json!({ "path": "/h/8f5e/w", "name": "8f5e", "keeper": keeper });
+    let rows = [Value::Null, json!("codex"), json!("claude"), json!(1)].map(kept);
+    let list = parse(&json!({ "type": "worktree_list", "requestId": "w-2", "worktrees": rows }));
+    let list = list.unwrap();
+    let rows = list["worktrees"].as_array().unwrap();
+    let keepers: Vec<_> = rows.iter().map(|row| row.get("keeper")).collect();
+    assert_eq!(keepers, [None, Some(&json!("codex"))]);
     assert_equal(
         parse(
             &json!({ "type": "worktree_status", "requestId": "w-3", "path": "/w", "worktree": null }),

@@ -18,7 +18,7 @@ import { hasWords } from '../model/entry';
 import { boxesOf, CLEAR, EDGE, layoutPile, ROOM_ABOVE, type Slot } from '../model/pile';
 import type { NoticeShell } from '../shell/shell';
 import type { Desk } from '../useDesk';
-import { briefOf, spokenNameOf } from '../words/who';
+import { spokenLineOf } from '../words/line';
 import type { Speech } from '../words/words';
 import { onStackKey } from './keys';
 import { LEAVE_MS, MOVE_MS, useLeaving, useMoving } from './motion';
@@ -83,7 +83,7 @@ export function NoticeStack({ desk: { state, acts }, shell }: { desk: Desk; shel
   const isMeasured = openId === null || openHeight !== undefined;
   useBoxes(shell, boxesOf(pile, isListing, pillWidth, page), isMeasured, MOVE_MS + 60);
   useCountdown(state, placed, acts.expire);
-  useNews(cards, isShown);
+  useNews(cards, isShown, speech);
   useFolding(state, acts.list);
   useKeyboardBack(state, open, acts.keyboard);
 
@@ -233,19 +233,16 @@ function useCountdown(
 }
 
 /** Each notice is read out once, when it first shows. */
-function useNews(cards: readonly Card[], isShown: boolean): void {
-  const { t } = useTranslation();
+function useNews(cards: readonly Card[], isShown: boolean, speech: Speech): void {
   const said = useRef(new Set<string>());
   useEffect(() => {
     if (!isShown) return;
     const news = cards.filter((card) => !said.current.has(card.id));
     said.current = new Set(cards.map((card) => card.id));
     if (news.length === 0) return;
-    const lines = news.slice(0, 3).map(({ notice }) => {
-      return t('notices.card', { who: spokenNameOf(notice, t), what: briefOf(notice) });
-    });
+    const lines = news.slice(0, 3).map(({ notice }) => spokenLineOf(notice, speech));
     announce(lines.join('\n'));
-  }, [cards, isShown, t]);
+  }, [cards, isShown, speech]);
 }
 
 /**

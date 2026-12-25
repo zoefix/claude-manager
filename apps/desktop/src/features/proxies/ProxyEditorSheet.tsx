@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { isActive } from '@/features/accounts/accountStatus';
 import { useInstances, useProxies, useProxy } from '@/ipc/queries';
-import type { ProxyId, ProxyServer } from '@/ipc/types';
+import type { Provider, ProxyId, ProxyServer } from '@/ipc/types';
 import { useFormat } from '@/lib/useFormat';
 import { Button } from '@/ui/Button';
 import { type ModalProps, Sheet } from '@/ui/Sheet';
@@ -16,6 +16,10 @@ import { useProxyDraft } from './useProxyDraft';
 interface EditorOptions extends ModalProps {
   /** Off for the sheet opened on top of another proxy's, which offers this choice itself. */
   offersFront?: boolean;
+  /** Whose way out it is meant to be, where it is opened for one account. */
+  providers?: readonly Provider[];
+  /** Nothing is stored for it on this computer: opens at what has to be entered again. */
+  isNotStored?: boolean;
   /** Hands back the proxy as saved, before the sheet closes. */
   onSaved?: (proxy: ProxyServer) => void;
 }
@@ -34,6 +38,8 @@ export function ProxyEditorSheet({ proxyId, ...props }: ProxyEditorSheetProps) {
 function Editor({
   existing,
   offersFront = true,
+  providers,
+  isNotStored,
   onSaved,
   ...props
 }: EditorOptions & { existing: ProxyServer | undefined }) {
@@ -52,6 +58,7 @@ function Editor({
     : [];
   const draft = useProxyDraft(existing, {
     offersFront,
+    providers,
     onSaved: (proxy) => {
       onSaved?.(proxy);
       props.onOpenChange(false);
@@ -98,6 +105,7 @@ function Editor({
         <ProxyFormFields
           draft={draft}
           autoFocus
+          isNotStored={isNotStored}
           onAddFront={offersFront ? () => setOnTop({}) : undefined}
           onEditFront={(proxyId) => setOnTop({ proxyId })}
         />
@@ -109,6 +117,7 @@ function Editor({
           onOpenChange={() => setOnTop(null)}
           proxyId={onTop.proxyId}
           offersFront={false}
+          providers={providers}
           onSaved={(proxy) => {
             if (onTop.proxyId) draft.forgetTest();
             else draft.setFront(proxy.id);

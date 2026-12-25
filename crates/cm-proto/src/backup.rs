@@ -60,6 +60,18 @@ pub struct BackupAccount {
     pub name: InstanceName,
     pub slot: Slot,
     pub proxy_name: Option<ProxyName>,
+    /// Whether the account has Claude; daemons from before there was a choice do not say.
+    #[serde(default = "has_it")]
+    #[cfg_attr(feature = "ts", ts(as = "Option<bool>", optional))]
+    pub has_claude: bool,
+    /// Whether the account has OpenAI's Codex.
+    #[serde(default)]
+    #[cfg_attr(feature = "ts", ts(as = "Option<bool>", optional))]
+    pub has_codex: bool,
+}
+
+fn has_it() -> bool {
+    true
 }
 
 /// Result of `backup.restore`: everything in the backup, as it is now.
@@ -84,6 +96,14 @@ pub struct RestoredAccount {
     pub backup_name: Option<InstanceName>,
     /// The slot in the backup, when another account already had it.
     pub backup_slot: Option<Slot>,
+    /// Whether the account has Claude now; daemons from before there was a choice do not say.
+    #[serde(default = "has_it")]
+    #[cfg_attr(feature = "ts", ts(as = "Option<bool>", optional))]
+    pub has_claude: bool,
+    /// Whether the account has OpenAI's Codex now.
+    #[serde(default)]
+    #[cfg_attr(feature = "ts", ts(as = "Option<bool>", optional))]
+    pub has_codex: bool,
     /// Created by the restore. It has no Linux disk yet, so its first start sets up Linux
     /// from scratch.
     pub is_new: bool,

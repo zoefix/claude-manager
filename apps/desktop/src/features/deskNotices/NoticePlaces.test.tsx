@@ -183,6 +183,48 @@ describe('an account opened from a card', () => {
     expect(within(sheet).getByRole('heading', { name: '登入 CLI' })).toBeVisible();
   });
 
+  it('signs in to Codex there when the card is about that', async () => {
+    const connection = sample();
+    connection.scenarios.codex.play(2, 'ended');
+    const { leadsTo, press } = open(connection);
+    press({ kind: 'account', instance: ids.personal, provider: 'codex' });
+    await leadsTo('/accounts/2');
+    expect(await screen.findByRole('dialog', { name: '登入 Personal 的 Codex' })).toBeVisible();
+  });
+
+  it('signs in to the one each card is about where both ended', async () => {
+    const connection = sample();
+    connection.scenarios.engines(2, 'cliEnded');
+    connection.scenarios.codex.play(2, 'ended');
+    connection.scenarios.codex.signInEnds('waits');
+    const { press } = open(connection);
+    const codex = { name: '登入 Personal 的 Codex' };
+    press({ kind: 'account', instance: ids.personal, provider: 'codex' });
+    expect(await screen.findByRole('dialog', codex)).toBeVisible();
+    press({ kind: 'account', instance: ids.personal });
+    expect(await screen.findByRole('heading', { name: '登入 CLI' })).toBeVisible();
+    expect(screen.queryByRole('dialog', codex)).toBeNull();
+    press({ kind: 'account', instance: ids.personal, provider: 'codex' });
+    expect(await screen.findByRole('dialog', codex)).toBeVisible();
+    expect(screen.queryByRole('heading', { name: '登入 CLI' })).toBeNull();
+  });
+
+  it.each([
+    ['Codex', 'cliEnded', 'signedIn', { provider: 'codex' }],
+    ['Claude', 'both', 'ended', {}],
+  ] as const)(
+    'asks for nothing while the one its card is about is signed in (%s)',
+    async (_who, claude, codex, about) => {
+      const connection = sample();
+      connection.scenarios.engines(2, claude);
+      connection.scenarios.codex.play(2, codex);
+      const { leadsTo, press } = open(connection);
+      press({ kind: 'account', instance: ids.personal, ...about });
+      await leadsTo('/accounts/2');
+      expect(screen.queryByRole('dialog')).toBeNull();
+    },
+  );
+
   it('is every account’s page when it is gone', async () => {
     const { leadsTo, press } = open();
     press({ kind: 'account', instance: GONE });

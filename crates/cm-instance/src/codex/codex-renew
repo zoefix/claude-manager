@@ -1,0 +1,114 @@
+# Has the account's Codex go by what holds now, as root: the release the app goes with, once that
+# is in place beside an earlier one, and Linux's language. The service hears of neither; the time
+# zone it follows.
+# Told: what `service.sh` is, whose functions come before this.
+# Says what came of it and which release is in use: `current`; `renewed`; `refused` when the new
+# one does not start here and the one before it goes on; `busy` while something goes on in the
+# service, `codex` is open in a terminal with the release that is to go, or it cannot tell.
+# Exit 0; any other is a failure, its reason on standard error.
+#
+# A turn can still begin after the answer, in the moment systemd takes to end the service. That
+# one is not cut off at once: told to end, the service takes no new turns, but goes on with
+# those it has for as long as its unit lets it.
+set -u
+export LC_ALL=C
+locale=$root/etc/default/locale
+
+say() {
+    echo "$1 $(in_use)"
+    exit 0
+}
+fail() {
+    printf '%s\n' "$1" | head -n 1 >&2
+    exit 1
+}
+property() {
+    systemctl show --timestamp=unix --property="$1" --value "$unit"
+}
+
+# Whether $version is there beside the one in use, and was not found wanting since Linux started.
+is_waiting() {
+    [ -x "$releases/$version/bin/codex" ] && [ "$(in_use)" != "$version" ] &&
+        [ "$(cat "$refused" 2>/dev/null)" != "$version" ]
+}
+
+is_of_another_release() {
+    release=$(cd -P "$releases/current" && pwd)
+    case "$(readlink "$root/proc/$pid/exe")" in
+    "$release"/*) return 1 ;;
+    esac
+}
+
+# The person's profile may name a language of its own, which another start would not change:
+# only one that Linux got since this start counts.
+speaks_another_language() {
+    now=$(sed -n 's/^LANG=//p' "$locale" 2>/dev/null | tr -d "\"'" | tail -n 1)
+    [ "$(tr '\0' '\n' <"$root/proc/$pid/environ" | sed -n 's/^LANG=//p')" != "$now" ] || return 1
+    started=$(property ExecMainStartTimestamp)
+    [ "$(date -r "$locale" +%s 2>/dev/null || echo 0)" -ge "${started#@}" ]
+}
+
+# Whether a program of these releases runs outside of the service: `codex` in a terminal. It joins
+# a server that starts again by itself, but one of another release may not suit it.
+is_in_a_terminal() {
+    for pid_there in $(ls -l "$root"/proc/[0-9]*/exe 2>/dev/null | grep -F " -> $releases/" |
+        sed 's|.*/proc/\([0-9]*\)/exe -> .*|\1|'); do
+        case "$(cat "$root/proc/$pid_there/cgroup" 2>/dev/null)" in
+        # It has ended since, or is the service's own.
+        '' | *"/$unit"*) ;;
+        *) return 0 ;;
+        esac
+    done
+    return 1
+}
+
+# Whoever starts or ends the service right now comes first, and nobody does until this is over.
+exec 9>"$root/run/cm-codex.lock"
+flock -w 5 9 || say busy
+
+# There may be nothing to start in its place.
+[ -n "$(in_use)" ] || say current
+# Its number is 0 while it does not run. One that somebody started by hand is not ours to end.
+pid=$(property MainPID) || exit 1
+[ -r "$root/proc/$pid/environ" ] || pid=
+is_new=
+if is_waiting; then
+    is_new=yes
+elif [ -z "$pid" ]; then
+    say current
+elif is_of_another_release; then
+    :
+elif speaks_another_language; then
+    suits_terminals=yes
+else
+    say current
+fi
+! was_told_lately || say busy
+[ -n "${suits_terminals:-}" ] || ! is_in_a_terminal || say busy
+[ -z "$pid" ] || is_idle || say busy
+
+if [ -n "$is_new" ]; then
+    in_use >"$releases/.previous" && sync -f "$releases/.previous" &&
+        mv -f "$releases/.previous" "$releases/previous" && use "$version" ||
+        fail "cannot make Codex $version the one in use"
+    # Another server than the service: the release will show when somebody needs it.
+    [ -n "$pid" ] || [ -z "$(listener)" ] || say renewed
+fi
+
+# These starts are asked for: they do not make it a service that keeps failing.
+systemctl reset-failed "$unit" 2>/dev/null
+# A new release has to say something of the conversations as well, before it is relied on.
+if complaint=$(systemctl restart "$unit" 2>&1) &&
+    { [ -z "$is_new" ] || ask since 0 >/dev/null; }; then
+    # Nobody needed it before this.
+    [ -n "$pid" ] || systemctl stop "$unit" 2>/dev/null
+    say renewed
+fi
+[ -n "$is_new" ] || fail "$complaint"
+systemctl stop "$unit" 2>/dev/null
+go_back >/dev/null || fail "Codex $version does not start, nor is there an earlier one"
+if [ -n "$pid" ]; then
+    systemctl reset-failed "$unit" 2>/dev/null
+    complaint=$(systemctl start "$unit" 2>&1) || fail "$complaint"
+fi
+say refused

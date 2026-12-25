@@ -147,6 +147,11 @@ export interface MockInstance {
   status: InstanceStatus;
   /** Whether first-time setup already ran, so later boots skip it. */
   provisioned: boolean;
+  /**
+   * Claude Code is not in its Linux, which was set up without it or had it taken out: who stayed
+   * signed in there, for when it is back.
+   */
+  withoutClaude?: Partial<InstanceStatus>;
   /** Whether Linux completed its initial boot, independent of Claude Code installation. */
   firstBootDone: boolean;
   /**
@@ -173,8 +178,8 @@ export interface MockProxy {
     exitIp: string;
     /** Null when nothing can tell where it comes out. */
     country: string | null;
-    /** That is where Claude comes out; other sites see another country. */
-    isSplit?: boolean;
+    /** That is where Claude comes out then; other sites see this. */
+    others?: { exitIp: string; country: string };
     latencyMs: number;
     reachable: boolean;
   };
@@ -391,7 +396,7 @@ export function createInitialState(now = Date.now()): MockState {
       proxy(ids.singapore, 'Singapore', 'sg.example.net', now, {
         exitIp: '203.0.113.41',
         country: 'SG',
-        isSplit: true,
+        others: { exitIp: '198.51.100.77', country: 'JP' },
         latencyMs: 142,
         reachable: true,
       }),

@@ -1,6 +1,6 @@
 // Fast mode and the output style: the daemon runs the CLI's `/fast` and `/output-style`, which the
 // CLI queues until the session is idle. A switch counts only once the CLI's own word confirms it,
-// as for Ultracode.
+// as for Ultracode. An agent with several speeds takes one along with the next message.
 import { useChatStore } from './chatStore';
 import type { ModelChoice } from './modelCatalog';
 import * as daemon from './viewer/daemonChat';
@@ -34,6 +34,12 @@ const isActive = (tabId: string) => useChatStore.getState().chats[tabId]?.phase 
 export function switchFast(tabId: string, isOn: boolean): Promise<ModeSwitchResult> {
   if (!isActive(tabId)) return Promise.resolve({ status: 'failed', refusal: null });
   return daemon.switchFast(tabId, isOn);
+}
+
+/** Has this tab's session go at another speed from its next message on. */
+export function switchTier(tabId: string, tier: string): Promise<ModeSwitchResult> {
+  if (!isActive(tabId)) return Promise.resolve({ status: 'failed', refusal: null });
+  return daemon.switchTier(tabId, tier);
 }
 
 /** Switches the folder's output style, from the next message on, as the CLI confirms it. */

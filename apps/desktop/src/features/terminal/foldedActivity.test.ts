@@ -9,6 +9,7 @@ import { useEngineRefusal, useHostRefusals } from './hostRefusal';
 import { useTerminalStore } from './terminalStore';
 
 const SIGNED_OUT = apiError('engine_signed_out', 'no', { engine: 'cli' });
+const CODEX_SIGNED_OUT = apiError('codex_signed_out', 'no');
 const LATE = apiError('proxy_timeout', 'late');
 
 describe('the mark a folded conversation shows for what is under it', () => {
@@ -54,6 +55,19 @@ describe('the mark of the tabs folded away', () => {
     // Signed in, it starts again.
     act(() => updateTab(refused, { phase: 'connecting', error: null }));
     expect(mark.current).toBe('working');
+  });
+
+  it('is one while the account is not signed in to Codex, until the tab starts again', () => {
+    const { openTab, updateTab } = useTerminalStore.getState();
+    const id = openTab(1, 'claude', '/work', { chat: true, provider: 'codex' });
+    const mark = renderHook(() => useFoldedActivity([id], [])).result;
+    expect(mark.current).toBeNull();
+    act(() => updateTab(id, { phase: 'failed', error: CODEX_SIGNED_OUT }));
+    expect(mark.current).toBe('waiting');
+    act(() => updateTab(id, { phase: 'connecting' }));
+    expect(mark.current).toBeNull();
+    act(() => updateTab(id, { phase: 'failed', error: LATE }));
+    expect(mark.current).toBeNull();
   });
 
   it.each(['claude', 'shell'] as const)(

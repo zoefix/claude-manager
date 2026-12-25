@@ -6,7 +6,7 @@ use cm_chat_proto::desktop::DesktopWorktreeBase;
 use cm_chat_proto::{
     AddChatImage, CardAnswer, ChatAction, ChatCommand, ChatCommandResult, ChatImage,
     ChatImageAdded, ChatItem, ChatStarted, ImageType, ItemBody, PermissionDecision,
-    PermissionModeId, ResumeChat, SendWhen, StartChat, TerminalSize, WorktreeStart,
+    PermissionModeId, Provider, ResumeChat, SendWhen, StartChat, TerminalSize, WorktreeStart,
 };
 use common::{AT, INSTANCE, SESSION, at, chat, chat_json, instance, pins};
 use serde_json::{Value, json};
@@ -100,6 +100,7 @@ fn pins_starting_a_conversation() {
     pins(
         &StartChat {
             engine: None,
+            provider: None,
             instance: instance(),
             folder: "/Users/me/app".to_owned(),
             key: "s-1".to_owned(),
@@ -142,6 +143,7 @@ fn pins_a_desktop_tab_starting_or_taking_up_a_conversation() {
     pins(
         &StartChat {
             engine: None,
+            provider: None,
             instance: instance(),
             folder: "/Users/me/app".to_owned(),
             key: "s-2".to_owned(),
@@ -158,6 +160,7 @@ fn pins_a_desktop_tab_starting_or_taking_up_a_conversation() {
                 session: SESSION.to_owned(),
                 is_fork: true,
                 take_over: false,
+                unarchive: false,
             }),
             size: Some(TerminalSize {
                 cols: 120,
@@ -191,23 +194,61 @@ fn pins_a_desktop_tab_starting_or_taking_up_a_conversation() {
 }
 
 #[test]
+fn pins_whom_a_new_conversation_is_with() {
+    let start = |provider: Option<&str>| {
+        let mut start = json!({
+            "instance": INSTANCE, "folder": "/w", "key": "s-5", "text": "", "images": [],
+            "host": "h1",
+        });
+        if let Some(provider) = provider {
+            start["provider"] = json!(provider);
+        }
+        start
+    };
+    for (word, provider) in [
+        (None, None),
+        (Some("claude"), Some(Provider::Claude)),
+        (Some("codex"), Some(Provider::Codex)),
+    ] {
+        let read: StartChat = serde_json::from_value(start(word)).expect("reads");
+        assert_eq!(read.provider, provider);
+        pins(&read, start(word));
+    }
+}
+
+#[test]
 fn pins_that_the_person_takes_a_conversation_over() {
     pins(
         &ResumeChat {
             session: SESSION.to_owned(),
             is_fork: false,
             take_over: true,
+            unarchive: false,
         },
         json!({ "session": SESSION, "isFork": false, "takeOver": true }),
     );
     let without: ResumeChat = serde_json::from_value(json!({ "session": SESSION })).expect("reads");
-    assert!(!without.is_fork && !without.take_over);
+    assert!(!without.is_fork && !without.take_over && !without.unarchive);
+}
+
+#[test]
+fn pins_that_the_person_has_a_conversation_back() {
+    pins(
+        &ResumeChat {
+            session: SESSION.to_owned(),
+            is_fork: false,
+            take_over: false,
+            unarchive: true,
+        },
+        json!({ "session": SESSION, "isFork": false, "unarchive": true }),
+    );
 }
 
 #[test]
 fn pins_a_desktop_tab_starting_in_full_access_and_a_worktree_of_its_choosing() {
     let tab = |worktree_start| StartChat {
         engine: None,
+        provider: None,
         instance: instance(),
         folder: "/Users/me/app".to_owned(),
         key: "s-4".to_owned(),
@@ -386,4 +427,5 @@ fn pins_every_result_already_answered_included() {
     );
     pins(&SendWhen::Queue, json!("queue"));
     pins(&SendWhen::Now, json!("now"));
+    pins(&SendWhen::NextStep, json!("nextStep"));
 }

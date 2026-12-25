@@ -7,6 +7,7 @@
 
 use std::sync::Arc;
 
+use cm_model::Provider;
 use cm_proto::chat::StartChat;
 use cm_proto::{ApiError, ChatRecord};
 
@@ -39,12 +40,19 @@ pub(crate) fn is_from_phone(record: &ChatRecord) -> bool {
         || record.0.get(ORIGIN).and_then(|origin| origin.as_str()) == Some(PHONE)
 }
 
+/// Whether a tab of the app shows the host with `record`: none the service made itself, for a
+/// phone, a plugin, a sub-session or a team.
+pub(super) fn is_tabs(record: &ChatRecord) -> bool {
+    !record.0.get(MADE_FOR).is_some_and(|made| made.is_string())
+}
+
 impl ChatService {
     /// A new host for a phone's or a plugin's `start` (`record` says which), in a folder shared
     /// with its account.
     pub(super) async fn own_host(
         &self,
         start: &StartChat,
+        provider: Provider,
         record: ChatRecord,
     ) -> Result<Arc<Host>, ApiError> {
         let instance = cm_model::InstanceId::from(start.instance.as_uuid());
@@ -56,7 +64,13 @@ impl ChatService {
         let made = self
             .surroundings
             .hosts
-            .create(instance, cwd, record, cm_proto::VERSION.to_owned())
+            .create(
+                instance,
+                provider,
+                cwd,
+                record,
+                cm_proto::VERSION.to_owned(),
+            )
             .await?;
         self.surroundings
             .hosts
@@ -98,6 +112,8 @@ mod tests {
             app.get(MADE_FOR).and_then(|made| made.as_str()),
             Some(PHONE)
         );
+        assert!(is_tabs(&ChatRecord(app)) && !is_tabs(&record()));
+        assert!(!is_tabs(&crate::chat_host::team_owned::record("g1", "o1")));
     }
 
     #[test]

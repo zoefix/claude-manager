@@ -4,4 +4,4 @@
  * Something a side can do beyond the base contract. Viewers send new fields and actions only
  * when the daemon lists the capability that brings them.
  */
-export type Capability = "images" | "queue" | "planModes" | "fullAccess" | "itemText" | "history" | "slashCommands" | "tasks" | "subSessions" | "terminal" | "desktopControls" | "imageParts" | "skipQuestions" | "retry" | "fullItems" | "unqueueDrop" | "effort" | "worktreeStart" | "crew3" | "takeOver" | "unknown";
+export type Capability = "images" | "queue" | "planModes" | "fullAccess" | "itemText" | "history" | "slashCommands" | "tasks" | "subSessions" | "terminal" | "desktopControls" | "imageParts" | "skipQuestions" | "retry" | "fullItems" | "unqueueDrop" | "effort" | "worktreeStart" | "crew3" | "takeOver" | "codex" | "unknown";

@@ -9,7 +9,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use std::time::Duration;
 
-use cm_model::{InstanceId, Preferences};
+use cm_model::{InstanceId, Preferences, Provider};
 use cm_proto::{
     ApiError, ChatHost, ChatHostEndedBy, ChatRecord, ErrorCode, Event, MAX_CHAT_HOSTS, Removed,
 };
@@ -288,6 +288,13 @@ impl ChatHosts {
         self.map().values().cloned().collect()
     }
 
+    /// The account's conversations with `provider`, those that ended too.
+    pub(crate) async fn with(&self, instance: InstanceId, provider: Provider) -> Vec<Arc<Host>> {
+        let mut hosts = self.every().await;
+        hosts.retain(|host| host.instance == instance && host.provider == provider);
+        hosts
+    }
+
     /// The host named `id`, unless it is unknown or its account is gone.
     pub(crate) async fn get(
         &self,
@@ -339,10 +346,11 @@ impl ChatHosts {
         listed
     }
 
-    /// A new live host, saved before it is shown.
+    /// A new live host for a conversation with `provider`, saved before it is shown.
     pub(crate) async fn create(
         &self,
         instance: InstanceId,
+        provider: Provider,
         cwd: String,
         record: ChatRecord,
         app_version: String,
@@ -350,7 +358,8 @@ impl ChatHosts {
         self.ready().await;
         let _changing = self.changes.lock().await;
         self.check_room(&record)?;
-        let saved = Saved::new(super::limits::new_id(), instance, cwd, app_version, record);
+        let mut saved = Saved::new(super::limits::new_id(), instance, cwd, app_version, record);
+        saved.provider = provider;
         let root = self.root.clone();
         let written = saved.clone();
         tokio::task::spawn_blocking(move || store::save(&root, &written))
@@ -431,6 +440,7 @@ impl ChatHosts {
             .map()
             .remove(&host.id)
             .is_some_and(|kept| Arc::ptr_eq(&kept, host));
+        host.until_let_go().await;
         host.remove();
         if !was_kept {
             return;

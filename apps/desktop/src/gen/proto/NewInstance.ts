@@ -34,4 +34,12 @@ syncHostSessions: boolean,
  * The Claude Code release to hold the account to, such as `2.1.325` (at least
  * `cm_model::ClaudeVersion::MINIMUM`); absent or `latest` follows the latest release.
  */
-claudeVersion?: string, };
+claudeVersion?: string, 
+/**
+ * Whether the account has Claude; it does unless told otherwise. One of the two at least.
+ */
+hasClaude?: boolean, 
+/**
+ * Whether the account has OpenAI's Codex, which its Linux then installs.
+ */
+hasCodex?: boolean, };

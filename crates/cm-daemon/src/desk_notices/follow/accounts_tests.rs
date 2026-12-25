@@ -46,7 +46,13 @@ async fn an_account_whose_sign_in_ended_is_told_until_it_signs_in() {
     told(&mut follower, view("Work", MAIL, true));
     let list = shown(&watched).await;
     let notice = only(&list);
-    assert_eq!(notice.body, DeskNoticeBody::SignInNeeded { chat: None });
+    assert_eq!(
+        notice.body,
+        DeskNoticeBody::SignInNeeded {
+            provider: Provider::Claude,
+            chat: None,
+        }
+    );
     let account = notice.source.account.as_ref().unwrap();
     assert_eq!(
         (account.name.as_str(), account.color),
@@ -67,6 +73,7 @@ async fn signing_in_ends_the_card_whoever_told_of_it() {
     let (mut follower, watched) = follower(view("Work", None, false));
     let card = failed(
         &chat("s"),
+        Provider::Claude,
         Some("Please run /login"),
         &DeskNoticeSource::default(),
         at(),

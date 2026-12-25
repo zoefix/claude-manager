@@ -10,6 +10,7 @@ use serde_json::Value;
 use super::*;
 use crate::crew::allow::ToldScript;
 use crate::crew::news::Sent;
+use crate::crew::news::UsedUp;
 use crate::crew::news::VerifyStep;
 use crate::crew::threads::BoardNews;
 
@@ -179,6 +180,7 @@ fn unavailable(resting: bool, until: Option<Timestamp>, why: &str) -> News {
         why: why.into(),
         family: None,
         others: Vec::new(),
+        left_to_user: None,
     }
 }
 
@@ -243,6 +245,7 @@ fn quota(window: &str, percent: u32, resets_at: Option<Timestamp>, is_held: bool
         resets_at,
         members: texts(&["前端"]),
         is_held,
+        left_to_user: None,
     }
 }
 
@@ -254,6 +257,7 @@ fn runs_out(worker: &str, window: &str, resets_at: Option<Timestamp>, room: &[&s
         resets_at,
         members: texts(&["前端"]),
         room: texts(room),
+        left_to_user: None,
     }
 }
 
@@ -787,7 +791,21 @@ fn samples() -> Vec<(&'static str, News)> {
             "rule_revoked",
             rule_decided("tool:/opt/tools/lint", CrewRuleState::Revoked),
         ),
+        ("next_account", next_account(UsedUp::AtLimit)),
+        ("next_account_nearly", next_account(UsedUp::Nearly)),
     ]
+}
+
+fn next_account(why: UsedUp) -> News {
+    News::NextAccount {
+        task: "t00001".into(),
+        title: "登入頁".into(),
+        from: "Work · Codex".into(),
+        from_member: "前端".into(),
+        to: "Lab · Codex".into(),
+        to_member: "後端".into(),
+        why,
+    }
 }
 
 /// A line of Claude Manager's board posts for the pilot (`notices/words.rs`).

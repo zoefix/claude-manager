@@ -1,15 +1,20 @@
-//! Where Claude's builds run, kept in the account's Linux (docs/host-builds.md).
+//! Where the builds of the account's agents run, kept in its Linux (docs/host-builds.md).
 //!
 //! `install.py` (as root) puts `guard.py` and `claude-shell` in place, the slice that caps what
-//! Claude's commands use together, and the account's choice in `/etc/cm/builds.json`. Each
-//! Claude Code session the daemon starts brings the settings that use them itself, once this
-//! boot put them in place ([`session_settings`], [`SHELL_PREFIX`]): hooks that run the guard
-//! before each Bash command, and every command through `claude-shell`. Never Claude Code's
-//! managed settings, which would seat its own security plugin above the chat's plugin
-//! (docs/organizations.md); the drop-in an earlier version wrote there is taken away.
-//! While builds run on this computer, the guard turns heavy commands in shared folders away
-//! and tells Claude to use the `host` tools; in Linux, the slice still keeps room for Claude.
+//! Claude's commands use together, and the account's choice in `/etc/cm/builds.json`. While
+//! builds run on this computer, the guard turns heavy commands in shared folders away and tells
+//! the agent to use the `host` tools; in Linux, the caps still keep room for the agent itself.
 //! Applied at every boot and whenever the choice changes; only what differs is written.
+//!
+//! What has an agent run the guard:
+//!
+//! - Each Claude Code session the daemon starts brings the settings itself, once this boot put
+//!   the files in place ([`session_settings`], [`SHELL_PREFIX`]): hooks that run the guard, and
+//!   every command through `claude-shell`. Never Claude Code's managed settings, which would
+//!   seat its own security plugin above the chat's plugin (docs/organizations.md); the drop-in
+//!   an earlier version wrote there is taken away.
+//! - Codex has the same hooks in its managed settings ([`codex_hooks`]), `codex` in a terminal
+//!   too. What its commands may use together is up to its service (`codex/service.rs`).
 
 use std::sync::atomic::Ordering;
 use std::time::Duration;
@@ -32,6 +37,12 @@ const MAX_ANSWER: usize = 16 * 1024;
 /// The guard as `install.py` puts it.
 const GUARD_COMMAND: &str = "/usr/bin/python3 -IS /usr/local/libexec/cm/build-guard";
 const HOOK_TIMEOUT_S: u32 = 10;
+/// When an agent runs it, the only tool it is run for, and what it is told.
+const HOOKS: [(&str, Option<&str>, &str); 3] = [
+    ("PreToolUse", Some("Bash"), "bash"),
+    ("SessionStart", None, "session"),
+    ("UserPromptSubmit", None, "prompt"),
+];
 
 /// `CLAUDE_CODE_SHELL_PREFIX` of a session: every Bash command of Claude's runs in the slice.
 pub const SHELL_PREFIX: &str = "/usr/local/libexec/cm/claude-shell";
@@ -40,33 +51,38 @@ pub const SHELL_PREFIX: &str = "/usr/local/libexec/cm/claude-shell";
 /// guard before each Bash command, as the session starts and as a prompt is sent, and every
 /// command through the slice. The same as the managed settings earlier versions wrote.
 pub fn session_settings() -> Map<String, Value> {
-    let hook = |event: &str, matcher: Option<&str>| {
+    let mut settings = Map::new();
+    settings.insert(
+        "env".to_owned(),
+        json!({ "CLAUDE_CODE_SHELL_PREFIX": SHELL_PREFIX }),
+    );
+    let hooks = hooks(|event| format!("{GUARD_COMMAND} {event}"));
+    settings.insert("hooks".to_owned(), hooks.into());
+    settings
+}
+
+/// The same hooks for Codex. Where the guard is not in place, Python ends with 2: Codex takes
+/// that for a refusal, also of what the person writes.
+pub(crate) fn codex_hooks() -> Map<String, Value> {
+    hooks(|event| format!("{GUARD_COMMAND} {event} codex || true"))
+}
+
+/// The hooks as both agents spell them.
+fn hooks(command: impl Fn(&str) -> String) -> Map<String, Value> {
+    let hook = |(event, matcher, told): (&str, Option<&str>, &str)| {
         let mut entry = json!({
             "hooks": [{
                 "type": "command",
-                "command": format!("{GUARD_COMMAND} {event}"),
+                "command": command(told),
                 "timeout": HOOK_TIMEOUT_S,
             }],
         });
         if let Some(matcher) = matcher {
             entry["matcher"] = matcher.into();
         }
-        Value::Array(vec![entry])
+        (event.to_owned(), json!([entry]))
     };
-    let mut settings = Map::new();
-    settings.insert(
-        "env".to_owned(),
-        json!({ "CLAUDE_CODE_SHELL_PREFIX": SHELL_PREFIX }),
-    );
-    settings.insert(
-        "hooks".to_owned(),
-        json!({
-            "PreToolUse": hook("bash", Some("Bash")),
-            "SessionStart": hook("session", None),
-            "UserPromptSubmit": hook("prompt", None),
-        }),
-    );
-    settings
+    HOOKS.into_iter().map(hook).collect()
 }
 
 #[derive(Debug, Serialize)]

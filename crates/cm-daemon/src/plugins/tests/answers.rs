@@ -100,6 +100,65 @@ async fn accounts_leave_out_what_install_scripts_printed() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn plugins_learn_that_codex_is_signed_in_and_not_whose_sign_in_it_is() {
+    let run = Run::start(grant(AttachKind::Account, &["accounts.read"], &[alice()])).await;
+    let account = json!({ "instance": "alice" });
+    let view = run.plugin.call("accounts.get", account).await.unwrap();
+    assert_eq!(
+        view["status"]["codex"],
+        json!({
+            "setup": {"kind": "failed", "error": {
+                "code": "codex_not_installed",
+                "message": "Codex is not installed in this account",
+                "params": {"account": "Work"},
+            }},
+            "signIn": {"kind": "signedIn", "isKey": false},
+        })
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_account_with_codex_alone_says_so_and_nothing_of_a_claude() {
+    let run = Run::start(grant(AttachKind::App, &["accounts.read"], &[])).await;
+    let mut alone = samples::view_json(alice());
+    alone["instance"]["hasClaude"] = json!(false);
+    answered(&run, "accounts.get", alone.clone());
+    answered(&run, "accounts.list", json!([alone]));
+    let plugin = &run.plugin;
+    let account = json!({ "instance": "alice" });
+    let view = plugin.call("accounts.get", account).await.unwrap();
+    let list = plugin.call("accounts.list", Value::Null).await.unwrap();
+    assert_eq!(list, json!([view]));
+    assert_eq!(view["instance"]["hasClaude"], json!(false));
+    assert_eq!(view["instance"]["hasCodex"], json!(true));
+    assert_eq!(view["status"]["codex"]["signIn"]["kind"], json!("signedIn"));
+    for of_claude in ["claudeCode", "signedInAs", "engines", "setup"] {
+        assert!(view["status"][of_claude].is_null(), "{of_claude}: {view}");
+    }
+    assert!(!has_secret(&view), "{view}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_quota_leaves_out_which_plan_somebody_pays_codex_for() {
+    let run = Run::start(grant(AttachKind::Account, &["accounts.read"], &[alice()])).await;
+    let quota = |codex: Value| {
+        json!({
+            "fiveHour": { "percent": 12, "resetsAt": null }, "weekly": null, "readAt": null,
+            "codex": codex,
+        })
+    };
+    let windows = json!([{ "kind": "fiveHour", "percent": 40, "minutes": 300 }]);
+    let read = json!({ "windows": windows, "isReached": false, "plan": "SECRET" });
+    answered(&run, "accounts.quota", quota(read));
+    let account = json!({ "instance": "alice" });
+    let told = run.plugin.call("accounts.quota", account).await.unwrap();
+    assert_eq!(
+        told,
+        quota(json!({ "windows": windows, "isReached": false }))
+    );
+}
+
+#[tokio::test(start_paused = true)]
 async fn instructions_are_read_for_the_plugins_own_accounts() {
     let run = Run::start(grant(AttachKind::Account, &["accounts.read"], &[alice()])).await;
     let file = json!({ "path": "/home/me/.claude/CLAUDE.md", "content": "# Notes" });

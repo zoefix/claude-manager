@@ -3,19 +3,23 @@
 // The bridge's lines come back in its own shape, each given the id the asker is waiting on, and go
 // to whoever follows them. A question that cannot be asked is answered as the bridge fails one.
 
-import type { ChatQuestion, ChatRef } from '@/gen/proto';
+import type { ChatQuestion, ChatRef, DesktopTask } from '@/gen/proto';
 import type { ChatCalls } from '@/ipc/chat';
+import { toApiError } from '@/ipc/errors';
 import { receiveHistory } from '../history/historyStore';
 import { type BridgeCommand, type BridgeMessage, parseBridgeLine } from '../protocol';
 import { isTitleAnswer, receiveSessionTitle } from '../sessionTitle';
+import type { BackgroundTask } from '../tasks/taskModel';
+import { isRecord } from '../wireValues';
 import {
   abandonWorktreeRequests,
   type BridgePort,
   receiveWorktree,
 } from '../worktree/worktreeRequests';
-import { linkOf } from './daemonLink';
+import { type DaemonLink, linkOf, onCurrentChat } from './daemonLink';
 import { keepTaskOutput } from './daemonState';
 import { changeDaemonChat } from './daemonStore';
+import { toTask } from './toDesktopState';
 
 const FAILURES: Readonly<Record<string, string>> = {
   list_files: 'files_failed',
@@ -50,18 +54,36 @@ interface AskTarget {
   chat: () => ChatRef;
 }
 
+/** How long a conversation that shows already may take until its bridge is up. */
+const UP_WITHIN_MS = 25_000;
+const UP_AGAIN_MS = 400;
+
+/** Puts a question that comes with the conversation itself, again until its bridge is up. */
+async function onceUp<T>(put: () => Promise<T>): Promise<T> {
+  const until = Date.now() + UP_WITHIN_MS;
+  for (;;) {
+    try {
+      return await put();
+    } catch (error) {
+      const isEarly = toApiError(error).params?.reason === 'notReady';
+      if (!isEarly || Date.now() >= until) throw error;
+    }
+    await new Promise((resolve) => setTimeout(resolve, UP_AGAIN_MS));
+  }
+}
+
 /** The lines the bridge answered with, each carrying `requestId`; null when it could not ask. */
 async function repliesTo(
   target: AskTarget,
   command: BridgeCommand,
 ): Promise<BridgeMessage[] | null> {
   const { requestId, ...question } = command as BridgeCommand & { requestId?: string };
+  const put = () =>
+    target.calls.ask({ chat: target.chat(), question: question as unknown as ChatQuestion });
   let replies: readonly Record<string, unknown>[];
   try {
-    const answer = await target.calls.ask({
-      chat: target.chat(),
-      question: question as unknown as ChatQuestion,
-    });
+    // The pictures of a message that a new conversation goes back to are wanted at once.
+    const answer = await (command.type === 'read_image' ? onceUp(put) : put());
     replies = answer.replies;
   } catch {
     return null;
@@ -106,8 +128,8 @@ function deliver(tabId: string, port: BridgePort, message: BridgeMessage): void 
       return;
     case 'event':
       if (message.event.kind === 'task_output') {
-        const { task, text } = message.event;
-        changeDaemonChat(tabId, (state) => keepTaskOutput(state, task, text));
+        const { task, text, isUnreadable } = message.event;
+        changeDaemonChat(tabId, (state) => keepTaskOutput(state, task, isUnreadable ? null : text));
       }
       return;
     default:
@@ -206,4 +228,15 @@ export async function askFor<M extends BridgeMessage>(
   const answer = await Promise.race([answered, late]);
   clearTimeout(timer);
   return answer;
+}
+
+/**
+ * What the subagent did that item `item` started, from the record its agent keeps of it; null
+ * where that has nothing of it. Whoever asks hears why it could not be read.
+ */
+export async function askSubagent(link: DaemonLink, item: string): Promise<BackgroundTask | null> {
+  const question: ChatQuestion = { type: 'read_subagent', item };
+  const { replies } = await onCurrentChat(link, (chat) => link.calls.ask({ chat, question }));
+  const task = replies.find((reply) => reply.type === 'subagent')?.task;
+  return isRecord(task) ? toTask(task as unknown as DesktopTask, []) : null;
 }

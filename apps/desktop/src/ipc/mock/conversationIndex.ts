@@ -1,3 +1,4 @@
+import { saidProvider } from '@/features/claudeChat/provider';
 import type { Methods } from '../methods';
 import type {
   ConversationIndex,
@@ -41,6 +42,10 @@ interface Sample {
   isPasteOnly?: boolean;
   /** Ran with `claude -p` only, as a script or a task another account handed out. */
   isHeadless?: boolean;
+  /** With the account's Codex: listed only while it has one. */
+  provider?: 'codex';
+  /** Copied from this one, which Codex keeps for as long as the copy is there. */
+  forkedFrom?: string;
 }
 
 const sampleId = (account: number, index: number) =>
@@ -48,6 +53,8 @@ const sampleId = (account: number, index: number) =>
 
 /** One of Work's sample conversations, by its number in the list below. */
 export const workConversation = (index: number) => sampleId(1, index);
+/** One of Personal's; 10 and 11 are with Codex. */
+export const personalConversation = (index: number) => sampleId(2, index);
 
 const APP = `${HOME}/Developer/app`;
 const WEBSITE = `${HOME}/Developer/website`;
@@ -353,6 +360,24 @@ function personalSamples(): Sample[] {
       prompt: '幫我列去京都要帶的東西',
       ago: 6 * DAY,
     },
+    {
+      session: p(10),
+      project: APP,
+      title: '登入逾時的錯誤訊息',
+      isTitleCustom: true,
+      prompt: '登入逾時的時候要說清楚原因',
+      provider: 'codex',
+      ago: 1 * HOUR,
+    },
+    {
+      session: p(11),
+      project: DOTFILES,
+      title: 'fish 的補全設定',
+      isTitleCustom: true,
+      prompt: '幫我整理 fish 的補全',
+      provider: 'codex',
+      ago: 3 * DAY,
+    },
   ];
 }
 
@@ -400,6 +425,8 @@ interface IndexState {
   conversations: Map<InstanceId, Sample[]>;
   order: Map<InstanceId, string[]>;
   links: Map<InstanceId, Map<string, { parent: string; title: string | null }>>;
+  /** Deleted: what a tab still says of one does not bring it back. */
+  deleted: Set<string>;
   /** When the sample was made: ages count from here, so the list does not drift. */
   start: number;
 }
@@ -413,6 +440,7 @@ function stateOf(runtime: MockRuntime): IndexState {
     conversations: new Map(),
     order: new Map(),
     links: new Map(),
+    deleted: new Set(),
     start: runtime.now(),
   };
   const samples = runtime.options.sampleConversations === false ? {} : SAMPLES;
@@ -430,9 +458,32 @@ function stateOf(runtime: MockRuntime): IndexState {
   return state;
 }
 
+/** One spoken in just now is in the account's list, under the name it had there. */
+export function noteSpoken(
+  runtime: MockRuntime,
+  instance: InstanceId,
+  spoken: Omit<Sample, 'ago'>,
+): void {
+  const state = stateOf(runtime);
+  if (state.deleted.has(spoken.session)) return;
+  const list = state.conversations.get(instance) ?? [];
+  const known = list.find(({ session }) => session === spoken.session);
+  const others = list.filter((sample) => sample !== known);
+  const ago = state.start - runtime.now();
+  state.conversations.set(instance, [...others, { ...spoken, ...known, ago }]);
+  runtime.emit({ event: 'conversations.indexChanged', data: { instance } });
+}
+
+/** Whether copies of the conversation are in the list, which need it to be kept. */
+export function hasForks(runtime: MockRuntime, instance: InstanceId, session: string): boolean {
+  const list = stateOf(runtime).conversations.get(instance) ?? [];
+  return list.some(({ forkedFrom }) => forkedFrom === session);
+}
+
 /** Forgets a deleted conversation and every link to or from it. */
 export function forgetIndexed(runtime: MockRuntime, instance: InstanceId, session: string): void {
   const state = stateOf(runtime);
+  state.deleted.add(session);
   const list = state.conversations.get(instance);
   if (list) {
     state.conversations.set(
@@ -468,10 +519,12 @@ function toIndexed(sample: Sample, now: number, start: number, open: boolean): I
     ...(sample.origin ? { origin: sample.origin } : {}),
     isOpen: open && sample.isOpen === true,
     isHeadless: sample.isHeadless === true,
+    ...saidProvider(sample.provider),
   };
 }
 
-function indexOf(runtime: MockRuntime, instance: InstanceId): ConversationIndex {
+/** The account's list, as the daemon answers it. */
+export function indexOf(runtime: MockRuntime, instance: InstanceId): ConversationIndex {
   const state = stateOf(runtime);
   const entry = runtime.findInstance(instance);
   const id = entry.instance.id;
@@ -492,7 +545,9 @@ function indexOf(runtime: MockRuntime, instance: InstanceId): ConversationIndex 
     };
   }
   const links = state.links.get(id) ?? new Map();
+  const { hasClaude, hasCodex } = entry.instance;
   const conversations = samples
+    .filter(({ provider }) => (provider ? hasCodex === true : hasClaude !== false))
     .map((sample) => {
       const link = links.get(sample.session);
       const linked: Sample = link

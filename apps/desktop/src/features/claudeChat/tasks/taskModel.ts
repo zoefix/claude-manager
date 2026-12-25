@@ -41,6 +41,15 @@ export interface BackgroundTask {
   parent?: string;
   /** A stop asked elsewhere waits for the CLI's answer (the daemon's engine says). */
   isStopping?: true;
+  /** What it writes could not be read when last looked at: `result` is older, or nothing. */
+  isUnreadable?: true;
+}
+
+/** What the last look at a running command's output found. */
+export interface TaskOutput {
+  /** The latest that could be read; null when none ever was. */
+  text: string | null;
+  isUnreadable: boolean;
 }
 
 /** A subagent's model and effort, as one of its requests or its saved session gives them. */
@@ -115,16 +124,23 @@ export function revealTasks(
   );
 }
 
-/** A running command's output, the latest the CLI gave. */
+/** A running command's output, the latest the CLI gave; once it ended, its end says the rest. */
 export function setOutput(
   tasks: readonly BackgroundTask[],
   cliId: string,
-  output: string,
+  { text, isUnreadable }: TaskOutput,
 ): readonly BackgroundTask[] {
   return update(
     tasks,
-    (task) => task.cliId === cliId && task.result !== output,
-    (task) => ({ ...task, result: output.slice(0, MAX_RESULT_CHARS) }),
+    (task) =>
+      task.cliId === cliId &&
+      !isFinished(task) &&
+      (isUnreadable || (text !== null && task.result !== text)),
+    (task) => ({
+      ...task,
+      ...(text === null ? {} : { result: text.slice(0, MAX_RESULT_CHARS) }),
+      ...(isUnreadable ? { isUnreadable } : {}),
+    }),
   );
 }
 

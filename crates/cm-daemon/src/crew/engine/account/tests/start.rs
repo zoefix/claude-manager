@@ -4,6 +4,7 @@ use super::super::super::Picture;
 use super::super::launch::ready_wait;
 use super::*;
 use crate::chat_host::{NOT_MOUNTED, fixture};
+use crate::mcp::session::TOOLS_LATE;
 use crate::team::integration::tests::local::IDLE;
 use crate::team::linux::LinuxCapacity;
 
@@ -26,6 +27,11 @@ fn is_undelivered(rest: &[Output], id: &str) -> bool {
 }
 
 impl Member {
+    fn only_conversation(&self) -> ScriptedConversation {
+        let chat = self.world.chat.lives().remove(0).chat();
+        self.runners.find(&chat).unwrap()
+    }
+
     fn wait_for_turns(&self, wait: Duration) {
         *self.world.turn_wait.lock().unwrap() = wait;
     }
@@ -408,6 +414,32 @@ async fn a_conversation_that_is_not_started_before_it_is_mounted_says_so() {
     let (end, _) = run.ended().await;
     let detail = NOT_MOUNTED.into();
     assert_eq!(end, End::CannotStart { detail });
+}
+
+/// Without them it could neither report nor ask.
+#[tokio::test]
+async fn a_member_whose_tools_are_not_ready_is_not_started_and_nothing_is_taken_as_read() {
+    let late = || End::CannotStart {
+        detail: TOOLS_LATE.into(),
+    };
+    let member = Member::new();
+    let mut spec = member.spec(resume(Some(message("m1", "And the tests"))));
+    spec.carried = vec!["m1".into()];
+    let mut run = member.start(spec);
+    run.until("a start", |output| matches!(output, Output::Started { .. }))
+        .await;
+    let conversation = member.only_conversation();
+    conversation.tools_late();
+    let (end, rest) = run.ended().await;
+    assert_eq!(end, late());
+    assert!(!is_delivered(&rest, "m1"));
+    member.has_no_host().await;
+
+    // Nor is one that only had to be started again.
+    let (run, conversation) = member.started(fresh("Do it")).await;
+    takes(&conversation, "Do it").await;
+    conversation.tools_late();
+    assert_eq!(run.ended().await.0, late());
 }
 
 /// It was there when the run looked: the conversation's bridge met it, before any terminal.

@@ -28,6 +28,7 @@ pub(super) const QUESTION_COUNT: u8 = IGNORABLE | 7;
 pub(super) const QUESTION: u8 = IGNORABLE | 8;
 pub(super) const ERROR: u8 = IGNORABLE | 9;
 pub(super) const LINE: u8 = IGNORABLE | 10;
+pub(super) const WORDS: u8 = IGNORABLE | 11;
 // Room is left below for fields of the cards' kinds.
 pub(super) const QUOTA_WINDOW: u8 = IGNORABLE | 0x10;
 pub(super) const QUOTA_UNTIL: u8 = IGNORABLE | 0x11;
@@ -36,6 +37,7 @@ pub(super) const CREW_GOAL: u8 = IGNORABLE | 0x21;
 pub(super) const CREW_TASK: u8 = IGNORABLE | 0x22;
 pub(super) const CREW_MEMBER: u8 = IGNORABLE | 0x23;
 pub(super) const CREW_NEED: u8 = IGNORABLE | 0x24;
+pub(super) const PROVIDER: u8 = IGNORABLE | 0x30;
 
 /// What a reader of only [`PushNotification`](super::PushNotification) knows.
 pub(super) const NOTIFICATION_FIELDS: [u8; 8] = [
@@ -48,7 +50,7 @@ pub(super) const NOTIFICATION_FIELDS: [u8; 8] = [
     COLLAPSE_ID,
     CREATED_AT,
 ];
-pub(super) const MESSAGE_FIELDS: [u8; 26] = [
+pub(super) const MESSAGE_FIELDS: [u8; 28] = [
     KIND,
     COMPUTER,
     ACCOUNT,
@@ -68,6 +70,7 @@ pub(super) const MESSAGE_FIELDS: [u8; 26] = [
     QUESTION,
     ERROR,
     LINE,
+    WORDS,
     QUOTA_WINDOW,
     QUOTA_UNTIL,
     CREW_PROJECT,
@@ -75,6 +78,7 @@ pub(super) const MESSAGE_FIELDS: [u8; 26] = [
     CREW_TASK,
     CREW_MEMBER,
     CREW_NEED,
+    PROVIDER,
 ];
 
 pub(super) const KIND_NEEDS_YOU: u8 = 1;
@@ -91,6 +95,9 @@ pub(super) const KIND_CREW_REPLY: u8 = 10;
 pub(super) const NEED_APPROVAL: u8 = 1;
 pub(super) const NEED_QUESTION: u8 = 2;
 pub(super) const NEED_PLAN_REVIEW: u8 = 3;
+
+/// Whose agent it is about; left out for Claude.
+pub(super) const PROVIDER_CODEX: u8 = 1;
 
 pub(super) const ACTION_ALLOW: u8 = 1;
 pub(super) const ACTION_DENY: u8 = 1 << 1;

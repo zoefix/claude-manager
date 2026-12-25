@@ -18,6 +18,7 @@ use super::{RealAccount, mapping};
 use crate::engines::SessionEngine;
 use crate::guest_browser::GuestBrowser;
 use crate::login::Logins;
+use crate::mcp::session::no_tools;
 use crate::runtime::{SIGN_IN_CHECKS, SessionInput, SessionIo, SessionOutput, SessionRequest};
 use crate::streams::attach::clipboard::LastInput;
 
@@ -60,7 +61,7 @@ pub(super) fn spawn(
         request: guest_request(request, options),
         is_restricted,
         instance: instance.id,
-        command: instance.slot.command(),
+        command: instance.command(),
         session: id,
         logins: Arc::clone(&account.services.logins),
         guest_browser: Arc::clone(&account.services.guest_browser),
@@ -126,6 +127,8 @@ async fn run(
     } = opening;
     let placing = account.services.engine_places.begin(session);
     let running = account.runtime.tcp_generation();
+    let has_terminal = request.pty.is_some();
+    let mut is_untold = false;
     let result = tokio::select! {
         result = async {
             let mut request = request;
@@ -165,9 +168,10 @@ async fn run(
                 request
             } else {
                 // `claude` gets this computer's MCP servers; other sessions pass through.
-                let request = account
+                let (request, has_tools) = account
                     .with_mcp(request, session, task_tools, lead_tools)
-                    .await;
+                    .await?;
+                is_untold = is_session && !has_tools && !engine.lacks_tools();
                 // Known once Linux is up, which a `claude` session waited for above.
                 let request = if account.runtime.has_build_guard() {
                     super::build_guard::with_build_guard(request)
@@ -199,6 +203,11 @@ async fn run(
     if opened.send(Ok(())).is_err() {
         // Nobody waits for this session any more; dropping the handle hangs it up.
         return;
+    }
+    if is_untold {
+        let preference = account.services.preferences.borrow().language;
+        let language = preference.resolve(cm_platform::system_locale().as_deref());
+        let _ = output.send(no_tools(language, has_terminal)).await;
     }
     let refresher = Arc::downgrade(&account);
     drop(account);

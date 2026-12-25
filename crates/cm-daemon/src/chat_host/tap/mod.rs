@@ -65,6 +65,10 @@ pub(crate) struct TapState {
     pub(crate) is_ending: bool,
     pub(crate) ended: Option<ChatHostEndedBy>,
     pub(crate) is_removed: bool,
+    /// The runners that have the host for themselves (`chat_host/seat.rs`).
+    pub(crate) seats: usize,
+    /// The host is about to be removed: such a runner lets it go.
+    pub(crate) is_leaving: bool,
 }
 
 impl TapState {
@@ -106,6 +110,15 @@ impl Default for Tap {
 impl Tap {
     pub(crate) fn subscribe(&self) -> watch::Receiver<TapState> {
         self.state.subscribe()
+    }
+
+    pub(crate) fn has_seat(&self) -> bool {
+        self.state.borrow().seats > 0
+    }
+
+    /// Whether the host waits for its runner to let go, to be removed then.
+    pub(crate) fn is_leaving(&self) -> bool {
+        self.state.borrow().is_leaving
     }
 
     pub(crate) fn follow(&self) {

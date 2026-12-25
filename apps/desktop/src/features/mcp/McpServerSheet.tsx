@@ -129,6 +129,7 @@ export function McpServerSheet({ server, accounts, onRemove, ...props }: McpServ
 
         <SettingsGroup
           title={t(vm ? 'mcp.vm.access' : 'mcp.access')}
+          description={view.terminalHint}
           footer={
             !view.ownerRunning
               ? t('mcp.vm.offline')

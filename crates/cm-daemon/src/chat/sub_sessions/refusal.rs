@@ -1,9 +1,11 @@
-//! What Claude is told when a sub-session does not start: a cap's words carry the numbers the
-//! account goes by.
+//! What the agent is told when a sub-session does not start: a cap's words carry the numbers the
+//! account goes by, and those about another agent carry its name.
 
-use cm_chat_proto::SubSessionRefusal;
+use cm_chat_proto::{SubSessionRefusal, Timestamp};
+use cm_model::Provider;
 use cm_proto::{ApiError, ErrorCode, MAX_CHAT_HOSTS};
 
+use super::agents::problem_words;
 use super::model::{Caps, START_WINDOW};
 
 /// Why a start was refused, with the number of the cap that refused it where its card shows one.
@@ -12,6 +14,10 @@ pub(super) struct Refused {
     pub(super) refusal: SubSessionRefusal,
     /// With `chatLimit`: how many of the person's conversations may run at once.
     pub(super) limit: Option<u32>,
+    /// Whose agent it was to be with, for a refusal that is about one.
+    pub(super) agent: Option<Provider>,
+    /// With `nearLimit`: when that agent has room again, where that is known.
+    pub(super) resets_at: Option<Timestamp>,
 }
 
 impl From<SubSessionRefusal> for Refused {
@@ -19,25 +25,62 @@ impl From<SubSessionRefusal> for Refused {
         Self {
             refusal,
             limit: None,
+            agent: None,
+            resets_at: None,
         }
     }
 }
 
 impl Refused {
-    /// No host could be opened for it: as many of the person's conversations run as may, or
-    /// for any other reason its folder, as before.
-    pub(super) fn of_opening(error: &ApiError) -> Self {
-        if error.code != ErrorCode::ChatLimitReached {
-            return SubSessionRefusal::Folder.into();
-        }
-        let limit = error
-            .param("limit")
-            .and_then(|limit| limit.parse().ok())
-            .or_else(|| u32::try_from(MAX_CHAT_HOSTS).ok());
+    /// `provider` takes no sub-session now, for `refusal`.
+    pub(super) fn of_agent(provider: Provider, refusal: SubSessionRefusal) -> Self {
         Self {
-            refusal: SubSessionRefusal::ChatLimit,
-            limit,
+            agent: Some(provider),
+            ..refusal.into()
         }
+    }
+
+    /// No host could be opened for one with `provider`: as many of the person's conversations run
+    /// as may, the agent cannot run, or for any other reason its folder, as before.
+    pub(super) fn of_opening(provider: Provider, error: &ApiError) -> Self {
+        let refusal = match error.code {
+            ErrorCode::ChatLimitReached => {
+                let limit = error
+                    .param("limit")
+                    .and_then(|limit| limit.parse().ok())
+                    .or_else(|| u32::try_from(MAX_CHAT_HOSTS).ok());
+                return Self {
+                    limit,
+                    ..SubSessionRefusal::ChatLimit.into()
+                };
+            }
+            ErrorCode::ProviderMissing => SubSessionRefusal::ProviderMissing,
+            ErrorCode::CodexNotInstalled => SubSessionRefusal::NotInstalled,
+            ErrorCode::CodexSignedOut => SubSessionRefusal::SignedOut,
+            ErrorCode::CodexServerFailed | ErrorCode::CodexSettingsBroken => {
+                SubSessionRefusal::ServerFailed
+            }
+            _ => return SubSessionRefusal::Folder.into(),
+        };
+        Self::of_agent(provider, refusal)
+    }
+}
+
+impl Refused {
+    /// One with `provider` was opened and ended before it ran, refused with `code` where its
+    /// runner said why.
+    pub(super) fn of_end(provider: Provider, code: Option<ErrorCode>) -> Self {
+        let refusal = match code {
+            Some(ErrorCode::CodexNotInstalled) => SubSessionRefusal::NotInstalled,
+            Some(
+                ErrorCode::CodexSignedOut
+                | ErrorCode::EngineNotAuthorized
+                | ErrorCode::EngineSignedOut
+                | ErrorCode::EngineSignInEnded,
+            ) => SubSessionRefusal::SignedOut,
+            _ => SubSessionRefusal::ServerFailed,
+        };
+        Self::of_agent(provider, refusal)
     }
 }
 
@@ -85,6 +128,15 @@ fn plain(refusal: SubSessionRefusal) -> &'static str {
              ended ones do not count. Ask the person to close the tabs of a few running \
              conversations they no longer need, then try again."
         }
+        SubSessionRefusal::ProviderMissing
+        | SubSessionRefusal::NotInstalled
+        | SubSessionRefusal::SignedOut
+        | SubSessionRefusal::ServerFailed
+        | SubSessionRefusal::NoWorktree
+        | SubSessionRefusal::NearLimit => {
+            "That agent takes no such sub-session in this account now. Work on here, or ask the \
+             person."
+        }
         SubSessionRefusal::Closed | SubSessionRefusal::Unknown => {
             "The conversation is no longer open."
         }
@@ -121,7 +173,15 @@ fn open_words(place: &str, count: usize, max: usize, is_set: bool) -> String {
 
 /// The words for `refused`, with the account's numbers where a cap refused it.
 pub(super) fn words(refused: impl Into<Refused>, caps: Caps, counts: Counts) -> String {
-    let Refused { refusal, limit } = refused.into();
+    let Refused {
+        refusal,
+        limit,
+        agent,
+        resets_at,
+    } = refused.into();
+    if let Some(words) = agent.and_then(|agent| problem_words(agent, refusal, resets_at)) {
+        return words;
+    }
     let is_set = counts.limit.is_some();
     match refusal {
         SubSessionRefusal::Limit => {
@@ -190,12 +250,14 @@ mod tests {
     fn a_full_set_of_running_conversations_is_told_with_its_number_and_what_makes_room() {
         let full = cm_proto::ApiError::new(ErrorCode::ChatLimitReached, "at most 32 chats")
             .with_param("limit", 32);
-        let refused = Refused::of_opening(&full);
+        let refused = Refused::of_opening(Provider::Claude, &full);
         assert_eq!(
             refused,
             Refused {
                 refusal: SubSessionRefusal::ChatLimit,
-                limit: Some(32)
+                limit: Some(32),
+                agent: None,
+                resets_at: None,
             }
         );
         let said = words(refused, caps(None), Counts::default());
@@ -209,7 +271,7 @@ mod tests {
         assert!(said.chars().count() <= 300, "{}", said.chars().count());
         let unnumbered = cm_proto::ApiError::new(ErrorCode::ChatLimitReached, "full");
         assert_eq!(
-            Refused::of_opening(&unnumbered).limit,
+            Refused::of_opening(Provider::Claude, &unnumbered).limit,
             u32::try_from(MAX_CHAT_HOSTS).ok()
         );
         assert!(
@@ -226,12 +288,91 @@ mod tests {
             cm_proto::ApiError::internal("could not keep a chat"),
         ] {
             assert_eq!(
-                Refused::of_opening(&error),
+                Refused::of_opening(Provider::Claude, &error),
                 Refused {
                     refusal: SubSessionRefusal::Folder,
-                    limit: None
+                    limit: None,
+                    agent: None,
+                    resets_at: None,
                 }
             );
+        }
+    }
+
+    #[test]
+    fn an_agent_that_cannot_run_is_told_by_its_name_with_what_the_person_can_do() {
+        for (code, refusal, part) in [
+            (
+                ErrorCode::ProviderMissing,
+                SubSessionRefusal::ProviderMissing,
+                "This account does not have Codex",
+            ),
+            (
+                ErrorCode::CodexNotInstalled,
+                SubSessionRefusal::NotInstalled,
+                "Codex is not installed in this account yet",
+            ),
+            (
+                ErrorCode::CodexSignedOut,
+                SubSessionRefusal::SignedOut,
+                "Codex is not signed in in this account",
+            ),
+            (
+                ErrorCode::CodexServerFailed,
+                SubSessionRefusal::ServerFailed,
+                "Codex does not start in this account",
+            ),
+            (
+                ErrorCode::CodexSettingsBroken,
+                SubSessionRefusal::ServerFailed,
+                "Codex does not start in this account",
+            ),
+        ] {
+            let error = cm_proto::ApiError::new(code, "no");
+            let refused = Refused::of_opening(Provider::Codex, &error);
+            assert_eq!(refused, Refused::of_agent(Provider::Codex, refusal));
+            let said = words(refused, caps(None), Counts::default());
+            assert!(said.contains(part), "{said}");
+            // With no name to say, it is still told that this is about the agent.
+            let unnamed = words(refusal, caps(None), Counts::default());
+            assert!(unnamed.starts_with("That agent takes no such"), "{unnamed}");
+        }
+    }
+
+    #[test]
+    fn one_that_ended_before_it_ran_is_told_by_why_its_runner_did() {
+        for (provider, code, refusal) in [
+            (
+                Provider::Codex,
+                Some(ErrorCode::CodexSignedOut),
+                SubSessionRefusal::SignedOut,
+            ),
+            (
+                Provider::Codex,
+                Some(ErrorCode::CodexNotInstalled),
+                SubSessionRefusal::NotInstalled,
+            ),
+            (
+                Provider::Claude,
+                Some(ErrorCode::EngineSignInEnded),
+                SubSessionRefusal::SignedOut,
+            ),
+            (
+                Provider::Claude,
+                Some(ErrorCode::EngineNotAuthorized),
+                SubSessionRefusal::SignedOut,
+            ),
+            (Provider::Claude, None, SubSessionRefusal::ServerFailed),
+            (
+                Provider::Codex,
+                Some(ErrorCode::FolderNotShared),
+                SubSessionRefusal::ServerFailed,
+            ),
+        ] {
+            let refused = Refused::of_end(provider, code);
+            assert_eq!(refused, Refused::of_agent(provider, refusal));
+            let said = words(refused, caps(None), Counts::default());
+            assert!(said.starts_with(provider.name()), "{said}");
         }
     }
 

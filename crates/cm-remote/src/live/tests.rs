@@ -1,3 +1,4 @@
+use cm_chat_proto::Provider;
 use sha2::{Digest, Sha256};
 
 use super::kdf::{hkdf_sha256, hmac_sha256};
@@ -231,6 +232,7 @@ fn fullest(fill: &str) -> LiveSummary {
     let uuid = "0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0";
     let item = |kind| LiveItem {
         k: kind,
+        pv: Provider::Codex,
         s: LiveItemState::You,
         h: Some(text(MAX_LIVE_TITLE_LEN)),
         w: Some(text(MAX_LIVE_ACCOUNT_LEN)),
@@ -259,6 +261,7 @@ fn fullest(fill: &str) -> LiveSummary {
         y: Some(LiveNeed {
             i: 0,
             k: LiveNeedKind::Approval,
+            pv: Provider::Codex,
             c: Some(u8::MAX),
             w: Some(text(MAX_LIVE_MEMBER_LEN)),
             tl: Some(text(MAX_LIVE_TOOL_LEN)),
@@ -274,6 +277,48 @@ fn fullest(fill: &str) -> LiveSummary {
                 s: Some("ab".repeat(16)),
             }),
         }),
+    }
+}
+
+#[test]
+fn an_item_names_whose_it_is_unless_it_is_claudes() {
+    let item = |pv| LiveItem {
+        pv,
+        ..LiveItem::default()
+    };
+    let written = |pv| serde_json::to_value(item(pv)).unwrap();
+    assert_eq!(written(Provider::Claude).get("pv"), None);
+    assert_eq!(written(Provider::Codex)["pv"], "codex");
+    for (read, provider) in [
+        ("{}", Provider::Claude),
+        (r#"{"pv":"codex"}"#, Provider::Codex),
+        (r#"{"pv":"later"}"#, Provider::Unknown),
+    ] {
+        assert_eq!(
+            serde_json::from_str::<LiveItem>(read).unwrap(),
+            item(provider)
+        );
+    }
+}
+
+#[test]
+fn a_need_names_who_asks_unless_it_is_claude() {
+    let need = |pv| LiveNeed {
+        pv,
+        ..LiveNeed::default()
+    };
+    let written = |pv| serde_json::to_value(need(pv)).unwrap();
+    assert_eq!(written(Provider::Claude).get("pv"), None);
+    assert_eq!(written(Provider::Codex)["pv"], "codex");
+    for (read, provider) in [
+        ("{}", Provider::Claude),
+        (r#"{"pv":"codex"}"#, Provider::Codex),
+        (r#"{"pv":"later"}"#, Provider::Unknown),
+    ] {
+        assert_eq!(
+            serde_json::from_str::<LiveNeed>(read).unwrap(),
+            need(provider)
+        );
     }
 }
 
@@ -311,6 +356,7 @@ fn what_is_left_out_goes_in_the_formats_order() {
     assert!(first.x.as_ref().is_some_and(|x| x.t.is_some()));
     assert_eq!(summary.f, None);
     let need = summary.y.as_ref().unwrap();
+    assert_eq!(need.pv, Provider::Codex, "who asks is never left out");
     assert_eq!((need.q.as_ref(), need.tl.as_ref()), (None, None));
     assert_eq!(need.act, LIVE_ACT_DENY, "允許 goes with the command");
     let answer = need.ans.as_ref().unwrap();
@@ -421,12 +467,14 @@ fn the_writer_uses_only_the_formats_keys() {
     };
     allowed(&json, &["v", "t", "n", "p", "i", "o", "d", "f", "y"]);
     for item in json["i"].as_array().unwrap() {
-        allowed(item, &["k", "s", "a", "h", "w", "g", "x", "r"]);
+        allowed(item, &["k", "pv", "s", "a", "h", "w", "g", "x", "r"]);
         allowed(&item["x"], &["k", "t", "m"]);
     }
     allowed(
         &json["y"],
-        &["i", "k", "c", "w", "tl", "q", "qc", "qn", "act", "ans"],
+        &[
+            "i", "k", "pv", "c", "w", "tl", "q", "qc", "qn", "act", "ans",
+        ],
     );
     allowed(&json["y"]["ans"], &["a", "c", "k", "ct", "s"]);
     // A reader takes what a newer computer adds.

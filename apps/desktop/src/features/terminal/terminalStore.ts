@@ -1,9 +1,10 @@
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 import type { ChatMode } from '@/features/claudeChat/chatModel';
+import { namesConversations, saidProvider } from '@/features/claudeChat/provider';
 import type { WorktreeLaunch } from '@/features/claudeChat/worktree/worktreeModel';
 import { nameProblem } from '@/features/claudeChat/worktree/worktreeName';
-import type { ApiError, ChatHostEndedBy, ClaudeEngine, SessionKind } from '@/ipc/types';
+import type { ApiError, ChatHostEndedBy, ClaudeEngine, Provider, SessionKind } from '@/ipc/types';
 import { baseName, isWithin } from '@/lib/paths';
 import { descendantsOf, isAncestor } from './conversationTree';
 
@@ -26,6 +27,14 @@ export type HeldState =
   | { kind: 'takenOver' }
   | { kind: 'relaunching' };
 
+/** A conversation that goes on in a terminal too, in its agent's own program, beside its chat. */
+export interface ContinuedConversation {
+  provider: Provider;
+  session: string;
+  /** Where it works, as this computer names it: the folder its chat was opened in, or a worktree. */
+  folder: string;
+}
+
 export interface TerminalTab {
   id: string;
   /** The account's slot; tabs belong to one account. */
@@ -35,6 +44,8 @@ export interface TerminalTab {
   cwd: string;
   /** A Claude tab that offers the chat view over its terminal. */
   chat: boolean;
+  /** Whose agent its conversation is with; none is Claude (`claudeChat/provider.ts`). */
+  provider?: Provider;
   /**
    * The saved session this tab takes up again, in place of starting a new one: the one it was
    * opened with, then its own once something was said in it, so starting it again goes on there.
@@ -49,6 +60,11 @@ export interface TerminalTab {
    * knows its conversation before the CLI has written a word of it, and takes it up by that id.
    */
   newSession?: string;
+  /**
+   * What the daemon calls its conversation until its agent names it (`claudeChat/provider.ts`):
+   * never one to take up, and gone once it goes by a name of its own.
+   */
+  standIn?: string;
   /** The permission mode its `claude` starts in; none leaves the CLI's own. */
   mode?: ChatMode;
   /** The sign-in its conversation works with; none follows the account (docs/engines.md). */
@@ -57,6 +73,8 @@ export interface TerminalTab {
   worktree?: WorktreeLaunch;
   /** The conversation this one was started from, as a sub-session; the list nests it there. */
   parent?: string;
+  /** A shell's tab that runs an agent's own program instead (`besideChat.ts`). */
+  continues?: ContinuedConversation;
   /** Opened without being shown: its session starts out of sight until the person opens it. */
   isBackground?: true;
   /** Folder name shown on the tab. */
@@ -68,6 +86,8 @@ export interface TerminalTab {
   endedByStop: boolean;
   error: ApiError | null;
   held?: HeldState;
+  /** Opened to read what was said in `resume`: it is over without anything having run here. */
+  isPast?: true;
 }
 
 interface TerminalState {
@@ -83,6 +103,7 @@ interface TerminalState {
     cwd: string,
     options?: {
       chat?: boolean;
+      provider?: Provider;
       resume?: string;
       fork?: boolean;
       takesOver?: boolean;
@@ -94,8 +115,11 @@ interface TerminalState {
       worktree?: WorktreeLaunch;
       /** Nests the tab under this one, after the sub-sessions it already has. */
       parent?: string;
+      continues?: ContinuedConversation;
       /** Leaves the tab on screen as it is: the new one starts out of sight. */
       isBackground?: boolean;
+      /** Only shows what was said in `resume`; nothing starts until the person goes on in it. */
+      isPast?: boolean;
     },
   ): string;
   /** Closes a tab. Its sub-sessions stay, a level up: under its own parent, or at the top. */
@@ -114,7 +138,19 @@ interface TerminalState {
   updateTab(
     id: string,
     patch: Partial<
-      Pick<TerminalTab, 'phase' | 'exitCode' | 'endedByStop' | 'error' | 'held' | 'engine' | 'mode'>
+      Pick<
+        TerminalTab,
+        | 'phase'
+        | 'exitCode'
+        | 'endedByStop'
+        | 'error'
+        | 'held'
+        | 'engine'
+        | 'mode'
+        | 'provider'
+        | 'standIn'
+        | 'isPast'
+      >
     >,
   ): void;
   /**
@@ -142,12 +178,18 @@ const MAX_RECENT_FOLDERS = 8;
 const SESSION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 let nextId = 1;
 
-/** The id a chat tab's new conversation starts under; none for a tab that takes one up. */
+/**
+ * The id a chat tab's new conversation starts under; none for a tab that takes one up, nor where
+ * the agent picks the id itself.
+ */
 function newSessionFor(
   kind: SessionKind,
-  options: { chat?: boolean; resume?: string; newSession?: string } | undefined,
+  options:
+    | { chat?: boolean; provider?: Provider; resume?: string; newSession?: string }
+    | undefined,
 ): string | undefined {
   if (kind !== 'claude' || options?.chat !== true || options.resume) return undefined;
+  if (namesConversations(options.provider)) return undefined;
   const given = options.newSession;
   return given !== undefined && SESSION_ID.test(given) ? given : crypto.randomUUID();
 }
@@ -185,12 +227,14 @@ export const useTerminalStore = create<TerminalState>()(
       openTab(slot, kind, cwd, options) {
         const id = `tab-${Date.now().toString(36)}-${nextId++}`;
         const newSession = newSessionFor(kind, options);
+        const isPast = Boolean(options?.resume && options.isPast);
         const tab: TerminalTab = {
           id,
           slot,
           kind,
           cwd,
           chat: options?.chat === true,
+          ...saidProvider(options?.provider),
           ...(options?.resume ? { resume: options.resume } : {}),
           ...(options?.resume && options.fork ? { fork: true } : {}),
           ...(options?.resume && options.takesOver ? { takesOver: true as const } : {}),
@@ -198,11 +242,13 @@ export const useTerminalStore = create<TerminalState>()(
           ...(options?.mode ? { mode: options.mode } : {}),
           ...(options?.engine ? { engine: options.engine } : {}),
           ...(options?.worktree ? { worktree: options.worktree } : {}),
+          ...(options?.continues ? { continues: options.continues } : {}),
           title: baseName(cwd),
-          phase: 'connecting',
+          phase: isPast ? 'exited' : 'connecting',
           exitCode: null,
           endedByStop: false,
           error: null,
+          ...(isPast ? { isPast: true as const } : {}),
         };
         set((state) => {
           const ids = state.order[slot] ?? [];

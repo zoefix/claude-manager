@@ -145,6 +145,15 @@ impl Scratch {
         }
     }
 
+    /// The repository as an installation leaves it.
+    fn set_up_repository(&self) {
+        for (path, content) in [(KEYRING_PATH, "PINNED KEY\n"), (LIST_PATH, "deb ...\n")] {
+            let path = self.path(path);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, content).unwrap();
+        }
+    }
+
     fn install(&self, installed: &str, arch: &str, gpg: &str) -> Run {
         let script = install(self.root().to_str().unwrap(), &hashes());
         self.run(&script, DISPLAY, installed, arch, gpg)
@@ -301,6 +310,7 @@ fn a_damaged_display_program_or_another_architecture_stops_everything() {
 #[test]
 fn with_every_package_installed_only_our_files_change() {
     let scratch = Scratch::new();
+    scratch.set_up_repository();
     let run = scratch.install(&PACKAGES.join(" "), "arm64", "");
     assert_eq!(run.code(), Some(0), "{}", run.log);
     assert!(
@@ -314,6 +324,23 @@ fn with_every_package_installed_only_our_files_change() {
     assert!(!run.stdout().contains("cm-desktop-phase network"));
 }
 
+/// As after a removal that could not take the package out: updates would never come again.
+#[test]
+fn a_missing_repository_is_set_up_even_with_every_package_installed() {
+    for missing in [KEYRING_PATH, LIST_PATH] {
+        let scratch = Scratch::new();
+        scratch.set_up_repository();
+        std::fs::remove_file(scratch.path(missing)).unwrap();
+        let installed = PACKAGES.join(" ");
+        let run = scratch.install(&installed, "arm64", &keys(&[KEY_FINGERPRINT]));
+        assert_eq!(run.code(), Some(0), "{missing}: {}", run.log);
+        let read = |path| std::fs::read_to_string(scratch.path(path)).unwrap();
+        assert_eq!(read(KEYRING_PATH), "KEY\n", "{missing}");
+        assert_eq!(read(LIST_PATH), format!("{REPOSITORY}\n"), "{missing}");
+        assert!(run.log.contains("<update>"), "{missing}: {}", run.log);
+    }
+}
+
 /// Google Chrome's installer places the display program and the portal's files too: a name
 /// it may be writing at the time is never taken, and nothing of this run's is left.
 #[test]
@@ -325,6 +352,7 @@ fn files_are_placed_through_names_of_the_runs_own() {
         std::fs::write(&other, "half of what the other installer writes").unwrap();
         other
     });
+    scratch.set_up_repository();
     let run = scratch.install(&PACKAGES.join(" "), "arm64", "");
     assert_eq!(run.code(), Some(0), "{}", run.log);
     assert_eq!(std::fs::read(scratch.path(DISPLAY_PATH)).unwrap(), DISPLAY);

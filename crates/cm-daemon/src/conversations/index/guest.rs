@@ -184,6 +184,30 @@ impl GuestState {
         answer.conversations.len() != before
     }
 
+    /// Every one of them was deleted: takes them all out as [`Self::forget`] does, and the saved
+    /// list away. Answers which they were. Blocking.
+    pub(super) fn forget_all(&self, folder: &Path) -> io::Result<HashSet<String>> {
+        let _writing = self.writing.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut inner = self.lock();
+        inner.load_once(folder);
+        match fs::remove_file(saved_path(folder)) {
+            Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
+            _ => inner.on_disk = None,
+        }
+        let listed = std::mem::take(&mut inner.transcripts).into_keys();
+        let mut sessions: HashSet<String> = listed.collect();
+        let answered = inner.answer.take().into_iter();
+        sessions.extend(
+            answered
+                .flat_map(|saved| saved.conversations)
+                .map(|found| found.session),
+        );
+        if let Some(deleted) = &mut inner.deleted_while_listing {
+            deleted.extend(sessions.iter().cloned());
+        }
+        Ok(sessions)
+    }
+
     /// Writes the list to `folder` when it is not what the saved file holds; whether it
     /// wrote. Blocking.
     pub(super) fn keep(&self, folder: &Path) -> io::Result<bool> {

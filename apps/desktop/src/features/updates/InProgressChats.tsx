@@ -3,6 +3,8 @@ import { useEffect, useId, useState } from 'react';
 import { Button } from 'react-aria-components';
 import { useTranslation } from 'react-i18next';
 import { AccountAvatar } from '@/features/accounts/avatar/AccountAvatar';
+import { ProviderTag } from '@/features/claudeChat/ProviderTag';
+import { namedInList, providerName } from '@/features/claudeChat/provider';
 import { TabActivityMark } from '@/features/claudeChat/TabActivityMark';
 import { useConversationLabel } from '@/features/terminal/conversationLabel';
 import { useTerminalStore } from '@/features/terminal/terminalStore';
@@ -51,7 +53,10 @@ function ChatRow({ chat }: { chat: ListedChat }) {
   return (
     <li className={styles.row} data-work={chat.work}>
       {account && <AccountAvatar instance={account} size="small" className={styles.avatar} />}
-      <span className={styles.title}>{label.title}</span>
+      <span className={styles.title}>
+        <span className={styles.name}>{label.title}</span>
+        <ProviderTag provider={namedInList(account ?? {}, tab?.provider)} />
+      </span>
       <span className={styles.detail}>
         {account && (
           <>
@@ -60,7 +65,7 @@ function ChatRow({ chat }: { chat: ListedChat }) {
           </>
         )}
         {chat.work !== 'ended' && <TabActivityMark activity={chat.work} />}
-        <span>{t(WORK_WORDS[chat.work])}</span>
+        <span>{t(WORK_WORDS[chat.work], { name: providerName(tab?.provider) })}</span>
       </span>
     </li>
   );

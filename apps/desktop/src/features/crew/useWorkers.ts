@@ -4,17 +4,18 @@ import { useCrewWorkers } from '@/ipc/crewQueries';
 import { useInstances } from '@/ipc/queries';
 import type { ClaudeEngine, CrewMember, CrewWorker, TeamMemberRef } from '@/ipc/types';
 import { workerAs } from './model/engines';
-import { isAccount, workerOf } from './model/workers';
+import { accountOf, hasEngines, workerOf } from './model/workers';
 
 type EngineOf = (worker: TeamMemberRef, choice: ClaudeEngine | undefined) => ClaudeEngine;
 
-/** The engine an account works with: the card's choice, else its own. */
+/** The engine an account's Claude works with: the card's choice, else the account's own. */
 export function useEngineOf(): EngineOf {
   const { data: instances } = useInstances();
   return useMemo(() => {
     const views = new Map(instances?.map((view) => [view.instance.id, view]));
     return (worker, choice) => {
-      const view = isAccount(worker) ? views.get(worker.account) : undefined;
+      const account = hasEngines(worker) ? accountOf(worker) : undefined;
+      const view = account ? views.get(account) : undefined;
       if (!view) return choice ?? 'cli';
       return resolveEngine(enginesOf(view.status), choice, view.instance.engine);
     };

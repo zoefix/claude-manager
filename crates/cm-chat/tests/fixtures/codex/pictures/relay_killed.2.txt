@@ -1,0 +1,11 @@
+idle · mode default · model gpt-5.5 · effort unknown
+user "hi"
+says "hello"
+end done
+user "go"
+notice turn_interrupted
+end stopped
+user "go on"
+says "here again"
+end done · tokens 11 in 7 out 0/0 cache
+usage 18 of 258400 tokens

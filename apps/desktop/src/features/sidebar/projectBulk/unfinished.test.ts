@@ -156,4 +156,13 @@ describe('what closing a shell would cut off', () => {
     terminal().updateTab(id, { phase: 'exited' });
     expect(await found()).toBeNull();
   });
+
+  it('is nothing of a conversation that goes on in a terminal: it goes on without that too', async () => {
+    const continues = { provider: 'codex', session: 's1', folder: FOLDER } as const;
+    const id = terminal().openTab(1, 'shell', FOLDER, { continues });
+    terminal().updateTab(id, { phase: 'ready' });
+    screens.set(id, 'Working (3s • esc to interrupt)');
+    const row = { ...shell(id), tab: terminal().tabs[id] as never };
+    expect(await unfinishedInShell(row)).toBeNull();
+  });
 });

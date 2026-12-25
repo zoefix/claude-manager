@@ -29,7 +29,7 @@
   },
   "invalid_name": {
     "title": "“{name}”不能用作名称",
-    "hint": "请使用 1 到 40 个字符。名称不能只包含数字，不能像 claude2 这样的命令名，也不能包含控制字符。"
+    "hint": "请使用 1 到 40 个字符。名称不能只包含数字，不能像 claude2、codex2 这样的命令名，也不能包含控制字符。"
   },
   "name_taken": {
     "title": "名称“{name}”已被使用",
@@ -320,8 +320,8 @@
     "hint": "它已经恢复过，或保存的副本已被移除，以便为较新的副本腾出空间。"
   },
   "instructions_changed": {
-    "title": "你编辑期间，CLAUDE.md 已被修改",
-    "hint": "沙箱中有其他程序（例如 Claude Code 保存记忆）写入了较新的版本。可以重新加载查看，或保留你的版本将其覆盖。"
+    "title": "你编辑期间，“{path}”已被修改",
+    "hint": "沙箱中有其他程序（例如编程助手自己）写入了较新的版本。可以重新加载查看，或保留你的版本将其覆盖。"
   },
   "instructions_unsupported": {
     "title": "无法在这里编辑“{path}”",
@@ -329,7 +329,7 @@
   },
   "instructions_too_large": {
     "title": "“{path}”超过 {limit}",
-    "hint": "请控制在 {limit} 以内。每次对话都会加载这些指令，内容过长也会占用 Claude Code 的上下文。"
+    "hint": "请控制在 {limit} 以内。每次对话都会加载这些指令，内容过长也会占用上下文。"
   },
   "account_archive_conflict": {
     "title": "这个账号已存在",
@@ -337,7 +337,7 @@
   },
   "account_archive_unsupported": {
     "title": "无法在这里迁移这个账号",
-    "hint": "请使用受支持的沙箱磁盘格式、相同的操作系统和 CPU 架构，且两边的应用版本相差不超过 10 个版本。导出时还需要一份已验证、且不含 Claude Code 历史记录的副本。"
+    "hint": "请使用受支持的沙箱磁盘格式、相同的操作系统和 CPU 架构，且两边的应用版本相差不超过 10 个版本。导出时还需要一份已验证、且不含对话记录的副本。"
   },
   "account_archive_source_changed": {
     "title": "账号的文件在复制期间发生了变化",
@@ -346,6 +346,14 @@
   "account_copy_restricted": {
     "title": "这个账号登录的是公司管理的 Claude 账号",
     "hint": "公司不允许导出、导入或在这里使用这类账号的副本。如有需要，请咨询公司。"
+  },
+  "codex_worktrees_left_out": {
+    "title": "Codex 的 {count} 个工作树不会带走",
+    "hint": "里面还没提交的改动，只在这台电脑上（沙箱的 ~/.codex/worktrees）。可以先处理好再导出，也可以不带它们，仍然导出。"
+  },
+  "codex_sign_in_in_keyring": {
+    "title": "Codex 的登录存在沙箱的钥匙圈里，这个账号暂时导不出来",
+    "hint": "这样的登录拿不出来，会跟着副本走。请先启动账号，在账号设置里退出 Codex 登录，停止账号后再导出。"
   },
   "file_in_use": {
     "title": "另一个程序正在使用 Claude Manager 需要的文件",
@@ -473,7 +481,7 @@
   },
   "ssh_server_name_invalid": {
     "title": "“{name}”不能用作服务器名称",
-    "hint": "请使用 1 到 64 个英文字母、数字、点（.）、下划线（_）或连字符（-）。Claude 会用这个名称指定服务器。"
+    "hint": "请使用 1 到 64 个英文字母、数字、点（.）、下划线（_）或连字符（-）。对话里用这个名称指定服务器。"
   },
   "feedback_too_large": {
     "title": "这份反馈太大，无法发送",
@@ -646,5 +654,53 @@
   "conversations_not_mounted": {
     "title": "对话文件夹还没连上",
     "hint": "这个账号的沙箱还没连上这台电脑的对话文件夹。现在启动，Claude 可能接到旧的一份，所以没有启动。请过一会儿再试一次。"
+  },
+  "provider_missing": {
+    "title": "这个账号没有 {provider}",
+    "hint": "请在账号设置里加上 {provider}，或换一个有它的账号。"
+  },
+  "codex_not_installed": {
+    "title": "Codex 还没装好",
+    "hint": "请稍等片刻再试。如果一直没装好，到账号设置里按“再装一次”。"
+  },
+  "codex_server_failed": {
+    "title": "Codex 没有启动成功",
+    "hint": "请再试一次。如果还是不行，等这个账号里的事都做完，再重启账号。"
+  },
+  "codex_signed_out": {
+    "title": "Codex 需要登录",
+    "hint": "请登录 Codex，然后再试一次。"
+  },
+  "codex_settings_broken": {
+    "title": "Codex 的配置文件有错",
+    "hint": "请改好这个账号里的 ~/.codex/config.toml，然后再试一次。Codex 的说明：{reason}"
+  },
+  "codex_sign_in_timed_out": {
+    "title": "登录 Codex 等得太久，已经停了",
+    "hint": "请再试一次。"
+  },
+  "codex_device_code_off": {
+    "title": "现在不能用代码登录",
+    "hint": "先在 ChatGPT 的安全设置里允许；公司或学校的账号由管理员打开。"
+  },
+  "codex_not_removed": {
+    "title": "Codex 没有移除干净",
+    "hint": "请再移除一次。沙箱的说明：{detail}"
+  },
+  "claude_not_removed": {
+    "title": "Claude 没有移除干净",
+    "hint": "请再移除一次。沙箱的说明：{detail}"
+  },
+  "codex_conversation_archived": {
+    "title": "这段对话已经收起来了",
+    "hint": "按“拿回来”就能继续。"
+  },
+  "codex_conversation_missing": {
+    "title": "Codex 里已经没有这段对话",
+    "hint": "不能接着聊了。这里留着的历史，照样看得到。"
+  },
+  "worktree_failed": {
+    "title": "没能在 worktree 里开始",
+    "hint": "对话没有开始。请再试一次，或者不用 worktree，直接在文件夹里开始。"
   }
 }

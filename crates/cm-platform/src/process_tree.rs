@@ -2,17 +2,21 @@
 //! a session or group of its own, which ending the child's group does not reach. Only what was
 //! seen is signalled, and only while it is still the process seen (number and start time). On
 //! Windows a child's job object covers this.
-#![allow(unsafe_code)]
+#![cfg_attr(target_os = "macos", allow(unsafe_code))]
 
+#[cfg(target_os = "macos")]
 use std::mem::size_of;
 
 use nix::sys::signal::{Signal, kill, killpg};
 use nix::unistd::{Pid, getpgrp, getsid};
 use serde::{Deserialize, Serialize};
 
+#[cfg(target_os = "linux")]
+use crate::linux::processes::{group_pids, has_only_ended};
 use crate::process::{ZOMBIE, bsd_info, child_pids, start_time_us};
 
 /// `PROC_PGRP_ONLY` from `<sys/proc_info.h>`: the processes of the group given.
+#[cfg(target_os = "macos")]
 const PROC_PGRP_ONLY: u32 = 2;
 /// Most processes followed; far more than one command runs at once.
 const MAX_PROCESSES: usize = 512;
@@ -225,6 +229,16 @@ impl ProcessTree {
     }
 }
 
+/// Whether anything still runs in the process group `group`.
+pub fn group_exists(group: u32) -> bool {
+    raw(group).is_some_and(|group| killpg(group, None).is_ok()) && !has_only_ended(group)
+}
+
+#[cfg(target_os = "macos")]
+fn has_only_ended(_group: u32) -> bool {
+    false
+}
+
 /// Never the system's first processes, this process or its group, whatever was noted.
 fn may_signal(pid: u32) -> bool {
     pid > 1
@@ -236,6 +250,7 @@ fn raw(pid: u32) -> Option<Pid> {
     i32::try_from(pid).ok().map(Pid::from_raw)
 }
 
+#[cfg(target_os = "macos")]
 fn group_pids(group: u32) -> Vec<u32> {
     let mut pids: Vec<libc::pid_t> = vec![0; MAX_PROCESSES];
     let Ok(size) = libc::c_int::try_from(pids.len() * size_of::<libc::pid_t>()) else {

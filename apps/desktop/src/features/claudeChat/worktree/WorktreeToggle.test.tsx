@@ -2,6 +2,7 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { type TerminalTab, useTerminalStore } from '@/features/terminal/terminalStore';
+import { apiError } from '@/ipc/errors';
 import { pretendPlatform } from '@/test/fixtures';
 import { pressChord } from '@/test/keys';
 import { renderWithProviders } from '@/test/renderWithProviders';
@@ -336,6 +337,16 @@ describe('the worktree settings', () => {
     ).toBeInTheDocument();
   });
 
+  it('calls that nobody’s default where it is this app that makes the worktree', async () => {
+    const { user, dialog } = await opened();
+    act(() => useTerminalStore.setState({ tabs: { [TAB]: terminalTab({ provider: 'codex' }) } }));
+    await user.click(within(dialog).getByRole('button', { name: '從 main 開始' }));
+    const menu = await screen.findByRole('menu');
+    const fresh = within(menu).getByRole('menuitemradio', { name: /從 main 開始/ });
+    expect(fresh).toHaveTextContent('遠端的預設分支');
+    expect(menu).not.toHaveTextContent('Claude Code');
+  });
+
   it('names the default start in general terms when the repository has no remote', async () => {
     seed({ repo: { ...READY, defaultBranch: null, branch: null } });
     const { user, dialog } = await opened();
@@ -409,6 +420,15 @@ describe('the note over the message box', () => {
     await row();
     expect(screen.getByRole('alert')).toHaveTextContent(
       '無法建立 worktree，Claude Code 沒有說明原因。',
+    );
+  });
+
+  it('tells what kept this app from making it, and the way on', async () => {
+    const error = apiError('worktree_failed', 'hidden', { reason: 'taken' });
+    seed({ repo: READY, repoState: 'ready', isOn: true, launchError: { error } });
+    await row();
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      '沒能在 worktree 裡開始。已經有這個名稱的資料夾，或者另一段對話正在建立它。請換一個名稱，或者稍後再試。',
     );
   });
 

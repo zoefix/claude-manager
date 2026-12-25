@@ -105,7 +105,13 @@ impl Lab {
         let hosts = &self.chat.surroundings.hosts;
         let record = ChatRecord(json!({"v": 2}));
         let made = hosts
-            .create(account, FOLDER.to_owned(), record, "0.1.0".to_owned())
+            .create(
+                account,
+                cm_model::Provider::Claude,
+                FOLDER.to_owned(),
+                record,
+                "0.1.0".to_owned(),
+            )
             .await
             .unwrap();
         let host = hosts.get(&made.id, |_| true).await.unwrap();

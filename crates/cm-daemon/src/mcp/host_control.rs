@@ -24,6 +24,8 @@ use crate::store_handle::StoreHandle;
 
 /// How long the guard may take to leave once told to.
 const GUARD_EXIT: Duration = Duration::from_secs(2);
+/// The build slots' folder in the daemon's `run`, which stays when that is emptied at each start.
+pub(crate) const BUILD_SLOTS_DIR: &str = "host-builds";
 
 pub(crate) struct HostControl {
     program: Option<PathBuf>,
@@ -94,7 +96,7 @@ impl HostControl {
     /// The build slots every account's control program shares, in the same `run` folder:
     /// slots are file locks, which their holders give back when they exit.
     pub(crate) fn build_slots(&self) -> Option<PathBuf> {
-        Some(self.run_dir()?.join("host-builds"))
+        Some(self.run_dir()?.join(BUILD_SLOTS_DIR))
     }
 
     fn run_dir(&self) -> Option<PathBuf> {

@@ -18,7 +18,9 @@ use super::run::not_running;
 use super::start::TakeUp;
 use super::{Leads, Slot, account, lock};
 use crate::chat::handle::ClaudeStuck;
+use crate::crew::engine::program_name;
 use crate::crew::lead_port::LeadUpdate;
+use crate::mcp::session::CREW_LIMIT;
 
 /// The goal's first message, among those that wait.
 pub(super) const FIRST: &str = "first";
@@ -128,10 +130,12 @@ impl Leads {
         (stuck, had): (ClaudeStuck, Duration),
         tries: u32,
     ) -> Again {
-        match stuck {
-            ClaudeStuck::NotReady => {}
+        let had = match stuck {
+            ClaudeStuck::NotReady => had,
+            // Its tools had longer, and only a busy Linux needs that.
+            ClaudeStuck::NoTools => had + CREW_LIMIT,
             ClaudeStuck::TrustPrompt | ClaudeStuck::CodeMode => return Again::Never,
-        }
+        };
         if !self.is_off(lead.account)
             && let Some(wait) = self.core.starts_again_in(lead.account, had, tries).await
         {
@@ -164,6 +168,7 @@ impl Leads {
         &self,
         slot: &Slot,
         lead: &Lead,
+        unfinished: Option<&Handover>,
         (stuck, had): (ClaudeStuck, Duration),
         again: Again,
     ) {
@@ -173,7 +178,7 @@ impl Leads {
                 format!(
                     "{} does not run; opening the goal starts it, and the goal goes on by itself \
                      once it runs",
-                    lead.account_name
+                    lead.worker_name
                 ),
             ),
             ClaudeStuck::TrustPrompt => (
@@ -181,7 +186,7 @@ impl Leads {
                 format!(
                     "{}'s Claude Code asks whether to trust the goal's folder in a way Claude \
                  Manager could not answer; open the goal to try again",
-                    lead.account_name
+                    lead.worker_name
                 ),
             ),
             ClaudeStuck::CodeMode => (
@@ -189,14 +194,26 @@ impl Leads {
                 format!(
                     "{}'s Claude Code asks whether to turn on Code Mode; answer it once in a \
                  conversation of that account, then open the goal",
-                    lead.account_name
+                    lead.worker_name
+                ),
+            ),
+            ClaudeStuck::NoTools => (
+                CrewGoalWaitWhy::TimedOut,
+                format!(
+                    "{}'s {} was not started, as its tools did not get ready; {}",
+                    lead.worker_name,
+                    program_name(lead.provider),
+                    match again {
+                        Again::In(_) => "it is tried again by itself",
+                        Again::OnceUp | Again::Never => "open the goal to try again",
+                    }
                 ),
             ),
             ClaudeStuck::NotReady => (
                 CrewGoalWaitWhy::TimedOut,
                 format!(
                     "{}'s Claude Code did not get ready within {} seconds of starting; {}",
-                    lead.account_name,
+                    lead.worker_name,
                     had.as_secs(),
                     match again {
                         Again::In(_) => "its Linux is busy, and it is tried again by itself",
@@ -219,7 +236,7 @@ impl Leads {
             short: None,
             wider: None,
         };
-        self.wait_for_lead(slot, None, Some(waiting)).await;
+        self.wait_for_lead(slot, unfinished, Some(waiting)).await;
     }
 
     /// The person stopped the goal, which nothing runs: no lead takes it up until they say

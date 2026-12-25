@@ -11,7 +11,9 @@ import { forgetOrgNotices } from './org/orgNoticeStore';
 import { readFolderPrefs } from './prefs/folderPrefs';
 import { sessionEffortOf } from './prefs/sessionEffort';
 import { forgetPromptHistory } from './promptHistory/promptWalk';
+import { firstEffort, keepsModel } from './provider';
 import { forgetSubSessions } from './subSession/subSessionActions';
+import { tabProvider } from './tabProvider';
 import { forgetTasksPanel } from './tasks/tasksPanelStore';
 import { forgetDaemonChat } from './viewer/daemonLeave';
 import { forgetUnheard } from './viewer/unqueue';
@@ -19,8 +21,8 @@ import { forgetCloseAsk } from './worktree/worktreeClose';
 import { forgetLaunch, peekLaunchChoice } from './worktree/worktreeLaunch';
 import { forgetWorktrees } from './worktree/worktreeSession';
 
-/** The effort a new tab starts with, where its model has it: Extra. */
-export const DEFAULT_EFFORT = 'xhigh';
+/** The effort a new tab of Claude's starts with, where its model has it: Extra. */
+export const DEFAULT_EFFORT = firstEffort('claude');
 
 /** The account and folder each chat tab was opened in; kept until the tab closes. */
 const folders = new Map<string, { instance: string; cwd: string }>();
@@ -44,24 +46,33 @@ export function launchModel(tabId: string): string | null {
   return carried !== null && isModelName(carried) ? carried : null;
 }
 
+/** The model last picked in the folder, for a new conversation whose agent does not keep it. */
+export function keptModel(tabId: string, instance: string, cwd: string): string | null {
+  const provider = tabProvider(tabId);
+  if (keepsModel(provider)) return null;
+  const { model } = readFolderPrefs(instance, cwd, provider);
+  return model !== null && isModelName(model) ? model : null;
+}
+
 /**
  * The effort a tab's `claude` is to start at, for its session alone: the one the conversation ran
  * at in the tab it moved from, else the one the session it takes up last ran at (`--effort` lasts
- * one launch), else the folder's, else Extra. The model it starts on may not have it
- * (`viewer/startEffort.ts`).
+ * one launch), else the folder's, else the one its agent starts at, null for the model's own. The
+ * model it starts on may not have it (`viewer/startEffort.ts`).
  */
 export function launchEffort(
   tabId: string,
   instance: string,
   cwd: string,
   session: string | undefined,
-): string {
+): string | null {
   const carried = peekLaunchChoice(tabId)?.effort ?? null;
   if (isEffort(carried)) return carried;
   const ranAt = sessionEffortOf(session);
   if (isEffort(ranAt)) return ranAt;
-  const remembered = readFolderPrefs(instance, cwd).effort;
-  return isEffort(remembered) ? remembered : DEFAULT_EFFORT;
+  const provider = tabProvider(tabId);
+  const remembered = readFolderPrefs(instance, cwd, provider).effort;
+  return isEffort(remembered) ? remembered : firstEffort(provider);
 }
 
 /** The tab closed: everything kept for it goes, the previews of what still waited too. */

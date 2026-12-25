@@ -11,7 +11,7 @@ mod actions;
 mod keys;
 mod labels;
 
-use cm_model::Language;
+use cm_model::{Language, Provider};
 use cm_proto::method::{DeskNoticeSetQuiet, InstanceStopAll};
 use cm_proto::{DeskQuiet, SetDeskQuiet, StopAll};
 #[cfg(not(windows))]
@@ -27,6 +27,8 @@ pub(crate) use self::actions::{MenuCommand, MenuRequest};
 use self::keys::{Keys, page_keys};
 pub(crate) use self::labels::Label;
 use crate::link::DaemonLink;
+#[cfg(not(windows))]
+use crate::native::NativeState;
 use crate::{lifecycle, operated, window};
 
 pub(crate) const MENU_EVENT: &str = "cm://menu";
@@ -65,6 +67,40 @@ pub(crate) fn set_can_reopen<R: Runtime>(app: &AppHandle<R>, can_reopen: bool) {
     let _ = (app, can_reopen);
 }
 
+/// Whom ⌘T opens a conversation with, which its item says.
+pub(crate) fn set_new_tab<R: Runtime>(app: &AppHandle<R>, provider: Provider) {
+    #[cfg(not(windows))]
+    if let Some(item) = page_item(app, WindowAction::ClaudeTab) {
+        let language = app.state::<NativeState>().language();
+        if let Err(error) = item.set_text(new_tab(provider).text(language)) {
+            tracing::warn!(%error, "could not update a menu item");
+        }
+    }
+    #[cfg(windows)]
+    let _ = (app, provider);
+}
+
+/// What the item that opens a conversation with `provider` says.
+#[cfg(any(not(windows), test))]
+fn new_tab(provider: Provider) -> Label {
+    match provider {
+        Provider::Claude => Label::NewClaudeTab,
+        Provider::Codex => Label::NewCodexTab,
+    }
+}
+
+/// Whom an item that says `text`, in whatever language, opens a conversation with.
+#[cfg(any(not(windows), test))]
+fn opened_with(text: &str) -> Provider {
+    let says = |provider: &Provider| {
+        let label = new_tab(*provider);
+        Language::ALL
+            .iter()
+            .any(|&language| label.text(language) == text)
+    };
+    Provider::ALL.into_iter().find(says).unwrap_or_default()
+}
+
 /// The menu bar's item for `action`, once there is a menu bar.
 #[cfg(not(windows))]
 fn page_item<R: Runtime>(app: &AppHandle<R>, action: WindowAction) -> Option<MenuItem<R>> {
@@ -95,6 +131,10 @@ fn build<R: Runtime>(
     let could_reopen = page_item(app, WindowAction::ReopenTab)
         .is_some_and(|item| item.is_enabled().unwrap_or(false));
     reopen.set_enabled(could_reopen)?;
+    // Whom the page last named: the menu bar this one replaces says it, in its own language.
+    let provider = page_item(app, WindowAction::ClaudeTab)
+        .and_then(|item| item.text().ok())
+        .map_or_else(Provider::default, |text| opened_with(&text));
 
     let about = AboutMetadataBuilder::new()
         .name(Some(app.package_info().name.clone()))
@@ -124,7 +164,7 @@ fn build<R: Runtime>(
 
     let mut file = SubmenuBuilder::new(app, text(Label::File))
         .item(&action(WindowAction::NewAccount, Label::NewAccount)?)
-        .item(&action(WindowAction::ClaudeTab, Label::NewClaudeTab)?)
+        .item(&action(WindowAction::ClaudeTab, new_tab(provider))?)
         .item(&action(WindowAction::ShellTab, Label::NewShellTab)?)
         .item(&reopen)
         .separator();
@@ -250,4 +290,22 @@ fn set_quiet<R: Runtime>(app: &AppHandle<R>, until: Option<DeskQuiet>) {
             tracing::warn!(code = %error.code, error = %error.message, "could not change whether notices are quiet");
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A menu bar in another language reads off the one it replaces whom ⌘T opens.
+    #[test]
+    fn the_item_for_a_new_conversation_says_whom_it_is_with() {
+        for provider in Provider::ALL {
+            for &language in Language::ALL {
+                let text = new_tab(provider).text(language);
+                assert!(text.contains(provider.name()), "{text}");
+                assert_eq!(opened_with(text), provider, "{text}");
+            }
+        }
+        assert_eq!(opened_with(""), Provider::Claude);
+    }
 }

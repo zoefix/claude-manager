@@ -1,4 +1,6 @@
-//! An account's own instructions for Claude Code: `~/.claude/CLAUDE.md` inside its Linux.
+//! An account's own instructions for Claude Code, and for Codex: `~/.claude/CLAUDE.md` and
+//! `~/.codex/AGENTS.md` inside its Linux. Both are read and saved with the same words, which
+//! have Claude's name because plugins know them by it.
 
 use serde::{Deserialize, Serialize};
 
@@ -17,7 +19,7 @@ pub struct ClaudeInstructions {
     pub max_bytes: u32,
 }
 
-/// Replaces the file, creating `~/.claude` if needed, only while it still holds `revision`
+/// Replaces the file, creating its folder if needed, only while it still holds `revision`
 /// (`None`: no file). Otherwise `instructions_changed`, and nothing is written.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]

@@ -3,6 +3,7 @@
 
 use crate::card::{CardAnswer, PlanDecision};
 use crate::command::{AddChatImage, ChatAction, ChatCommand, StartChat};
+use crate::provider::Provider;
 use crate::request::RequestError;
 use crate::status::PermissionModeId;
 use crate::version::Capability;
@@ -89,8 +90,14 @@ impl StartChat {
         if self.resume.as_ref().is_some_and(|resume| resume.take_over) {
             require(granted, Capability::TakeOver, "takeOver")?;
         }
+        if self.resume.as_ref().is_some_and(|resume| resume.unarchive) {
+            require(granted, Capability::Codex, "unarchive")?;
+        }
         if self.mode == Some(PermissionModeId::Bypass) {
             require(granted, Capability::FullAccess, "fullAccess")?;
+        }
+        if self.provider.unwrap_or_default() != Provider::Claude {
+            require(granted, Capability::Codex, "provider")?;
         }
         check_message_rights(&self.text, &self.images, granted)
     }

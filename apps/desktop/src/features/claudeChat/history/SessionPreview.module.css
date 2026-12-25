@@ -68,6 +68,16 @@
   color: inherit;
 }
 
+/* What is missing of it is worth a second line rather than an ellipsis. */
+.notes {
+  display: grid;
+  color: var(--cc-text-muted);
+  font-size: 12px;
+  line-height: 16px;
+  font-variant-numeric: tabular-nums;
+  text-wrap: pretty;
+}
+
 .actions {
   flex: none;
   display: flex;

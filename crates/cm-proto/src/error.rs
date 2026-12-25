@@ -153,6 +153,12 @@ error_codes! {
     /// The account is signed in to Claude with a company-managed seat (a listed mailbox), and
     /// this user may not export, import or run a copy of it (`docs/monitoring.md`, 「帳號副本」).
     AccountCopyRestricted = "account_copy_restricted",
+    /// A copy of the account leaves `count` folders of `codex --worktree` behind, whose changes
+    /// may be nowhere else, and going on without them was not requested. Nothing was copied.
+    CodexWorktreesLeftOut = "codex_worktrees_left_out",
+    /// Codex keeps its sign-in in the keyring of the account's Linux, among what else is there: no
+    /// copy could leave it out, so none is made while somebody is signed in to Codex that way.
+    CodexSignInInKeyring = "codex_sign_in_in_keyring",
     /// Another program holds a file Claude Manager needs (`item`: `linux_disk`,
     /// `account_files`, `archive_file`, `workspace`), such as an antivirus scan, a backup tool or
     /// a Linux that is still closing.
@@ -342,6 +348,36 @@ error_codes! {
     /// This computer's folder of conversations is not mounted in the account's Linux, whose own
     /// copy of the conversation to go on with may be an old one: nothing was started.
     ConversationsNotMounted = "conversations_not_mounted",
+    /// The account does not have what was asked for (`provider`: `Claude` or `Codex`).
+    ProviderMissing = "provider_missing",
+    /// Codex is not installed in the account's Linux yet, or could not be.
+    CodexNotInstalled = "codex_not_installed",
+    /// Codex's own service in the account's Linux does not start, or stopped answering.
+    CodexServerFailed = "codex_server_failed",
+    /// Nobody is signed in to the account's Codex, or that sign-in ended.
+    CodexSignedOut = "codex_signed_out",
+    /// Codex refuses the person's own `~/.codex/config.toml` (`reason`: its words, with the
+    /// line).
+    CodexSettingsBroken = "codex_settings_broken",
+    /// Nobody finished signing in to Codex in time, and it was given up.
+    CodexSignInTimedOut = "codex_sign_in_timed_out",
+    /// ChatGPT does not let this person sign in to Codex with a code.
+    CodexDeviceCodeOff = "codex_device_code_off",
+    /// Taking Codex out of an account failed (`detail`): the account has it still, and removing it
+    /// again goes on from there. With `reason: linked` the person's `~/.codex`, which was to go
+    /// too, leads to another folder, and nothing was touched.
+    CodexNotRemoved = "codex_not_removed",
+    /// The same of Claude: with `reason: linked` it is `~/.claude`, or one of Claude Desktop's
+    /// folders, that leads elsewhere.
+    ClaudeNotRemoved = "claude_not_removed",
+    /// Codex has the conversation in its archive: it goes on once it is brought back.
+    CodexConversationArchived = "codex_conversation_archived",
+    /// Codex does not have the conversation any more. What was kept of it can still be read, and
+    /// nobody can go on with it.
+    CodexConversationMissing = "codex_conversation_missing",
+    /// The git worktree a conversation was to begin in could not be made or opened (`reason`: why,
+    /// in one word; `detail`: git's own words, where it had any). The conversation did not begin.
+    WorktreeFailed = "worktree_failed",
 }
 
 impl fmt::Display for ErrorCode {

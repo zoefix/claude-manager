@@ -17,7 +17,7 @@ import {
   othersOpen,
   stillAmong,
 } from './bulkRules';
-import { conversation, RUNS, shell, tabOf } from './bulkTestKit';
+import { conversation, RUNS, shell, tabOf, withCodex } from './bulkTestKit';
 
 const facts = (patch: Partial<OpenFacts> = {}): OpenFacts => ({
   sessionOf: (node) => node.session,
@@ -50,6 +50,34 @@ describe('the conversations of a folder', () => {
       'grandchild',
       'last',
     ]);
+  });
+});
+
+describe('those of them with one agent', () => {
+  const roots = [
+    conversation('claude', { children: [conversation('codex-under-it', { indexed: withCodex })] }),
+    conversation('codex-open', { tab: tabOf('t1', 'ready', { provider: 'codex' }) }),
+    conversation('claude-open', { tab: tabOf('t2') }),
+    conversation('codex', { indexed: withCodex }),
+    shell('sh'),
+  ];
+
+  it('are its own alone, whoever they stand under', () => {
+    const keysOf = (nodes: readonly { key: string }[]) => nodes.map(({ key }) => key);
+    expect(keysOf(conversationsIn({ roots }, 'codex'))).toEqual([
+      'codex-under-it',
+      'codex-open',
+      'codex',
+    ]);
+    expect(keysOf(conversationsIn({ roots }, 'claude'))).toEqual(['claude', 'claude-open']);
+    expect(keysOf(openIn({ roots }, 'codex'))).toEqual(['codex-open']);
+  });
+
+  it('are counted apart, and together make up all there are', () => {
+    const count = (...agent: ['claude' | 'codex'] | []) => countBulk({ roots }, facts(), ...agent);
+    expect(count('claude')).toEqual({ openable: 1, closable: 1, running: 1 });
+    expect(count('codex')).toEqual({ openable: 2, closable: 1, running: 1 });
+    expect(count()).toEqual({ openable: 3, closable: 2, running: 2 });
   });
 });
 

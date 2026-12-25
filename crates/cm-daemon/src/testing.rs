@@ -9,13 +9,21 @@ use std::time::Duration;
 use cm_model::InstanceId;
 use serde_json::Value;
 
+use crate::chat::by_provider::ByProvider;
+use crate::codex::CodexAccounts;
 use crate::daemon::Daemon;
 use crate::mcp::builtin_rpc::{Progress, Tools};
 
+mod codex;
 mod desktop_chats;
 mod list_reads;
 mod plugins;
 
+pub use codex::{
+    CodexPerson, CodexQuestion, CodexTroubles, CodexTurn, GuestCodex, TerminalCodex,
+    bring_codex_thread_back, doubt_codex_sign_in, guest_codex, open_codex_crew_tools,
+    read_list_on_a_phone,
+};
 pub use desktop_chats::{
     answer_in_linux, break_linux, give_to_the_crew, is_claude_desktop_running, open_in_linux,
     opened_in_linux, records_in_linux, slow_to_say_in_linux, start_for_plugin,
@@ -30,6 +38,7 @@ pub use crate::chat::probe::{
     BRIDGE_LOADER, BridgeProgram, ChatFault, ChatProbe, ProbeEvent, ProbeLaunch, ProbeStart,
     ProbeStatus, RebuildTiming,
 };
+pub use crate::runtime::ToolsStanding;
 
 pub use crate::crew::lead::testing::{CrewLeads, FakeCore, FakeGoal, start_crew_leads};
 pub use crate::disk_move::{
@@ -39,17 +48,31 @@ pub use crate::disk_move::{
 
 static DAEMONS: Mutex<Vec<Weak<Daemon>>> = Mutex::new(Vec::new());
 
-/// Set with [`script_next_chats`], by data folder.
-static NEXT_CHATS: Mutex<Vec<(PathBuf, ScriptedRunners, [Duration; 2])>> = Mutex::new(Vec::new());
+/// What the daemon that starts next on `data` starts its conversations on.
+struct NextChats {
+    data: PathBuf,
+    runners: ScriptedRunners,
+    /// Those with Codex run on the daemon's own runners.
+    is_claude_alone: bool,
+    kept: Duration,
+    tick: Duration,
+}
+
+static NEXT_CHATS: Mutex<Vec<NextChats>> = Mutex::new(Vec::new());
 
 pub(crate) fn register(daemon: &Arc<Daemon>) {
     let data = daemon.paths.data_dir();
     let mut next = NEXT_CHATS.lock().unwrap_or_else(PoisonError::into_inner);
-    if let Some(at) = next.iter().position(|(folder, ..)| folder == data) {
-        let (_, runners, [kept, tick]) = next.swap_remove(at);
-        follow_accounts(daemon, runners.clone());
-        daemon.chat.use_starter(Arc::new(runners));
-        daemon.chat.set_timing(kept, tick);
+    if let Some(at) = next.iter().position(|next| next.data == data) {
+        let next = next.swap_remove(at);
+        follow_accounts(daemon, next.runners.clone());
+        let scripted = Arc::new(next.runners);
+        daemon.chat.use_starter(if next.is_claude_alone {
+            Arc::new(ByProvider::new(scripted, daemon.chat.starter()))
+        } else {
+            scripted
+        });
+        daemon.chat.set_timing(next.kept, next.tick);
     }
     drop(next);
     let mut daemons = DAEMONS.lock().unwrap_or_else(PoisonError::into_inner);
@@ -163,6 +186,18 @@ pub fn refuse_starts(data: &Path, instance: InstanceId, error: cm_proto::ApiErro
     Some(())
 }
 
+/// From now on `instance`'s sessions get as far with Claude Manager's tools as `standing` says.
+pub fn tools_stand(data: &Path, instance: InstanceId, standing: ToolsStanding) -> Option<()> {
+    simulated(data, instance)?.tools_stand(standing);
+    Some(())
+}
+
+/// From now on `instance` takes `takes` over each change of its settings.
+pub fn slow_changes(data: &Path, instance: InstanceId, takes: Duration) -> Option<()> {
+    simulated(data, instance)?.slow_changes(takes);
+    Some(())
+}
+
 /// Makes installing Google Chrome fail in `instance`'s Linux, or work again.
 pub fn break_chrome(data: &Path, instance: InstanceId, is_broken: bool) -> Option<()> {
     simulated(data, instance)?.break_chrome(is_broken);
@@ -184,6 +219,43 @@ pub fn has_chrome(data: &Path, instance: InstanceId) -> Option<bool> {
 /// The command line of `instance`'s last Google Chrome session.
 pub fn chrome_launch(data: &Path, instance: InstanceId) -> Option<Vec<String>> {
     simulated(data, instance)?.chrome_launch()
+}
+
+/// Whether `instance`'s Linux holds Claude Code.
+pub fn has_claude_code(data: &Path, instance: InstanceId) -> Option<bool> {
+    Some(simulated(data, instance)?.has_claude_code())
+}
+
+/// From now on Claude cannot be taken out of `instance`'s Linux, or can again.
+pub fn keep_claude(data: &Path, instance: InstanceId, is_kept: bool) -> Option<()> {
+    simulated(data, instance)?.keep_claude(is_kept);
+    Some(())
+}
+
+/// Whether `instance` had Codex when its Linux last started; `false` before its first start.
+pub fn has_codex(data: &Path, instance: InstanceId) -> Option<bool> {
+    Some(simulated(data, instance)?.has_codex())
+}
+
+/// From now on `instance`'s Codex cannot be used for `trouble`, or can again. One that is
+/// installed already stays so.
+pub fn break_codex(
+    data: &Path,
+    instance: InstanceId,
+    trouble: Option<cm_instance::CodexError>,
+) -> Option<()> {
+    simulated(data, instance)?.break_codex(trouble);
+    Some(())
+}
+
+/// Brings `instance` to where a conversation with its Codex can begin, as one that opens does, on
+/// the daemon whose data folder is `data`.
+pub async fn codex_ready(
+    data: &Path,
+    instance: InstanceId,
+) -> Option<Result<(), cm_proto::ApiError>> {
+    let codex = Arc::clone(&daemon(data)?.codex);
+    Some(codex.ready(instance).await)
 }
 
 /// A program in a terminal session of `instance` asks to open `url`, as a real session's does:
@@ -429,11 +501,31 @@ fn follow_accounts(daemon: &Arc<Daemon>, runners: ScriptedRunners) {
 
 /// Like [`script_chats`] for the daemon that starts next on `data`, from its start.
 pub fn script_next_chats(data: &Path, kept: Duration, tick: Duration) -> ScriptedRunners {
+    script_next(data, false, kept, tick)
+}
+
+/// The same for its conversations with Claude alone: those with Codex run on the daemon's own
+/// runners, and the simulated accounts answer them ([`GuestCodex::turn`]).
+pub fn script_next_claude_chats(data: &Path, kept: Duration, tick: Duration) -> ScriptedRunners {
+    script_next(data, true, kept, tick)
+}
+
+fn script_next(
+    data: &Path,
+    is_claude_alone: bool,
+    kept: Duration,
+    tick: Duration,
+) -> ScriptedRunners {
     let runners = ScriptedRunners::default();
-    NEXT_CHATS
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .push((data.to_owned(), runners.clone(), [kept, tick]));
+    let next = NextChats {
+        data: data.to_owned(),
+        runners: runners.clone(),
+        is_claude_alone,
+        kept,
+        tick,
+    };
+    let mut waiting = NEXT_CHATS.lock().unwrap_or_else(PoisonError::into_inner);
+    waiting.push(next);
     runners
 }
 

@@ -1,0 +1,10 @@
+idle · mode bypass · model gpt-5.6-luna · effort unknown
+user "what agents are there"
+says "looked"
+end done · tokens 22 in 14 out 0/0 cache
+user "start one"
+tool Agent done "Count the files" · given "{\"description\":\"Count the files\",\"prompt\":\"Count the files\"}" · gave ""
+says "Started"
+end done · tokens 22 in 14 out 0/0 cache
+task agent running "Count the files" [in the background]
+usage 18 of 258400 tokens

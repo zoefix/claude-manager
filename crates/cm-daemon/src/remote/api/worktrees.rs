@@ -102,15 +102,19 @@ fn no_worktree() -> ApiError {
     }
 }
 
+/// Without those an agent keeps for itself: a phone would offer to remove them.
 fn worktree_list(
     answer: Option<Result<BridgeMessage, cm_proto::ApiError>>,
 ) -> Result<(Vec<WorktreeRow>, bool), ApiError> {
     match answer.ok_or_else(no_conversation)? {
         Ok(BridgeMessage::Worktree(WorktreeMessage::WorktreeList {
-            worktrees,
+            mut worktrees,
             is_partial,
             ..
-        })) => Ok((worktrees, is_partial)),
+        })) => {
+            worktrees.retain(|row| row.keeper.is_none());
+            Ok((worktrees, is_partial))
+        }
         Ok(_) => Err(ApiError::Internal),
         Err(error) => Err(to_phone(&error)),
     }

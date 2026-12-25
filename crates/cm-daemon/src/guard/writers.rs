@@ -37,7 +37,7 @@ pub(crate) fn writers_in(
 ) -> Writers {
     let commands: BTreeMap<InstanceId, String> = instances
         .iter()
-        .map(|instance| (instance.id, instance.slot.command()))
+        .map(|instance| (instance.id, instance.command()))
         .collect();
     let folders = sharing::writable(records)
         .into_iter()

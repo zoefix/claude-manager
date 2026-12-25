@@ -1,10 +1,11 @@
 //! A member that is an account: its run is a conversation of the chat engine in a host of its
 //! own (`chat::team_chats`), in the task's worktree, as a goal's 駕駛員 is. The app watches it and
-//! the person may type into it at any time; Claude Manager's messages go in for Claude Code's
-//! next step. The conversation is the account's own Claude Code, with its own sign-in, MCP
-//! servers and settings.
+//! the person may type into it at any time; Claude Manager's messages go in for the program's
+//! next step. The conversation is the account's own Claude Code, or its Codex (`codex`), with its
+//! own sign-in, MCP servers and settings.
 
 mod code_mode;
+pub(in crate::crew) mod codex;
 mod hosted;
 mod launch;
 mod run;
@@ -17,18 +18,21 @@ mod turns;
 use std::sync::{Arc, Weak};
 use std::time::Duration;
 
-use cm_model::InstanceId;
+use cm_model::{InstanceId, Provider};
 use cm_proto::{ClaudeEngine, CrewProblem, InstanceState};
 use futures::future::BoxFuture;
 use jiff::Timestamp;
 use tokio::sync::mpsc;
 
 pub(in crate::crew::engine) use self::code_mode::CodeModes;
+pub(in crate::crew::engine) use self::codex::fitness as codex_fitness;
 pub(in crate::crew) use self::launch::{READY, ready_wait};
 use self::run::Run;
+pub(in crate::crew) use self::turns::Failure;
 use super::{End, Input, Output, RunSpec};
 use crate::chat::session_owner::{self, Crossing, Taker};
 use crate::chat::{ChatService, record_size};
+use crate::codex::CodexAccounts;
 use crate::daemon::Daemon;
 
 const TURN_WAIT: Duration = Duration::from_mins(2);
@@ -37,6 +41,10 @@ const TURN_WAIT: Duration = Duration::from_mins(2);
 pub(in crate::crew::engine) trait Accounts: Send + Sync {
     /// `None` while the daemon is not up, or stops.
     fn chat(&self) -> Option<Arc<ChatService>>;
+    /// Their Codex; the same.
+    fn codex(&self) -> Option<Arc<dyn CodexAccounts>> {
+        None
+    }
     fn is_there(&self, account: InstanceId) -> bool;
     /// Claude Code in it names an account whose sign-in has ended.
     fn is_sign_in_ended(&self, account: InstanceId) -> bool;
@@ -98,6 +106,14 @@ impl Accounts for DaemonAccounts {
     fn chat(&self) -> Option<Arc<ChatService>> {
         let daemon = self.daemon.upgrade()?;
         (!daemon.shutdown.is_cancelled()).then(|| Arc::clone(&daemon.chat))
+    }
+
+    fn codex(&self) -> Option<Arc<dyn CodexAccounts>> {
+        let daemon = self.daemon.upgrade()?;
+        if daemon.shutdown.is_cancelled() {
+            return None;
+        }
+        Some(Arc::clone(&daemon.codex) as _)
     }
 
     fn is_there(&self, account: InstanceId) -> bool {
@@ -227,15 +243,28 @@ impl Accounts for DaemonAccounts {
     }
 }
 
-/// Why the account's engine cannot work, for 駕駛員 to read.
-pub(super) fn words(problem: CrewProblem) -> &'static str {
-    match problem {
-        CrewProblem::NeedsAuthorization => {
+/// Why the account's `provider` cannot work, for 駕駛員 to read.
+pub(super) fn words(provider: Provider, problem: CrewProblem) -> &'static str {
+    match (provider, problem) {
+        (Provider::Claude, CrewProblem::NeedsAuthorization) => {
             "Claude Code in this account needs the user to authorize it once for the account \
              Claude Desktop is signed in with"
         }
-        CrewProblem::OrgSettings => super::ORG_SETTINGS_DETAIL,
-        _ => "Claude Code in this account is signed out",
+        (Provider::Claude, CrewProblem::OrgSettings) => super::ORG_SETTINGS_DETAIL,
+        (Provider::Claude, _) => "Claude Code in this account is signed out",
+        (Provider::Codex, CrewProblem::ProgramMissing) => "Codex is not installed in this account",
+        (Provider::Codex, CrewProblem::CannotStart) => {
+            "Codex in this account does not take the settings in ~/.codex/config.toml"
+        }
+        (Provider::Codex, _) => "Codex in this account is signed out",
+    }
+}
+
+/// What the program of an account's `provider` is called.
+pub(in crate::crew) fn program(provider: Provider) -> &'static str {
+    match provider {
+        Provider::Claude => "Claude Code",
+        Provider::Codex => "Codex",
     }
 }
 

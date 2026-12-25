@@ -7,8 +7,10 @@
 mod common;
 
 use std::sync::atomic::Ordering;
+use std::time::Duration;
 
-use cm_client::{SessionEvent, attach};
+use cm_client::{Client, SessionEvent, attach};
+use cm_model::InstanceId;
 use cm_proto::method;
 use cm_proto::{
     AddFolder, AttachParams, BootPhase, DeleteInstance, ErrorCode, Event, ExitStatus, FolderTarget,
@@ -199,7 +201,7 @@ async fn sessions_run_in_linux_at_the_same_path() {
         true,
     )
     .await;
-    assert_eq!(String::from_utf8_lossy(&output), "claude --version\n");
+    assert_eq!(without_tools(&output), "claude --version\n");
     assert_eq!(status, ExitStatus::Code(0));
     assert!(phases.contains(&BootPhase::StartingLinux), "{phases:?}");
 
@@ -237,6 +239,19 @@ async fn sessions_run_in_linux_at_the_same_path() {
 
 fn cm_guest_quote(path: &std::path::Path) -> String {
     format!("'{}'", path.to_str().unwrap().replace('\'', "'\\''"))
+}
+
+/// What the fake guest's `claude` printed, without what any `claude` is given first: the tools
+/// it may use unasked, and the file Linux wrote its MCP servers to.
+fn without_tools(output: &[u8]) -> String {
+    let text = String::from_utf8_lossy(output);
+    let words: Vec<&str> = text.splitn(4, ' ').collect();
+    let [claude, allowed, config, rest] = words[..] else {
+        panic!("no tools: {text}");
+    };
+    assert!(allowed.starts_with("--allowedTools=mcp__"), "{text}");
+    assert!(config.starts_with("--mcp-config=/home/"), "{text}");
+    format!("{claude} {rest}")
 }
 
 /// What the fake guest's `claude` printed for its `--settings`: the JSON that follows it.
@@ -346,7 +361,7 @@ async fn claude_sessions_bring_the_build_guard_once_linux_has_it_in_place() {
         args: vec!["--version".into()],
     };
     let (output, _, _) = session_output(&daemon, version, project.path(), false).await;
-    assert_eq!(String::from_utf8_lossy(&output), "claude --version\n");
+    assert_eq!(without_tools(&output), "claude --version\n");
     assert!(!last_claude_command(&daemon).contains("CLAUDE_CODE_SHELL_PREFIX"));
     let typed = Program::Shell {
         argv: Some(vec!["claude".into(), "-c".into()]),
@@ -626,6 +641,66 @@ async fn a_larger_disk_needs_a_restart_and_then_grows() {
         .unwrap();
     until(|| std::fs::metadata(&disk).unwrap().len() > before).await;
     assert_eq!(std::fs::metadata(&disk).unwrap().len(), 64 << 30);
+    daemon.stop().await;
+}
+
+/// Changes the account's memory once the VM of the start under way was launched with the old.
+async fn change_memory_too_late(daemon: &RealDaemon, client: &Client, id: InstanceId) {
+    client
+        .call::<method::InstanceStart>(start(false))
+        .await
+        .unwrap();
+    until(|| daemon.hypervisor.launches() == 1).await;
+    let patch = InstancePatch {
+        resources: cm_proto::ResourcesPatch {
+            memory_mib: Some(6144),
+            ..cm_proto::ResourcesPatch::default()
+        },
+        ..InstancePatch::default()
+    };
+    let changed = client
+        .call::<method::InstanceUpdate>(UpdateInstance { id, patch })
+        .await
+        .unwrap();
+    assert!(changed.status.pending_restart);
+}
+
+#[tokio::test]
+async fn memory_changed_too_late_for_a_start_waits_for_the_next() {
+    let (daemon, client, id) = RealDaemon::with_ready_fixture_account("Work", None).await;
+    let behavior = |delay| daemon.hypervisor.behavior.lock().unwrap().ssh_delay = delay;
+    behavior(Duration::from_secs(1));
+    change_memory_too_late(&daemon, &client, id).await;
+    let status = client
+        .call::<method::InstanceStart>(start(true))
+        .await
+        .unwrap();
+    assert_eq!(status.state, InstanceState::Running);
+    assert!(status.pending_restart);
+
+    behavior(Duration::ZERO);
+    let status = client
+        .call::<method::InstanceRestart>(start(true))
+        .await
+        .unwrap();
+    assert!(!status.pending_restart);
+    daemon.stop().await;
+}
+
+#[tokio::test]
+async fn a_start_that_failed_leaves_nothing_to_restart() {
+    let (daemon, client, id) = RealDaemon::with_ready_fixture_account("Work", None).await;
+    daemon.hypervisor.behavior.lock().unwrap().ssh_never = true;
+    change_memory_too_late(&daemon, &client, id).await;
+    let mut events = client.subscribe(None).await.unwrap();
+    daemon.last_vm().crash("QEMU gave up");
+    let failed = next_event(&mut events, |event| {
+        common::is_state(event, id, |state| {
+            matches!(state, InstanceState::Failed { .. })
+        })
+    })
+    .await;
+    assert!(matches!(failed, Event::InstanceStatus(change) if !change.status.pending_restart));
     daemon.stop().await;
 }
 

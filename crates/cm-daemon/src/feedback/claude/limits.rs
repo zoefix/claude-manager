@@ -281,9 +281,9 @@ impl Refused {
                 until,
             } => {
                 let whose = if *is_account {
-                    "this account's Claude"
+                    "this account"
                 } else {
-                    "the Claude of all accounts together"
+                    "all accounts together"
                 };
                 let span = if *is_hour { "an hour" } else { "a day" };
                 let counted = if *is_account && *is_hour {
@@ -303,14 +303,14 @@ impl Refused {
 }
 
 impl Allowance {
-    /// What Claude reads after a report went out.
+    /// What the agent reads after a report went out.
     pub(super) fn message(&self, now: Timestamp) -> String {
         let room = |room: &Room| match room.next {
             Some(next) => format!("{} (one more after {})", room.left, when(next, now)),
             None => room.left.to_string(),
         };
         format!(
-            "Reports left now: {} from this account's Claude, {} from the Claude of all accounts together.",
+            "Reports left now: {} from this account, {} from all accounts together.",
             room(&self.account),
             room(&self.all)
         )
@@ -359,7 +359,7 @@ mod tests {
         );
         let message = refused.message(at(10));
         assert!(
-            message.contains("at most 3 reports an hour from this account's Claude"),
+            message.contains("at most 3 reports an hour from this account"),
             "{message}"
         );
         assert!(message.contains("in about 50 minutes"), "{message}");
@@ -520,7 +520,7 @@ mod tests {
         );
         assert_eq!(
             fresh.message(at(0)),
-            "Reports left now: 3 from this account's Claude, 6 from the Claude of all accounts together."
+            "Reports left now: 3 from this account, 6 from all accounts together."
         );
         for minute in [0, 10] {
             let id = limiter

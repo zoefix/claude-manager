@@ -37,7 +37,11 @@ pub struct Run {
 
 impl Run {
     pub async fn start() -> Self {
-        let daemon = TestDaemon::start_with_timing(fast_timing()).await;
+        Self::in_daemon(TestDaemon::start_with_timing(fast_timing()).await).await
+    }
+
+    /// The same in a daemon the test started its own way.
+    pub async fn in_daemon(daemon: TestDaemon) -> Self {
         let ctl = TempDir::new().unwrap();
         let script = std::fs::read_to_string(script("claude.pl"))
             .unwrap()
@@ -68,6 +72,7 @@ impl Run {
                 instance: "Work".into(),
                 cwd: self.project.path().to_str().unwrap().into(),
                 record: ChatRecord(json!({"v": 2})),
+                provider: None,
             })
             .await
             .unwrap()
@@ -116,6 +121,7 @@ impl Run {
             ],
             lead: None,
             plugin: None,
+            tells_trust: false,
         };
         change(&mut setup);
         cm_daemon::testing::start_chat(self.daemon.paths.data_dir(), setup)

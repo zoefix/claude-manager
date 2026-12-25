@@ -101,6 +101,7 @@ pub(crate) async fn prepare(
     cwd: Option<&str>,
     check: bool,
 ) -> Result<ReadyPlace> {
+    inner.require_claude()?;
     if place == EnginePlace::Own && !check {
         return Ok(ReadyPlace::default());
     }
@@ -128,7 +129,7 @@ pub(crate) async fn sign_out(inner: &Arc<Inner>, place: EnginePlace) -> Result<S
 }
 
 async fn run(inner: &Arc<Inner>, request: &Request<'_>) -> Result<ReadyPlace> {
-    let client = inner.ready_machine()?.connected_client().await?;
+    let client = inner.claude_machine()?.connected_client().await?;
     let request = serde_json::to_string(request).expect("a place request always serializes");
     let options = RunOpts {
         timeout: TIMEOUT,

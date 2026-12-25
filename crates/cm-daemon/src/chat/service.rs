@@ -4,9 +4,11 @@
 //! minutes after its last viewer left; any other is read from its record.
 
 use std::collections::HashMap;
+use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, RwLock};
 use std::time::Duration;
 
+use cm_model::Provider;
 use cm_proto::ApiError;
 use cm_proto::chat::{ChatListEntry, ChatRef};
 use tokio::sync::{Semaphore, broadcast};
@@ -17,6 +19,7 @@ use super::files::Files;
 use super::images::Images;
 use super::keys::Remembered;
 use super::limit_over::LimitOver;
+use super::phone_ids::FormerIds;
 use super::recovery::RecoveryPolicy;
 pub(crate) use super::refusals::{ended, gone, in_use, refused, unknown_chat};
 use super::runners::{EndedChat, Runner, Starter, Unavailable};
@@ -55,9 +58,15 @@ pub(crate) struct Live {
     pub(crate) runner: Arc<dyn Runner>,
     pub(crate) host: Arc<Host>,
     pub(crate) asks: Arc<Semaphore>,
-    /// A fork goes by a name the runner made until its plugin names its own session: it is not
-    /// listed under it, and once named the name only answers that it is another conversation's.
+    /// Calls of the daemon's own tools in it that wait for the sub-session rules.
+    pub(crate) calls: super::sub_sessions::Calls,
+    /// A fork goes by a name the runner made until its plugin names its own session, and a new
+    /// conversation with Codex until its server does: it is not listed under it, and once named
+    /// the name only tells a window that it is another conversation's. A phone goes on by it
+    /// (`phone_ids.rs`).
     pub(crate) stand_in: Option<ChatRef>,
+    /// Whether a phone was answered by the stand-in: lists name it then beside the other.
+    pub(super) is_stand_in_told: AtomicBool,
 }
 
 impl Live {
@@ -66,14 +75,17 @@ impl Live {
         crate::chat_host::team_owned::is_teams(&self.host.lock().record)
     }
 
-    /// `is_fork`: the conversation the runner starts with is a fork's stand-in.
-    pub(crate) fn new(runner: Arc<dyn Runner>, host: Arc<Host>, is_fork: bool) -> Self {
-        let stand_in = is_fork.then(|| runner.status().borrow().chat.clone());
+    /// `is_stand_in`: the conversation the runner starts with goes by a stand-in's id
+    /// ([`RunnerConfig::has_stand_in`](super::runners::RunnerConfig::has_stand_in)).
+    pub(crate) fn new(runner: Arc<dyn Runner>, host: Arc<Host>, is_stand_in: bool) -> Self {
+        let stand_in = is_stand_in.then(|| runner.status().borrow().chat.clone());
         Self {
             runner,
             host,
             asks: Arc::new(Semaphore::new(cm_proto::MAX_ASKS_PER_CHAT)),
+            calls: super::sub_sessions::Calls::default(),
             stand_in,
+            is_stand_in_told: AtomicBool::new(false),
         }
     }
 
@@ -82,29 +94,48 @@ impl Live {
     }
 
     /// Whether it is on its way out: its host ending, its `claude` ended by a window and yet to
-    /// go, or all over with its runner yet to say so. A tab that says it closes is taken at its
-    /// word, but once `is_late` only while a question waits at its bridge, as the removal of its
-    /// worktree does: the app may have gone meanwhile.
+    /// go, or all over with its runner yet to say so. One with Codex that was let go still stops
+    /// what it runs. A tab that says it closes is taken at its word, but once `is_late` only while
+    /// a question waits at its bridge, as the removal of its worktree does: the app may have gone
+    /// meanwhile.
     pub(super) fn is_leaving(&self, is_late: bool) -> bool {
         let has_ended = self.runner.status().borrow().ended.is_some();
         let is_asked = self.asks.available_permits() < cm_proto::MAX_ASKS_PER_CHAT;
+        let is_let_go = self.runner.is_closing() || self.host.tap.is_leaving();
         let host = self.host.lock();
-        let is_over = host.is_closed || !host.is_live();
+        let is_over = is_let_go || host.is_closed || !host.is_live();
         host.is_leaving()
             || host.is_claude_closing()
             || (!has_ended && is_over)
             || (host.is_tab_closing() && (!is_late || is_asked))
     }
 
-    /// Whether `chat` is a fork's stand-in, not yet its own session.
+    /// Whether `chat` is a stand-in, not yet the conversation's own session.
     pub(crate) fn is_stand_in(&self, chat: &ChatRef) -> bool {
         self.stand_in.as_ref() == Some(chat)
+    }
+
+    /// What the conversation goes by now that `chat`, an id of this runner's, names. Codex gives
+    /// one another where its server lost it. Claude Code gives a copy its own, once; what a
+    /// `/clear` goes on to is another conversation.
+    pub(super) fn id_now(&self, chat: &ChatRef) -> ChatRef {
+        match self.host.provider {
+            Provider::Claude if self.is_stand_in(chat) => {
+                let status = self.runner.status();
+                let status = status.borrow();
+                status.chain.first().unwrap_or(&status.chat).clone()
+            }
+            Provider::Claude => chat.clone(),
+            Provider::Codex => self.chat(),
+        }
     }
 }
 
 enum Slot {
-    /// Live in this host's runner; a fork's stand-in still finds it once the fork is named.
+    /// Live in this host's runner; a stand-in still finds it once the conversation is named.
     Live(String),
+    /// Live there under another id, the one the lists show.
+    Renamed(String),
     Ended {
         ended: Arc<EndedChat>,
         next: ChatRef,
@@ -116,6 +147,7 @@ enum Slot {
 struct Table {
     hosts: HashMap<String, Arc<Live>>,
     chats: HashMap<ChatRef, Slot>,
+    former: FormerIds,
 }
 
 pub(crate) enum Found {
@@ -134,6 +166,7 @@ pub(crate) struct ChatService {
     table: Mutex<Table>,
     pub(crate) watchers: Arc<Watchers>,
     pub(crate) images: Images,
+    pub(super) old_images: super::codex::OldImages,
     pub(super) files: Files,
     pub(crate) starts: tokio::sync::Mutex<HashMap<cm_model::InstanceId, Remembered<ChatRefStart>>>,
     pub(super) to_desktop: Arc<super::claims::ToDesktop>,
@@ -177,6 +210,7 @@ impl ChatService {
             table: Mutex::default(),
             watchers: Arc::default(),
             images: Images::default(),
+            old_images: super::codex::OldImages::default(),
             files: Files::default(),
             starts: tokio::sync::Mutex::default(),
             to_desktop: Arc::default(),
@@ -255,9 +289,24 @@ impl ChatService {
         }
     }
 
+    /// What the conversation goes by now that `session` names in `instance` ([`Live::id_now`]).
+    pub(crate) fn id_now(&self, instance: cm_model::InstanceId, session: String) -> String {
+        let chat = ChatRef {
+            instance: cm_proto::chat::InstanceId::from(instance.as_uuid()),
+            session,
+        };
+        let known = self.resolve(&chat);
+        match self.find(&known) {
+            Found::Live(live) => live.id_now(&known).session,
+            Found::Ended { .. } | Found::Closed => known.session,
+        }
+    }
+
     /// Tells subscribers, except of a team's conversations: no account's list shows those.
     pub(crate) fn tell(&self, change: ChatChange) {
         let chat = match &change {
+            // A change held back until after the conversation was named again (`renamed`).
+            ChatChange::Listed(entry) if self.is_former(&entry.chat) => return,
             ChatChange::Listed(entry) => &entry.chat,
             ChatChange::Gone(chat) => chat,
         };
@@ -301,7 +350,7 @@ impl ChatService {
     pub(crate) fn find(&self, chat: &ChatRef) -> Found {
         let table = self.table();
         match table.chats.get(chat) {
-            Some(Slot::Live(host)) => table
+            Some(Slot::Live(host) | Slot::Renamed(host)) => table
                 .hosts
                 .get(host)
                 .map_or(Found::Closed, |live| Found::Live(Arc::clone(live))),
@@ -335,19 +384,58 @@ impl ChatService {
 
     /// The name the service knows `chat` by: itself, else the same session under the account
     /// that holds it here, live before ended. A folder shared with several accounts lists one
-    /// conversation under each of them, and a phone may ask for it under any.
+    /// conversation under each of them, and a phone may ask for it under any. An id of before the
+    /// last one gives that ([`FormerIds`]), and a copy's stand-in the one Claude Code gave it.
     pub(crate) fn resolve(&self, chat: &ChatRef) -> ChatRef {
+        if let Some(own) = self.id_of_copy_now(chat) {
+            return own;
+        }
         let table = self.table();
         if table.chats.contains_key(chat) {
             return chat.clone();
+        }
+        if let Some(last) = table.former.last(chat) {
+            return last.clone();
         }
         let mut same = table
             .chats
             .iter()
             .filter(|(known, _)| known.session == chat.session);
-        let live = same.clone().find(|(_, slot)| matches!(slot, Slot::Live(_)));
+        let live = same
+            .clone()
+            .find(|(_, slot)| !matches!(slot, Slot::Ended { .. }));
         live.or_else(|| same.next())
             .map_or_else(|| chat.clone(), |(known, _)| known.clone())
+    }
+
+    /// The id Claude Code gave the copy that runs here and has `chat` for its stand-in.
+    fn id_of_copy_now(&self, chat: &ChatRef) -> Option<ChatRef> {
+        let Found::Live(live) = self.find(chat) else {
+            return None;
+        };
+        let own = live.id_now(chat);
+        if !live.host.provider.is_claude() || own == *chat {
+            return None;
+        }
+        // The monitor may have yet to hear of it.
+        if live.chat() == own {
+            self.renamed(&live.host.id, &own);
+        }
+        Some(own)
+    }
+
+    /// `chat`, or the last id of the conversation that went by it before.
+    pub(super) fn last_id(&self, chat: ChatRef) -> ChatRef {
+        if let Some(own) = self.id_of_copy_now(&chat) {
+            return own;
+        }
+        let last = self.table().former.last(&chat).cloned();
+        last.unwrap_or(chat)
+    }
+
+    /// Whether `chat` is an id its conversation had until it was named again.
+    fn is_former(&self, chat: &ChatRef) -> bool {
+        matches!(self.table().chats.get(chat), Some(Slot::Renamed(_)))
     }
 
     pub(crate) fn lives(&self) -> Vec<Arc<Live>> {
@@ -374,11 +462,55 @@ impl ChatService {
     /// found under it. The names it had stay found until they ended or the runner did.
     pub(crate) fn renamed(&self, host: &str, chat: &ChatRef) {
         let mut table = self.table();
-        if table.hosts.contains_key(host) && !table.chats.contains_key(chat) {
+        let Some(live) = table.hosts.get(host).cloned() else {
+            return;
+        };
+        // Claude Code's id changes with `/clear` alone, which leaves the earlier conversation
+        // to be read (`succeeded`).
+        if live.host.provider.is_claude() {
             table
                 .chats
-                .insert(chat.clone(), Slot::Live(host.to_owned()));
+                .entry(chat.clone())
+                .or_insert_with(|| Slot::Live(host.to_owned()));
+            return;
         }
+        drop(table);
+        for former in self.named_again(&live, chat) {
+            self.tell(ChatChange::Gone(former));
+        }
+    }
+
+    /// As [`Self::renamed`], for a conversation with Codex, which names one again when its server
+    /// lost it before anything was said in it. The lists show it under the id its status says,
+    /// whichever way round the two are heard; the others only find it. Returns those the lists
+    /// show no longer.
+    fn named_again(&self, live: &Live, chat: &ChatRef) -> Vec<ChatRef> {
+        let host = &live.host.id;
+        let is_shown = live.chat() == *chat;
+        let is_listed = !live.is_teams();
+        let mut table = self.table();
+        if !table.hosts.contains_key(host) {
+            return Vec::new();
+        }
+        if !is_shown {
+            table
+                .chats
+                .entry(chat.clone())
+                .or_insert_with(|| Slot::Renamed(host.clone()));
+            return Vec::new();
+        }
+        let mut former = Vec::new();
+        for (name, slot) in &mut table.chats {
+            let is_other = name != chat && !live.is_stand_in(name);
+            if is_other && matches!(slot, Slot::Live(of) if of == host) {
+                *slot = Slot::Renamed(host.clone());
+                if is_listed {
+                    former.push(name.clone());
+                }
+            }
+        }
+        table.chats.insert(chat.clone(), Slot::Live(host.clone()));
+        former
     }
 
     /// `/clear`: `previous` is readable until nobody watched it for [`ENDED_KEPT`].
@@ -396,20 +528,31 @@ impl ChatService {
         table.chats.insert(next, Slot::Live(host.to_owned()));
     }
 
-    /// The runner's task ended: its conversations are no longer live.
+    /// The runner's task ended: its conversations are no longer live. Those the lists may still
+    /// show are returned.
     pub(crate) fn finished(&self, host: &str) -> Vec<ChatRef> {
         let mut table = self.table();
-        table.hosts.remove(host);
-        let gone: Vec<ChatRef> = table
-            .chats
-            .iter()
-            .filter(|(_, slot)| matches!(slot, Slot::Live(of) if of == host))
-            .map(|(chat, _)| chat.clone())
-            .collect();
-        for chat in &gone {
-            table.chats.remove(chat);
+        let Table {
+            hosts,
+            chats,
+            former,
+        } = &mut *table;
+        let live = hosts.remove(host);
+        let mut gone = Vec::new();
+        chats.retain(|chat, slot| {
+            match slot {
+                Slot::Live(of) if of == host => gone.push(chat.clone()),
+                Slot::Renamed(of) if of == host => {}
+                _ => return true,
+            }
             self.watchers.forget(chat);
-        }
+            if let Some(last) = live.as_ref().map(|live| live.id_now(chat))
+                && last != *chat
+            {
+                former.keep(chat.clone(), last);
+            }
+            false
+        });
         gone
     }
 
@@ -428,7 +571,7 @@ impl ChatService {
                     .unwatched_since(chat, *at)
                     .filter(|since| now.saturating_duration_since(*since) >= kept)
                     .map(|_| chat.clone()),
-                Slot::Live(_) => None,
+                Slot::Live(_) | Slot::Renamed(_) => None,
             })
             .collect();
         for chat in stale {

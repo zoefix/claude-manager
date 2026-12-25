@@ -1,9 +1,12 @@
-import { Copy, Globe, Play, RotateCw, Settings2, Sparkle, Square, Trash } from 'lucide-react';
+import { Globe, Play, RotateCw, Settings2, Square, Trash } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { SHORTCUTS } from '@/app/shortcuts';
+import { ProviderIcon } from '@/features/claudeChat/ProviderIcon';
+import { offersDesktopApp, providerName, providersOf } from '@/features/claudeChat/provider';
 import type { InstanceView } from '@/ipc/types';
 import { MenuItem, MenuSeparator } from '@/ui/Menu';
 import { isActive, isBusy, isHeld, isOutOfReach } from './accountStatus';
+import { CopyCommandItems } from './CopyCommandItems';
 import { DesktopAppIcon } from './desktop/desktopIcon';
 import { desktopIsDisabled } from './desktop/desktopText';
 import type { useAccountActions } from './useAccountActions';
@@ -15,7 +18,10 @@ export interface AccountMenuItemsProps {
   showShortcuts?: boolean;
 }
 
-/** Account actions shared by the row, workspace and sidebar menus. */
+/**
+ * Account actions shared by the row, workspace and sidebar menus: a new conversation with each
+ * agent the account has, and 桌面版 where one of them has it.
+ */
 export function AccountMenuItems({ view, actions, showShortcuts }: AccountMenuItemsProps) {
   const { t } = useTranslation();
   const { state } = view.status;
@@ -59,28 +65,30 @@ export function AccountMenuItems({ view, actions, showShortcuts }: AccountMenuIt
       >
         {t('browser.guest.open')}
       </MenuItem>
-      <MenuItem
-        id="openDesktop"
-        icon={<DesktopAppIcon />}
-        detail={view.status.monitored ? t('desktopApp.monitoredHint') : undefined}
-        isDisabled={desktopIsDisabled(view, actions)}
-        onAction={actions.openDesktop}
-      >
-        {t('desktopApp.open')}
-      </MenuItem>
+      {offersDesktopApp(view.instance) && (
+        <MenuItem
+          id="openDesktop"
+          icon={<DesktopAppIcon />}
+          detail={view.status.monitored ? t('desktopApp.monitoredHint') : undefined}
+          isDisabled={desktopIsDisabled(view, actions)}
+          onAction={actions.openDesktop}
+        >
+          {t('desktopApp.open')}
+        </MenuItem>
+      )}
       <MenuSeparator />
-      <MenuItem
-        id="newClaudeTab"
-        icon={<Sparkle />}
-        shortcut={showShortcuts ? SHORTCUTS.claudeTab.display : undefined}
-        isDisabled={busy || outOfReach}
-        onAction={actions.newClaudeTab}
-      >
-        {t('account.newClaudeTab')}
-      </MenuItem>
-      <MenuItem id="copyCommand" icon={<Copy />} onAction={() => void actions.copyCommand()}>
-        {t('account.copyCommand')}
-      </MenuItem>
+      {providersOf(view.instance).map((provider) => (
+        <MenuItem
+          key={provider}
+          id={`new-${provider}`}
+          icon={<ProviderIcon provider={provider} />}
+          isDisabled={busy || outOfReach}
+          onAction={() => actions.newConversation(provider)}
+        >
+          {t('codex.chat.newTab', { name: providerName(provider) })}
+        </MenuItem>
+      ))}
+      <CopyCommandItems view={view} onCopy={actions.copyCommand} />
       <MenuSeparator />
       <MenuItem id="settings" icon={<Settings2 />} onAction={actions.openSettings}>
         {t('account.settings')}

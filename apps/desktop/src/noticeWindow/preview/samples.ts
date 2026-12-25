@@ -1,4 +1,5 @@
 import type { Color, CrewAdvice, DeskNotice, DeskNoticeBody, DeskNoticeSource } from '@/ipc/types';
+import { exchanges } from '../testing/notices';
 import type { SampleTexts } from './texts';
 
 // Development only: notices to look at, all of them made up.
@@ -17,6 +18,7 @@ export function samplesOf(texts: SampleTexts): Record<string, DeskNotice> {
   const work = account('Work', 'blue', texts.login);
   const side = account('Side', 'purple', texts.imports);
   const lab = account(texts.lab, 'teal', texts.speed);
+  const longNamed = account('Research and development', 'teal');
   const lead: DeskNoticeSource = {
     member: {
       name: texts.lead,
@@ -87,6 +89,7 @@ export function samplesOf(texts: SampleTexts): Record<string, DeskNotice> {
       kind: 'question',
       questions: [{ text: texts.longAsk, options: [], isMulti: false }],
     }),
+    make('exchanges', work, briefs.ask, exchanges('exchanges').body),
     make(
       'command',
       side,
@@ -236,6 +239,53 @@ export function samplesOf(texts: SampleTexts): Record<string, DeskNotice> {
       account('Side', 'purple'),
       briefs.quota,
       { kind: 'quotaReached', window: 'five_hour', until: inMinutes(95) },
+      told,
+    ),
+    make(
+      'quotaClaude',
+      account('Work', 'blue'),
+      briefs.quota,
+      { kind: 'quotaReached', provider: 'claude', window: 'five_hour', until: inMinutes(95) },
+      told,
+    ),
+    make(
+      'quotaCodex',
+      account('Work', 'blue'),
+      briefs.quota,
+      { kind: 'quotaReached', provider: 'codex', window: 'five_hour', until: inMinutes(95) },
+      told,
+    ),
+    make(
+      'quotaLongName',
+      longNamed,
+      briefs.quota,
+      { kind: 'quotaReached', window: 'five_hour', until: inMinutes(95) },
+      told,
+    ),
+    make(
+      'quotaLongest',
+      longNamed,
+      briefs.quota,
+      {
+        kind: 'quotaReached',
+        provider: 'claude',
+        window: 'seven_day',
+        until: inMinutes(4 * 24 * 60),
+      },
+      told,
+    ),
+    make(
+      'quotaCodexBack',
+      account('Work', 'blue', texts.login),
+      briefs.quotaCodexBack,
+      { kind: 'quotaRestored', provider: 'codex', window: 'seven_day', waiting: 2 },
+      { ...told, answer: { kind: 'chat', chat } },
+    ),
+    make(
+      'quotaWorkspace',
+      account('Side', 'purple'),
+      briefs.quotaWorkspace,
+      { kind: 'quotaReachedUndated', provider: 'codex', window: 'workspace' },
       told,
     ),
     make(

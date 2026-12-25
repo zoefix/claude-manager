@@ -1,8 +1,11 @@
 import type { TFunction } from 'i18next';
 import type { ChatContext } from './chatModel';
 import type { ChatUsage, RateLimit } from './protocol';
+import { hasSessionLimit, type SaidProvider } from './provider';
 
 const MINUTE_MS = 60_000;
+/** A limit named by how long it lasts, such as `3_days` (`cm-chat`'s `codex/usage/windows.rs`). */
+const LASTING = /^(\d+)_(minutes|hours|days)$/;
 
 /** A limit whose reset has passed is no longer reached, whatever its last reading said. */
 export function limitReached(limit: RateLimit, now = Date.now()): boolean {
@@ -31,6 +34,22 @@ export function contextFigures(
     window: usage?.contextWindow ?? null,
     percent: usage?.contextPercent ?? null,
   };
+}
+
+/** What a limit is called: by the name its program has for it, else by how long it lasts. */
+export function limitName(kind: string, said: SaidProvider, t: TFunction): string {
+  const lasting = kind === 'five_hour' && !hasSessionLimit(said) ? '5_hours' : kind;
+  const [, count, unit] = LASTING.exec(lasting) ?? [];
+  switch (unit) {
+    case 'minutes':
+      return t('codex.chat.limit.minutes', { count: Number(count) });
+    case 'hours':
+      return t('codex.chat.limit.hours', { count: Number(count) });
+    case 'days':
+      return t('codex.chat.limit.days', { count: Number(count) });
+    default:
+      return t(`chat.usage.limit.${kind}`, { defaultValue: kind });
+  }
 }
 
 export function resetCountdown(at: string, now: number, t: TFunction): string | null {

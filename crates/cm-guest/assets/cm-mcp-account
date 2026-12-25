@@ -213,7 +213,10 @@ class Account:
         return (sync.empty_ownership(self.config_path) if state.data is None else
                 sync.ownership(sync.decode(state.data), self.config_path))
 
-    def scan(self, prefer_key=None):
+    def scan(self, prefer_key=None, local=None):
+        """Everything there is. With `local`, only what a session gets whose local scope that
+        folder is: user scope, that local scope, and `.mcp.json` in the folders named, without
+        looking through any folder or saving anything."""
         self.complete = True
         self.entries = {}
         self.files = {}
@@ -236,13 +239,14 @@ class Account:
                     root_set.add(path)
 
         for item in self.state["disabled"].values():
-            if item["target"]["scope"] == "project":
+            if local is None and item["target"]["scope"] == "project":
                 add_root(item["target"]["path"])
         if config is not None:
             self.collect(config, {"scope": "user", "path": None}, self.config_path, owned["mcpServers"])
             projects = config.get("projects", {})
             if isinstance(projects, dict):
-                for count, (path, project) in enumerate(projects.items()):
+                looked_at = projects if local is None else [path for path in roots if path in projects]
+                for count, (path, project) in enumerate((path, projects[path]) for path in looked_at):
                     if count >= MAX_ENTRIES:
                         self.complete = False
                         break
@@ -261,11 +265,13 @@ class Account:
                             name for name, entry in servers.items()
                             if isinstance(entry, dict) and owned["projects"].get(path, {}).get(name) == sync.digest(entry)
                         }
-                    self.collect(project, {"scope": "local", "path": path}, self.config_path,
-                                 owned["projects"].get(path, {}))
+                    if local in (None, path):
+                        self.collect(project, {"scope": "local", "path": path}, self.config_path,
+                                     owned["projects"].get(path, {}))
             else:
                 self.complete = False
-        roots = [self.home, *(path for path in roots if path != self.home)]
+        if local is None:
+            roots = [self.home, *(path for path in roots if path != self.home)]
         for path in roots:
             if time.monotonic() >= self.deadline:
                 self.complete = False
@@ -276,7 +282,7 @@ class Account:
                 self.collect(project, {"scope": "project", "path": path}, project_path, {})
         seen = set()
         directories = 0
-        for root in dict.fromkeys(roots):
+        for root in dict.fromkeys(roots) if local is None else ():
             if len(seen) >= MAX_DIRS or time.monotonic() >= self.deadline:
                 self.complete = False
                 break
@@ -321,6 +327,8 @@ class Account:
                         os.close(folder)
         disabled_changed = False
         for key, item in list(self.state["disabled"].items()):
+            if local is not None and not self.applies(item["target"], local):
+                continue
             if item["target"]["scope"] == "project":
                 present = self.entries.get(key)
                 if present is not None:
@@ -350,7 +358,7 @@ class Account:
                                      "file": self.file_for(item["target"])}
             else:
                 self.complete = False
-        if disabled_changed:
+        if disabled_changed and local is None:
             self.save_state()
         servers = []
         output_size = 0
@@ -367,6 +375,10 @@ class Account:
             output_size += size
         return {"version": 1, "ok": True, "servers": servers, "complete": self.complete,
                 "files": self.files_token()}
+
+    def applies(self, target, local):
+        return (target["scope"] == "user" or target["scope"] == "local" and target["path"] == local
+                or target["scope"] == "project" and target["path"] in self.projects)
 
     def files_token(self):
         identity = None
@@ -558,12 +570,16 @@ class Account:
 
 def validate(request):
     if (not isinstance(request, dict) or type(request.get("version")) is not int or request["version"] != 1
-            or request.get("operation") not in ("scan", "setEnabled", "remove")
+            or request.get("operation") not in ("scan", "session", "setEnabled", "remove")
             or not isinstance(request.get("projects"), list) or len(request["projects"]) > MAX_ROOTS
             or any(not sync.clean_path(path) or path == "/" for path in request["projects"])):
         raise Failure("invalid")
     fields = {"version", "operation", "projects"}
-    if request["operation"] != "scan":
+    if request["operation"] == "session":
+        fields.add("local")
+        if request.get("local") not in request["projects"]:
+            raise Failure("invalid")
+    elif request["operation"] != "scan":
         fields.update(("target", "key", "fingerprint"))
         if (not target_ok(request.get("target")) or not isinstance(request.get("key"), str)
                 or not sync.HEX.fullmatch(request["key"])
@@ -583,7 +599,9 @@ def handle(request):
     validate(request)
     account = Account(request["projects"])
     try:
-        return account.scan() if request["operation"] == "scan" else account.mutate(request)
+        if request["operation"] in ("scan", "session"):
+            return account.scan(local=request.get("local"))
+        return account.mutate(request)
     finally:
         account.close()
 

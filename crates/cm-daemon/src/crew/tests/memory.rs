@@ -49,6 +49,7 @@ async fn computer(available: u64) -> Computer {
         events: fixture.events.clone(),
         team,
         linux: shown,
+        codex: Arc::new(crate::codex::NoCodex::default()),
         data: fixture.root.clone(),
         language: Box::new(|| Language::En),
     });

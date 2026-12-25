@@ -9,6 +9,8 @@ import type { FileTarget } from '../fileLinks';
 import { ChatButton } from '../kit/ChatButton';
 import { ICON_SM, ICON_XS } from '../kit/icons';
 import { Markdown } from '../Markdown';
+import { providerName } from '../provider';
+import { useTabProvider } from '../tabProvider';
 import { openSubSession } from './SessionRecord';
 import styles from './TaskBriefCard.module.css';
 import type { TaskBrief } from './taskBrief';
@@ -33,8 +35,10 @@ function around(phrase: string, name: ReactNode): ReactNode {
 }
 
 /** Who opened it and from where: the conversation, a way back to it while its tab is open. */
-function StartedFrom({ tabId, parent }: { tabId: string; parent: string }) {
+function StartedFrom({ tabId, brief: { parent, agent } }: { tabId: string; brief: TaskBrief }) {
   const { t } = useTranslation();
+  // A brief names the agent it comes from only where that is not the sub-session's own.
+  const own = useTabProvider(tabId);
   const parentTab = useTerminalStore((state) => {
     const id = state.tabs[tabId]?.parent;
     return id && state.tabs[id] ? id : null;
@@ -54,7 +58,10 @@ function StartedFrom({ tabId, parent }: { tabId: string; parent: string }) {
     <div className={styles.head}>
       <Split {...ICON_SM} />
       <span className={styles.headText}>
-        {around(t('subSession.brief.startedFrom', { title: SLOT }), name)}
+        {around(
+          t('subSession.brief.startedFrom', { title: SLOT, agent: providerName(agent ?? own) }),
+          name,
+        )}
       </span>
     </div>
   );
@@ -123,7 +130,7 @@ export function TaskBriefCard({
   return (
     <div className={`${transcript.user} ${styles.row}`} data-item-id={itemId}>
       <section className={styles.card} aria-label={brief.title}>
-        <StartedFrom tabId={tabId} parent={brief.parent} />
+        <StartedFrom tabId={tabId} brief={brief} />
         <div className={styles.section}>
           <h3 className={styles.label}>{t('subSession.brief.task')}</h3>
           <p className={styles.title}>{brief.title}</p>

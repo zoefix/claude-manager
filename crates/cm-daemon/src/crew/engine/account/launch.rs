@@ -1,20 +1,20 @@
-//! Starting a member's conversation: the account's Linux, then Claude Code in the task's
-//! worktree with full access, its instructions and its `task` server. Only the CLI's public
-//! flags, as for a goal's 駕駛員.
+//! Starting a member's conversation: the account's Linux, then Claude Code or Codex in the
+//! task's worktree with full access, its instructions and its `task` server. Only the CLI's
+//! public flags, as for a goal's 駕駛員.
 
 use std::collections::VecDeque;
 use std::sync::Arc;
 use std::time::Duration;
 
 use cm_chat::conversation::PersonMessages;
-use cm_model::InstanceId;
-use cm_proto::CrewProblem;
+use cm_model::{InstanceId, Provider};
 use cm_proto::chat::PermissionModeId;
+use cm_proto::{ApiError, CrewProblem, ErrorCode};
 use tokio::sync::mpsc;
 
 use super::super::{End, Input, Message, Output, RunSpec, Start, ends};
-use super::Accounts;
 use super::hosted::Hosted;
+use super::{Accounts, codex};
 use crate::chat::runners::{LaunchChoice, LaunchStart, OwnServer, OwnedLaunch, RunnerConfig};
 use crate::chat::{ChatService, Live, OwnedStart, record_size};
 use crate::chat_host::{ChatViewerSeat, team_owned};
@@ -48,6 +48,7 @@ pub(super) struct Launched {
     pub(super) chat: Arc<ChatService>,
     pub(super) live: Arc<Live>,
     pub(super) hosted: Hosted,
+    /// A new conversation's with Codex is a stand-in's until Codex names it.
     pub(super) session: String,
     /// Keeps the host's own idle stop away: between turns the run waits for a message.
     pub(super) _seat: ChatViewerSeat,
@@ -74,38 +75,12 @@ pub(super) async fn launch(
             detail: "the account no longer exists".into(),
         });
     }
-    if let Some(problem) = accounts.trouble(account, spec.engine) {
-        return Err(unfit(problem));
-    }
+    let provider = spec.worker.provider().unwrap_or_default();
     let mut waiting = VecDeque::new();
-    heeding(accounts.prepare(account), input, &mut waiting)
-        .await?
-        .map_err(|problem| ends::of_start(&problem))?;
-    // Claude Code reads the whole record to take it up: one far too large never gets ready.
-    if let Start::Resume { session, .. } = &spec.start {
-        let session = session.to_ascii_lowercase();
-        let bytes = heeding(
-            accounts.record_bytes(account, &session),
-            input,
-            &mut waiting,
-        )
-        .await?;
-        if bytes.is_some_and(|bytes| bytes >= record_size::LIMIT_BYTES) {
-            return Err(End::Anew {
-                detail: TOO_LARGE.into(),
-            });
-        }
-        // Claude Code would ask whose it is, with nobody there to answer.
-        let crossing = heeding(
-            accounts.crossing(account, &session, spec.engine),
-            input,
-            &mut waiting,
-        )
-        .await?;
-        if crossing.is_anew() {
-            return Err(End::Anew {
-                detail: OTHER_SIGN_IN.into(),
-            });
+    match provider {
+        Provider::Claude => claude_ready(accounts, account, spec, input, &mut waiting).await?,
+        Provider::Codex => {
+            heeding(codex::ready(accounts, account), input, &mut waiting).await??;
         }
     }
     let chat = accounts.chat().ok_or_else(|| End::CannotStart {
@@ -121,14 +96,33 @@ pub(super) async fn launch(
             (session.clone(), LaunchStart::Resume { session })
         }
     };
-    let ready_within = heeding(accounts.ready_wait(account), input, &mut waiting).await?;
-    let is_option = accounts.has_code_mode(account).await;
-    let code_mode = accounts.code_modes().of(&spec.task, account, is_option);
+    let (ready_within, code_mode) = match provider {
+        Provider::Claude => {
+            let within = heeding(accounts.ready_wait(account), input, &mut waiting).await?;
+            let is_option = accounts.has_code_mode(account).await;
+            let code_mode = accounts.code_modes().of(&spec.task, account, is_option);
+            (within, code_mode)
+        }
+        // Neither is known there.
+        Provider::Codex => (READY, CodeMode::of(None, false)),
+    };
+    let config = config(
+        &chat,
+        account,
+        provider,
+        spec,
+        start,
+        code_mode,
+        ready_within,
+    );
     // Hidden before it starts, so that no list ever shows it, also once the daemon starts again.
-    accounts
-        .keep_session(&spec.task, &session)
-        .await
-        .map_err(|detail| End::CannotStart { detail })?;
+    // A stand-in's id is no record's: the run keeps the one it goes by, once it has it.
+    if !config.has_stand_in() {
+        accounts
+            .keep_session(&spec.task, &session)
+            .await
+            .map_err(|detail| End::CannotStart { detail })?;
+    }
     chat.hidden.add_member(&session);
     let mut starting = Hosted::start(
         Arc::clone(&chat),
@@ -136,7 +130,7 @@ pub(super) async fn launch(
             instance: account,
             folder: spec.worktree.display().to_string(),
             record: team_owned::member_record(&spec.project, &spec.goal, &spec.task),
-            config: config(&chat, account, spec, start, code_mode, ready_within),
+            config,
         },
     );
     let started = match heeding(&mut starting, input, &mut waiting).await {
@@ -168,6 +162,41 @@ pub(super) async fn launch(
     })
 }
 
+/// Has the account's Linux up with its Claude Code able to go on with the conversation.
+async fn claude_ready(
+    accounts: &dyn Accounts,
+    account: InstanceId,
+    spec: &RunSpec,
+    input: &mut mpsc::Receiver<Input>,
+    waiting: &mut VecDeque<Message>,
+) -> Result<(), End> {
+    if let Some(problem) = accounts.trouble(account, spec.engine) {
+        return Err(unfit(Provider::Claude, problem));
+    }
+    heeding(accounts.prepare(account), input, waiting)
+        .await?
+        .map_err(|problem| ends::of_start(&problem))?;
+    let Start::Resume { session, .. } = &spec.start else {
+        return Ok(());
+    };
+    let session = session.to_ascii_lowercase();
+    // Claude Code reads the whole record to take it up: one far too large never gets ready.
+    let bytes = heeding(accounts.record_bytes(account, &session), input, waiting).await?;
+    if bytes.is_some_and(|bytes| bytes >= record_size::LIMIT_BYTES) {
+        return Err(End::Anew {
+            detail: TOO_LARGE.into(),
+        });
+    }
+    // Claude Code would ask whose it is, with nobody there to answer.
+    let crossing = accounts.crossing(account, &session, spec.engine);
+    if heeding(crossing, input, waiting).await?.is_anew() {
+        return Err(End::Anew {
+            detail: OTHER_SIGN_IN.into(),
+        });
+    }
+    Ok(())
+}
+
 /// What `work` comes to, unless the run is told to end meanwhile; messages wait.
 async fn heeding<T>(
     work: impl Future<Output = T>,
@@ -192,6 +221,7 @@ async fn heeding<T>(
 fn config(
     chat: &ChatService,
     account: InstanceId,
+    provider: Provider,
     spec: &RunSpec,
     start: LaunchStart,
     code_mode: CodeMode,
@@ -199,12 +229,14 @@ fn config(
 ) -> RunnerConfig {
     let instance = cm_proto::chat::InstanceId::from(account.as_uuid());
     let choice = LaunchChoice {
+        provider,
         mode: Some(PermissionModeId::Bypass),
-        // Its list's `default` is its own setting.
+        // Claude Code's list's `default` is its own setting.
         model: command::value(spec.model.as_deref())
             .filter(|model| *model != CLAUDE_DEFAULT)
             .map(str::to_owned),
         effort: command::value(spec.effort.as_deref()).map(str::to_owned),
+        tier: None,
         worktree: None,
         engine: spec.engine,
         last_engine: None,
@@ -222,7 +254,9 @@ fn config(
         // The person may type to it too: read at its next step, and the crew alone interrupts.
         person: PersonMessages::NextStep,
         ready_within,
-        fallback_mode: Some(fallback_mode(chat.known.of(instance).desktop_mode)),
+        fallback_mode: provider
+            .is_claude()
+            .then(|| fallback_mode(chat.known.of(instance).desktop_mode)),
     });
     // What ends under it ends the run: the crew says whether it goes on.
     config.recovery.max_rebuilds = 0;
@@ -239,9 +273,19 @@ fn fallback_mode(desktop_mode: Option<PermissionModeId>) -> PermissionModeId {
     }
 }
 
-pub(super) fn unfit(problem: CrewProblem) -> End {
+pub(super) fn unfit(provider: Provider, problem: CrewProblem) -> End {
     End::Unavailable {
         problem,
-        detail: super::words(problem).into(),
+        detail: super::words(provider, problem).into(),
+    }
+}
+
+/// `failure` is told where Linux itself kept the program back; else only that it did not start.
+pub(super) fn did_not_start(failure: Option<ApiError>, words: &str) -> End {
+    let kept_back = failure.filter(|error| {
+        error.code == ErrorCode::ConversationsNotMounted || ends::of_disk(&error.message).is_some()
+    });
+    End::CannotStart {
+        detail: kept_back.map_or_else(|| words.to_owned(), |error| error.message),
     }
 }

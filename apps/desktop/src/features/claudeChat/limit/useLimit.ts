@@ -1,7 +1,12 @@
 import { useTranslation } from 'react-i18next';
+import { useTerminalStore } from '@/features/terminal/terminalStore';
+import { useInstanceBySlot } from '@/ipc/queries';
+import type { Provider } from '@/ipc/types';
 import { useFormat } from '@/lib/useFormat';
+import { namedInLimits, providerName } from '../provider';
+import { useTabProvider } from '../tabProvider';
 import { useNow } from '../useNow';
-import { limitSpan, type UsageLimit } from './limitModel';
+import { isWindow, limitSpan, type UsageLimit } from './limitModel';
 
 const LOOK_AGAIN_MS = 15_000;
 
@@ -16,12 +21,31 @@ export function useHasReset(limit: UsageLimit | null): boolean {
   return at !== null && !isAhead;
 }
 
-/** Which limit is used up and, when known, until when: 「5 小時額度用完了，上午11:00 恢復」. */
-export function useLimitWords(limit: UsageLimit | null): string {
+/** Whom the tab's sentences on limits name; null where nobody else could be meant. */
+function useLimitOwner(tabId: string | undefined): Provider | null {
+  const provider = useTabProvider(tabId);
+  const slot = useTerminalStore((state) =>
+    tabId === undefined ? undefined : state.tabs[tabId]?.slot,
+  );
+  const account = useInstanceBySlot(slot ?? -1)?.instance;
+  return namedInLimits(account ?? {}, provider);
+}
+
+/**
+ * Which limit is used up and, when known, until when: 「5 小時額度用完了，上午11:00 恢復」, 「Codex 的
+ * 每週額度用完了」. Where it may be none of the agent's windows, only that the agent does not work.
+ */
+export function useLimitWords(limit: UsageLimit | null, tabId: string | undefined): string {
   const { t } = useTranslation();
   const format = useFormat();
+  const provider = useTabProvider(tabId);
+  const owner = useLimitOwner(tabId);
   if (!limit) return '';
-  const used = t(`chat.limit.used.${limitSpan(limit.window)}`);
+  if (!isWindow(limit, provider)) return t('chat.limit.stopped', { name: providerName(provider) });
+  const span = limitSpan(limit.window);
+  const used = owner
+    ? t(`chat.limit.named.${span}`, { name: providerName(owner) })
+    : t(`chat.limit.used.${span}`);
   if (limit.resetsAt === null) return used;
   return t('chat.limit.until', { used, time: format.clock(limit.resetsAt) });
 }

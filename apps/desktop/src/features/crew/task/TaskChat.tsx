@@ -36,7 +36,8 @@ export function TaskChat({
   /** The goal's, where a task without a work folder of its own is done. */
   folder?: string | undefined;
   chatKey: string;
-  onShowTerminal: () => void;
+  /** Left out where the conversation has no terminal. */
+  onShowTerminal: (() => void) | undefined;
   onFocusBox: () => void;
 }) {
   const { t } = useTranslation();

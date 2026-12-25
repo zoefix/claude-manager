@@ -12,6 +12,7 @@ use serde_json::Value;
 use super::avatar::AccountAvatarQuery;
 use super::chat::check_new_worktree;
 use super::codec::{DecodeError, PhoneRequest, parse, parse_chat};
+use super::codex::check_provider;
 use super::command::PhoneCommand;
 use super::computer::{GetComputer, PhoneFeature, StartAccount, WatchComputer};
 use super::conversation::{Forget, ListFolders, ResumeConversation, StartConversation, Visible};
@@ -141,7 +142,13 @@ impl PhoneRequest for ListFolders {
 
 impl PhoneRequest for AccountOptionsQuery {
     fn parse(body: &[u8]) -> Result<Self, DecodeError> {
-        parse(body)
+        Self::parse_granted(body, &Granted::none())
+    }
+
+    fn parse_granted(body: &[u8], granted: &Granted) -> Result<Self, DecodeError> {
+        let query: Self = parse(body)?;
+        check_provider(query.provider, granted)?;
+        Ok(query)
     }
 }
 
@@ -277,6 +284,7 @@ impl PhoneRequest for StartConversation {
             return Err(ApiError::invalid("confirmDangerous").into());
         }
         check_start_worktree(start.worktree.as_ref(), granted)?;
+        check_provider(start.provider, granted)?;
         // The chat contract checks the rest.
         let probe: StartChat = start.clone().into_start_chat(start.folder.clone());
         probe.validate().map_err(DecodeError::Chat)?;

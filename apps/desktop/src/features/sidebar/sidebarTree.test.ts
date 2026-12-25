@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { saidProvider } from '@/features/claudeChat/provider';
 import type { TerminalTab } from '@/features/terminal/terminalStore';
 import type { IndexedConversation, IndexedProject } from '@/ipc/types';
+import { rowProvider } from './rowProvider';
 import { filterTree, firstFound, firstPage, moreKey, nextPage, pageOf } from './sidebarFilter';
 import {
   buildSidebarTree,
@@ -190,6 +192,50 @@ describe('the sidebar tree', () => {
       projects: [project(APP, 1)],
     });
     expect(keys(tree.byKey.get(id(1))?.children ?? [])).toEqual(['tab:child']);
+  });
+
+  it.each([
+    ['claude', 'codex'],
+    ['codex', 'claude'],
+  ] as const)('nests one with another agent, its tab open or not: %s to %s', (from, to) => {
+    const own = saidProvider(from);
+    const other = saidProvider(to);
+    const tree = build({
+      tabs: [
+        { tab: tab('parent', own), session: id(1) },
+        { tab: tab('child', { ...other, parent: 'parent' }), session: id(2) },
+      ],
+      conversations: [
+        conversation(1, own),
+        conversation(2, other),
+        conversation(3, { ...other, parent: id(1) }),
+        conversation(4, other),
+      ],
+      projects: [project(APP, 1)],
+      links: new Map([[id(4), id(1)]]),
+    });
+    const under = tree.byKey.get(id(1))?.children ?? [];
+    expect(keys(under).sort()).toEqual([id(2), id(3), id(4)]);
+    const whose = under.map((node) => (node.kind === 'conversation' ? rowProvider(node) : null));
+    expect(whose).toEqual([to, to, to]);
+  });
+
+  it('puts a terminal under the conversation that goes on in it, its chat open or not', () => {
+    const continues = { provider: 'codex', session: id(1), folder: APP } as const;
+    const terminal = {
+      tab: tab('terminal', { kind: 'shell', chat: false, continues }),
+      session: null,
+    };
+    const listed = { conversations: [conversation(1)], projects: [project(APP, 1)] };
+    const open = build({ ...listed, tabs: [{ tab: tab('chat'), session: id(1) }, terminal] });
+    expect(keys(open.projects[0]?.roots ?? [])).toEqual([id(1)]);
+    expect(open.parentOf.get('tab:terminal')).toBe(id(1));
+    expect(tabsInOrder(open)).toEqual(['chat', 'terminal']);
+    const closed = build({ ...listed, tabs: [terminal] });
+    expect(closed.parentOf.get('tab:terminal')).toBe(id(1));
+    // A conversation the list does not have yet: a row of its own.
+    const unknown = build({ tabs: [terminal] });
+    expect(keys(unknown.projects[0]?.roots ?? [])).toEqual(['tab:terminal']);
   });
 
   it('keeps a sub-session under the conversation it came from once that one’s tab is closed', () => {

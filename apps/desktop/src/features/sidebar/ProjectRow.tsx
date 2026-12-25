@@ -4,7 +4,7 @@ import { Button, TreeItem, TreeItemContent } from 'react-aria-components';
 import { useTranslation } from 'react-i18next';
 import { TabActivityMark } from '@/features/claudeChat/TabActivityMark';
 import { useFoldedActivity } from '@/features/terminal/foldedActivity';
-import type { Color } from '@/ipc/types';
+import type { Color, InstanceView } from '@/ipc/types';
 import { tildePath } from '@/lib/paths';
 import type { AwayFolder } from './awayFolder';
 import { type FoldedRows, NOTHING_FOLDED } from './foldedRows';
@@ -13,9 +13,11 @@ import type { ProjectName } from './projectPaths';
 import { Marked, type MenuPoint } from './RowParts';
 import styles from './SidebarRow.module.css';
 import type { ProjectGroup } from './sidebarTree';
+import { useStartsInFolder } from './startInFolder';
 
 export interface ProjectRowProps {
   id: string;
+  view: InstanceView;
   project: ProjectGroup;
   /** Why it cannot be reached now, though it is in a folder shared with the account. */
   away: AwayFolder | null;
@@ -42,12 +44,14 @@ export interface ProjectRowProps {
 
 /**
  * A project folder and the conversations started in it. Its folder turns into the chevron that
- * folds it while the pointer or keyboard is on it; ＋ starts a new conversation there. The one new
- * conversations open in by themselves has its folder in the account's color. Dragging the row
- * moves the project up or down the list.
+ * folds it while the pointer or keyboard is on it; ＋ starts a new conversation there, and says
+ * whom with where the account has more than one agent. The one new conversations open in by
+ * themselves has its folder in the account's color. Dragging the row moves the project up or down
+ * the list.
  */
 export function ProjectRow({
   id,
+  view,
   project,
   away,
   name,
@@ -69,6 +73,7 @@ export function ProjectRow({
   const { t } = useTranslation();
   const { tabs, runs } = isOpen ? NOTHING_FOLDED : folded;
   const activity = useFoldedActivity(tabs, runs);
+  const starts = useStartsInFolder(view, project.path);
   const title = isThisComputer ? t('tabs.thisComputer') : name.name;
   const icon = isThisComputer ? (
     <Monitor className={own.folder} />
@@ -137,7 +142,7 @@ export function ProjectRow({
               className={styles.tool}
               aria-hidden="true"
               data-tool="new"
-              title={t('sidebar.project.new')}
+              title={starts.nameOf(starts.usual)}
               onPointerDown={(event) => event.stopPropagation()}
               onClick={(event) => {
                 event.stopPropagation();

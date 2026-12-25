@@ -69,7 +69,7 @@ export function useFileDrop(
             first &&
             t(`chat.drop.${first.reason}`, {
               name: first.name,
-              account: account?.name ?? `claude${slot}`,
+              account: account?.name ?? `#${slot}`,
             }),
           tone: 'warn',
         });

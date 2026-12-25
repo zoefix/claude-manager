@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   forgetFolderPrefs,
+  modeToStartAgain,
   readFolderPrefs,
   rememberFolderPrefs,
   useFolderPrefs,
@@ -31,6 +32,48 @@ describe('folder preferences', () => {
     expect(readFolderPrefs('acct-1', '/work/other').model).toBeNull();
     rememberFolderPrefs('acct-1', '/work/app', { model: null });
     expect(readFolderPrefs('acct-1', '/work/app').model).toBeNull();
+  });
+
+  it('are apart for conversations with Codex, and read back as they were saved', async () => {
+    rememberFolderPrefs('acct', '/work/app', { effort: 'max', mode: 'auto' });
+    rememberFolderPrefs('acct', '/work/app', { effort: 'low', mode: 'acceptEdits' }, 'codex');
+    await useFolderPrefs.persist.rehydrate();
+    const chosen = (provider?: 'claude' | 'codex') => {
+      const { effort, mode } = readFolderPrefs('acct', '/work/app', provider);
+      return [effort, mode];
+    };
+    expect(chosen()).toEqual(['max', 'auto']);
+    expect(chosen('claude')).toEqual(['max', 'auto']);
+    expect(chosen('codex')).toEqual(['low', 'acceptEdits']);
+    const folder = { instance: 'acct', cwd: '/work/app' };
+    expect(modeToStartAgain('bypass', folder)).toBe('auto');
+    expect(modeToStartAgain('bypass', { ...folder, provider: 'codex' })).toBe('acceptEdits');
+  });
+
+  it('keep whom the person last chose to talk with there; Claude goes unsaid', async () => {
+    const key = JSON.stringify(['acct', '/work/app']);
+    rememberFolderPrefs('acct', '/work/app', { effort: 'high' });
+    rememberFolderPrefs('acct', '/work/app', { provider: 'codex' });
+    await useFolderPrefs.persist.rehydrate();
+    expect(readFolderPrefs('acct', '/work/app').provider).toBe('codex');
+    expect(readFolderPrefs('acct', '/work/other').provider).toBeUndefined();
+    // Choosing an effort says nothing of whom it is with.
+    rememberFolderPrefs('acct', '/work/app', { effort: 'low' });
+    expect(readFolderPrefs('acct', '/work/app')).toMatchObject({
+      effort: 'low',
+      provider: 'codex',
+    });
+    rememberFolderPrefs('acct', '/work/app', { provider: 'claude' });
+    expect(saved().folders[key]).toEqual({ model: null, effort: 'low', mode: null });
+    localStorage.setItem(
+      KEY,
+      JSON.stringify({
+        version: 0,
+        state: { folders: { [key]: { model: null, effort: null, mode: null, provider: 'new' } } },
+      }),
+    );
+    await useFolderPrefs.persist.rehydrate();
+    expect(readFolderPrefs('acct', '/work/app').provider).toBeUndefined();
   });
 
   it('never keep plan mode or full access', () => {

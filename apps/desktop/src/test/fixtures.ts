@@ -1,5 +1,6 @@
 import { vi } from 'vitest';
 import type { MockConnection } from '@/ipc/mock';
+import { codexCase, type MockCodexCase } from '@/ipc/mock/codex/cases';
 import { createInitialState, ids } from '@/ipc/mock/fixtures';
 import type { InstanceView, ShortcutStatus, Snapshot } from '@/ipc/types';
 
@@ -47,6 +48,33 @@ export function sampleInstance(name: 'work' | 'personal' | 'clientA' | 'research
   const view = sampleSnapshot().instances.find((candidate) => candidate.instance.id === ids[name]);
   if (!view) throw new Error(`no sample account ${name}`);
   return view;
+}
+
+/** The account with Codex alone, of whose Claude there is nothing to tell. */
+export function codexAlone(view: InstanceView, which: MockCodexCase = 'signedIn'): InstanceView {
+  return {
+    ...view,
+    instance: { ...view.instance, hasClaude: false, hasCodex: true },
+    status: {
+      ...view.status,
+      signedInAs: null,
+      signedInFromDesktop: undefined,
+      signInEnded: undefined,
+      engines: undefined,
+      claudeCode: undefined,
+      monitored: undefined,
+      codex: codexCase(which, view.status.since) ?? undefined,
+    },
+  };
+}
+
+/** The account with Codex beside its Claude. */
+export function codexBeside(view: InstanceView, which: MockCodexCase = 'signedIn'): InstanceView {
+  return {
+    ...view,
+    instance: { ...view.instance, hasClaude: true, hasCodex: true },
+    status: { ...view.status, codex: codexCase(which, view.status.since) ?? undefined },
+  };
 }
 
 const USER_AGENTS = {

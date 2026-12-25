@@ -10,10 +10,10 @@
     "back": "戻る",
     "continue": "続ける",
     "welcome": {
-      "title": "複数の Claude アカウントを同時に使用",
+      "title": "{agents} の複数アカウントを同時に使用",
       "pointLinux": "アカウントごとに専用のサンドボックス",
       "pointProxy": "各アカウントは専用のプロキシ経由でのみインターネットに接続",
-      "pointCommand": "どのターミナルからでも <code>claude1</code> で開けます",
+      "pointCommand": "どのターミナルからでも {commands} で開けます",
       "start": "はじめる",
       "restore": "バックアップから復元…"
     },
@@ -28,7 +28,7 @@
       "location": "場所：{dir}",
       "onPath": "PATH に含まれています",
       "managerCommand": "アカウント、フォルダ、プロキシを管理",
-      "accountCommand": "{name} で Claude Code を開く",
+      "accountCommand": "{name} で {program} を開く",
       "notOnPath": "{dir} は PATH に含まれていません",
       "notOnPathDescription": "{file} に設定を追加します。アンインストールすると取り除かれます。",
       "conflict": "すでに使用されています：{what}",

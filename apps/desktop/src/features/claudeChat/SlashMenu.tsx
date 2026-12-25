@@ -8,19 +8,21 @@ import {
   useState,
 } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useChatStore } from './chatStore';
 import type { TextAt } from './mention/useMentionMenu';
-import type { SlashCommand } from './protocol';
+import { takesCommands } from './provider';
 import styles from './SlashMenu.module.css';
-import { commandWordAt, withCommand, withoutCommandStart } from './slash/commandWord';
+import { withoutCommandStart } from './slash/commandWord';
 import { matchingCommands } from './slash/matchingCommands';
 import { needsWords } from './slash/needsWords';
+import { type OfferedCommand, useOfferedCommands } from './slash/offeredCommands';
+import { typedCommandAt } from './slash/typedCommand';
 import { slashRoute } from './slashRoutes';
+import { useTabProvider } from './tabProvider';
 
 /** The rows in view at once and their height, as the stylesheet has them; the rest scroll. */
 const SHOWN_ROWS = 12;
 const ROW_HEIGHT = 24;
-const NO_COMMANDS: readonly SlashCommand[] = [];
+const NO_COMMANDS: readonly OfferedCommand[] = [];
 
 interface Highlight {
   /** What was typed when it moved; null while nobody moved it. */
@@ -40,8 +42,10 @@ export interface SlashKeys {
 }
 
 export interface SlashState {
-  matches: readonly SlashCommand[];
+  matches: readonly OfferedCommand[];
   active: number;
+  /** The box holds a command that is nothing without the words still to come. */
+  isUnfinished: boolean;
   /**
    * What Enter does to the highlighted command; null when it sends another name, typed whole,
    * and only the pointer is here.
@@ -68,10 +72,10 @@ function rowId(listId: string, index: number): string {
   return `${listId}-${index}`;
 }
 
-/** A name typed whole: one Claude Code lists, or one this app answers or shows its terminal for. */
-function isWholeName(commands: readonly SlashCommand[], word: string): boolean {
-  const route = slashRoute(`/${word}`);
-  return (route !== null && route !== 'pass') || commands.some((item) => item.name === word);
+/** One this app answers or shows its terminal for, though Claude Code may not list it. */
+function isRouted(name: string): boolean {
+  const route = slashRoute(`/${name}`);
+  return route !== null && route !== 'pass';
 }
 
 /**
@@ -84,43 +88,54 @@ export function useSlashMenu(
   caret: number | null,
   hasAttachments: boolean,
 ): SlashState {
-  const commands = useChatStore((state) => state.chats[tabId]?.commands ?? NO_COMMANDS);
+  const isProgram = takesCommands(useTabProvider(tabId));
+  const commands = useOfferedCommands(tabId);
   const listId = useId();
   const [highlight, setHighlight] = useState(UNMOVED);
   const [dismissed, setDismissed] = useState<string | null>(null);
-  const word = commandWordAt(text, caret);
+  const typed = useMemo(() => typedCommandAt(text, caret, commands), [text, caret, commands]);
+  const word = typed?.word ?? null;
+  const among = typed?.among ?? commands;
+  const take = (name: string) => typed?.take(name) ?? { text, caret: text.length };
   // Other words start from the top again, and so do the same ones typed anew: Enter would send what
   // was chosen the last time.
   const isStale = highlight.word !== null && highlight.word !== word;
   if (isStale) setHighlight(UNMOVED);
-  const isWhole = word !== null && isWholeName(commands, word);
+  const named = word?.trimEnd() ?? '';
+  const isListed = among.some((item) => item.name === named);
+  const isWhole = word !== null && (isListed || (isProgram && isRouted(named)));
   // A whole name with words after it is not being typed: ↑ and ↓ stay the text's there.
-  const isSettled = isWhole && text.length > word.length + 1;
+  const isSettled = isWhole && typed?.hasMore === true;
   const query = dismissed === text || isSettled ? null : word;
   const matches = useMemo(
-    () => (query === null ? NO_COMMANDS : matchingCommands(commands, query)),
-    [commands, query],
+    () => (query === null ? NO_COMMANDS : matchingCommands(among, query)),
+    [among, query],
   );
   const moved = isStale ? UNMOVED : highlight;
   const selected = Math.min(moved.index, Math.max(0, matches.length - 1));
   const chosen = matches[selected]?.name ?? null;
   // Enter sends a name typed whole: only the arrows choose another command over it.
-  const entered = isWhole && moved.by !== 'keys' ? word : chosen;
+  const entered = isWhole && moved.by !== 'keys' ? named : chosen;
   // What the box held before the `/`: a command nobody has named or chosen is not to have it.
   const holdsMore = hasAttachments || withoutCommandStart(text) !== null;
   const isUnnamed = word === '' && moved.by !== 'keys' && holdsMore;
+  const isForWords = (name: string) =>
+    isProgram ? needsWords(name) : among.some((item) => item.name === name && item.needsWords);
   const enterOn = (name: string) => {
-    const isBare = withCommand(text, name).text.trim() === `/${name}`;
-    return isUnnamed || (isBare && needsWords(name)) ? 'complete' : 'run';
+    const isBare = take(name).text.trim() === `/${name}`;
+    const isPicked = isUnnamed || typed?.isPicking === true;
+    return isPicked || (isBare && isForWords(name)) ? 'complete' : 'run';
   };
+  const held = text.trim();
 
   return {
     matches,
     active: selected,
+    isUnfinished: commands.some((item) => item.needsWords && held === `/${item.name}`),
     enter: chosen === null || chosen !== entered ? null : enterOn(chosen),
     isPointed: moved.by === 'pointer',
     point: (index) => setHighlight({ word, index, by: 'pointer' }),
-    complete: (name) => withCommand(text, name),
+    complete: take,
     listId,
     fieldProps:
       matches.length === 0
@@ -143,7 +158,7 @@ export function useSlashMenu(
       const name = event.key === 'Enter' ? entered : event.key === 'Tab' ? chosen : null;
       if (name !== null && !event.shiftKey) {
         event.preventDefault();
-        const next = withCommand(text, name);
+        const next = take(name);
         if (event.key === 'Enter' && enterOn(name) === 'run') run(next.text.trimEnd());
         else put(next);
         return true;
@@ -218,6 +233,9 @@ export function SlashMenu({
             onClick={() => onPick(slash.complete(item.name))}
           >
             <span className={styles.name}>/{item.name}</span>
+            {item.isSkill && index !== active && (
+              <span className={styles.kind}>{t('codex.chat.command.skill')}</span>
+            )}
             {index === active && (
               <span className={styles.keys} aria-hidden="true">
                 {enter !== null && <kbd className={styles.key}>↵</kbd>}

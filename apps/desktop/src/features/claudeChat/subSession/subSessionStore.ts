@@ -92,8 +92,35 @@ export function keepLink(child: string, link: SessionLink): void {
   });
 }
 
+/** Links left for tabs whose conversation has no session yet, by tab. */
+const leftLinks = new Map<string, SessionLink>();
+
+/** The tab's conversation gets this link with the first session it goes by. */
+export function leaveLink(tabId: string, link: SessionLink): void {
+  leftLinks.set(tabId, link);
+}
+
+/** What was left for the tab, which now goes by `session`. */
+export function takeLeftLink(tabId: string, session: string): void {
+  const link = leftLinks.get(tabId);
+  if (link) keepLink(session, link);
+  leftLinks.delete(tabId);
+}
+
+/** A sub-session went by `standIn` until its agent named it `session`: its link goes along. */
+export function moveLink(standIn: string, session: string): void {
+  const link = useSubSessionStore.getState().links[standIn];
+  if (!link) return;
+  keepLink(session, link);
+  useSubSessionStore.setState((state) => {
+    const { [standIn]: _gone, ...links } = state.links;
+    return { links };
+  });
+}
+
 /** Forgets what a closed tab had: its title. Links stay. */
 export function forgetSubSessionTab(tabId: string): void {
+  leftLinks.delete(tabId);
   useSubSessionStore.setState((state) => {
     if (!(tabId in state.titles)) return state;
     const { [tabId]: _title, ...titles } = state.titles;

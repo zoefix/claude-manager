@@ -106,13 +106,13 @@
     },
     "claude": {
       "toast": {
-        "title": "Claude sent a report",
+        "title": "A report was sent automatically",
         "description": "{account} · {summary}",
         "view": "View"
       },
       "sheet": {
-        "title": "Report Claude sent",
-        "description": "{account}’s Claude sent this report by itself on {time}. This is everything the team received.",
+        "title": "Report sent automatically",
+        "description": "{account}’s coding agent sent this report by itself on {time}. This is everything the team received.",
         "loading": "Loading the report…",
         "missing": "The copy of this report is no longer on this computer",
         "account": "Account",
@@ -122,12 +122,12 @@
         "noPreview": "No preview available",
         "files": "Attached files",
         "noFiles": "No logs or diagnostics were attached.",
-        "privacy": "Passwords, tokens, proxy addresses, share links and other people’s email addresses were removed on this computer before sending, including from Claude’s own text. Screenshots are sent as they are.",
-        "manage": "Manage Claude’s reporting"
+        "privacy": "Passwords, tokens, proxy addresses, share links and other people’s email addresses were removed on this computer before sending, including from the agent’s own text. Screenshots are sent as they are.",
+        "manage": "Manage automatic reports"
       },
       "list": {
-        "title": "Reports Claude sent",
-        "description": "When the Claude in an account runs into a problem with Claude Manager itself, or has an idea for it, it reports it directly with the built-in cm-feedback tool.",
+        "title": "Reports sent automatically",
+        "description": "When the coding agent in an account runs into a problem with Claude Manager itself, or has an idea for it, it reports it directly with the built-in cm-feedback tool.",
         "detail": "{account} · {time} · Report {reference}",
         "view": "View",
         "viewNamed": "View “{summary}”",

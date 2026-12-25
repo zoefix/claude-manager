@@ -7,6 +7,8 @@ import {
   dismissOneSideTip,
   getUiPreferences,
   MAX_DISMISSED_ANNOUNCEMENTS,
+  rememberNewAccountProviders,
+  rememberSettingsProvider,
   setBothSidesReminder,
   setStartWith,
   setUiPreferences,
@@ -65,6 +67,8 @@ describe('interface preferences', () => {
       desktopListTipDismissed: false,
       desktopSeatNoticeDismissed: {},
       startWith: {},
+      settingsProvider: {},
+      newAccountProviders: [],
       bothSidesReminderOff: {},
       oneSideTipDismissed: false,
     });
@@ -84,8 +88,10 @@ describe('interface preferences', () => {
       'dismissedAnnouncements',
       'followProxyRegion',
       'locationBannerDismissed',
+      'newAccountProviders',
       'oneSideTipDismissed',
       'reduceTransparency',
+      'settingsProvider',
       'sidebarCollapsed',
       'sidebarWidth',
       'startWith',
@@ -105,6 +111,27 @@ describe('interface preferences', () => {
     setStartWith('b', 'desktop');
     setStartWith('a', undefined);
     expect(getUiPreferences().startWith).toEqual({ b: 'desktop' });
+  });
+
+  it('remember whose settings each account showed last', () => {
+    storedElsewhere({ settingsProvider: { a: 'codex', b: 7, c: '' } });
+    expect(getUiPreferences().settingsProvider).toMatchObject({ a: 'codex' });
+    expect(getUiPreferences().settingsProvider).not.toHaveProperty('b');
+    rememberSettingsProvider('d', 'claude');
+    expect(getUiPreferences().settingsProvider).toMatchObject({ a: 'codex', d: 'claude' });
+    storedElsewhere({ settingsProvider: 'codex' });
+    expect(getUiPreferences().settingsProvider).toEqual({});
+  });
+
+  it('remember the agents picked for the last account that was made', () => {
+    expect(getUiPreferences().newAccountProviders).toEqual([]);
+    rememberNewAccountProviders(['claude', 'codex']);
+    rememberNewAccountProviders(['codex']);
+    expect(getUiPreferences().newAccountProviders).toEqual(['codex']);
+    storedElsewhere({ newAccountProviders: ['claude', 7, ''] });
+    expect(getUiPreferences().newAccountProviders).toEqual(['claude']);
+    storedElsewhere({ newAccountProviders: 'codex' });
+    expect(getUiPreferences().newAccountProviders).toEqual([]);
   });
 
   it('remember per account that both sides need no reminder, until it is turned back on', () => {

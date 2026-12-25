@@ -12,6 +12,8 @@ import styles from './personalization.module.css';
 export type EditorStatus = 'saving' | 'saved' | 'unsaved' | 'new' | null;
 
 export interface InstructionsEditorProps {
+  /** Names the text for those who hear the screen. */
+  label: string;
   path: string;
   text: string;
   bytes: number;
@@ -27,6 +29,7 @@ export interface InstructionsEditorProps {
 
 /** The file's text in a plain monospaced editor, saved with the button or ⌘S. */
 export function InstructionsEditor({
+  label,
   path,
   text,
   bytes,
@@ -58,7 +61,9 @@ export function InstructionsEditor({
       <div className={styles.bar}>
         <span className={styles.file} title={path}>
           <FileText aria-hidden="true" />
-          <span className={styles.path}>{path}</span>
+          <span className={styles.path}>
+            <bdi>{path}</bdi>
+          </span>
         </span>
         <span id={statusId} role="status" className={styles.statusSlot}>
           {status && <EditorStatusLabel key={status} status={status} />}
@@ -67,7 +72,7 @@ export function InstructionsEditor({
       <textarea
         className={styles.text}
         value={text}
-        aria-label={t('accountSettings.personalization.editorLabel')}
+        aria-label={label}
         aria-describedby={`${meterId} ${statusId}`}
         aria-keyshortcuts={isMac() ? 'Meta+S' : 'Control+S'}
         placeholder={t('accountSettings.personalization.placeholder')}

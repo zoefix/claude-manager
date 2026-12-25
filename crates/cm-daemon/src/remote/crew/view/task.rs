@@ -1,12 +1,12 @@
 use cm_chat_proto::ChatRef;
-use cm_proto::{CrewEventKind, CrewQuestionKind, CrewQuestionTo, CrewTaskDetail, TeamMemberRef};
+use cm_proto::{CrewEventKind, CrewQuestionKind, CrewQuestionTo, CrewTaskDetail};
 use cm_remote::api as phone;
 use cm_remote::api::limits::{
     CREW_LINE_BYTES, CREW_QUESTION_BYTES, CREW_REPORT_BYTES, CREW_SPEC_BYTES,
 };
 
 use super::text::Places;
-use super::{MAX_FILE_BYTES, View, account, inbox, name_of, words, worker};
+use super::{MAX_FILE_BYTES, View, inbox, name_of, words};
 
 /// Tasks another waits for, and capacities it takes, a phone is shown.
 const MAX_LISTED: usize = 50;
@@ -90,7 +90,7 @@ impl View {
             reference: reference.as_deref().map(name_of),
             member: member.clone(),
             member_name: name_of(member_name),
-            worker: worker(who),
+            worker: self.worker_ref(who),
             worker_name: name_of(worker_name),
             runs: self.runs_with(task, places),
             state: words::task_state(*state),
@@ -202,20 +202,14 @@ impl View {
 
     /// Its account's conversation: the running one, else its record.
     fn task_chat(&self, task: &cm_proto::CrewTask) -> (Option<ChatRef>, bool) {
+        if !self.hears_of(&task.worker) {
+            return (None, false);
+        }
         if let Some(chat) = &task.chat {
             return (Some(chat.clone()), true);
         }
-        let chat = match (&task.worker, &task.session) {
-            (TeamMemberRef::Account(id), Some(session))
-                if self.crew.name_of(&task.worker).is_some() =>
-            {
-                Some(ChatRef {
-                    instance: account(*id),
-                    session: session.to_ascii_lowercase(),
-                })
-            }
-            _ => None,
-        };
+        let session = task.session.as_ref();
+        let chat = session.and_then(|session| self.record_of(&task.worker, session));
         (chat, false)
     }
 

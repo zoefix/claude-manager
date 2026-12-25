@@ -117,7 +117,7 @@ impl Engines for DaemonEngines {
             return Ok(());
         };
         let engine = seen.resolve(engine, record.engine);
-        match refusal(&seen, engine, &record.slot.command()) {
+        match refusal(&seen, engine, &record.command()) {
             Some(error) => Err(error),
             None => Ok(()),
         }

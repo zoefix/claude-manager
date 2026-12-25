@@ -41,9 +41,20 @@ impl Team {
         self.usage.agents.subscribe()
     }
 
-    /// Takes the readings the database kept, as the daemon starts.
+    /// Takes the readings the database kept, as the daemon starts, of the accounts that have
+    /// Claude: an account's outlast it.
     pub(crate) async fn load_quota(&self) {
-        let Ok(records) = self.store.call(|store| store.team_quota()).await else {
+        let kept = self.store.call(|store| {
+            let accounts = store.list_instances()?;
+            let has_claude = |id: InstanceId| {
+                let mut found = accounts.iter().filter(|account| account.id == id);
+                found.any(|account| account.has_claude)
+            };
+            let mut records = store.team_quota()?;
+            records.retain(|record| has_claude(record.instance));
+            Ok(records)
+        });
+        let Ok(records) = kept.await else {
             tracing::warn!("could not read the accounts' usage readings");
             return;
         };
@@ -114,6 +125,7 @@ impl Team {
                 .filter(|reading| reading.name.is_none())
                 .collect(),
             TeamMemberRef::Agent(agent) => self.agent_limits(agent, family, now).windows,
+            TeamMemberRef::Codex(_) | TeamMemberRef::Unknown => Vec::new(),
         };
         windows.retain(|reading| reading.runs_out_at.is_some());
         windows.sort_by_key(|reading| reading.runs_out_at);

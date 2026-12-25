@@ -1,4 +1,4 @@
-use cm_chat_proto::{InstanceId, ModelChoice, PermissionModeId};
+use cm_chat_proto::{InstanceId, ModelChoice, PermissionModeId, Provider};
 use serde::{Deserialize, Serialize};
 
 use super::capability::PhoneCapabilities;
@@ -10,6 +10,10 @@ use super::needs::{mode_capabilities, mode_needs_full_access};
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct AccountOptionsQuery {
     pub account: InstanceId,
+    /// Whom the conversation would be with; absent as in `chat.start`. Only to a computer that
+    /// gave `codex`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub provider: Option<Provider>,
 }
 
 /// The models and modes a new conversation of the account offers, in the order to show them.

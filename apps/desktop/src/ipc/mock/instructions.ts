@@ -1,12 +1,22 @@
+import { commandOf } from '@/features/accounts/accountStatus';
+import { providerName, providersOf } from '@/features/claudeChat/provider';
 import type { Methods } from '../methods';
-import type { ClaudeInstructions, InstanceId } from '../types';
+import type {
+  ClaudeInstructions,
+  InstanceId,
+  InstanceTarget,
+  Provider,
+  SetClaudeInstructions,
+} from '../types';
 import { ids } from './fixtures';
 import type { MockRuntime } from './runtime';
 
 type Handlers = {
-  [M in 'instructions.get' | 'instructions.set']: (
-    params: Methods[M]['params'],
-  ) => Methods[M]['result'];
+  [M in
+    | 'instructions.get'
+    | 'instructions.set'
+    | 'codex.instructions'
+    | 'codex.saveInstructions']: (params: Methods[M]['params']) => Methods[M]['result'];
 };
 
 const MAX_BYTES = 256 * 1024;
@@ -24,36 +34,57 @@ interface Stored {
   revision: string;
 }
 
-/** Each account's `~/.claude/CLAUDE.md`, readable only while its Linux runs, as in the daemon. */
+/** What each account's Claude Code and Codex are told, as the daemon reads and saves it. */
 export function instructionHandlers(runtime: MockRuntime): Handlers {
-  const files = new Map<InstanceId, Stored>([
+  const claude = fileOf(runtime, 'claude', '.claude/CLAUDE.md', [
     [ids.personal, { content: SAMPLE, revision: crypto.randomUUID() }],
   ]);
+  const codex = fileOf(runtime, 'codex', '.codex/AGENTS.md');
+  return {
+    'instructions.get': claude.read,
+    'instructions.set': claude.save,
+    'codex.instructions': codex.read,
+    'codex.saveInstructions': codex.save,
+  };
+}
+
+/** One such file in every account's home folder, readable only while the account's Linux runs. */
+function fileOf(
+  runtime: MockRuntime,
+  of: Provider,
+  place: string,
+  stored: [InstanceId, Stored][] = [],
+) {
+  const files = new Map(stored);
 
   const running = (reference: string) => {
     const entry = runtime.findInstance(reference);
+    if (!providersOf(entry.instance).includes(of)) {
+      const provider = providerName(of);
+      runtime.fail('provider_missing', `the account does not have ${provider}`, { provider });
+    }
     if (entry.status.state.kind !== 'running') {
       runtime.fail('instance_not_running', 'The sandbox is not running', {
-        account: `claude${entry.instance.slot}`,
+        account: commandOf(entry),
       });
     }
     const user = USERS[(entry.instance.slot - 1) % USERS.length];
-    return { id: entry.instance.id, path: `/home/${user}/.claude/CLAUDE.md` };
+    return { id: entry.instance.id, path: `/home/${user}/${place}` };
   };
 
-  const view = (path: string, stored: Stored | undefined): ClaudeInstructions => ({
+  const view = (path: string, file: Stored | undefined): ClaudeInstructions => ({
     path,
-    content: stored?.content ?? '',
-    revision: stored?.revision ?? null,
+    content: file?.content ?? '',
+    revision: file?.revision ?? null,
     maxBytes: MAX_BYTES,
   });
 
   return {
-    'instructions.get': ({ instance }) => {
+    read: ({ instance }: InstanceTarget) => {
       const { id, path } = running(instance);
       return view(path, files.get(id));
     },
-    'instructions.set': ({ instance, content, revision }) => {
+    save: ({ instance, content, revision }: SetClaudeInstructions) => {
       const { id, path } = running(instance);
       if (new TextEncoder().encode(content).length > MAX_BYTES) {
         runtime.fail('instructions_too_large', `${path} is too large`, { path, limit: '256 KB' });

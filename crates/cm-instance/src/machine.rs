@@ -44,6 +44,18 @@ impl VmRun {
     }
 }
 
+/// How far first-time setup came in this Linux, as this boot found it recorded there (`provision`)
+/// or got it to since.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum SetUp {
+    /// Not to its end, or not looked at yet.
+    Not,
+    /// The system and the packages: all an account without Claude needs.
+    WithoutClaude,
+    /// Claude Code as well.
+    Whole,
+}
+
 pub(crate) struct MachineParts {
     pub generation: u64,
     pub cpus: u32,
@@ -95,10 +107,7 @@ pub(crate) struct Machine {
     pub tasks: CancellationToken,
     shutdown: CancellationToken,
     pub retry_provisioning: Notify,
-    /// `/var/lib/cm/provisioned` was there when this boot prepared Linux, or first-time setup
-    /// wrote it since: provisioning then only puts the Claude Code release the account is held
-    /// to in place.
-    pub was_set_up: AtomicBool,
+    set_up: Mutex<SetUp>,
     /// This boot wrote the guest browser's wiring (`guest_browser`).
     pub is_browser_wired: AtomicBool,
     /// Answers the frequent conversation questions while this VM runs.
@@ -131,7 +140,7 @@ impl Machine {
             tasks: parts.tasks,
             shutdown: parts.shutdown,
             retry_provisioning: Notify::new(),
-            was_set_up: AtomicBool::new(false),
+            set_up: Mutex::new(SetUp::Not),
             is_browser_wired: AtomicBool::new(false),
             queries: QueryHelper::new(),
             desktops: OpenDesktops::default(),
@@ -198,6 +207,19 @@ impl Machine {
 
     async fn ended_within(&self, limit: Duration) -> bool {
         tokio::time::timeout(limit, self.wait_ended()).await.is_ok()
+    }
+
+    pub(crate) fn set_up(&self) -> SetUp {
+        *self.set_up.lock()
+    }
+
+    pub(crate) fn note_set_up(&self, set_up: SetUp) {
+        *self.set_up.lock() = set_up;
+    }
+
+    /// Whether the system and the packages are in place.
+    pub(crate) fn is_set_up(&self) -> bool {
+        self.set_up() != SetUp::Not
     }
 
     pub(crate) fn applied_shares(&self) -> ShareSet {

@@ -4,8 +4,8 @@ mod common;
 
 use cm_chat_proto::{
     Card, CardAnswer, CardAsk, CardState, OptionKind, OptionScope, Overruled, PermissionDecision,
-    PermissionModeId, PermissionOption, PlanDecision, Question, QuestionAnswer, QuestionOption,
-    SubSessionRefusal, ViewerKind, ViewerRef,
+    PermissionModeId, PermissionOption, PlanDecision, Provider, Question, QuestionAnswer,
+    QuestionOption, SubSessionRefusal, ViewerKind, ViewerRef,
 };
 use common::{AT, at, pins};
 use serde_json::{Value, json};
@@ -51,6 +51,7 @@ fn pins_each_ask() {
         &Card {
             ask: permission(),
             state: CardState::Pending,
+            words: Vec::new(),
         },
         json!({ "ask": permission_json(), "state": { "state": "pending" } }),
     );
@@ -70,7 +71,9 @@ fn pins_each_ask() {
                     },
                 ],
                 is_multi: true,
+                is_secret: false,
             }],
+            is_in_passing: false,
         },
         json!({
             "kind": "question",
@@ -103,6 +106,8 @@ fn pins_each_ask() {
             session: None,
             refusal: None,
             limit: None,
+            provider: None,
+            resets_at: None,
         },
         json!({ "kind": "subSession", "title": "Fix CI", "prompt": "Make CI green" }),
     );
@@ -115,10 +120,95 @@ fn pins_each_ask() {
             session: None,
             refusal: Some(SubSessionRefusal::ChatLimit),
             limit: Some(32),
+            provider: None,
+            resets_at: None,
         },
         json!({ "kind": "subSession", "title": "Fix CI", "prompt": "Make CI green",
             "refusal": "chatLimit", "limit": 32 }),
     );
+}
+
+fn asks(text: &str) -> Question {
+    let option = |label: &str| QuestionOption {
+        label: label.to_owned(),
+        description: None,
+    };
+    Question {
+        text: text.to_owned(),
+        header: None,
+        options: vec![option("Now"), option("Later")],
+        is_multi: false,
+        is_secret: false,
+    }
+}
+
+#[test]
+fn a_question_asked_in_passing_or_for_a_secret_says_so_and_no_other_does() {
+    let options = json!([{ "label": "Now" }, { "label": "Later" }]);
+    let plain = json!({
+        "kind": "question",
+        "questions": [{ "text": "When?", "options": options, "isMulti": false }],
+    });
+    let ask = CardAsk::Question {
+        questions: vec![asks("When?")],
+        is_in_passing: false,
+    };
+    pins(&ask, plain.clone());
+    let in_passing = CardAsk::Question {
+        questions: vec![asks("When?")],
+        is_in_passing: true,
+    };
+    let mut said = plain.clone();
+    said["isInPassing"] = json!(true);
+    pins(&in_passing, said);
+    let secret = CardAsk::Question {
+        questions: vec![Question {
+            is_secret: true,
+            ..asks("When?")
+        }],
+        is_in_passing: false,
+    };
+    let mut said = plain;
+    said["questions"][0]["isSecret"] = json!(true);
+    pins(&secret, said);
+}
+
+/// What is printed may end in a log, and the words may be a secret.
+#[test]
+fn an_answers_own_words_are_printed_by_their_length_alone() {
+    let given = CardAnswer::Question {
+        answers: vec![QuestionAnswer {
+            labels: vec!["Later".to_owned()],
+            other: Some("open sesame".to_owned()),
+        }],
+        is_skipped: false,
+    };
+    let printed = format!("{given:?}");
+    let is_told = printed.contains("Later") && printed.contains("11");
+    assert!(is_told && !printed.contains("sesame"), "{printed}");
+}
+
+#[test]
+fn the_agent_waits_for_every_card_but_what_it_asks_in_passing() {
+    let card = |ask: &CardAsk, state: CardState| Card {
+        ask: ask.clone(),
+        state,
+        words: Vec::new(),
+    };
+    let question = |is_in_passing: bool| CardAsk::Question {
+        questions: vec![asks("When?")],
+        is_in_passing,
+    };
+    let plan = CardAsk::PlanReview {
+        plan: "1. Read".to_owned(),
+        plan_total: None,
+        then: Vec::new(),
+    };
+    for ask in [&permission(), &question(false), &plan] {
+        assert!(card(ask, CardState::Pending).is_waited_for(), "{ask:?}");
+        assert!(!card(ask, CardState::Cancelled).is_waited_for(), "{ask:?}");
+    }
+    assert!(!card(&question(true), CardState::Pending).is_waited_for());
 }
 
 #[test]
@@ -288,8 +378,10 @@ fn leaves_to_the_desktop_a_card_beyond_the_phone_limits() {
                     })
                     .collect(),
                 is_multi: false,
+                is_secret: false,
             })
             .collect(),
+        is_in_passing: false,
     };
     assert!(question(2, 1).is_answerable_away());
     assert!(question(4, 4).is_answerable_away());
@@ -297,6 +389,25 @@ fn leaves_to_the_desktop_a_card_beyond_the_phone_limits() {
     assert!(!question(5, 1).is_answerable_away());
     assert!(!question(2, 5).is_answerable_away());
     assert!(!question(2, 0).is_answerable_away());
+    let one_secret = CardAsk::Question {
+        questions: vec![
+            asks("When?"),
+            Question {
+                is_secret: true,
+                ..asks("Which key?")
+            },
+        ],
+        is_in_passing: false,
+    };
+    assert!(
+        !one_secret.is_answerable_away(),
+        "a phone that does not know of secrets shows them as they are typed"
+    );
+    let in_passing = CardAsk::Question {
+        questions: vec![asks("When?")],
+        is_in_passing: true,
+    };
+    assert!(in_passing.is_answerable_away());
     let CardAsk::Permission { tool, subject, .. } = permission() else {
         unreachable!("a permission card")
     };
@@ -323,6 +434,8 @@ fn leaves_to_the_desktop_a_card_beyond_the_phone_limits() {
         session: None,
         refusal: None,
         limit: None,
+        provider: None,
+        resets_at: None,
     };
     assert!(
         sub.is_answerable_away(),
@@ -351,6 +464,47 @@ fn an_expired_card_reads_as_handed_to_the_terminal_on_either_side() {
         serde_json::from_value::<CardState>(json!({ "state": "inTerminal" })).unwrap(),
         CardState::InTerminal { is_expired: false }
     );
+}
+
+/// Claude's name is written too: left out, the card is about the conversation's own agent.
+#[test]
+fn a_start_says_whose_agent_it_is_with_where_that_is_another_one() {
+    let start = |provider, refusal, resets_at| CardAsk::SubSession {
+        title: "Fix CI".to_owned(),
+        prompt: "Make CI green".to_owned(),
+        folder: None,
+        is_worktree: false,
+        session: None,
+        refusal,
+        limit: None,
+        provider,
+        resets_at,
+    };
+    for (provider, word) in [(Provider::Claude, "claude"), (Provider::Codex, "codex")] {
+        pins(
+            &start(Some(provider), None, None),
+            json!({ "kind": "subSession", "title": "Fix CI", "prompt": "Make CI green",
+                "provider": word }),
+        );
+    }
+    pins(
+        &start(
+            Some(Provider::Codex),
+            Some(SubSessionRefusal::NearLimit),
+            Some(at()),
+        ),
+        json!({ "kind": "subSession", "title": "Fix CI", "prompt": "Make CI green",
+            "refusal": "nearLimit", "provider": "codex", "resetsAt": AT }),
+    );
+    for (refusal, word) in [
+        (SubSessionRefusal::ProviderMissing, "providerMissing"),
+        (SubSessionRefusal::NotInstalled, "notInstalled"),
+        (SubSessionRefusal::SignedOut, "signedOut"),
+        (SubSessionRefusal::ServerFailed, "serverFailed"),
+        (SubSessionRefusal::NoWorktree, "noWorktree"),
+    ] {
+        pins(&refusal, json!(word));
+    }
 }
 
 /// A side from before `chatLimit` reads it as a refusal it has no words for, and passes over
@@ -395,6 +549,8 @@ fn a_refusal_for_the_kept_conversations_reads_as_unknown_on_an_older_side() {
         session: None,
         refusal: Some(SubSessionRefusal::ChatLimit),
         limit: Some(32),
+        provider: None,
+        resets_at: None,
     })
     .unwrap();
     assert_eq!(

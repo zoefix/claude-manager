@@ -34,6 +34,21 @@ describe('what a start card asks', () => {
     });
   });
 
+  it('names the agent it is with only where the card does, and when that one has room again', () => {
+    const asked = { title: 'A', prompt: 'B' };
+    expect(startAskOf({ ...asked, provider: 'codex' })?.provider).toBe('codex');
+    expect(startAskOf({ ...asked, provider: 'claude' })?.provider).toBe('claude');
+    for (const provider of [undefined, null, 'unknown', 'later', 7]) {
+      expect(startAskOf({ ...asked, provider })).not.toHaveProperty('provider');
+    }
+    const refused = { ...asked, provider: 'codex', refusal: 'nearLimit' };
+    const resetsAt = '2026-12-26T00:00:00Z';
+    expect(startAskOf({ ...refused, resetsAt })).toMatchObject({ refusal: 'nearLimit', resetsAt });
+    for (const wrong of [undefined, 7, 'soon']) {
+      expect(startAskOf({ ...refused, resetsAt: wrong })).not.toHaveProperty('resetsAt');
+    }
+  });
+
   it('takes nothing it cannot use', () => {
     expect(startAskOf(null)).toBeNull();
     expect(startAskOf({ title: 7, prompt: 'B' })).toBeNull();

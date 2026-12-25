@@ -222,6 +222,8 @@ fn remove_if_present(path: &Path) -> Result<(), DiskError> {
     }
 }
 
+// Two of the numbers are one on Linux.
+#[cfg_attr(target_os = "linux", allow(unreachable_patterns))]
 pub(crate) fn is_clone_unsupported(error: &io::Error) -> bool {
     if error.kind() == io::ErrorKind::Unsupported {
         return true;

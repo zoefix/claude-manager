@@ -20,7 +20,7 @@ use std::sync::Arc;
 
 use cm_proto::{
     ApiError, CrewEventKind, CrewSpeaker, CrewStop, CrewStopReason, CrewTask, CrewTaskState,
-    MoveCrewTask, PluginActor, TeamActor, TeamMemberRef,
+    MoveCrewTask, PluginActor, TeamActor,
 };
 
 pub(super) use self::batch::Besides;
@@ -224,25 +224,7 @@ impl Crew {
         self.not_closing(id)?;
         self.check_not_pending(id)?;
         self.apply_with(id, Event::Wait, |task| {
-            task.member = Some(card.id);
-            task.member_name = card.name;
-            task.worker_name = card.worker_name;
-            task.model = model;
-            task.effort = effort;
-            task.tier = tier.or(card.tier);
-            // The new member's own conversation; what was done is in the branch and the report.
-            task.session = None;
-            if let Some(run) = &mut task.live.run {
-                run.is_replaced = true;
-            }
-            task.worker = card.worker;
-            // Only the accounts' conversations are limited, so an agent has none to wait for.
-            if matches!(task.worker, TeamMemberRef::Agent(_)) {
-                task.live.is_chat_busy = false;
-            }
-            task.live.said = super::board::Said::default();
-            task.live.reported = None;
-            task.live.forget_failures();
+            task.hand_to(card, model, effort, tier);
         })
         .await?;
         // Only the lead's own call tells of them.

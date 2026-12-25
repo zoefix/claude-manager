@@ -11,8 +11,8 @@ use std::time::Duration;
 use async_trait::async_trait;
 use cm_chat_proto::InstanceId;
 use cm_proto::{
-    ApiError, ArrangeProjects, DeleteConversation, ErrorCode, IndexedConversation, InstanceState,
-    InstanceTarget, PinConversation, RenameConversation,
+    ApiError, ArrangeProjects, ConversationDeleted, DeleteConversation, ErrorCode,
+    IndexedConversation, InstanceState, InstanceTarget, PinConversation, RenameConversation,
 };
 use tokio::sync::broadcast;
 
@@ -86,6 +86,7 @@ fn fresh_entry(
     let place = rules.place(&entry.project);
     IndexedConversation {
         session: entry.chat.session.clone(),
+        provider: cm_proto::provider::known(entry.provider).unwrap_or_default(),
         project: place.project,
         cwd: place.cwd,
         worktree: entry.worktree.clone().or(place.worktree),
@@ -230,14 +231,14 @@ impl Lists for DaemonLists {
         account: InstanceId,
         session: &str,
         stop: bool,
-    ) -> Result<u32, ApiError> {
+    ) -> Result<ConversationDeleted, ApiError> {
         let daemon = self.daemon()?;
         let delete = DeleteConversation {
             instance: account.to_string(),
             session: session.to_owned(),
             stop,
         };
-        Ok(crate::conversations::delete(&daemon, delete).await?.removed)
+        crate::conversations::delete(&daemon, delete).await
     }
 
     fn running(&self, account: InstanceId) -> Option<Running> {

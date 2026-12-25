@@ -179,7 +179,8 @@ fn makes_question_plan_and_sub_session_cards() {
             { "question": 3, "options": [] },
         ] },
     }));
-    let Some(CardAsk::Question { questions }) = pending_card(&question).map(|card| card.ask) else {
+    let Some(CardAsk::Question { questions, .. }) = pending_card(&question).map(|card| card.ask)
+    else {
         panic!("a question card")
     };
     assert_eq!(questions.len(), 1);
@@ -219,6 +220,8 @@ fn makes_question_plan_and_sub_session_cards() {
             session: None,
             refusal: None,
             limit: None,
+            provider: None,
+            resets_at: None,
         }
     );
     assert!(card.ask.is_answerable_away());

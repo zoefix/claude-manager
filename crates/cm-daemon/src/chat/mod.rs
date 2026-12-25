@@ -11,7 +11,9 @@
 mod answered;
 mod archive;
 mod ask;
+pub(crate) mod by_provider;
 pub(crate) mod claims;
+pub(crate) mod codex;
 mod commands;
 pub(crate) mod current;
 mod desktop;
@@ -47,6 +49,7 @@ mod phone_branch;
 pub(crate) mod phone_fit;
 mod phone_hosts;
 pub(crate) use phone_hosts::is_from_phone;
+mod phone_ids;
 mod phone_reads;
 pub(crate) use phone_reads::DesktopChanges;
 mod phone_terminal;
@@ -56,6 +59,7 @@ pub(crate) use phone_terminal::TerminalHost;
 #[cfg(all(feature = "fake", unix))]
 pub(crate) mod probe;
 mod prompt_history;
+mod provider;
 mod queue;
 mod record_lookup;
 pub(crate) mod record_size;
@@ -101,6 +105,7 @@ pub(crate) use service::{ChatChange, ChatService, Live, Surroundings, Watch};
 pub(crate) use take_up::{ModeFor, PhoneTakeUp, TakenUp};
 pub(crate) use team_chats::{OwnedStart, TeamStart};
 pub(crate) use viewers::Viewer;
+pub(crate) use worktree_paths::guest_folder;
 
 use cm_proto::ApiError;
 
@@ -187,3 +192,6 @@ pub(crate) fn follow(
         }
     });
 }
+
+#[cfg(all(test, feature = "fake", unix))]
+mod provider_start_tests;

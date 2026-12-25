@@ -22,8 +22,19 @@ pub async fn sh(options: &ConnectOptions, cwd: &Path, script: &str) -> Ran {
 
 /// The same with its own time limit, for what runs beside other steps.
 pub async fn sh_within(options: &ConnectOptions, cwd: &Path, script: &str, limit: Duration) -> Ran {
+    sh_in(options, ACCOUNT_NAME, cwd, script, limit).await
+}
+
+/// The same in the Linux of `account`, in any reference form.
+pub async fn sh_in(
+    options: &ConnectOptions,
+    account: &str,
+    cwd: &Path,
+    script: &str,
+    limit: Duration,
+) -> Ran {
     let params = AttachParams {
-        instance: ACCOUNT_NAME.into(),
+        instance: account.into(),
         program: Program::Shell {
             argv: Some(vec!["sh".into(), "-c".into(), script.into()]),
         },

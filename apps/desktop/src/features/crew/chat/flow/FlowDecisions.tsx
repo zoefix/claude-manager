@@ -1,6 +1,6 @@
 import { type ReactNode, useEffect, useId } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { CrewGoal, CrewProject, CrewQuestionKind } from '@/ipc/types';
+import type { CrewGoal, CrewProject } from '@/ipc/types';
 import { Collapse } from '@/lib/motion/Collapse';
 import { useListMotion } from '@/lib/motion/useListMotion';
 import { useFormat } from '@/lib/useFormat';
@@ -12,19 +12,13 @@ import { useAnswers } from '../../rail/inbox/useAnswers';
 import { openReply } from '../../rail/inbox/useReplies';
 import { useTray } from '../../rail/inbox/useTray';
 import { dropTrayRequest, revealTray } from '../../rail/revealTray';
+import { programPrompt } from '../../task/taskModel';
 import { TalkButton } from '../../ui/TalkButton';
 import { useCrewNav } from '../../useCrewNav';
 import { requestLeadFocus } from '../focusLead';
 import { requestList } from '../showList';
 import styles from './FlowDecisions.module.css';
 import { decisionsOf, inlineOptions } from './flowModel';
-
-/** Claude Manager's own cards, which are answered where the program shows them. */
-function isAnsweredInTask(
-  kind: CrewQuestionKind | undefined,
-): kind is 'permission' | 'plan' | 'terminal' {
-  return kind === 'permission' || kind === 'plan' || kind === 'terminal';
-}
 
 interface Said {
   kind: string;
@@ -99,9 +93,10 @@ function Decision({ entry, project, goal }: { entry: TrayEntry; project: string;
         break;
       }
       case 'question': {
-        const asked = task?.question?.kind;
-        if (isAnsweredInTask(asked)) {
-          said = { kind, who, about: t(`crewRail.question.you.${asked}`) };
+        // Claude Manager's own cards are answered where the program shows them.
+        const prompt = task && programPrompt(task.question, task.worker);
+        if (prompt) {
+          said = { kind, who, about: t(`crewRail.question.you.${prompt}`) };
           actions = button(t('crewRail.tray.openTask'), () => open(item.task));
           break;
         }

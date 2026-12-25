@@ -4,7 +4,7 @@
 use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::time::SystemTime;
+use std::time::{Duration, SystemTime};
 
 use jiff::tz::TimeZone;
 use jiff::{SignedDuration, Timestamp, ToSpan};
@@ -304,6 +304,8 @@ fn a_new_rollout_is_found_once_its_folder_changes() {
     home.write(&today, "rollout-a.jsonl", &count(&home.ago(600), 10.0));
     let mut records = CodexRecords::default();
     records.poll(&home.codex, home.now);
+    // Some systems keep a folder's time only to a few milliseconds.
+    std::thread::sleep(Duration::from_millis(20));
     home.write(&today, "rollout-b.jsonl", &count(&home.ago(60), 30.0));
     records.poll(&home.codex, home.later(60));
     assert_eq!(used(&records), Some(30.0));

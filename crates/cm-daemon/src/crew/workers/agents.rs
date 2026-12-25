@@ -56,10 +56,7 @@ impl Crew {
                 .chain(after.keys())
                 .filter(|agent| before.get(*agent) != after.get(*agent))
                 .collect();
-            let of_changed = |worker: &TeamMemberRef| match worker {
-                TeamMemberRef::Agent(agent) => changed.contains(agent),
-                TeamMemberRef::Account(_) => false,
-            };
+            let of_changed = |worker: &TeamMemberRef| matches!(worker, TeamMemberRef::Agent(agent) if changed.contains(agent));
             let tasks = state.tasks.values();
             tasks
                 .filter(|task| of_changed(&task.worker))

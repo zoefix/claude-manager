@@ -23,6 +23,7 @@ mod name;
 pub mod plain_text;
 mod preferences;
 mod profile;
+mod provider;
 mod proxy;
 mod proxy_location;
 pub mod redact;
@@ -53,7 +54,7 @@ pub use id::{
     DiskLocationId, FolderId, InstanceId, LoginRequestId, ProxyId, SessionId, SshServerId,
 };
 pub use instance::{Color, Instance, InvalidSlot, MAX_TASK_LIMIT, Resources, Slot, is_task_limit};
-pub use instance_ref::{InstanceRef, command_slot};
+pub use instance_ref::{InstanceRef, is_command_name, parse_command};
 pub use launch_options::{
     MAX_LAUNCH_OPTIONS, NEW_ACCOUNT_LAUNCH_OPTIONS, is_launch_option_id, tidy_launch_options,
 };
@@ -69,6 +70,7 @@ pub use preferences::{
     VoiceStyle, VoiceTemperature, WallpaperFit, WallpaperPreferences,
 };
 pub use profile::Profile;
+pub use provider::Provider;
 pub use proxy::{Host, Proxy, ProxyCredentials, ProxyProtocol, authority};
 pub use proxy_location::ProxyLocationOverride;
 pub use shortcut::{ManagerName, ShortcutPreferences};

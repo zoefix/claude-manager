@@ -83,6 +83,7 @@ impl Conversation {
         self.end_desktop_switches();
         self.set_attention(None);
         self.is_dialog_waiting = false;
+        self.trust = None;
         self.forget_menu();
         self.delivery.forget_box();
         self.controls.observed_mode = None;

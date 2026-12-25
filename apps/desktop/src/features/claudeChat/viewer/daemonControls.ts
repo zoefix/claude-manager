@@ -7,7 +7,9 @@ import { useChatStore } from '../chatStore';
 import type { SwitchResult } from '../modeControl';
 import { plainId } from '../modelCatalog';
 import { isModelOf, listedModel } from '../modelSwitch';
+import { switchesWithNextMessage } from '../provider';
 import type { ModeSwitchResult } from '../sessionModes';
+import { tabProvider } from '../tabProvider';
 import type { StopResult } from '../tasks/taskStop';
 import type { UltracodeResult } from '../ultracodeControl';
 import { desktopCommand, sendDesktop, setEffort, setMode, setModel } from './daemonCommands';
@@ -85,6 +87,15 @@ function until(
 
 const refused: ModeSwitchResult = { status: 'failed', refusal: null };
 
+/** An agent whose next message goes with what is picked: once the daemon took it, it is so. */
+const isSetByTaking = (tabId: string) => switchesWithNextMessage(tabProvider(tabId));
+
+/** The mode the tab's next message goes with. */
+export function nextModeOf(tabId: string): ChatMode | undefined {
+  const chat = useChatStore.getState().chats[tabId];
+  return (isSetByTaking(tabId) ? chat?.switchingMode : null) ?? chat?.mode;
+}
+
 /** What each tab was last asked to switch to, until that switch is over. */
 const asked = new Map<string, { target: ChatMode }>();
 
@@ -104,12 +115,14 @@ const REFUSALS: Partial<Record<string, SwitchResult>> = {
  * Switches the permission mode; into or out of full access the daemon starts `claude` again,
  * which may take a while and, failing, goes back to the mode before, and takes no other switch
  * meanwhile. A walk of the CLI's cycle goes on to a mode asked for after it, whose own call
- * then says how it went. Done once the switch is over and the mode is `target`.
+ * then says how it went. Done once the switch is over and the mode is `target`; with an agent
+ * whose next message goes with it, once that is so.
  */
 export async function switchMode(tabId: string, target: ChatMode): Promise<SwitchResult> {
   const chat = useChatStore.getState().chats[tabId];
+  const isSet = isSetByTaking(tabId);
   const ahead = asked.get(tabId)?.target ?? chat?.switchingMode;
-  if (ahead && [chat?.mode, ahead, target].includes('bypass')) return 'switching';
+  if (!isSet && ahead && [chat?.mode, ahead, target].includes('bypass')) return 'switching';
   const mine = { target };
   asked.set(tabId, mine);
   const refusal = await setMode(tabId, target);
@@ -122,6 +135,7 @@ export async function switchMode(tabId: string, target: ChatMode): Promise<Switc
   const isSettled = (now: ChatState) => {
     // A later request took the walk over: it says how it went.
     if (asked.get(tabId) !== mine) return true;
+    if (isSet) return nextModeOf(tabId) === target;
     if (now.switchingMode === target) isUnderway = true;
     return now.switchingMode === null && (now.mode === target || isUnderway);
   };
@@ -131,7 +145,7 @@ export async function switchMode(tabId: string, target: ChatMode): Promise<Switc
     (isUnderway && (await until(tabId, isSettled, RECORDS_MS)));
   if (asked.get(tabId) !== mine) return 'done';
   asked.delete(tabId);
-  return isOver && useChatStore.getState().chats[tabId]?.mode === target ? 'done' : 'failed';
+  return isOver && nextModeOf(tabId) === target ? 'done' : 'failed';
 }
 
 /**
@@ -155,6 +169,8 @@ async function answered(
   return isOver ? 'over' : 'unconfirmed';
 }
 
+const taken = (isTaken: boolean): ModeSwitchResult => (isTaken ? { status: 'done' } : refused);
+
 /** Opus while it plans and Sonnet otherwise: which of the two runs does not say it was taken. */
 const PLAN_ALIAS = 'opusplan';
 
@@ -166,6 +182,7 @@ const PLAN_ALIAS = 'opusplan';
  * the word for an earlier model. For `opusplan` only the pick counts.
  */
 export async function switchModel(tabId: string, value: string): Promise<ModeSwitchResult> {
+  if (isSetByTaking(tabId)) return taken(await setModel(tabId, value));
   const before = useChatStore.getState().chats[tabId];
   if (before?.switchingModel) return { status: 'busy' };
   if (!(await setModel(tabId, value))) return refused;
@@ -183,6 +200,7 @@ export async function switchModel(tabId: string, value: string): Promise<ModeSwi
 
 /** Switches the effort; refused once the CLI answered and another level is in force. */
 export async function switchEffort(tabId: string, level: string): Promise<ModeSwitchResult> {
+  if (isSetByTaking(tabId)) return taken(await setEffort(tabId, level));
   if (useChatStore.getState().chats[tabId]?.switchingEffort) return { status: 'busy' };
   if (!(await setEffort(tabId, level))) return refused;
   const end = await answered(
@@ -205,6 +223,11 @@ export async function switchFast(tabId: string, isOn: boolean): Promise<ModeSwit
   const key = await sendDesktop(tabId, 'fast', { kind: 'setFast', isOn });
   if (key === null) return refused;
   return switched(await settledBy(tabId, key, (chat) => chat.modes.isFast === isOn));
+}
+
+/** Sets the speed the next message goes at, `STANDARD_TIER` too: once taken, it is so. */
+export async function switchTier(tabId: string, tier: string): Promise<ModeSwitchResult> {
+  return taken((await sendDesktop(tabId, 'tier', { kind: 'setTier', tier })) !== null);
 }
 
 export async function switchOutputStyle(tabId: string, name: string): Promise<ModeSwitchResult> {

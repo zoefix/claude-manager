@@ -1,10 +1,11 @@
 //! When a sign-in's windows run out at the rate they are used (`docs/crew.md`〈額度快用完〉),
 //! and the 駕駛員's word once one runs out within the hour, before it resets.
 
-use cm_proto::{CrewTaskState, TeamQuotaReading, TeamQuotaWindow};
+use cm_proto::{CrewTaskState, TeamMemberRef, TeamQuotaReading, TeamQuotaWindow};
 use jiff::{SignedDuration, Timestamp, Unit};
 
 use super::SignIn;
+use crate::crew::directory::is_next_account;
 use crate::crew::news::News;
 use crate::crew::{Crew, State};
 
@@ -18,6 +19,12 @@ impl Crew {
     pub(crate) fn forecasts_of(&self, sign_in: &SignIn, now: Timestamp) -> Vec<TeamQuotaReading> {
         if sign_in.is_second {
             return Vec::new();
+        }
+        if let TeamMemberRef::Codex(account) = &sign_in.worker {
+            let mut windows = self.codex_stood(*account, now).windows;
+            windows.retain(|reading| reading.runs_out_at.is_some());
+            windows.sort_by_key(|reading| reading.runs_out_at);
+            return windows;
         }
         self.team
             .forecasts(&sign_in.worker, sign_in.family.as_deref(), now)
@@ -67,6 +74,7 @@ impl Crew {
                             resets_at: reading.resets_at,
                             members: hears.members,
                             room: self.room_in(&state, &hears.goal, sign_in, now),
+                            left_to_user: hears.left_to_user,
                         };
                         (hears.goal, news, has_work)
                     })
@@ -86,7 +94,8 @@ impl Crew {
 
     /// The cards of `goal`'s project that could take more now: free seats, and a sign-in other
     /// than `except` that works, neither rests nor is held, and does not run out within the
-    /// hour.
+    /// hour. None of another account's of the same agent where work goes there only as the user
+    /// says (`Project::left_to_user`).
     fn room_in(&self, state: &State, goal: &str, except: &SignIn, now: Timestamp) -> Vec<String> {
         let Some(project) = state
             .goals
@@ -95,11 +104,13 @@ impl Crew {
         else {
             return Vec::new();
         };
+        let is_left_to_user = project.left_to_user(&except.worker).is_some();
         project
             .view
             .members
             .iter()
             .filter(|card| !card.is_lead && !card.is_held)
+            .filter(|card| !is_left_to_user || !is_next_account(&except.worker, &card.worker))
             .filter(|card| {
                 let busy = state
                     .tasks
@@ -114,9 +125,7 @@ impl Crew {
             .filter(|card| {
                 let sign_in = state.card_sign_in(card);
                 sign_in != *except
-                    && self.rest_of(state, &sign_in, now).is_none()
-                    && self.sign_in_problem(&sign_in).is_none()
-                    && state.capacity.quota.of(&sign_in).is_none()
+                    && self.takes_new(state, &sign_in, now)
                     && self
                         .forecasts_of(&sign_in, now)
                         .iter()

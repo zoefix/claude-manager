@@ -587,6 +587,18 @@ pub enum CrewQuestionKind {
     Terminal,
     /// It asks to run a command that is not on the project's list.
     Command,
+    /// It asks something in its conversation, where only a person answers.
+    Question,
+}
+
+impl CrewQuestionKind {
+    /// Whether only a person answers it, where the conversation or its terminal shows it.
+    pub fn is_answered_there(self) -> bool {
+        match self {
+            Self::Permission | Self::Plan | Self::Terminal | Self::Question => true,
+            Self::Command => false,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

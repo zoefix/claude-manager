@@ -119,7 +119,7 @@ impl RealAccount {
         match self.runtime.open_conversations().await {
             Ok(open) => Ok(open),
             Err(InstanceError::NotRunning) => Ok(Vec::new()),
-            Err(error) => Err(mapping::instance_error(error, &self.command)),
+            Err(error) => Err(mapping::instance_error(error, &self.command())),
         }
     }
 
@@ -141,7 +141,7 @@ impl RealAccount {
         self.runtime
             .list_conversations(known)
             .await
-            .map_err(|error| mapping::instance_error(error, &self.command))
+            .map_err(|error| mapping::instance_error(error, &self.command()))
     }
 
     /// `None` when Linux does not run.
@@ -166,7 +166,7 @@ impl RealAccount {
         self.runtime
             .stop_conversation(session)
             .await
-            .map_err(|error| mapping::instance_error(error, &self.command))
+            .map_err(|error| mapping::instance_error(error, &self.command()))
     }
 
     pub(crate) async fn release_conversation(
@@ -176,7 +176,7 @@ impl RealAccount {
         self.runtime
             .release_conversation(session)
             .await
-            .map_err(|error| mapping::instance_error(error, &self.command))
+            .map_err(|error| mapping::instance_error(error, &self.command()))
     }
 
     pub(crate) async fn remove_conversation_files(
@@ -186,7 +186,7 @@ impl RealAccount {
         self.runtime
             .remove_conversation_files(session)
             .await
-            .map_err(|error| mapping::instance_error(error, &self.command))
+            .map_err(|error| mapping::instance_error(error, &self.command()))
     }
 }
 

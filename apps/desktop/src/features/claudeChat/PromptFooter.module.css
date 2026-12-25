@@ -1,7 +1,7 @@
 /*
  * The row under the message box (Composer), outside it and without a fill: the folder and the
- * worktree on the left; model, mode and usage on the right. Quiet text that lights up under the
- * pointer, its edges in line with the controls inside the box.
+ * worktree on the left; whom it is with, model, mode and usage on the right. Quiet text that
+ * lights up under the pointer, its edges in line with the controls inside the box.
  */
 .footer {
   display: flex;
@@ -21,6 +21,7 @@
 }
 
 .right {
+  flex: none;
   justify-content: flex-end;
   margin-left: auto;
 }
@@ -64,9 +65,8 @@
   outline-offset: 1px;
 }
 
-/* The folder's name gives way first; the rest of the row keeps its words. */
-.control[data-kind="folder"],
-.control[role="img"] {
+/* The folder's name is cut short first; the rest of the row keeps its words. */
+.control[data-kind="folder"] {
   flex: 0 1 auto;
 }
 
@@ -246,9 +246,15 @@
   color: var(--cc-text-muted);
 }
 
-/* The model gives way after the folder: its name ends in an ellipsis before the row overflows. */
-.model {
-  flex: 0 1 auto;
+/* What only starts with the next message: said in words, or by a clock where they have no room. */
+.next {
+  flex: none;
+  display: inline-flex;
+  color: var(--cc-text-muted);
+}
+
+.nextMark {
+  display: none;
 }
 
 .modelName {
@@ -306,82 +312,53 @@
 }
 
 /*
- * A narrower box: words step back to marks, in the order they matter least, but stay readable to
- * screen readers. The row never runs wider than the box.
+ * A row short of room (`useFolded` in PromptFooter): words step back to their marks, one part
+ * after another, but stay readable to screen readers. Only then is the model's name cut short.
  */
-@container composer (width < 560px) {
-  .engineLabel {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
-
-  .control[data-kind="engine"] .chevron {
-    display: none;
-  }
+.footer[data-measured] :is(.folderName, .startingLabel, .launchedName) {
+  max-width: 5em;
 }
 
-@container composer (width < 420px) {
-  .modelEffort,
-  .buildLabel {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
-
-  .folderName {
-    max-width: 10em;
-  }
+.footer[data-folded~="folder"] .folderName,
+.footer[data-folded~="next"] .nextWords,
+.footer[data-folded~="build"] .buildLabel,
+.footer[data-folded~="worktree"] :is(.checkLabel, .startingLabel, .launchedName),
+.footer[data-folded~="mode"] .modeLabel,
+.footer[data-folded~="agent"] .engineLabel,
+.footer[data-folded~="effort"] :is(.modelEffort, .ultracode) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
-@container composer (width < 380px) {
-  .modeLabel {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
-
-  .modeIcon {
-    display: inline-flex;
-  }
+.footer[data-folded~="folder"] [data-kind="folder"] .chevron,
+.footer[data-folded~="build"] [data-kind="build"] .chevron,
+.footer[data-folded~="agent"] :is([data-kind="agent"], [data-kind="engine"]) .chevron {
+  display: none;
 }
 
-@container composer (width < 330px) {
-  .checkLabel {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
-
-  .checkMark {
-    display: inline-flex;
-  }
-
-  .folderName {
-    max-width: 6em;
-  }
-
-  .footer {
-    gap: 4px;
-  }
+.footer[data-folded~="next"] .nextMark {
+  display: block;
 }
 
-@container composer (width < 290px) {
-  .folderName {
-    display: none;
-  }
+.footer[data-folded~="worktree"] .checkMark,
+.footer[data-folded~="mode"] .modeIcon {
+  display: inline-flex;
+}
+
+.footer[data-folded~="model"] {
+  gap: 4px;
+}
+
+.footer[data-folded~="model"] .left {
+  flex: none;
+}
+
+.footer[data-folded~="model"] :is(.right, .model) {
+  flex: 0 1 auto;
 }
 
 @media (prefers-reduced-motion: reduce) {

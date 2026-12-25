@@ -61,6 +61,7 @@ pub(super) async fn merged_done(fixture: &Fixture) -> (String, Value) {
         .await
         .unwrap();
     run.turn_ended("bye").await;
+    fixture.until(&task, CrewTaskState::Done).await;
     let crew = Arc::clone(&fixture.crew);
     let (goal, id) = (fixture.goal.clone(), task.clone());
     let merging = tokio::spawn(async move {

@@ -93,7 +93,6 @@
       "noMore": "这个账号不再提醒"
     },
     "settings": {
-      "title": "桌面版与终端版",
       "startWith": "启动时使用",
       "ask": "每次询问",
       "desktop": "桌面版",

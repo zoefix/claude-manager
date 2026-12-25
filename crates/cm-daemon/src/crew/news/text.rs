@@ -3,6 +3,7 @@
 
 mod again;
 
+use cm_model::Provider;
 use cm_proto::{CrewMergeResult, CrewRuleState, MAX_CREW_HAND_IN_RETURNS};
 
 use self::script::script_words;
@@ -26,6 +27,20 @@ pub(super) const MAX_TEXT_CHARS: usize = 60_000;
 /// Most characters of the warnings merged tasks never read, ten of the longest: past
 /// [`MAX_TEXT_CHARS`] the end of the data and what to do next would be cut off.
 const MAX_UNREAD_CHARS: usize = 24_000;
+
+/// What follows the advice to give others the work that each of `agents` leaves at its usage
+/// limit: another account's goes on with it only as the user says, who knows what may come of it.
+pub(in crate::crew) fn only_as_user_says(agents: impl IntoIterator<Item = Provider>) -> String {
+    let of = |agent: Provider| {
+        let agent = agent.name();
+        format!(
+            " To another account's {agent} only if the user says so: ask with ask_user, naming \
+             that account and that these accounts may be restricted for it, as {agent}'s terms do \
+             not allow getting around a limit by rotating accounts."
+        )
+    };
+    agents.into_iter().map(of).collect()
+}
 
 /// The first of `news`, as many as one telling holds (at least one); how many those are.
 pub(super) fn worded<'a>(
@@ -305,6 +320,7 @@ fn entry(news: &News, boundary: &str) -> String {
             why,
             family,
             others,
+            left_to_user,
         } => {
             let what = if *resting {
                 match until {
@@ -348,8 +364,9 @@ fn entry(news: &News, boundary: &str) -> String {
                 ),
             };
             format!(
-                "{who} {what}.{why}\nIts tasks here wait and go on by themselves: {}.\nNext: {next}.",
-                named(tasks)
+                "{who} {what}.{why}\nIts tasks here wait and go on by themselves: {}.\nNext: {next}.{}",
+                named(tasks),
+                only_as_user_says(*left_to_user)
             )
         }
         News::MemberBack {
@@ -576,6 +593,7 @@ fn entry(news: &News, boundary: &str) -> String {
             resets_at,
             members,
             is_held,
+            left_to_user,
         } => {
             let window = if window == "weekly" { "week" } else { "5-hour" };
             let resets = resets_at
@@ -587,8 +605,9 @@ fn entry(news: &News, boundary: &str) -> String {
                 "New tasks still start on it.\nNext: give long work to others if you can."
             };
             format!(
-                "{worker} ({}) has used {percent}% of its {window} limit{resets}.\n{next}",
-                members.join(", ")
+                "{worker} ({}) has used {percent}% of its {window} limit{resets}.\n{next}{}",
+                members.join(", "),
+                only_as_user_says(*left_to_user)
             )
         }
         News::QuotaRunsOut {
@@ -598,13 +617,18 @@ fn entry(news: &News, boundary: &str) -> String {
             resets_at,
             members,
             room,
+            left_to_user,
         } => {
             let resets = resets_at
                 .map(|at| format!(", before it resets {at}"))
                 .unwrap_or_default();
             let next = if room.is_empty() {
-                "No card has room now.\nNext: plan a handover, or let its work wait for the reset."
-                    .to_owned()
+                // One of another account's may have: that is not said, nor the contrary.
+                let none = match left_to_user {
+                    Some(_) => "",
+                    None => "No card has room now.\n",
+                };
+                format!("{none}Next: plan a handover, or let its work wait for the reset.")
             } else {
                 format!(
                     "Cards with room now: {}.\nNext: move waiting work there, or plan a handover.",
@@ -612,8 +636,9 @@ fn entry(news: &News, boundary: &str) -> String {
                 )
             };
             format!(
-                "{worker} ({}) runs out of its {window} usage at about {runs_out_at} at this rate{resets}.\n{next}",
-                members.join(", ")
+                "{worker} ({}) runs out of its {window} usage at about {runs_out_at} at this rate{resets}.\n{next}{}",
+                members.join(", "),
+                only_as_user_says(*left_to_user)
             )
         }
         // Claude Manager's own words.
@@ -723,6 +748,19 @@ fn entry(news: &News, boundary: &str) -> String {
             };
             format!("{head}\n{}", data(&cut(written, MAX_WORDS_CHARS)))
         }
+        News::NextAccount {
+            task,
+            title,
+            from,
+            from_member,
+            to,
+            to_member,
+            why,
+        } => format!(
+            "{} ({task}) had not started, and {from} ({from_member}) {}, so it went to {to} ({to_member}) by itself.\nNext: nothing, or move it if another member suits it better.",
+            quoted(title),
+            why.words()
+        ),
     }
 }
 

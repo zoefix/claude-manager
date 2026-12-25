@@ -1,0 +1,12 @@
+idle · mode bypass · model gpt-5.5 · effort unknown
+user "go"
+says "fine"
+end done · tokens 11 in 7 out 0/0 cache
+user "this one fails"
+notice turn_error · detail "made up by the test bed"
+end error
+user "again"
+says "I am back"
+end done · tokens 11 in 7 out 0/0 cache
+notice codex_compacted · in words "对话已经压缩，Codex 会接着做"
+usage 6617 of 258400 tokens · five_hour 64% · seven_day 41%

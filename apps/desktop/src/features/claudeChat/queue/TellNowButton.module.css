@@ -1,0 +1,5 @@
+/* Beside Send only while there is something to tell: it settles in, and moves nothing else. */
+.tell {
+  display: inline-flex;
+  animation: var(--motion-pop-in);
+}

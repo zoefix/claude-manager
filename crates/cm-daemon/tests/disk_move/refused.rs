@@ -55,6 +55,7 @@ async fn refuse_all(world: &World) {
         password: backup::password(backup::PASSWORD),
         overwrite: false,
         without_browser: false,
+        without_codex_worktrees: false,
         operation: None,
     };
     let copied = client.call::<method::AccountArchiveCreate>(copy).await;

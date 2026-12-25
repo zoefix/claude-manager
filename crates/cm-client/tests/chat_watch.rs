@@ -76,6 +76,7 @@ fn chat(session: &str) -> ChatRef {
 fn snapshot(session: &str, epoch: &str, next: u64) -> ChatOpened {
     ChatOpened::Snapshot(Box::new(ChatSnapshot {
         chat: chat(session),
+        provider: cm_proto::chat::Provider::Claude,
         epoch: epoch.into(),
         next,
         title: "Fix auth".into(),
@@ -91,11 +92,13 @@ fn snapshot(session: &str, epoch: &str, next: u64) -> ChatOpened {
             is_unseen: false, // chat:
             engine_block: None,
             cannot_start: None,
+            codex_block: None,
         },
         controls: ChatControls::default(),
         queue: Vec::new(),
         items: Vec::new(),
         earlier: None,
+        kept: None,
     }))
 }
 

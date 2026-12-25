@@ -182,9 +182,19 @@ impl Lab {
 
     /// A host that runs `session` now, whether or not the service knows it yet.
     async fn host(&self, session: &str, record: ChatRecord) -> Arc<Host> {
+        self.host_with(Provider::Claude, session, record).await
+    }
+
+    async fn host_with(&self, provider: Provider, session: &str, record: ChatRecord) -> Arc<Host> {
         let made = self
             .hosts
-            .create(self.account, "/p".to_owned(), record, "1.0.0".to_owned())
+            .create(
+                self.account,
+                provider,
+                "/p".to_owned(),
+                record,
+                "1.0.0".to_owned(),
+            )
             .await
             .unwrap();
         let host = self.hosts.get(&made.id, |_| true).await.unwrap();
@@ -194,7 +204,11 @@ impl Lab {
 
     /// An open conversation that keeps `count` messages.
     async fn open(&self, session: &str, count: u32) -> Arc<Host> {
-        let host = self.host(session, tab()).await;
+        self.open_with(Provider::Claude, session, count).await
+    }
+
+    async fn open_with(&self, provider: Provider, session: &str, count: u32) -> Arc<Host> {
+        let host = self.host_with(provider, session, tab()).await;
         let status = watch::channel(status(self.chat(session), count)).0;
         let live = Live::new(Arc::new(Open(status)), Arc::clone(&host), false);
         self.chats.add(Arc::new(live));
@@ -272,7 +286,9 @@ fn status(chat: ChatRef, count: u32) -> RunnerStatus {
             is_unseen: false,
             engine_block: None,
             cannot_start: None,
+            codex_block: None,
         },
+        but_for_own_card: None,
         title: String::new(),
         cwd: "/p".into(),
         worktree: None,
@@ -305,6 +321,7 @@ fn started(start: LaunchStart, count: usize) -> SavedConversation {
             text: "go on".into(),
             images: Vec::new(),
             is_held: n == 0,
+            is_handed: false,
         })
         .collect();
     config.limit = Some(DesktopUsageLimit {
@@ -347,6 +364,45 @@ async fn another_window_or_another_account_counts_nothing() {
     assert_eq!(lab.kept_of(lab.account, "seven_day", true).await, NOTHING);
     let other = cm_model::InstanceId::generate();
     assert_eq!(lab.kept_of(other, WINDOW, true).await, NOTHING);
+}
+
+#[tokio::test]
+async fn what_waits_for_a_limit_of_codexs_is_left_out() {
+    let lab = Lab::new();
+    lab.open_with(Provider::Codex, FIRST, 1).await;
+    let ended = lab.host_with(Provider::Codex, SECOND, tab()).await;
+    end(&ended, &saved(SECOND, 2), 5);
+    assert_eq!(lab.kept().await, NOTHING);
+}
+
+#[tokio::test]
+async fn a_limit_of_codexs_counts_what_its_own_conversations_keep_and_no_other() {
+    let lab = Lab::new();
+    lab.open(FIRST, 4).await;
+    lab.open_with(Provider::Codex, SECOND, 1).await;
+    // It has no second sign-in to tell apart: nothing says which one it ran on.
+    let mut nameless = saved(THIRD, 2);
+    nameless.launch.last_engine = None;
+    let ended = lab.host_with(Provider::Codex, THIRD, tab()).await;
+    end(&ended, &nameless, 5);
+    assert_eq!(
+        lab.kept_of(lab.account, "codex_five_hour", true).await,
+        [(lab.chat(SECOND), 1), (lab.chat(THIRD), 2)]
+    );
+    for another in ["codex_weekly", "codex_other"] {
+        assert_eq!(lab.kept_of(lab.account, another, true).await, NOTHING);
+    }
+    assert_eq!(lab.kept().await, [(lab.chat(FIRST), 4)]);
+
+    nameless.limit = Some(DesktopUsageLimit {
+        window: Some("30_days".into()),
+        resets_at: None,
+    });
+    end(&ended, &nameless, 6);
+    assert_eq!(
+        lab.kept_of(lab.account, "codex_other", true).await,
+        [(lab.chat(THIRD), 2)]
+    );
 }
 
 #[tokio::test]

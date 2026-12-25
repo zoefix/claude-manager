@@ -7,14 +7,16 @@ mod common;
 use std::path::{Path, PathBuf};
 
 use cm_client::Client;
-use cm_model::{LanguagePreference, ProxyCredentials, Slot};
+use cm_model::{LanguagePreference, Provider, ProxyCredentials, Slot};
 use cm_platform::SecretStore;
 use cm_proto::method;
 use cm_proto::{
-    DeleteInstance, ErrorCode, Event, FolderState, InstanceState, NewProxy, PreferencesPatch,
-    RestoreReport, RestoredFolderState, StartInstance, StopInstance,
+    DeleteInstance, ErrorCode, Event, FolderState, InstallShortcuts, InstanceState, NewProxy,
+    PreferencesPatch, RemoveProvider, RestoreReport, RestoredFolderState, StartInstance,
+    StopInstance,
 };
 use common::backup::{create, restore, restore_with, rewrite};
+use common::codex::{create_with, stop, view, window};
 use common::{
     TestDaemon, canonical, create_instance, create_proxy, next_event, project_dir, share,
 };
@@ -201,6 +203,78 @@ async fn a_fresh_data_folder_gets_everything_back() {
         })
         .await;
     }
+    daemon.stop().await;
+}
+
+/// Whether the account `name` of a restore has Claude, and whether it has Codex.
+fn has(report: &RestoreReport, name: &str) -> (bool, bool) {
+    let account = account(report, name);
+    (account.has_claude, account.has_codex)
+}
+
+#[tokio::test]
+async fn accounts_come_back_with_the_same_of_claude_and_codex() {
+    let files = TempDir::new().unwrap();
+    let path = files.path().join("settings.cmbackup");
+    let accounts = [
+        ("Codex", &[Provider::Codex][..], (false, true)),
+        ("Claude", &[Provider::Claude], (true, false)),
+        ("Both", &Provider::ALL, (true, true)),
+    ];
+    let daemon = TestDaemon::start().await;
+    let client = window(&daemon).await;
+    for (name, providers, _) in accounts {
+        create_with(&client, name, providers).await;
+    }
+    create(&client, &path).await.unwrap();
+    daemon.stop().await;
+
+    let daemon = TestDaemon::start().await;
+    let client = window(&daemon).await;
+    let report = restore(&client, &path).await.unwrap();
+    for (name, _, expected) in accounts {
+        assert_eq!(has(&report, name), expected, "{name}");
+        let view = view(&client, account(&report, name).id).await;
+        let instance = view.instance;
+        assert_eq!((instance.has_claude, instance.has_codex), expected);
+        assert_eq!(view.status.codex.is_some(), instance.has_codex, "{name}");
+    }
+    daemon.stop().await;
+}
+
+#[tokio::test]
+async fn an_account_that_lost_claude_gets_it_back_with_its_command() {
+    let files = TempDir::new().unwrap();
+    let path = files.path().join("settings.cmbackup");
+    let daemon = TestDaemon::start().await;
+    std::fs::create_dir_all(daemon.home()).unwrap();
+    std::fs::write(daemon.home().join(".zshrc"), "").unwrap();
+    let client = window(&daemon).await;
+    let install = InstallShortcuts {
+        dir: None,
+        add_to_path: false,
+    };
+    let installed = client.call::<method::ShortcutsInstall>(install).await;
+    let command = Path::new(&installed.unwrap().dir).join("claude1");
+    let has_command = || std::fs::symlink_metadata(&command).is_ok();
+    let id = create_with(&client, "Both", &Provider::ALL).await;
+    create(&client, &path).await.unwrap();
+    let remove = RemoveProvider {
+        instance: id.to_string(),
+        provider: Provider::Claude,
+        deletes_records: false,
+    };
+    let removed = client.call::<method::InstanceRemoveProvider>(remove).await;
+    assert!(!removed.unwrap().instance.has_claude);
+    assert!(!has_command());
+
+    // Its Linux came up to have Claude taken out.
+    stop(&client, id).await;
+    let report = restore(&client, &path).await.unwrap();
+    assert_eq!(has(&report, "Both"), (true, true));
+    assert!(!account(&report, "Both").is_new);
+    assert!(view(&client, id).await.instance.has_claude);
+    assert!(has_command());
     daemon.stop().await;
 }
 

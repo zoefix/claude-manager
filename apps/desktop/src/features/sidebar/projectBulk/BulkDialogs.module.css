@@ -30,8 +30,15 @@
   border-top: 1px solid var(--color-separator);
 }
 
-.title {
+.named {
+  display: flex;
   flex: 0 1 auto;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+}
+
+.title {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;

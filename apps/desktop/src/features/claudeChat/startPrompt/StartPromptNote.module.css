@@ -1,0 +1,56 @@
+/* A sibling of the cards above the box: slimmer, as what it tells of is answered elsewhere. */
+.note {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--cc-border);
+  border-radius: var(--radius-field);
+  background: var(--cc-bg-flow);
+  animation: var(--motion-row-in);
+}
+
+/* Something waits on the person: the terminal's own tint, level with the first line. */
+.glyph {
+  flex: none;
+  margin-top: 1.5px;
+  color: var(--cc-warn-glyph);
+}
+
+/* The way there stands beside the words while both fit, else under them. */
+.body {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  min-width: 0;
+}
+
+.words {
+  flex: 1 1 240px;
+  min-width: 0;
+  margin: 0;
+  font-size: 13px;
+  line-height: 19px;
+}
+
+.what,
+.hint {
+  display: block;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+
+.what {
+  color: var(--cc-text);
+  font-weight: var(--weight-medium);
+}
+
+.hint {
+  margin-top: 1px;
+  color: var(--cc-text-muted);
+  font-size: 12px;
+  line-height: 17px;
+}

@@ -87,7 +87,7 @@ impl App {
     }
 
     /// What to call the manager command in hints: the name this program was started as, or,
-    /// from a `claudeN` shortcut, the name the commands were installed under.
+    /// from an account's shortcut, the name the commands were installed under.
     pub(crate) async fn manager_command(&mut self) -> String {
         if let Some(name) = invoked_manager_name() {
             return name;

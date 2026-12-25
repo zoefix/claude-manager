@@ -149,6 +149,7 @@ mod tests {
             target: None,
             state,
             is_blocked: false,
+            is_refused: false,
             file_change: None,
             input: Some(input),
             output: (!output.is_empty()).then(|| output.to_owned()),

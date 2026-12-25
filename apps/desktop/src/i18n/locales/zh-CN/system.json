@@ -49,7 +49,11 @@
     "showRuntimeLogs": "查看日志",
     "moveToApplications": "移到“应用程序”文件夹并重新打开…",
     "revealApp": "在 Finder 中显示",
-    "openDeveloperSettings": "前往开发者设置"
+    "openDeveloperSettings": "前往开发者设置",
+    "showCodexSetup": "看安装进度",
+    "openCodexSettings": "前往 Codex 设置",
+    "signInToCodex": "登录 Codex",
+    "openShell": "打开终端去改"
   },
   "errorReason": {
     "terminalImage": {
@@ -83,6 +87,26 @@
         "title": "无法准备沙箱运行环境",
         "hint": "具体原因见日志。"
       }
+    },
+    "codexLinked": "~/.codex 连到了别的文件夹，所以没有动它。先把连接拿掉，或者不勾“一起删掉”，再移除一次。",
+    "claudeLinked": "Claude 自己的文件夹（例如 ~/.claude）连到了别的文件夹，所以没有动它。先把连接拿掉，或者不勾“一起删掉”，再移除一次。",
+    "codexSameServer": {
+      "title": "Codex 的设置合不起来",
+      "hint": "这个文件夹自己的 .codex/config.toml 和账号里都有叫“{server}”的 MCP 服务器，连接的方式却不一样。请再试一次；还是不行，就给其中一个换个名字。"
+    },
+    "codexOtherVersion": {
+      "title": "Codex 没能打开这段对话",
+      "hint": "沙箱里正在运行的是另外打开的 Codex {version}，不是 Claude Manager 装的那一版。等这个账号里的事都做完，再重启账号，就会换回来。"
+    },
+    "worktree": {
+      "noGit": "此账号的沙箱中没有安装 git。装好后再试一次，或者不用 worktree，直接在文件夹里开始。",
+      "notRepository": "此文件夹不是 git 仓库，不能用 worktree。请直接在文件夹里开始。",
+      "noCommits": "此仓库还没有任何提交。请先提交一次再试，或者不用 worktree，直接在文件夹里开始。",
+      "gone": "要打开的 worktree 已经不在了。请选另一个，或者新建一个。",
+      "taken": "已经有这个名称的文件夹，或者另一段对话正在创建它。请换一个名称，或者稍后再试。",
+      "branch": "已经有同名的分支，里面有别处没有的提交，或者正在别的地方使用。请换一个名称。",
+      "slow": "git 用了太久，没能建好。请再试一次。",
+      "failed": "原因：{detail}"
     },
     "updateDeclined": {
       "title": "没有取得系统管理员权限",
@@ -135,8 +159,17 @@
       "ownWorksHint": "请检查“{proxy}”的地址和端口。有些服务商只接受特定地区的连接，可以换一个前置节点再试。",
       "inUse": "要先经过它的代理：{proxies}。请先让这些代理改为经过别的代理，或直接连接。"
     },
+    "proxyNotStored": {
+      "title": "“{proxy}”这个代理要重新填一次",
+      "unnamed": "代理要重新填一次",
+      "hint": "这台电脑上没有存着它的链接或密码。填好以后再启动账号。"
+    },
     "phonePairings": {
       "title": "无法读取或保存手机的配对"
+    },
+    "inTerminal": {
+      "title": "这段对话正在终端里运行",
+      "hint": "请等它跑完，再打开。"
     },
     "chromeKeyring": {
       "title": "无法读取或保存保护 Google Chrome 登录信息的密码"

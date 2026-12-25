@@ -1,0 +1,36 @@
+.command {
+  flex: none;
+  font: var(--text-secondary) / var(--leading-secondary) var(--font-mono);
+  color: var(--color-text-tertiary);
+}
+
+.several {
+  display: flex;
+  flex: none;
+  align-items: baseline;
+  white-space: nowrap;
+}
+
+/* Side by side they would read as one command and its argument. */
+.command + .command::before {
+  margin-inline: 6px;
+  font-family: var(--font-ui);
+  content: "·" / "";
+}
+
+/* Out of sight, all of them or none; a screen reader still reads them. */
+[data-short] > .several {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+/* At the top of an account's page the name stands alone in the end. */
+@container workspace-toolbar (width < 490px) {
+  .command,
+  .several {
+    display: none;
+  }
+}

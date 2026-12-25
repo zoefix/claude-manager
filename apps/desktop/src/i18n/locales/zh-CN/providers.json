@@ -1,0 +1,55 @@
+{
+  "providers": {
+    "choose": {
+      "signIn": {
+        "claude": "用 Claude 账号登录",
+        "codex": "用 ChatGPT 账号登录"
+      },
+      "several": "各自登录，共用一个沙箱",
+      "none": "至少选一个"
+    },
+    "remove": {
+      "button": "移除 {provider}…",
+      "onlyOne": "这个账号只有 {provider}",
+      "title": "从 {name} 移除 {provider}？",
+      "endsOpen": "开着的 {provider} 对话会先结束。",
+      "stays": {
+        "claude": "Claude Code 和桌面版会一起移除。对话记录、登录资料、设置和技能会留在账号里，重新添加后都还在。",
+        "codex": "对话记录、登录资料、设置和技能会留在账号里，重新添加后都还在。"
+      },
+      "gone": {
+        "claude": "<code>~/.claude</code> 和桌面版里的对话记录、登录资料、你写的设置、CLAUDE.md、技能和插件都会删掉，没法恢复。共享文件夹里的对话别的账号也在用，会留下来。",
+        "codex": "<code>~/.codex</code> 里的对话记录、登录资料、你写的设置、AGENTS.md 和技能都会删掉，没法恢复。用 <code>codex --worktree</code> 开的工作树，里面还有文件的会留下来。"
+      },
+      "alsoDelete": "把 {provider} 的对话记录、登录资料、设置和技能一起删掉",
+      "reported": "公司以后看不到这个账号的使用情况。",
+      "startsFirst": "会先启动账号，再移除。",
+      "mayClose": "可以先关掉这个窗口，做完会告诉你。",
+      "confirm": "移除",
+      "confirmDelete": "移除并删除",
+      "done": "已从 {name} 移除 {provider}",
+      "failed": "没能从 {name} 移除 {provider}",
+      "refused": {
+        "conversations_running": {
+          "title": "{provider} 的对话还在运行",
+          "hint": {
+            "claude": "先结束这个账号里的 Claude 对话，终端和桌面版里的也算，再移除。",
+            "codex": "先结束这个账号里的 Codex 对话，再移除。"
+          }
+        },
+        "crew_member": {
+          "title": "{provider} 还有协作任务没做完",
+          "hint": "等它做完，或先在协作里把它的卡移掉，再移除。"
+        },
+        "crew_lead": {
+          "title": "{provider} 正在当驾驶员",
+          "hint": "它正领着“{goal}”。等它做完这一轮，或到协作里停下它，再移除。"
+        },
+        "only_provider": {
+          "title": "这个账号只有 {provider}",
+          "hint": "不再需要的话，请删除整个账号。"
+        }
+      }
+    }
+  }
+}

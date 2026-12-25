@@ -7,6 +7,7 @@ import type {
   AddCrewMember,
   AddFeedbackImage,
   AddFolder,
+  AddProvider,
   AddStoreComment,
   AddTeamImage,
   AgentCli,
@@ -73,6 +74,8 @@ import type {
   ClaudeModelsQuery,
   CloseCrewTask,
   ClosedFloatingWindow,
+  CodexModels,
+  CodexStatus,
   ComponentInfo,
   ComponentTarget,
   ContinuedInDesktop,
@@ -266,6 +269,7 @@ import type {
   ProxyServer,
   ProxyTarget,
   PutChatHostImage,
+  RecheckProxy,
   RegisterAccount,
   RelocateDisks,
   RemoteActivity,
@@ -275,6 +279,7 @@ import type {
   RemoveCrewWorktree,
   RemoveDevPlugin,
   RemovePairedPhone,
+  RemoveProvider,
   RenameConversation,
   ReportToStore,
   ResetParams,
@@ -320,6 +325,7 @@ import type {
   ShutdownParams,
   SignIn,
   SignInOptions,
+  SignInToCodex,
   SignOutEngine,
   Snapshot,
   SshAccess,
@@ -686,10 +692,10 @@ export interface Methods {
   /** Asks for the exit address through a saved proxy. */
   'proxy.test': { params: ProxyTarget; result: ProxyCheck };
   /**
-   * The app's own look every few minutes: as `proxy.test`, but Claude's site is asked only when it
-   * is time to.
+   * The app's own look, every few minutes and for an account that is about to be made: as
+   * `proxy.test`, but Claude's site is asked only when it is time to.
    */
-  'proxy.recheck': { params: ProxyTarget; result: ProxyCheck };
+  'proxy.recheck': { params: RecheckProxy; result: ProxyCheck };
   /** Asks for the exit address through proxy settings that are not saved yet. */
   'proxy.testDraft': { params: DraftProxy; result: ProxyCheck };
   /** Reads a share link or Xray outbound JSON without saving it. */
@@ -762,6 +768,28 @@ export interface Methods {
   'engine.signOut': { params: SignOutEngine; result: ClaudeEngines };
   /** 「以後再說」 to `engine.offer`: that account is not asked about by itself again. */
   'engine.declineOffer': { params: DeclineEngineOffer; result: null };
+  /** Gives the account Claude or Codex as well; one it already has changes nothing. */
+  'instance.addProvider': { params: AddProvider; result: InstanceView };
+  /**
+   * Refused with `reason`: `only_provider`, `conversations_running`, `crew_member` while its 協作
+   * card has unfinished tasks, or `crew_lead` while it is at the goal called `goalTitle`.
+   */
+  'instance.removeProvider': { params: RemoveProvider; result: InstanceView };
+  /** Starts Linux; `InstanceStatus.codex.signingIn` tells how it goes. */
+  'codex.signIn': { params: SignInToCodex; result: CodexStatus };
+  /** Opens the page of the sign-in under way in the account's browser again. */
+  'codex.openSignInPage': { params: InstanceTarget; result: BrowserStatus };
+  'codex.cancelSignIn': { params: InstanceTarget; result: null };
+  /** As `codex logout` does; Claude's sign-ins are not touched. */
+  'codex.signOut': { params: InstanceTarget; result: CodexStatus };
+  /** Reads the sign-in, the models and the quota now; `instance_not_running` unless it runs. */
+  'codex.refresh': { params: InstanceTarget; result: CodexStatus };
+  /** As last read; never starts Linux. */
+  'codex.models': { params: InstanceTarget; result: CodexModels };
+  /** `~/.codex/AGENTS.md` in the account's Linux; as `instructions.get` in all else. */
+  'codex.instructions': { params: InstanceTarget; result: ClaudeInstructions };
+  /** Saves it, as `instructions.set` does Claude Code's. */
+  'codex.saveInstructions': { params: SetClaudeInstructions; result: ClaudeInstructions };
   /** What the git guard took out of shared repositories, newest first. */
   'guard.list': { params: null; result: GuardItem[] };
   /** Puts a reverted change back; `guard_file_changed` when the file changed since. */
@@ -1245,6 +1273,16 @@ export const PROTOCOL_METHODS = [
   'engine.refresh',
   'engine.signOut',
   'engine.declineOffer',
+  'instance.addProvider',
+  'instance.removeProvider',
+  'codex.signIn',
+  'codex.openSignInPage',
+  'codex.cancelSignIn',
+  'codex.signOut',
+  'codex.refresh',
+  'codex.models',
+  'codex.instructions',
+  'codex.saveInstructions',
   'guard.list',
   'guard.restore',
   'port.list',

@@ -1,6 +1,7 @@
 import { Archive, ArchiveRestore } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { hasCodex } from '@/features/codexAccount/codexModel';
 import type { InstanceView } from '@/ipc/types';
 import { Button } from '@/ui/Button';
 import { SettingsGroup, SettingsRow } from '@/ui/SettingsGroup';
@@ -28,7 +29,8 @@ export function TransferSection({ view }: { view: InstanceView }) {
     if (restricted) return restriction.passage;
     if (missing) return t(`disks.missing.${missing.cause}.status`);
     if (state.kind === 'moving') return t('disks.account.exportLater');
-    return t(ready ? 'accountTransfer.exportHint' : 'accountTransfer.stopFirst');
+    if (!ready) return t('accountTransfer.stopFirst');
+    return t(hasCodex(view) ? 'accountTransfer.codex.exportHint' : 'accountTransfer.exportHint');
   };
   return (
     <div className={styles.section}>

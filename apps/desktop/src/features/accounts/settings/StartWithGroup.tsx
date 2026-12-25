@@ -10,7 +10,8 @@ import { useHost } from '@/ipc/DaemonProvider';
 import { desktopAppFor } from '@/ipc/desktopApp';
 import type { InstanceView } from '@/ipc/types';
 import { Select, SelectItem } from '@/ui/Select';
-import { SettingsGroup, SettingsRow } from '@/ui/SettingsGroup';
+import { SettingsRow } from '@/ui/SettingsGroup';
+import { SettingsPart } from '@/ui/SettingsPart';
 import { Switch } from '@/ui/Switch';
 
 type StartWith = StartSide | 'ask';
@@ -31,8 +32,8 @@ export function StartWithGroup({ view }: { view: InstanceView }) {
   const choice: StartWith = startWith[id] ?? 'ask';
 
   return (
-    <SettingsGroup
-      title={t('startChoice.settings.title')}
+    <SettingsPart
+      title={t('accountSettings.provider.openWith')}
       footer={t('startChoice.settings.footer')}
     >
       <SettingsRow label={t('startChoice.settings.startWith')} labelId={startId}>
@@ -56,6 +57,6 @@ export function StartWithGroup({ view }: { view: InstanceView }) {
           onChange={(isOn) => setBothSidesReminder(id, isOn)}
         />
       </SettingsRow>
-    </SettingsGroup>
+    </SettingsPart>
   );
 }

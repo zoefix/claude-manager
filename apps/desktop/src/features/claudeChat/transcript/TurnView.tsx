@@ -11,7 +11,7 @@ export interface RowContext {
   openLink: (url: string) => void;
   openPath: (target: FileTarget) => void;
   copy: (text: string) => void;
-  onShowTerminal: () => void;
+  onShowTerminal?: (() => void) | undefined;
   renderRow?: (row: Row, isStreaming: boolean) => ReactNode | undefined;
   /** The row a running turn streams into: the last one. */
   streamingId: string | null;

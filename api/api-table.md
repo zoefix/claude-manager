@@ -4,7 +4,7 @@
 
 分級寫在 `crates/cm-proto/src/method.rs` 與 `plugin_api.rs`，規則見 [docs/plugins.md](../docs/plugins.md)；每個方法的參數與回傳見 [api.json](api.json)。
 
-- 方法：開放 133 個，不開放 227 個。
+- 方法：開放 133 個，不開放 237 個。
 - 事件：開放 32 種，不開放 38 種。
 
 ## 開放的方法
@@ -298,10 +298,20 @@
 | `engine.refresh` | Reads the account's sign-ins now; `instance_not_running` unless it runs. |
 | `engine.signOut` | Signs Claude Code out of the account of `engine`, as `claude auth logout` does; a conversation that runs with it is the person's to end. |
 | `engine.declineOffer` | Puts off what `engine.offer` asks. |
+| `instance.addProvider` | Gives the account Claude or Codex as well; one it already has changes nothing, but that a failed installation is tried again. |
+| `instance.removeProvider` | Takes Claude or Codex from the account and out of its Linux, which starts for it. |
+| `codex.signIn` | Signs the account's Codex in; starts Linux. |
+| `codex.openSignInPage` | Opens the page of the sign-in under way in the account's browser again. |
+| `codex.cancelSignIn` | Gives the sign-in up; nothing happens when none is under way. |
+| `codex.signOut` | Signs the account's Codex out, as `codex logout` does. |
+| `codex.refresh` | Reads who is signed in to Codex, its models and its quota now; `instance_not_running` unless the account runs. |
+| `codex.models` | The models and efforts the account's Codex offers, as last read. |
+| `codex.instructions` | `~/.codex/AGENTS.md` inside the account's Linux, which every conversation with its Codex follows; as `instructions.get` in all else. |
+| `codex.saveInstructions` | Saves it, as `instructions.set` does Claude Code's. |
 | `browser.openFile` | The same for a file on this computer, for the app's own use: a regular file inside a folder the account sees, links followed. |
 | `proxy.create` | Saves a SOCKS5 proxy from its address, or any proxy from `link`, a share link or Xray outbound JSON; giving both is refused. |
 | `proxy.update` | Changes the fields given; a new `link` replaces the whole proxy. |
-| `proxy.recheck` | The app's own look every few minutes: as `proxy.test`, but Claude's site is asked only when it is time to. |
+| `proxy.recheck` | The app's own look, every few minutes and for an account that is about to be made: as `proxy.test`, but Claude's site is asked only when it is time to. |
 | `proxy.testDraft` | Asks for the exit address through proxy settings that are not saved yet. |
 | `crossAccount.setConsent` | Agrees, or stops agreeing, that between accounts of one organization the app copies a conversation another of them started to the one going on with it, instead of leaving Claude Code's question to the person (`crossAccountConsents`, `docs/cross-account.md`). |
 | `shortcuts.status` | Asks the login shell what each command name runs. |

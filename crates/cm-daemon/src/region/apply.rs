@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use cm_model::{Instance, InstanceId, Timezone};
-use cm_proto::{ApiError, ErrorCode, Event};
+use cm_proto::{ApiError, ErrorCode};
 use cm_store::{Region, RegionFollow};
 use jiff::Timestamp;
 
@@ -127,9 +127,7 @@ async fn write(
         handle.config_changed(account.clone(), false);
     }
     let view = instance_view(daemon, account.clone()).await;
-    daemon
-        .events
-        .publish(Event::InstanceChanged(Box::new(view)));
+    daemon.instances.tell_changed(&view);
     daemon.regions.tell();
     Ok(Applied::Settled {
         account: Box::new(account),

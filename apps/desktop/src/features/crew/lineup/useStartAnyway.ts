@@ -4,16 +4,19 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useDaemonMutation } from '@/ipc/mutations';
 import { queryKeys } from '@/ipc/queryKeys';
 import type { EndTeamRest, TeamMemberRef } from '@/ipc/types';
-import { isAccount, workerKey } from '../model/workers';
 import { useRefusal } from '../useRefusal';
 
 /** Who `crew.endRest` is about. */
 export function restTarget(worker: TeamMemberRef): EndTeamRest {
-  return isAccount(worker) ? { helper: worker.account } : { agent: worker.agent };
+  if ('account' in worker) return { helper: worker.account };
+  if ('codex' in worker) return { codex: worker.codex };
+  return { agent: worker.agent };
 }
 
-function isAbout({ helper, agent }: EndTeamRest, worker: TeamMemberRef): boolean {
-  return workerKey(worker) === (helper ? `account:${helper}` : `agent:${agent}`);
+function isAbout({ helper, codex, agent }: EndTeamRest, worker: TeamMemberRef): boolean {
+  if ('account' in worker) return helper === worker.account;
+  if ('codex' in worker) return codex === worker.codex;
+  return agent !== undefined && agent === worker.agent;
 }
 
 export function useStartAnyway() {

@@ -177,7 +177,7 @@ export function unsureSendOf({ text, images, files, unsure }: ComposerDraft): Un
 }
 
 /** `text` without the message it starts with; null when the person changed that. */
-function withoutMessage(text: string, message: string): string | null {
+export function withoutMessage(text: string, message: string): string | null {
   if (message === '') return text;
   if (text === message) return '';
   return text.startsWith(`${message}\n`) ? text.slice(message.length + 1) : null;

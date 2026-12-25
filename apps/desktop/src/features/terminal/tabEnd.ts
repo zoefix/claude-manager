@@ -2,6 +2,7 @@
 // (TabStatusBar), or the one where the message box of its conversation was (StoppedBar).
 import type { TFunction } from 'i18next';
 import { hostEndedKey } from '@/features/claudeChat/hostSeam';
+import { programName } from '@/features/claudeChat/provider';
 import type { ChatHostRecovery, ChatRecoveryCause } from '@/ipc/types';
 import type { HeldEnd, HeldState, TerminalTab } from './terminalStore';
 
@@ -24,11 +25,16 @@ const RECOVERY_CAUSES = {
 } as const satisfies Record<ChatRecoveryCause, string>;
 
 export interface TabEndProps {
-  tab: Pick<TerminalTab, 'endedByStop' | 'exitCode'> & { id?: string; held?: HeldState };
+  tab: Pick<TerminalTab, 'endedByStop' | 'exitCode' | 'provider'> & {
+    id?: string;
+    held?: HeldState;
+  };
   /** Why a chat tab's conversation stopped while the app was away, as the chat view tells it. */
   chatEnded?: string | null;
   /** That the daemon stopped rebuilding it after it broke too often. */
   recovery?: ChatHostRecovery | null;
+  /** Why the daemon could not go on with it, in words. */
+  failure?: string | null;
   /** Where the conversation is open is being looked up, before it goes on here. */
   isChecking?: boolean;
   onReopen: () => void;
@@ -48,7 +54,12 @@ export interface TabEnd {
 
 export function tabEndOf(
   t: TFunction,
-  { tab, chatEnded = null, recovery = null }: Pick<TabEndProps, 'tab' | 'chatEnded' | 'recovery'>,
+  {
+    tab,
+    chatEnded = null,
+    recovery = null,
+    failure = null,
+  }: Pick<TabEndProps, 'tab' | 'chatEnded' | 'recovery' | 'failure'>,
 ): TabEnd {
   const { held } = tab;
   const isTakenOver = held?.kind === 'takenOver';
@@ -60,10 +71,12 @@ export function tabEndOf(
   });
   if (isTakenOver) return says(t('terminal.held.takenOver'));
   if (recovery?.state === 'stopped') {
-    const cause = t(RECOVERY_CAUSES[recovery.cause] ?? RECOVERY_CAUSES.unknown);
+    const program = programName(tab.provider);
+    const cause = t(RECOVERY_CAUSES[recovery.cause] ?? RECOVERY_CAUSES.unknown, { program });
     const message = t('chat.recovery.stopped', { attempt: recovery.attempt, cause });
     return { ...says(message), isGivenUp: true };
   }
+  if (failure !== null) return says(failure);
   if (held?.kind === 'ended') {
     if (chatEnded !== null) return says(t(hostEndedKey(chatEnded)));
     if (held.reason !== 'exited') return says(t(INTERRUPTIONS[held.reason]));

@@ -14,6 +14,12 @@ export const APT_DOWNLOAD_BYTES = 19_412_336;
 
 const SETUP_STEPS: readonly SetupStep[] = ['system', 'packages', 'claudeCode'];
 
+/** What the account's Linux still lacks. */
+function stepsOf({ instance, provisioned }: MockInstance): readonly SetupStep[] {
+  if (instance.hasClaude === false) return ['system', 'packages'];
+  return provisioned ? ['claudeCode'] : SETUP_STEPS;
+}
+
 /** Bytes a second during the given second of a leg, counted from 0. */
 type Rate = (second: number) => number;
 
@@ -122,7 +128,7 @@ class Attempt {
 }
 
 /**
- * Claude Code's first-time install inside a running account, step by step, the way the daemon
+ * What is installed the first time inside a running account, step by step, the way the daemon
  * reports it; the account's traffic follows the downloads.
  */
 export class MockSetup {
@@ -153,16 +159,24 @@ export class MockSetup {
     const run = { cancelled: false };
     this.runs.set(id, run);
     const plan = this.slow.has(id) ? SLOW : USUAL;
-    for (const step of SETUP_STEPS) {
+    for (const step of stepsOf(entry)) {
       if (!(await this.runStep(entry, run, step, plan[step]))) return;
     }
     this.runs.delete(id);
     this.slow.delete(id);
     this.traffic.setDownload(id, null);
     entry.provisioned = true;
+    if (entry.instance.hasClaude === false) {
+      entry.withoutClaude ??= {};
+      this.runtime.setStatus(entry, { setup: { kind: 'done' } });
+      return;
+    }
+    const signIns = entry.withoutClaude;
+    entry.withoutClaude = undefined;
     this.runtime.setStatus(entry, {
       setup: { kind: 'done' },
       claudeCode: installedClaudeCode(entry.status.claudeCode),
+      ...signIns,
     });
   }
 

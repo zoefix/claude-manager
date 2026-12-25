@@ -1,7 +1,7 @@
 //! Projects with their member cards, and what changes them. A folder is named by the computer's
 //! own id alone, as in `folder.list`: no request carries a path.
 
-use cm_chat_proto::{EngineId, InstanceId, Timestamp};
+use cm_chat_proto::{EngineId, InstanceId, Provider, Timestamp};
 use serde::{Deserialize, Serialize};
 
 use super::handin::CrewWorkflow;
@@ -303,6 +303,10 @@ pub struct CreateCrewProject {
     /// The account of the first lead card.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lead: Option<InstanceId>,
+    /// `codex`: which of that account's two leads. Absent: its Claude, or its Codex where it has
+    /// no Claude.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lead_provider: Option<Provider>,
 }
 
 /// `crew.updateProject`: what is given replaces what the project had; an empty `name` clears it.

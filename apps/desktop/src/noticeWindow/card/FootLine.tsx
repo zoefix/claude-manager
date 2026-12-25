@@ -60,7 +60,7 @@ export function FootLine({ card, isConnected, hasWay, acts }: FootLineProps) {
             )
           }
         >
-          {problemLine(phase, t)}
+          {problemLine(phase, card.notice, t)}
         </Line>
       );
     }

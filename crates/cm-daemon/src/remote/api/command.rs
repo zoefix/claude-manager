@@ -50,6 +50,9 @@ impl Commander {
             }
             let notified = match &command.action {
                 ChatAction::Answer { card, .. } => {
+                    if let Some(waiting) = state.as_ref().and_then(|state| state.waiting(card)) {
+                        gate::check_card(&given, &waiting.card.ask)?;
+                    }
                     self.notes.notified(self.phone, &command.chat, card)
                 }
                 _ => None,
@@ -60,6 +63,9 @@ impl Commander {
             }
             if self.chats.is_crews(&command.chat) {
                 gate::check_crews(&capabilities, &command.action)?;
+            } else if let Some(state) = &state {
+                // Of 協作 every phone says that its members may be Codex.
+                gate::check_words(&given, state.provider, &command.action)?;
             }
             gate::check_command(
                 &capabilities,

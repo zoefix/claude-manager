@@ -8,7 +8,8 @@
 //! record only in the account's Linux is read there (`linux_record.rs`): it cannot be while the
 //! account is stopped (`instance_not_running`) or its Linux does not answer
 //! (`guest_unreachable`). A fork has no record until something is said in it, and is read from
-//! the one it was made from till then.
+//! the one it was made from till then. The past of a conversation with Codex is on its own
+//! server (`codex/past.rs`), and is kept a while beside the records.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
@@ -18,6 +19,7 @@ use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use cm_chat::conversation::{ItemText, LetGo, text_page};
 use cm_conversations::history::History;
+use cm_model::Provider;
 use cm_proto::chat::limits::IMAGE_CHUNK_BYTES;
 use cm_proto::chat::{
     CannotSend, Capability, ChatImageChunk, ChatImageQuery, ChatItem, ChatOpened, ChatRef,
@@ -25,9 +27,11 @@ use cm_proto::chat::{
     ViewerRequest,
 };
 use cm_proto::{ApiError, ErrorCode};
+use tokio::sync::OwnedMutexGuard;
 use tokio::time::Instant;
 
 use super::archive::{Location, from_history, model_id};
+use super::codex;
 use super::handlers::check;
 use super::queue;
 use super::service::{ChatService, Found, Watch, unknown_chat};
@@ -44,9 +48,40 @@ const MAX_UNREAD: usize = 256;
 /// The epoch of a snapshot read from a record: there is no log to follow.
 pub(super) const RECORD_EPOCH: &str = "record";
 
+/// A past that was read, by whom its conversation is with.
+pub(super) enum Read {
+    Claude(Box<History>),
+    Codex(Box<codex::Held>),
+}
+
+impl Read {
+    fn provider(&self) -> Provider {
+        match self {
+            Self::Claude(_) => Provider::Claude,
+            Self::Codex(_) => Provider::Codex,
+        }
+    }
+
+    fn approx_bytes(&self) -> usize {
+        match self {
+            Self::Claude(history) => history.approx_bytes(),
+            Self::Codex(held) => held.approx_bytes(),
+        }
+    }
+
+    /// Whether what it holds is to go in time, read again or not: a record in the account's Linux
+    /// is held on this computer's disk, and Codex's in memory.
+    fn is_borrowed(&self) -> bool {
+        match self {
+            Self::Claude(history) => history.is_in_linux(),
+            Self::Codex(_) => true,
+        }
+    }
+}
+
 struct Kept {
     chat: ChatRef,
-    history: History,
+    read: Read,
     bytes: usize,
     at: Instant,
 }
@@ -73,10 +108,24 @@ fn current(kept: &Mutex<Vec<Kept>>) -> MutexGuard<'_, Vec<Kept>> {
 }
 
 impl Histories {
-    fn take(&self, chat: &ChatRef) -> Option<History> {
+    pub(super) fn take(&self, chat: &ChatRef) -> Option<Read> {
         let mut kept = current(&self.kept);
         let at = kept.iter().position(|kept| &kept.chat == chat)?;
-        Some(kept.remove(at).history)
+        Some(kept.remove(at).read)
+    }
+
+    /// Whom `chat` is with, where its past was read a while ago.
+    pub(super) fn provider_of(&self, chat: &ChatRef) -> Option<Provider> {
+        let kept = current(&self.kept);
+        let kept = kept.iter().find(|kept| &kept.chat == chat);
+        kept.map(|kept| kept.read.provider())
+    }
+
+    /// Waits for those who read the past of `chat` already. One that takes long, as while the
+    /// account's Linux does not answer, is not waited out.
+    pub(super) async fn my_turn(&self, chat: &ChatRef) -> Option<OwnedMutexGuard<()>> {
+        let turn = self.turn(chat).lock_owned();
+        tokio::time::timeout(TURN_WAIT, turn).await.ok()
     }
 
     /// What a read of the record of `chat` holds while it reads.
@@ -93,7 +142,7 @@ impl Histories {
 
     /// Tells the log why the record of `chat` could not be read: once, until the reason is
     /// another or it is read, as whoever shows the conversation asks again by itself.
-    fn heard(&self, chat: &ChatRef, error: Option<&ApiError>) {
+    pub(super) fn heard(&self, chat: &ChatRef, error: Option<&ApiError>) {
         let mut unread = lock(&self.unread);
         let Some(error) = error else {
             unread.remove(chat);
@@ -114,13 +163,12 @@ impl Histories {
         tracing::warn!(instance = %chat.instance, code = %error.code, reason = %error.message, "a conversation's record could not be read");
     }
 
-    fn put(&self, chat: ChatRef, history: History) {
-        let bytes = history.approx_bytes();
+    pub(super) fn put(&self, chat: ChatRef, read: Read) {
+        let bytes = read.approx_bytes();
         if bytes > MAX_KEPT_HISTORY_BYTES {
             return;
         }
-        if history.is_in_linux() {
-            // What it read is held on this computer's disk: gone in time, read again or not.
+        if read.is_borrowed() {
             let held = Arc::downgrade(&self.kept);
             tokio::spawn(async move {
                 tokio::time::sleep(HISTORY_KEPT_FOR).await;
@@ -138,7 +186,7 @@ impl Histories {
         }
         kept.push(Kept {
             chat,
-            history,
+            read,
             bytes,
             at: Instant::now(),
         });
@@ -152,50 +200,10 @@ pub(super) async fn open(
     request: &OpenChat,
 ) -> Result<Watch, ApiError> {
     let chat = request.chat.clone();
-    let mut snapshot = service
-        .with_history(&chat, {
-            let chat = chat.clone();
-            move |history| {
-                let page = history
-                    .page(None, None)
-                    .map_err(|error| from_history(&error))?;
-                Ok(ChatSnapshot {
-                    chat,
-                    epoch: RECORD_EPOCH.to_owned(),
-                    next: 1,
-                    title: history.title().unwrap_or_default(),
-                    cwd: history.cwd().unwrap_or_default().to_owned(),
-                    status: ChatStatus {
-                        state: ConversationState::Finished,
-                        need: None,
-                        is_live: false,
-                        turn_started_at: None,
-                        turn_tokens: 0,
-                        cannot_send: None,
-                        cannot_resume: None,
-                        is_unseen: false,
-                        engine_block: None,
-                        cannot_start: None,
-                    },
-                    controls: cm_proto::chat::ChatControls::default(),
-                    queue: Vec::new(),
-                    items: page.items,
-                    earlier: page.earlier,
-                })
-            }
-        })
-        .await?;
-    // Nothing goes in from here: it runs elsewhere (only there can anyone send to it), or
-    // nowhere until it is taken up again. A phone is told the account it runs under.
-    match service.held_elsewhere(&chat).await {
-        Some(held) => {
-            snapshot.status.cannot_send = Some(CannotSend::InUse);
-            if let Some(account) = held.account.filter(|_| !viewer.is_desktop()) {
-                snapshot.chat.instance = account;
-            }
-        }
-        None => snapshot.status.cannot_send = Some(CannotSend::NotRunning),
-    }
+    let snapshot = match service.whose(&chat, &Found::Closed).await {
+        Provider::Claude => recorded(service, &viewer, &chat).await?,
+        Provider::Codex => service.codex_snapshot(&chat).await?,
+    };
     let (outbox, pushes) = queue::outbox();
     let watching = Watching::new(&service.watchers, chat, None, viewer.kind());
     let hold = outbox.clone();
@@ -211,8 +219,74 @@ pub(super) async fn open(
     ))
 }
 
+/// The newest page of Claude Code's record of `chat`, and whether it is in use elsewhere.
+async fn recorded(
+    service: &ChatService,
+    viewer: &Viewer,
+    chat: &ChatRef,
+) -> Result<ChatSnapshot, ApiError> {
+    let mut snapshot = service
+        .with_history(chat, {
+            let chat = chat.clone();
+            move |history| {
+                let page = history
+                    .page(None, None)
+                    .map_err(|error| from_history(&error))?;
+                Ok(ChatSnapshot {
+                    chat,
+                    provider: cm_proto::chat::Provider::Claude,
+                    epoch: RECORD_EPOCH.to_owned(),
+                    next: 1,
+                    title: history.title().unwrap_or_default(),
+                    cwd: history.cwd().unwrap_or_default().to_owned(),
+                    status: ChatStatus {
+                        state: ConversationState::Finished,
+                        need: None,
+                        is_live: false,
+                        turn_started_at: None,
+                        turn_tokens: 0,
+                        cannot_send: None,
+                        cannot_resume: None,
+                        is_unseen: false,
+                        engine_block: None,
+                        cannot_start: None,
+                        codex_block: None,
+                    },
+                    controls: cm_proto::chat::ChatControls::default(),
+                    queue: Vec::new(),
+                    items: page.items,
+                    earlier: page.earlier,
+                    kept: None,
+                })
+            }
+        })
+        .await?;
+    // Nothing goes in from here: it runs elsewhere (only there can anyone send to it), or
+    // nowhere until it is taken up again. A phone is told the account it runs under.
+    match service.held_elsewhere(chat).await {
+        Some(held) => {
+            snapshot.status.cannot_send = Some(CannotSend::InUse);
+            if let Some(account) = held.account.filter(|_| !viewer.is_desktop()) {
+                snapshot.chat.instance = account;
+            }
+        }
+        None => snapshot.status.cannot_send = Some(CannotSend::NotRunning),
+    }
+    Ok(snapshot)
+}
+
+/// Says in `error` which account it is whose Linux has to run, or to answer.
+pub(super) fn of_account(account: impl std::fmt::Display, error: ApiError) -> ApiError {
+    match error.code {
+        ErrorCode::InstanceNotRunning | ErrorCode::GuestUnreachable => {
+            error.with_param("account", account)
+        }
+        _ => error,
+    }
+}
+
 /// Runs `read` on a thread that may block.
-async fn off_the_threads<T: Send + 'static>(
+pub(super) async fn off_the_threads<T: Send + 'static>(
     read: impl FnOnce() -> Result<T, ApiError> + Send + 'static,
 ) -> Result<T, ApiError> {
     tokio::task::spawn_blocking(read)
@@ -229,12 +303,7 @@ impl ChatService {
     ) -> Result<T, ApiError> {
         let answer = self.read_record(chat, read).await;
         self.history.heard(chat, answer.as_ref().err());
-        answer.map_err(|error| match error.code {
-            ErrorCode::InstanceNotRunning | ErrorCode::GuestUnreachable => {
-                error.with_param("account", chat.instance)
-            }
-            _ => error,
-        })
+        answer.map_err(|error| of_account(chat.instance, error))
     }
 
     async fn read_record<T: Send + 'static>(
@@ -242,22 +311,20 @@ impl ChatService {
         chat: &ChatRef,
         read: impl FnOnce(&mut History) -> Result<T, ApiError> + Send + 'static,
     ) -> Result<T, ApiError> {
-        let turn = self.history.turn(chat);
-        // One that takes long, as while the account's Linux does not answer, is not waited out.
-        let _turn = tokio::time::timeout(TURN_WAIT, turn.lock()).await;
+        let _turn = self.history.my_turn(chat).await;
         let (chat, mut history) = self.record(chat).await?;
         let (history, answer) = off_the_threads(move || {
             let answer = read(&mut history);
             Ok((history, answer))
         })
         .await?;
-        self.history.put(chat, history);
+        self.history.put(chat, Read::Claude(history));
         answer
     }
 
     /// The indexed record that holds the past of `chat`, and whose it is: a fork's own, or the
     /// one it was made from while it has none.
-    async fn record(&self, chat: &ChatRef) -> Result<(ChatRef, History), ApiError> {
+    async fn record(&self, chat: &ChatRef) -> Result<(ChatRef, Box<History>), ApiError> {
         let error = match self.record_of(chat).await {
             Ok(history) => return Ok((chat.clone(), history)),
             Err(error) => error,
@@ -272,10 +339,10 @@ impl ChatService {
         Ok((origin, history))
     }
 
-    async fn record_of(&self, chat: &ChatRef) -> Result<History, ApiError> {
+    async fn record_of(&self, chat: &ChatRef) -> Result<Box<History>, ApiError> {
         let archive = &self.surroundings.archive;
         let in_linux = archive.is_in_linux(model_id(chat.instance));
-        if let Some(history) = self.history.take(chat)
+        if let Some(Read::Claude(history)) = self.history.take(chat)
             && in_linux.is_none_or(|in_linux| in_linux == history.is_in_linux())
         {
             return Ok(history);
@@ -288,7 +355,7 @@ impl ChatService {
                 Location::Linux(ask) => History::open_in_linux(&session, ask),
                 Location::Nowhere => return Err(unknown_chat()),
             };
-            opened.map_err(|error| from_history(&error))
+            opened.map(Box::new).map_err(|error| from_history(&error))
         })
         .await
     }
@@ -311,7 +378,8 @@ impl ChatService {
     /// whole text go, the record has it: a reply's or
     /// thinking's where memory's print of it knows it again, word for word, any other's under
     /// an id of its own (`record_id`). A text the record does not hold so is `not_found` with
-    /// `what: text`, `reason: notInRecord`; an item there never was, `what: item`.
+    /// `what: text`, `reason: notInRecord`; an item there never was, `what: item`. Codex's own
+    /// server has every item under the id it has in memory.
     pub(crate) async fn item_text(
         &self,
         viewer: &Viewer,
@@ -334,34 +402,53 @@ impl ChatService {
                 return Err(no_text());
             }
         }
-        let recorded = match &held {
-            Some(item) if !item.body.is_text_for(granted) => return Err(no_text()),
-            Some(item) => record_id(item),
-            None if is_record_text_for(&query.item, granted) => Some(query.item.clone()),
-            None => return Err(no_text()),
+        let provider = self.whose(&query.chat, &found).await;
+        let Some(item) = held else {
+            return match provider {
+                Provider::Codex => self.codex_text(query, None, granted).await,
+                Provider::Claude if is_record_text_for(&query.item, granted) => {
+                    self.recorded_text(query).await
+                }
+                Provider::Claude => Err(no_text()),
+            };
         };
+        if !item.body.is_text_for(granted) {
+            return Err(no_text());
+        }
         let from_memory = match &found {
             Found::Live(live) => live.runner.item_text(query.clone()).await.ok().flatten(),
             Found::Ended { ended, .. } => ended.item_text(&query),
             Found::Closed => None,
         };
-        match from_memory {
+        let let_go = match from_memory {
             Some(ItemText::Page(page)) => return Ok(page),
-            Some(ItemText::InRecord(let_go)) => {
+            Some(ItemText::InRecord(let_go)) => Some(let_go),
+            None => None,
+        };
+        match (provider, let_go) {
+            (Provider::Codex, let_go) => {
+                let near = let_go.and_then(|let_go| let_go.after);
+                self.codex_text(query, near, granted).await
+            }
+            (Provider::Claude, Some(let_go)) => {
                 // The record of the conversation that holds it, whichever of its names was asked.
                 let own = match &found {
                     Found::Live(live) => live.chat(),
                     Found::Ended { ended, .. } => ended.chat().clone(),
                     Found::Closed => query.chat.clone(),
                 };
-                return self.let_go_text(own, query, let_go).await;
+                self.let_go_text(own, query, let_go).await
             }
-            None => {}
+            (Provider::Claude, None) => {
+                query.item = record_id(&item).ok_or_else(no_text)?;
+                self.recorded_text(query).await
+            }
         }
-        let Some(item) = recorded else {
-            return Err(no_text());
-        };
-        let ItemTextQuery { chat, offset, .. } = query;
+    }
+
+    /// A page of a text from the record, whose own id of its item is asked by.
+    async fn recorded_text(&self, query: ItemTextQuery) -> Result<ItemTextPage, ApiError> {
+        let ItemTextQuery { chat, item, offset } = query;
         self.with_history(&chat, move |history| {
             history
                 .item_text(&item, offset)
@@ -390,28 +477,45 @@ impl ChatService {
         Ok(text_page(&text, offset))
     }
 
-    /// Item `item` of `chat` as memory holds it, unredacted; `None` when only the record has it.
-    /// For the daemon's own checks of what a viewer may read: never for a viewer as it is.
+    /// Item `item` of `chat` as memory holds it, else as Codex's record does, unredacted; `None`
+    /// when only Claude Code's record has it, where the id says what it is. For the daemon's own
+    /// checks of what a viewer may read: never for a viewer as it is.
     pub(crate) async fn held_item(&self, chat: &ChatRef, item: &str) -> Option<ChatItem> {
-        held_in(&self.find(&self.resolve(chat)), item).await
+        let chat = self.resolve(chat);
+        let found = self.find(&chat);
+        let held = held_in(&found, item).await;
+        if held.is_some() {
+            return held;
+        }
+        match self.whose(&chat, &found).await {
+            Provider::Claude => None,
+            Provider::Codex => self.codex_item(&chat, item).await,
+        }
     }
 
     /// Item `item` of `chat` whole, as memory holds it or else the record: what a phone given
     /// `fullItems` reads of a tool call. In process only, as [`Self::held_item`].
     pub(crate) async fn whole_item(&self, chat: &ChatRef, item: &str) -> Option<ChatItem> {
         let chat = self.resolve(chat);
-        if let Some(held) = held_in(&self.find(&chat), item).await {
+        let found = self.find(&chat);
+        if let Some(held) = held_in(&found, item).await {
             return Some(held);
         }
-        let id = item.to_owned();
-        self.with_history(&chat, move |history| {
-            history.item(&id).map_err(|error| from_history(&error))
-        })
-        .await
-        .ok()
+        match self.whose(&chat, &found).await {
+            Provider::Codex => self.codex_item(&chat, item).await,
+            Provider::Claude => {
+                let id = item.to_owned();
+                self.with_history(&chat, move |history| {
+                    history.item(&id).map_err(|error| from_history(&error))
+                })
+                .await
+                .ok()
+            }
+        }
     }
 
-    /// `chat.image`: an image a message took here, else one in the record.
+    /// `chat.image`: an image a message took here, else one in the record. Codex keeps one of its
+    /// own, which only a relay reads.
     pub(crate) async fn image(
         &self,
         mut query: ChatImageQuery,
@@ -423,7 +527,14 @@ impl ChatService {
         let delivered = [asked, query.chat.instance]
             .into_iter()
             .find_map(|instance| self.images.delivered_bytes(instance, &query.image));
-        if let Some((media_type, bytes)) = delivered {
+        let held = match delivered {
+            Some(image) => Some(image),
+            None => match self.whose(&query.chat, &self.find(&query.chat)).await {
+                Provider::Codex => Some(self.codex_image(&query.chat, &query.image).await?),
+                Provider::Claude => None,
+            },
+        };
+        if let Some((media_type, bytes)) = held {
             let start = (query.offset as usize).min(bytes.len());
             let end = (start + IMAGE_CHUNK_BYTES).min(bytes.len());
             return Ok(ChatImageChunk {
@@ -446,7 +557,7 @@ impl ChatService {
     }
 }
 
-fn no_text() -> ApiError {
+pub(super) fn no_text() -> ApiError {
     ApiError::not_found("item", "?")
 }
 

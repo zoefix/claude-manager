@@ -22,7 +22,7 @@ const ENTRY_ROOM: usize = 256;
 const _: () = assert!(std::mem::size_of::<super::print::TextPrint>() < ENTRY_ROOM / 2);
 
 /// What an entry takes in memory, about: texts as they are, the rest as its JSON.
-pub(super) fn entry_bytes(entry: &Entry) -> usize {
+pub(crate) fn entry_bytes(entry: &Entry) -> usize {
     let item = &entry.item;
     let body = match &item.body {
         ItemBody::Assistant { text, .. }
@@ -51,7 +51,7 @@ pub(super) fn entry_bytes(entry: &Entry) -> usize {
 }
 
 /// What a JSON value takes, about: its texts and a little for every value.
-pub(super) fn value_bytes(value: &Value) -> usize {
+pub(crate) fn value_bytes(value: &Value) -> usize {
     RECORD_ROOM / 4
         + match value {
             Value::String(text) => text.len(),

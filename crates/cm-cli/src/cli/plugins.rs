@@ -15,8 +15,8 @@ pub(crate) enum PluginsCommand {
     Install {
         /// The plugin's slug, its short name in the store, such as weather-helper.
         slug: String,
-        /// Account to install it in, for a plugin that works in accounts (name, number, claudeN
-        /// command, or id); repeat for more.
+        /// Account to install it in, for a plugin that works in accounts (name, number, claudeN or
+        /// codexN command, or id); repeat for more.
         #[arg(long = "account", value_name = "ACCOUNT")]
         accounts: Vec<String>,
         /// Install without asking first.

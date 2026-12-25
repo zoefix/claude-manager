@@ -122,6 +122,7 @@
 | `attention_badge` | `count`（`null` 或 0 拿掉） | — | 協作「需要你」的任務數：Dock 圖示的數字（最多 9999）；App 不在 Dock 時改由選單列圖示表示（見「選單與選單列圖示」） |
 | `attention_request` | — | — | 讓 Dock 圖示跳一次（App 在 Dock 時）。只用在通知小窗管不到的事：要不要讓別人操作這台電腦 |
 | `menu_can_reopen` | `canReopen` | — | 畫面上的帳號有沒有關掉的對話可以重新開啟：「檔案」選單那一項亮著或是灰色（Windows 沒有選單列，不做事） |
+| `menu_new_tab` | `provider`（`claude`、`codex`） | — | 畫面上的帳號按 ⌘T 會開哪一家的對話：「檔案」選單那一項照著寫（Windows 不做事） |
 | `notice_open_take` | — | `place` 或 `null` | 通知小窗或舊的系統通知要主視窗打開的地方（見「通知小窗」），拿走就沒有了 |
 | `folder_pick` | — | 路徑或 `null` | 選擇要共用的資料夾 |
 | `backup_pick` | — | 路徑或 `null` | 選擇要還原的 `.cmbackup` |
@@ -196,6 +197,7 @@ Claude 讀過、但太大沒有跟著對話帶過來的圖片，經 `shared_imag
 - 每個工作階段是一條自己的 `cm-client` 串流連線，由一個工作執行。
 - 輸出以 `InvokeResponseBody::Raw` 送到介面，在 JavaScript 是 `ArrayBuffer`；控制訊息（`progress`、`ready`、`notice`、`clipboard`、`exit`、`error`）是 JSON，形狀與 `cm-proto` 的 `StreamEvent` 相同。
 - Linux 裡的拷貝：分頁開啟時一律帶 `clipboard: true`。xterm.js 本身不處理 OSC 52，所以 Claude Code 的拷貝（滑鼠選取、選取後 Ctrl+C、`/copy`）由背景服務挑出、依規則放行後（`docs/protocol.md` 的 `terminal.attach`），以 `clipboard` 事件送到分頁；介面經 `clipboard_write`（最多 1 MiB）寫進剪貼簿，並顯示「已拷貝到剪貼簿」（Windows：「已複製到剪貼簿」）。連續拷貝時新的提示取代舊的，不會堆疊；寫入失敗時顯示錯誤。設定的「一般」裡的「從 Linux 拷貝到剪貼簿」（偏好 `copyFromLinux`，預設開啟）可以關閉，關閉後序列照原樣交給 xterm（xterm 會忽略它）。
+- 對話旁邊的終端機（`terminal/besideChat.ts`）：沒有終端機窗格的那一家（`claudeChat/provider.ts` 的 `hasTerminal`），用官方自己的程式在另一個分頁接著同一段對話。分頁仍是 Shell，`TerminalTab.continues` 記著是哪一段、哪一家、在哪個資料夾；`cwd` 是專案，和對話的分頁一樣，所以分組、「＋」與最近的資料夾都不必另外處理。一段對話只有一個這種分頁。和 Shell 一樣不保管，App 結束就沒了，對話不受影響。
 - Mac 圖片貼上：內建 Claude 分頁與 Mac 終端機的 `cm claude`／`claudeN` 都以 Control+V 貼圖。主機讀取 PNG 或 TIFF 並驗證容量及像素，再走 `SessionControl::paste_image`；Linux 內收到專用圖片檔案的 bracketed path，不依賴 Linux 剪貼簿。純文字貼上、Shell 及非互動管線保留原行為。內建分頁也處理輸入法直接產生的 Control+V 控制碼，以及圖片同時附帶檔案網址的剪貼簿格式。
 - 2026-11-03 的 Mac 命令列實測使用真正 PTY、實體剪貼簿、獨立 VZ VM 與官方 Claude Code 2.1.316；正式 `cm` 的 SHA-256 為 `fb3d7faaf53a4b765e981cee771981e0587931725e496c2d4e844ceec2c4ec85`。Control+V 後出現 `[Image #1]`，guest PNG 與主機剪貼簿的尺寸、位元組數與雜湊一致，沒有送出圖片對話或模型請求；剪貼簿未改寫，所有測試程序及 VM 均正常結束。原始收據為 `/Volumes/Data/cm-real-image-845e338719444d3f993e3feae66cc27e.noindex/cli-acceptance/receipt.json`，彙整在 `target/agent-image-paste-20261103/cli-release-845e338719444d3f993e3feae66cc27e/final-summary.json`；這不是 Windows 或內建 WKWebView 完整傳輸的實機驗收。
 - 合併輸出：每一則訊息都要在 App 的主執行緒執行一次腳本（1 KiB 以上還要多一次 fetch），所以連續到達的輸出合併成一則再送。單獨一段輸出（例如打字的回顯）立刻送出；後面還有輸出在排隊，或距離上一則不到 4 ms 時，繼續收集最多 4 ms 或 256 KiB。其他事件（例如 `exit`）一定排在它之前的輸出後面。
@@ -248,7 +250,7 @@ Claude 讀過、但太大沒有跟著對話帶過來的圖片，經 `shared_imag
   - **還沒開起來的 `claude`**（`terminal/claudeComing.ts`）：帳號自己的對話還在搬進來時，要接續的 `claude` 等搬完才開；檢視還沒掛上時最多等 20 秒（`docs/conversation-sync.md`〈搬完了沒有〉）。這段時間分頁一直蓋著、寫「正在連線…」，不露出空白的終端機。
   - **找不到紀錄的對話**（`claudeChat/recovery/`、`terminal/leftHosts.ts`）：沒說過話的分頁沒有紀錄可接。［繼續］時 `chat.start` 帶它上次那個 host 裡的 session，daemon 照那裡的 `conversation.json` 以最初的資料夾、模式、模型與佇列重開（Claude Code 自己建的 worktree 還在就開同一個），不問使用者；所以 `claude` 已結束的 host 留到對話接上、或分頁關掉才刪（只剩 bridge 還沒結束的也算）。刪之前再看一次它是不是又有分頁接著：背景服務可能自己在那裡重建了對話，分頁接回同一個。建不了新 host（例如同時進行的對話滿了）時舊的仍是這個分頁的，等下一次再試；一次清掉全部分頁是要離開 App，舊的留給下次開啟。說過話的，只有 Claude Code 自己說找不到這一段時才算（daemon 把 host 的終端機標成 `failed`，見 `docs/protocol.md`［繼續］）：分頁寫「找不到這段對話的紀錄」，給［再試一次］與［開新對話］，從不自己開新的。［開新對話］用同一個資料夾與設定，草稿與排隊的話放進新分頁的輸入框、不送出；排隊的話有圖片、或這個視窗沒有全文時，舊分頁帶著它們留下。
   - **對話資料夾還沒接上**（`recovery/RecordAway.tsx`、`terminal/startWait.ts`）：這台電腦有這段對話，帳號的 Linux 卻等不到對話資料夾時，daemon 不開 `claude`（`conversations_not_mounted`，見 `docs/conversation-sync.md`）。分頁說明原因，給［再試一次］與［關閉分頁］，不提議開新對話。等的時候照 host 的 `waitsFor`：過了約 10 秒，「正在連線…」換成在等對話搬過來，或在等對話資料夾接上。
-  - **worktree**（2026-11-30）：`chat.start` 的 `worktreeStart {name?, base?, setsBase?, isExisting?}` 說得出沒有名稱（CLI 自己取）、自選起點與已有的 worktree（`daemonStart.ts` 的 `worktreeStartOf`）。以前合約只有名稱，這兩種開法走第 1 階段。
+  - **worktree**（2026-11-30）：`chat.start` 的 `worktreeStart {name?, base?, setsBase?, isExisting?}` 說得出沒有名稱（CLI 自己取）、自選起點與已有的 worktree（`daemonStart.ts` 的 `worktreeStartOf`）。和 Codex 的對話也是這樣開，只是由中轉來建（`provider.ts` 的 `makesWorktrees`、`docs/codex.md`〈開在 worktree 裡〉）；沒建成時分頁收到 `worktree_failed`，`worktree/worktreeLaunch.ts` 換回一般的分頁，建的時候又寫的話也帶回輸入框（`writtenSince.ts`）。以前合約只有名稱，這兩種開法走第 1 階段。
 
 ### 實測
 
@@ -344,7 +346,7 @@ Claude 對話分頁的 `claude` 與橋接由背景服務保管（`docs/daemon-ch
 | 選單 | 項目 |
 |---|---|
 | Claude Manager | 關於、設定⋯（⌘,）、服務、隱藏、隱藏其他、顯示全部、結束（⌘Q）、全部停止並結束（⌥⌘Q） |
-| 檔案 | 新增帳號⋯（⌘N）、新增 Claude 對話（⌘T）、新增 Shell（⌥⌘T）、重新開啟上次關閉的對話（⇧⌘T；沒有可以重新開啟的時是灰色）、共用資料夾⋯（⇧⌘O）、關閉對話（⌘W）、關閉視窗（⇧⌘W） |
+| 檔案 | 新增帳號⋯（⌘N）、新增 Claude 對話（⌘T；目前的資料夾上次選的是 Codex 時寫「新增 Codex 對話」，不在帳號頁時照樣寫 Claude）、新增 Shell（⌥⌘T）、重新開啟上次關閉的對話（⇧⌘T；沒有可以重新開啟的時是灰色）、共用資料夾⋯（⇧⌘O）、關閉對話（⌘W）、關閉視窗（⇧⌘W） |
 | 編輯 | 還原、重做、剪下、拷貝、貼上、全選、尋找⋯（⌘F）、尋找下一個（⌘G）、尋找上一個（⇧⌘G）、清除終端機（⌘K） |
 | 顯示方式 | 帳號總覽（⌥⌘0）、切換側邊欄（⌃⌘S）、放大文字（⌘=）、縮小文字（⌘−）、實際大小（⌘0）、進入全螢幕 |
 | 帳號 | 啟動帳號（⌥⌘R）、停止帳號（⌥⌘.）、顯示上一個／下一個對話（⇧⌘[／⇧⌘]） |
@@ -406,6 +408,7 @@ Claude 對話分頁的 `claude` 與橋接由背景服務保管（`docs/daemon-ch
 - 代理伺服器（`src/ipc/proxyChecks.ts`）：
   - 帳號啟動中與執行中時，狀態以背景服務回報的實際連線狀況為準（`InstanceStatus.proxyHealth`、`proxy.health` 事件）；代理伺服器頁取使用它的帳號中最差的一個。
   - 出口 IP、國家與延遲來自使用者按下的［測試］／［測試連線］（`proxy.test`；尚未儲存的設定用 `proxy.testDraft`），以及 App 自己的檢查（`proxy.recheck`）：工作區裡帳號執行中每 5 分鐘一次（`useAutoProxyCheck`）、新增帳號選了還沒測過、或還不知道時區的代理伺服器時一次（`useExitTest`）。分成兩個方法，是因為只有使用者自己測試時才一律問 `claude.ai`；App 自己的檢查還沒回來時，使用者按的測試仍另外送。同時按兩次只送一次。
+  - 新增帳號與替帳號新增代理伺服器時，測的是選了的那幾家程式助手（`features/proxies/testedFor.ts`）。背景服務本來就會替同樣幾家測時照上一條；不一樣時在請求裡寫明 `providers`，結果另外放（`reportKey`），不蓋過其他畫面看的那一份。帳號建好以後，走這台的正好是那幾家，才算這台的結果（`adoptReport`）。換了選擇就重新測，換回來時還是那一次的結果。
   - 介面記住每台代理伺服器最近一次的測試，直到 App 結束；新增代理伺服器前測試過的結果，儲存後也算這台的測試。位址或帳號密碼改變（`proxy.changed` 的 `updatedAt` 不同）或被刪除時，舊的結果作廢。
   - 代理伺服器本身的失敗（`proxy_unreachable`、`proxy_timeout`、`proxy_rejected`、`proxy_auth_failed`）是測試結果，畫面顯示「無法連線」或「帳號密碼錯誤」；其他失敗（例如連線中斷）以錯誤通知顯示。
   - 時區與語言跟隨代理伺服器的帳號（`Instance.followProxyRegion`）由背景服務改，視窗不改：畫面只顯示、設定，並在改了以後提醒（`useProxyRegionNotices`）。時區還沒被目前的代理確認過（`isTimezoneSettled` 為 `false`）時，任何畫面都不顯示暫存的值。
@@ -431,8 +434,8 @@ Claude 對話分頁的 `claude` 與橋接由背景服務保管（`docs/daemon-ch
   - 改版前的對話：`mcp__team__*` 的呼叫是一般的工具列，以白話命名（`claudeChat/crew/pastTeam.ts`）；`[Collaboration update]` 同樣收成「任務有新消息」，去掉給 Claude 的欄位與任務編號。
   - 帳號自己的頁面只顯示它在哪些專案擔任什麼（`accounts/crewSeats`），按下去到那個專案的陣容。帳號「同時進行的任務」把在它裡面跑的協作任務（`crew.workers` 的 `running`）算進去。
   - 不必盯著也知道（`features/crew/attention`）：新的「需要你」與成員整體不可用各提醒一次；「需要你」的數量顯示在側邊欄與 Dock（`attention_badge`）。
-- Claude 啟動參數（帳號設定的「一般」，`features/accounts/settings/launchOptions`）：
-  - 目錄 `claude.launchOptions` 在背景服務執行期間不變，讀一次就快取（`staleTime: Infinity`）。每列的文字依 id 取 `accountSettings.launchOptions.items.<id>`：`label`、`description`，以及選用的 `note`（注意事項，以換行分成幾行，畫成說明下方的條列，也接到開關的 `aria-describedby`）。灰色等寬的內容與沒有文字的 id 的名稱相同，都是 `optionText.ts` 的 `additionsText`：先 `env` 的 `名稱=值`、再 `flags`，以空格隔開（`flags` 可以是空的）；`isExperimental` 的選項名稱旁加「實驗性」標籤（`accountSettings.launchOptions.experimental`）。所以新選項只要加目錄與翻譯。`isForApp: false` 的選項（「全螢幕介面」）不影響 App 自己開的分頁，說明寫在它的注意事項裡；App 的分頁在 `terminal.attach` 不帶繪製開關。
+- Claude 啟動參數（帳號設定 › 一般 › Claude，`features/accounts/settings/launchOptions`）：
+  - 目錄 `claude.launchOptions` 在背景服務執行期間不變，讀一次就快取（`staleTime: Infinity`）。每列的文字依 id 取 `accountSettings.launchOptions.items.<id>`：`label`、`description`，以及選用的 `note`（注意事項，以換行分成幾行，收在名稱旁的 ⓘ 裡逐行條列）。灰色等寬的內容與沒有文字的 id 的名稱相同，都是 `optionText.ts` 的 `additionsText`：先 `env` 的 `名稱=值`、再 `flags`，以空格隔開（`flags` 可以是空的）；`isExperimental` 的選項名稱旁加「實驗性」標籤（`accountSettings.launchOptions.experimental`）。所以新選項只要加目錄與翻譯。`isForApp: false` 的選項（「全螢幕介面」）不影響 App 自己開的分頁，說明寫在它的注意事項裡；App 的分頁在 `terminal.attach` 不帶繪製開關。
   - 開關以 `instance.update` 的 `claudeOptions` 整份取代：排序、去重，保留帳號已有但介面不認得的 id（較新版本開的）。送出期間以 `usePendingInstancePatch` 先顯示新值，開關改為唯讀（`isReadOnly`，焦點留在原處）直到完成，下一筆一定以上一筆的結果為基礎。`isRisky` 的選項開啟前先確認。
 - 對話列表（`features/sidebar`，畫面見 `docs/ux/screens.md`〈對話列表〉）：
   - `useConversationIndex` 讀 `conversations.index`，`conversations.indexChanged`、帳號啟動或停止、分頁拿到或放掉一段對話、與背景服務重新連上時重讀，視窗在前景時每 60 秒再讀一次（活動時間）。回應的 `instance` 不是這個帳號時不用。

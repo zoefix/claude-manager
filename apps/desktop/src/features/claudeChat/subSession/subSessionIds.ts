@@ -4,7 +4,7 @@
 // `/clear` the tab holds a new session, whose link carries the first one's id along.
 import { useTerminalStore } from '@/features/terminal/terminalStore';
 import { useChatStore } from '../chatStore';
-import { keepLink, useSubSessionStore } from './subSessionStore';
+import { keepLink, leaveLink, useSubSessionStore } from './subSessionStore';
 
 /** The session the tab's conversation is in: the one the CLI reports, else the one it starts in. */
 export function conversationOf(tabId: string): string | null {
@@ -22,14 +22,17 @@ export function subSessionIdOf(tabId: string): string {
 }
 
 /**
- * The tab's conversation goes on in `session`, another tab's (a rewind's copy): a sub-session is
- * nested there under the same parent, and keeps the id Claude knows it by.
+ * The tab's conversation goes on in the tab `next` (a rewind's copy): a sub-session is nested there
+ * under the same parent, and keeps the id Claude knows it by. `session` is what it goes on in;
+ * without one its agent has yet to name it, and the link waits with the tab.
  */
-export function carrySubSession(tabId: string, session: string): void {
+export function carrySubSession(tabId: string, next: string, session: string | undefined): void {
   const own = conversationOf(tabId);
   const link = own ? useSubSessionStore.getState().links[own] : undefined;
   if (!own || !link || own === session) return;
-  keepLink(session, { parent: link.parent, title: link.title, at: Date.now(), id: link.id ?? own });
+  const carried = { parent: link.parent, title: link.title, at: Date.now(), id: link.id ?? own };
+  if (session) keepLink(session, carried);
+  else leaveLink(next, carried);
 }
 
 /** Whether the tab holds `session`, or went on from it in another (`/clear`, a rewind's copy). */

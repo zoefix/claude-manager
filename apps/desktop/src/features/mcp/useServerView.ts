@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next';
+import { programName, providersOf, terminalTakesKeys } from '@/features/claudeChat/provider';
 import type { InstanceView, McpServer } from '@/ipc/types';
 import { baseName } from '@/lib/paths';
 import { isWindows } from '@/lib/platform';
@@ -85,6 +86,12 @@ export function useServerView(server: McpServer, accounts: readonly InstanceView
             ? t('mcp.security.direct')
             : null;
 
+  // Whose program has it in the app's conversations alone: a web server that needs a key.
+  const needsKey = !vm && transport.kind === 'http' && transport.secretNames.length > 0;
+  const inAppOnly = candidates
+    .flatMap((view) => providersOf(view.instance))
+    .find((provider) => needsKey && !terminalTakesKeys(provider));
+
   return {
     name: isClaudeFeedback(server)
       ? t('mcp.claudeFeedback.name')
@@ -98,6 +105,8 @@ export function useServerView(server: McpServer, accounts: readonly InstanceView
     source,
     brief,
     security,
+    /** Which programs can't use it when the person runs them in a terminal. */
+    terminalHint: inAppOnly && t('mcp.terminalHint', { program: programName(inAppOnly) }),
     hasProblem: hasProblem(server),
     /** A VM server the last scan of its account's Linux did not reach in time. */
     isStale: Boolean(server.isStale),

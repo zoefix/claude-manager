@@ -1,6 +1,8 @@
 //! The line a notification of 協作 shows on a phone that cannot word its kind itself, in the
-//! phone's language, in the app's own words (`i18n/locales/<language>/crew.json`).
+//! phone's language, in the app's own words (`i18n/locales/<language>/crew.json`); and the one
+//! line of a command to approve, which every other phone shows.
 
+use cm_model::Provider;
 use cm_remote::{PushCrewNeed, PushMessage, PushMessageDetail, PushMessageKind};
 
 use super::crew_alerts::Alert;
@@ -28,12 +30,14 @@ pub(crate) enum Own {
     Thread,
 }
 
-/// The line for `message` in `language`; `computer` is the name to show.
+/// The line for `message` in `language`; `computer` is the name to show. `agent` is whose agent
+/// cannot work, where the message's title does not say it.
 pub(crate) fn fallback(
     message: &PushMessage,
     language: &str,
     computer: &str,
     own: Option<Own>,
+    agent: Option<Provider>,
 ) -> String {
     let language = Language::of(language);
     let crew = message.crew.as_ref();
@@ -51,7 +55,10 @@ pub(crate) fn fallback(
         (Some(own), _) => language.own(own, member),
         (_, PushMessageKind::CrewTask) => language.task(need, member, detail),
         (_, PushMessageKind::CrewGoal) => language.goal(need).to_owned(),
-        (_, PushMessageKind::CrewWorker) => language.worker(need).to_owned(),
+        (_, PushMessageKind::CrewWorker) => match agent {
+            Some(agent) => language.agent(need).replace("{name}", agent.name()),
+            None => language.worker(need).to_owned(),
+        },
         // An alert's title says it all.
         (_, PushMessageKind::NeedsYou) => String::new(),
         _ => language.with(language.replied(), detail),
@@ -61,6 +68,17 @@ pub(crate) fn fallback(
         .filter(|part| !part.is_empty())
         .collect::<Vec<_>>()
         .join(" · ")
+}
+
+/// What a notification says of a command a member asks to run: these words alone, as nothing of
+/// the command goes out.
+pub(crate) fn command_waits(language: &str) -> &'static str {
+    Language::of(language).pick([
+        "要執行一條指令，等你核准",
+        "要运行一条命令，等你批准",
+        "コマンドの実行許可を待っています",
+        "Waiting for you to approve a command",
+    ])
 }
 
 /// The title of an alert, with the account's name when it names one.
@@ -237,6 +255,53 @@ impl Language {
         self.pick(words)
     }
 
+    /// What keeps an account's agent, `{name}`, from working.
+    fn agent(self, need: Option<PushCrewNeed>) -> &'static str {
+        use PushCrewNeed::{
+            CannotStart, NeedsAuthorization, ProgramMissing, SignedOut, VersionNotAllowed,
+        };
+        let words = match need {
+            Some(SignedOut) => [
+                "要重新登入 {name}",
+                "要重新登录 {name}",
+                "{name} への再サインインが必要です",
+                "Needs to sign in to {name} again",
+            ],
+            Some(NeedsAuthorization) => [
+                "{name} 要授權一次",
+                "{name} 要授权一次",
+                "{name} は一度の承認が必要です",
+                "{name} is not authorized yet",
+            ],
+            Some(ProgramMissing) => [
+                "找不到 {name} 的程式",
+                "找不到 {name} 的程序",
+                "{name} のプログラムが見つかりません",
+                "The {name} program is not found",
+            ],
+            Some(VersionNotAllowed) => [
+                "組織不允許這個版本的 {name}",
+                "组织不允许这个版本的 {name}",
+                "組織がこのバージョンの {name} を許可していません",
+                "Its organization doesn’t allow this version of {name}",
+            ],
+            Some(CannotStart) => [
+                "{name} 啟動不了",
+                "{name} 启动不了",
+                "{name} を起動できません",
+                "{name} can’t start",
+            ],
+            _ => [
+                "{name} 現在不能用",
+                "{name} 现在不能用",
+                "{name} は今は使えません",
+                "{name} can’t work now",
+            ],
+        };
+        self.pick(words)
+    }
+
+    /// The same where the title says whose it is.
     fn worker(self, need: Option<PushCrewNeed>) -> &'static str {
         use PushCrewNeed::{
             CannotStart, NeedsAuthorization, ProgramMissing, SignedOut, VersionNotAllowed,
@@ -306,6 +371,7 @@ fn space_after(name: &str) -> &'static str {
 
 #[cfg(test)]
 mod tests {
+    use cm_chat_proto::Provider;
     use cm_remote::api::{NotificationPrefs, PhoneCapabilities};
     use cm_remote::{ComputerId, PushTarget, PushTrigger};
     use pretty_assertions::assert_eq;
@@ -322,11 +388,22 @@ mod tests {
         is_detailed: bool,
         own: Option<Own>,
     ) -> String {
+        about(trigger, language, is_detailed, own, None)
+    }
+
+    fn about(
+        trigger: PushTrigger<'_>,
+        language: &str,
+        is_detailed: bool,
+        own: Option<Own>,
+        agent: Option<cm_model::Provider>,
+    ) -> String {
         let capabilities = PhoneCapabilities::all();
         let target = PushTarget {
             computer: ComputerId::from_bytes([1; 16]),
             account: [0; 16],
             conversation: None,
+            provider: Provider::Claude,
             title: "登入表單",
             collapse_tag: "Qm9vazEyMzQ1Njc4OTAx",
             created_at_millis: 1,
@@ -335,7 +412,7 @@ mod tests {
         let mut prefs = NotificationPrefs::new(language);
         prefs.is_detailed = is_detailed;
         PushMessage::build(trigger, &target, &prefs, |message, language| {
-            fallback(message, language, "MacBook Pro", own)
+            fallback(message, language, "MacBook Pro", own, agent)
         })
         .unwrap()
         .unwrap()
@@ -383,6 +460,47 @@ mod tests {
     }
 
     #[test]
+    fn a_command_to_approve_is_told_in_each_language() {
+        for (language, said, older) in [
+            (
+                "zh-Hant-TW",
+                "要執行一條指令，等你核准",
+                "前端要執行指令，請到電腦上核准 · 登入表單 · MacBook Pro",
+            ),
+            (
+                "zh-Hans",
+                "要运行一条命令，等你批准",
+                "前端要运行命令，请到电脑上核准 · 登入表單 · MacBook Pro",
+            ),
+            (
+                "ja",
+                "コマンドの実行許可を待っています",
+                "前端のコマンドはコンピュータで実行を許可してください · 登入表單 · MacBook Pro",
+            ),
+            (
+                "en",
+                "Waiting for you to approve a command",
+                "前端: approve its command on the computer · 登入表單 · MacBook Pro",
+            ),
+        ] {
+            assert_eq!(command_waits(language), said);
+            let trigger = PushTrigger::CrewTask {
+                project: "g1a2b3",
+                goal: "o1a2b3",
+                task: "t4k2az",
+                member: "前端",
+                need: PushCrewNeed::Question,
+                question: Some(command_waits(language)),
+            };
+            assert_eq!(
+                worded(trigger, language, true, Some(Own::Command)),
+                older,
+                "an older phone cannot approve it"
+            );
+        }
+    }
+
+    #[test]
     fn a_reminder_of_a_due_time_says_so_in_each_language() {
         for (language, said) in [
             ("zh-Hant-TW", "駕駛員的問題已過期限"),
@@ -415,6 +533,57 @@ mod tests {
             ("en", "A pilot opened a new goal · 登入表單 · MacBook Pro"),
         ] {
             assert_eq!(worded(opened, language, false, Some(Own::NewGoal)), said);
+        }
+    }
+
+    #[test]
+    fn an_account_s_trouble_says_which_of_its_two_it_is() {
+        let said = |need, language, agent| {
+            let trigger = PushTrigger::CrewWorker { need };
+            let words = about(trigger, language, true, None, agent);
+            words
+                .strip_suffix(" · 登入表單 · MacBook Pro")
+                .unwrap()
+                .to_owned()
+        };
+        for (language, claude, codex) in [
+            ("zh-Hant-TW", "要重新登入 Claude", "要重新登入 Codex"),
+            ("zh-Hans", "要重新登录 Claude", "要重新登录 Codex"),
+            (
+                "ja",
+                "Claude への再サインインが必要です",
+                "Codex への再サインインが必要です",
+            ),
+            (
+                "en",
+                "Needs to sign in to Claude again",
+                "Needs to sign in to Codex again",
+            ),
+        ] {
+            let of = |agent| said(PushCrewNeed::SignedOut, language, Some(agent));
+            assert_eq!(of(cm_model::Provider::Claude), claude);
+            assert_eq!(of(cm_model::Provider::Codex), codex);
+        }
+        for language in ["zh-Hant-TW", "zh-Hans", "ja", "en"] {
+            for need in [
+                PushCrewNeed::SignedOut,
+                PushCrewNeed::ProgramMissing,
+                PushCrewNeed::VersionNotAllowed,
+                PushCrewNeed::NeedsAuthorization,
+                PushCrewNeed::CannotStart,
+                PushCrewNeed::Worker,
+            ] {
+                for agent in cm_model::Provider::ALL {
+                    let words = said(need, language, Some(agent));
+                    assert_eq!(words.matches(agent.name()).count(), 1, "{words}");
+                    assert!(!words.contains('{'), "{words}");
+                }
+                let words = said(need, language, None);
+                assert!(
+                    !words.contains("Claude") && !words.contains("Codex"),
+                    "its title says it: {words}"
+                );
+            }
         }
     }
 

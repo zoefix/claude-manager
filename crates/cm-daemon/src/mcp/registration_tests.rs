@@ -190,14 +190,15 @@ async fn a_registration_linux_still_holds_is_not_written_again() {
     assert_eq!(next(&mut programs).await, "files");
     assert_eq!(next(&mut programs).await, "registration");
 
-    // So is a snapshot that changed, whatever the files.
+    // So is a snapshot that changed, whatever the files, and before they are looked at.
     fixture
         .host
         .set_enabled("user:echo", fixture.sharing, false)
         .await
         .unwrap();
-    assert_eq!(next(&mut programs).await, "files");
     assert_eq!(next(&mut programs).await, "registration");
+    assert_eq!(next(&mut programs).await, "files");
+    assert!(stays_quiet(&mut programs).await);
     hub.stop().await;
 }
 
@@ -226,6 +227,44 @@ async fn a_new_hub_and_a_session_write_the_registration_whatever_linux_says() {
         assert_eq!(next(&mut programs).await, "registration");
         hub.stop().await;
     }
+}
+
+/// The settings are Claude's: without it Linux is neither asked about them nor given any, looked
+/// at or not, and they are written at once when it is back.
+#[tokio::test]
+async fn an_account_without_claude_has_no_settings_to_write() {
+    let fixture = fixture().await;
+    let bridge = AccountBridge::new(fixture.sharing);
+    bridge.set_has_claude(false);
+    let (started, mut programs) = mpsc::unbounded_channel();
+    let hub = Hub::start(
+        &fixture,
+        &bridge,
+        TokenLinux {
+            files: Arc::new(Mutex::new(FIRST)),
+            started: started.clone(),
+        },
+    );
+    hub.ready().await;
+    nudge(&fixture).await;
+    fixture.host.list().await.unwrap();
+    assert!(stays_quiet(&mut programs).await);
+
+    bridge.set_has_claude(true);
+    assert_eq!(next(&mut programs).await, "scan");
+    assert_eq!(next(&mut programs).await, "registration");
+    assert!(stays_quiet(&mut programs).await);
+
+    // Nor does a conversation that starts just then write them.
+    bridge.set_has_claude(false);
+    let linux = TokenLinux {
+        files: Arc::new(Mutex::new(FIRST)),
+        started,
+    };
+    let synced = fixture.host.sync_registration(&bridge, &linux, None).await;
+    synced.unwrap();
+    assert!(stays_quiet(&mut programs).await);
+    hub.stop().await;
 }
 
 #[tokio::test]

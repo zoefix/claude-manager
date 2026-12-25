@@ -4,7 +4,9 @@ import { useCrewLineups } from '@/ipc/crewQueries';
 import { goalIds } from '@/ipc/mock/crew';
 import { lineupIds } from '@/ipc/mock/crew/lineupSamples';
 import { crewIds } from '@/ipc/mock/crew/samples';
+import { ids } from '@/test/fixtures';
 import { renderWithProviders } from '@/test/renderWithProviders';
+import { markIn } from '../crewTestKit';
 import { crewMock, memberOf, resetCrew } from '../lineup/testKit';
 import { LineupCard } from './LineupCard';
 import { LineupPin } from './LineupPin';
@@ -80,6 +82,33 @@ describe('a lineup that waits', () => {
           expect.objectContaining({ name: '測試', seats: 5 }),
           expect.objectContaining({ name: '文件 2', seats: 1 }),
         ],
+      }),
+    );
+    view.unmount();
+  });
+
+  it('can have an account’s Codex do one, told apart from every Claude', async () => {
+    const view = open();
+    const box = await card();
+    act(() => view.connection.scenarios.codex.play(2, 'signedIn'));
+    const who = (name: string) =>
+      within(row(box, '資安')).getByRole('button', { name: `資安由誰做：${name}` });
+    expect(markIn(who('Research'))).toBeNull();
+    await view.user.click(who('Research'));
+    const codex = await screen.findByRole('menuitem', { name: /^Personal · Codex/ });
+    const claude = screen.getByRole('menuitem', { name: /^Personal · Claude/ });
+    // Research has Claude alone, which its name says nothing of.
+    const research = screen.getByRole('menuitem', { name: /^Research，Claude/ });
+    expect([codex, claude, research].map(markIn)).toEqual(['codex', 'claude', 'claude']);
+    await view.user.click(codex);
+    expect(markIn(who('Personal · Codex'))).toBe('codex');
+    await view.user.click(within(box).getByRole('button', { name: '套用' }));
+    await waitFor(() =>
+      expect(view.call).toHaveBeenCalledWith('crew.applyLineup', {
+        lineup: lineupIds.pending,
+        members: expect.arrayContaining([
+          expect.objectContaining({ name: '資安', worker: { codex: ids.personal } }),
+        ]),
       }),
     );
     view.unmount();

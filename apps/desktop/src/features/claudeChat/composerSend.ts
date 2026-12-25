@@ -22,8 +22,11 @@ export type SendOutcome = 'sent' | 'queued' | 'kept' | 'full' | 'empty';
 /**
  * Takes the tab's draft out, then sends it or, while busy, queues it. 'kept' and 'full' put it
  * back ahead of anything typed since. `now` also sends what waits at once, stopping a running
- * turn.
+ * turn; `isTold` has the agent read it at the next step of one instead (`queue/tellNow.ts`).
  */
-export function sendDraft(tabId: string, options: { now?: boolean } = {}): Promise<SendOutcome> {
-  return daemon.sendDraft(tabId, options.now === true);
+export function sendDraft(
+  tabId: string,
+  { now = false, isTold = false }: { now?: boolean; isTold?: boolean } = {},
+): Promise<SendOutcome> {
+  return daemon.sendDraft(tabId, now, isTold);
 }

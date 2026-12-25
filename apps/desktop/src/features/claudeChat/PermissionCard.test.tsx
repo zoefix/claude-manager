@@ -1,5 +1,6 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { useTerminalStore } from '@/features/terminal/terminalStore';
 import { renderWithProviders } from '@/test/renderWithProviders';
 import { useCardDraftStore } from './cardDraft/cardDraftStore';
 import { answerQuestion, answerRequest, answerWithOption } from './chatActions';
@@ -39,9 +40,9 @@ function request(overrides: Partial<RequestItem> = {}): RequestItem {
   };
 }
 
-function card(item: RequestItem, position = 1, total = 1) {
+function card(item: RequestItem, position = 1, total = 1, tabId = 'tab') {
   return renderWithProviders(
-    <RequestCard tabId="tab" item={item} position={position} total={total} onLink={vi.fn()} />,
+    <RequestCard tabId={tabId} item={item} position={position} total={total} onLink={vi.fn()} />,
   );
 }
 
@@ -140,6 +141,18 @@ describe('permission card', () => {
     expect(
       screen.getByText('內容過長，這裡只顯示開頭；完整內容請到終端機看。'),
     ).toBeInTheDocument();
+  });
+
+  it('sends nobody to a terminal the conversation does not have', async () => {
+    const { openTab, closeAll } = useTerminalStore.getState();
+    const tabId = openTab(1, 'claude', '/work', { chat: true, provider: 'codex' });
+    const { unmount } = card(request({ input: { truncated: 'cat <<EOF' } }), 1, 1, tabId);
+    expect(
+      await screen.findByText(/^內容過長，這裡只顯示開頭，後面的看不到。.*Codex/),
+    ).toBeVisible();
+    expect(screen.queryByText(/終端機/)).toBeNull();
+    unmount();
+    closeAll();
   });
 
   it('sends the reason when the person says why not', async () => {

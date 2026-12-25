@@ -33,9 +33,10 @@ pub(super) const TOOLS: &[Tool] = &[
         description: "Start a shell command in the background on this computer and return a \
             job id at once. Jobs stop when this session ends unless `detached` is true \
             (detached output goes to a log that later sessions can read). Read output with \
-            job_read. A build, test suite or package install runs at lower priority and first \
-            waits, up to 10 minutes, for one of the two build slots all accounts share; it \
-            holds the slot until it ends.",
+            job_read. A build, test suite or package install, detached or not, runs at lower \
+            priority and first waits, up to 10 minutes, for one of the two build slots all \
+            accounts share; it holds the slot until it ends. While it waits it has not started: \
+            if this session ends by then, it never does.",
         schema: job_start_schema,
     },
     Tool {
@@ -80,7 +81,7 @@ fn job_start_schema() -> Value {
             "command": { "type": "string" },
             "cwd": { "type": "string" },
             "env": { "type": "object", "additionalProperties": { "type": "string" } },
-            "detached": { "type": "boolean", "default": false, "description": "Keep running after this session ends." },
+            "detached": { "type": "boolean", "default": false, "description": "Keep running after this session ends, for a build too, which keeps its slot until it ends." },
         }),
         &["command"],
     )
@@ -263,9 +264,8 @@ async fn job_start(
         resolve_folder(arguments.cwd.as_deref(), context.folder()).map_err(ToolError::Invalid)?;
     let env = environment(arguments.env)?;
     let priority = builds::priority_of(&script);
-    // A detached job outlives the connection that could give its slot back, and a server or
-    // watcher would hold it for hours; both still run at lower priority.
-    let slot = if arguments.detached || builds::keeps_running(&script) {
+    // A server or watcher would hold a slot for hours; it still runs at lower priority.
+    let slot = if builds::keeps_running(&script) {
         None
     } else {
         builds::slot_for(priority, &script, &cwd, context).await?

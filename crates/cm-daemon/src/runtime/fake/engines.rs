@@ -109,7 +109,7 @@ impl FakeAccount {
         let kept = last.map(|last| engines.goes_on_with(last));
         let engine = engines.resolve(choice.or(kept), instance.engine);
         let _ = self.read_engines();
-        if let Some(error) = refusal(&engines, engine, &instance.slot.command()) {
+        if let Some(error) = refusal(&engines, engine, &instance.command()) {
             return Err(error);
         }
         let is_second = engine == ClaudeEngine::Desktop

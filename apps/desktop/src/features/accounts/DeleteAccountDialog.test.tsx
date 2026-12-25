@@ -32,6 +32,19 @@ describe('DeleteAccountDialog', () => {
     unmount();
   });
 
+  it('says that the Codex conversations kept on this computer go too, where there may be any', async () => {
+    const said = '留在這台電腦上的 Codex 對話也會一起刪除。';
+    const claudes = await openDialog();
+    expect(screen.queryByText(said)).toBeNull();
+    claudes.unmount();
+
+    const connection = createMockConnection({ live: false, latency: 0 });
+    connection.scenarios.codex.play(4, 'signedIn');
+    const { unmount } = await openDialog(connection);
+    expect(screen.getByText(said)).toBeVisible();
+    unmount();
+  });
+
   it('says when the sandbox can only go later, with the disk that is missing', async () => {
     const connection = createMockConnection({ live: false, latency: 0 });
     answerDisks(connection, () => placesWith(missingFor()));

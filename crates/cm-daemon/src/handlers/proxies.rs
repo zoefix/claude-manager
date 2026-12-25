@@ -5,10 +5,12 @@ use std::collections::BTreeSet;
 use std::num::NonZeroU16;
 use std::sync::Arc;
 
-use cm_model::{Host, InstanceId, Proxy, ProxyCredentials, ProxyId, ProxyName, ValidationError};
+use cm_model::{
+    Host, InstanceId, Provider, Proxy, ProxyCredentials, ProxyId, ProxyName, ValidationError,
+};
 use cm_proto::{
     ApiError, ClientKind, CredentialsChange, DraftProxy, ErrorCode, Event, FrontChange, NewProxy,
-    ProxyCheck, ProxyLink, ProxyLinkPreview, ProxyTarget, Removed, UpdateProxy,
+    ProxyCheck, ProxyLink, ProxyLinkPreview, ProxyTarget, RecheckProxy, Removed, UpdateProxy,
 };
 use cm_proxy_link::LinkSecret;
 use jiff::Timestamp;
@@ -21,6 +23,7 @@ use crate::proxy_check::{self, Checked, Question};
 use crate::proxy_core::Endpoint;
 use crate::proxy_route;
 use crate::proxy_upstream::{CoreUpstream, Upstream, saved_core};
+use crate::region::{go_by_claude, is_for_claude};
 
 pub(crate) async fn list(daemon: &Daemon) -> Result<Vec<Proxy>, ApiError> {
     daemon.store.call(|store| store.list_proxies()).await
@@ -357,33 +360,40 @@ pub(crate) async fn test(
         ClientKind::Cli | ClientKind::Gui => AskedBy::Person,
         ClientKind::Plugin => AskedBy::App,
     };
-    check_for_all(daemon, params.id, asked_by).await
+    check_for(daemon, params.id, asked_by, None).await
 }
 
-/// What the app asks by itself every few minutes.
-pub(crate) async fn recheck(daemon: &Daemon, params: ProxyTarget) -> Result<ProxyCheck, ApiError> {
-    check_for_all(daemon, params.id, AskedBy::App).await
+/// What the app asks by itself: every few minutes, and for an account that is about to be made.
+pub(crate) async fn recheck(daemon: &Daemon, params: RecheckProxy) -> Result<ProxyCheck, ApiError> {
+    let RecheckProxy { id, providers } = params;
+    check_for(daemon, id, AskedBy::App, providers.as_deref()).await
 }
 
-/// [`check`], and what it finds also counts for the accounts that follow where the proxy exits.
-async fn check_for_all(
+/// [`check`] for these agents, or for those of the accounts that go through the proxy. What it
+/// finds also counts for the accounts that follow where the proxy exits, if they go by the same.
+async fn check_for(
     daemon: &Daemon,
     id: ProxyId,
     asked_by: AskedBy,
+    providers: Option<&[Provider]>,
 ) -> Result<ProxyCheck, ApiError> {
     let version = daemon.regions.version(id);
-    let found = check(daemon, id, asked_by).await?;
-    daemon.regions.tested(id, version, &found);
+    let is_claude_there = is_for_claude(daemon, Some(id)).await?;
+    let is_for_claude = providers.map_or(is_claude_there, go_by_claude);
+    let found = check(daemon, id, asked_by, is_for_claude).await?;
+    daemon.regions.tested(id, version, is_claude_there, &found);
     Ok(found.check)
 }
 
-/// Asks for the exit address through a saved proxy, starting its node when it needs one.
-/// A hidden proxy's errors and exit address never show its node. When a route that somebody
-/// looks at does not work, it is searched for the part that fails.
+/// Asks for the exit address through a saved proxy, starting its node when it needs one, and
+/// Claude's site only when that is `is_for_claude`. A hidden proxy's errors and exit address
+/// never show its node. When a route that somebody looks at does not work, it is searched for
+/// the part that fails.
 pub(crate) async fn check(
     daemon: &Daemon,
     id: ProxyId,
     asked_by: AskedBy,
+    is_for_claude: bool,
 ) -> Result<Checked, ApiError> {
     let version = daemon.regions.version(id);
     let (proxy, upstream) = crate::proxy_upstream::load(&daemon.store, &daemon.secrets, id).await?;
@@ -394,6 +404,7 @@ pub(crate) async fn check(
         label: proxy.name.as_str(),
         is_hidden,
         is_test: asked_by == AskedBy::Person,
+        is_for_claude,
         exits: &exits,
     };
     if !is_hidden {
@@ -441,7 +452,14 @@ pub(crate) async fn test_draft(
     let route = several_servers(&upstream);
     let endpoint = daemon.proxy_cores.endpoint(upstream).await?;
     let exits = daemon.regions.unsaved_exits();
-    let question = Question::test(&label, &exits);
+    let is_for_claude = match params.providers.as_deref() {
+        Some(providers) => go_by_claude(providers),
+        None => is_for_claude(daemon, params.saved).await?,
+    };
+    let question = Question {
+        is_for_claude,
+        ..Question::test(&label, &exits)
+    };
     let found = check_route(daemon, endpoint, route, question).await?;
     Ok(found.check)
 }

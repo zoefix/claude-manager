@@ -13,6 +13,14 @@ backupName: InstanceName | null,
  */
 backupSlot: Slot | null, 
 /**
+ * Whether the account has Claude now; daemons from before there was a choice do not say.
+ */
+hasClaude?: boolean, 
+/**
+ * Whether the account has OpenAI's Codex now.
+ */
+hasCodex?: boolean, 
+/**
  * Created by the restore. It has no Linux disk yet, so its first start sets up Linux
  * from scratch.
  */

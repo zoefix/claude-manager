@@ -17,10 +17,11 @@ use std::time::Duration;
 
 use cm_chat::conversation::WaitingMessage;
 use cm_conversations::Registered;
-use cm_model::InstanceId;
+use cm_model::{InstanceId, Provider};
 use cm_proto::chat::ConversationState;
 use cm_proto::{
     ApiError, ContinueInDesktop, ContinuedInDesktop, DesktopAnswer, ErrorCode, InstanceState,
+    provider,
 };
 
 use super::ASK_LIMIT;
@@ -58,14 +59,20 @@ pub(crate) async fn continue_in_desktop(
 ) -> Result<ContinuedInDesktop, ApiError> {
     let session = checked_session(params.session)?;
     let (instance, handle) = resolve::handle(daemon, &params.instance).await?;
+    provider::require(&instance, Provider::Claude)?;
     let id = instance.id;
     let is_running = handle.with_status(|status| matches!(status.state, InstanceState::Running));
     let Some(account) = handle.account().filter(|_| is_running).cloned() else {
         return Err(
             ApiError::new(ErrorCode::InstanceNotRunning, "Linux is not running")
-                .with_param("account", instance.slot.command()),
+                .with_param("account", instance.command()),
         );
     };
+    match daemon.chat.provider_of(id, &session).await {
+        Provider::Claude => {}
+        // Claude Desktop knows none of these: it would only end here.
+        Provider::Codex => return Err(crate::chat::unsupported()),
+    }
     // Until this is over nothing here takes it up again: not a tab, nor a phone, nor another
     // account's Claude Desktop.
     let claim = daemon.chat.claim_for_desktop(id, &session).await;
@@ -300,7 +307,7 @@ fn works(live: &Live) -> bool {
     let status = live.runner.status();
     let now = status.borrow();
     let is_busy = matches!(
-        now.status.state,
+        now.agent_state(),
         ConversationState::Replying
             | ConversationState::NeedsApproval
             | ConversationState::NeedsAnswer

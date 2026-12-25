@@ -1,6 +1,6 @@
 //! A card on one line, in the app's language: who, and what about them.
 
-use cm_model::Language;
+use cm_model::{Language, Provider};
 use cm_proto::{
     CrewDueStage, CrewInboxKind, CrewProblem, DeskNotice, DeskNoticeBody, DeskNoticeBrief,
     DeskNoticeGroup, DeskNoticeOpenFor, DeskNoticeReminder, DeskNoticeSource,
@@ -9,6 +9,7 @@ use jiff::Timestamp;
 use jiff::tz::TimeZone;
 
 use super::text;
+use crate::remote::accounts::AlertEvent;
 use crate::remote::push::allow::writes_files;
 use crate::remote::push::{quota_words, words::Language as PushLanguage};
 
@@ -36,6 +37,12 @@ const SIGN_IN: Words = [
     "再サインインが必要です",
     "needs to sign in again",
 ];
+const SIGN_IN_TO: Words = [
+    "需要重新登入 {name}",
+    "需要重新登录 {name}",
+    "{name} への再サインインが必要です",
+    "needs to sign in to {name} again",
+];
 
 fn pick(language: Language, words: Words) -> &'static str {
     match language {
@@ -44,6 +51,11 @@ fn pick(language: Language, words: Words) -> &'static str {
         Language::Ja => words[2],
         Language::En => words[3],
     }
+}
+
+/// `words` of an account's agent, by its name: the account can have one of each provider.
+fn naming(provider: Provider, words: Words, language: Language) -> String {
+    pick(language, words).replace("{name}", provider.name())
 }
 
 /// The phones' words for the same, where a notification of theirs says it too.
@@ -128,6 +140,7 @@ fn says_nothing_private(body: &DeskNoticeBody) -> bool {
         body,
         DeskNoticeBody::SignInNeeded { .. }
             | DeskNoticeBody::QuotaReached { .. }
+            | DeskNoticeBody::QuotaReachedUndated { .. }
             | DeskNoticeBody::QuotaRestored { .. }
             | DeskNoticeBody::QuotaNearlyFull { .. }
             | DeskNoticeBody::FilesLow { .. }
@@ -161,7 +174,7 @@ fn what(notice: &DeskNotice, language: Language) -> String {
     let say = |words| pick(language, words);
     let with = |words, text: Option<&str>| joined(say(words), text, language);
     if let Some(reminder) = notice.reminder {
-        return reminded(reminder, first_question(&notice.body), language);
+        return reminded(reminder, &notice.body, language);
     }
     match &notice.body {
         DeskNoticeBody::Question { .. } => with(
@@ -271,27 +284,38 @@ fn what(notice: &DeskNotice, language: Language) -> String {
         ])
         .to_owned(),
         DeskNoticeBody::ChatFailed { text } => with(FAILED, text.as_deref()),
-        DeskNoticeBody::SignInNeeded { .. } => say(SIGN_IN).to_owned(),
-        DeskNoticeBody::MemberDown { problem, .. } => say(trouble(*problem)).to_owned(),
-        DeskNoticeBody::QuotaReached { window, until } => quota_words::line(
+        DeskNoticeBody::SignInNeeded { provider, .. } => naming(*provider, SIGN_IN_TO, language),
+        DeskNoticeBody::MemberDown {
+            provider: Some(provider),
+            problem,
+            ..
+        } => naming(*provider, trouble_of(*problem), language),
+        DeskNoticeBody::MemberDown {
+            provider: None,
+            problem,
+            ..
+        } => say(trouble(*problem)).to_owned(),
+        DeskNoticeBody::QuotaReached {
+            provider,
             window,
-            Some(*until),
-            of_push(language),
-            Timestamp::now(),
-            &TimeZone::system(),
+            until,
+        } => {
+            let reached = AlertEvent::Reached { until: *until };
+            limit(window_of(*provider, window), reached, language)
+        }
+        DeskNoticeBody::QuotaReachedUndated { provider, window } => limit(
+            window_of(*provider, window),
+            AlertEvent::ReachedUndated,
+            language,
         ),
         DeskNoticeBody::QuotaRestored {
+            provider,
             window,
             waiting,
             is_desktop,
         } => {
-            let mut restored = quota_words::line(
-                window,
-                None,
-                of_push(language),
-                Timestamp::now(),
-                &TimeZone::system(),
-            );
+            let window = window_of(*provider, window);
+            let mut restored = limit(window, AlertEvent::Restored, language);
             if *is_desktop {
                 restored = of_desktop(&restored, language);
             }
@@ -307,8 +331,12 @@ fn what(notice: &DeskNotice, language: Language) -> String {
             }
         }
         DeskNoticeBody::QuotaNearlyFull {
-            window, percent, ..
+            provider,
+            window,
+            percent,
+            ..
         } => {
+            let window = window_of(*provider, window);
             let named = quota_words::window_name(window, of_push(language));
             match language {
                 Language::ZhTw | Language::ZhCn => format!("{named}已用 {percent}%"),
@@ -326,6 +354,16 @@ fn what(notice: &DeskNotice, language: Language) -> String {
         DeskNoticeBody::Plugin { title, .. } => title.clone(),
         DeskNoticeBody::Hidden => say(of_group(notice.group)).to_owned(),
     }
+}
+
+fn window_of(provider: Option<Provider>, name: &str) -> quota_words::Window<'_> {
+    quota_words::Window { provider, name }
+}
+
+/// What became of the limit on `window`, as the phones' notifications say it.
+fn limit(window: quota_words::Window<'_>, event: AlertEvent, language: Language) -> String {
+    let zone = TimeZone::system();
+    quota_words::line(window, event, of_push(language), Timestamp::now(), &zone)
 }
 
 /// What is said of a limit, as one of the account's second sign-in.
@@ -346,7 +384,7 @@ fn of_desktop(limit: &str, language: Language) -> String {
 
 fn first_question(body: &DeskNoticeBody) -> Option<&str> {
     match body {
-        DeskNoticeBody::Question { questions } => {
+        DeskNoticeBody::Question { questions, .. } => {
             questions.first().map(|question| question.text.as_str())
         }
         _ => None,
@@ -397,7 +435,7 @@ fn wants(tool: Option<&str>, language: Language) -> String {
     }
 }
 
-fn reminded(reminder: DeskNoticeReminder, question: Option<&str>, language: Language) -> String {
+fn reminded(reminder: DeskNoticeReminder, body: &DeskNoticeBody, language: Language) -> String {
     match reminder {
         DeskNoticeReminder::Due { stage, .. } => {
             let words = match stage {
@@ -414,14 +452,21 @@ fn reminded(reminder: DeskNoticeReminder, question: Option<&str>, language: Lang
                     "has a question overdue",
                 ],
             };
-            joined(pick(language, words), question, language)
+            joined(pick(language, words), first_question(body), language)
         }
-        DeskNoticeReminder::Waited { minutes } => match language {
-            Language::ZhTw => format!("在終端機裡等你 {minutes} 分鐘了"),
-            Language::ZhCn => format!("在终端里等你 {minutes} 分钟了"),
-            Language::Ja => format!("ターミナルで {minutes} 分待っています"),
-            Language::En => format!("has waited {minutes} minutes in the terminal"),
-        },
+        DeskNoticeReminder::Waited { minutes } => {
+            let place = match body {
+                DeskNoticeBody::Terminal { .. } => ["終端機", "终端", "ターミナル", "the terminal"],
+                _ => ["對話", "对话", "会話", "its conversation"],
+            };
+            let place = pick(language, place);
+            match language {
+                Language::ZhTw => format!("在{place}裡等你 {minutes} 分鐘了"),
+                Language::ZhCn => format!("在{place}里等你 {minutes} 分钟了"),
+                Language::Ja => format!("{place}で {minutes} 分待っています"),
+                Language::En => format!("has waited {minutes} minutes in {place}"),
+            }
+        }
     }
 }
 
@@ -493,6 +538,50 @@ fn waits(what: CrewInboxKind) -> Words {
     }
 }
 
+/// What keeps an account's agent, `{name}`, from working.
+fn trouble_of(problem: Option<CrewProblem>) -> Words {
+    match problem {
+        Some(CrewProblem::SignedOut) => SIGN_IN_TO,
+        Some(CrewProblem::NeedsAuthorization) => [
+            "{name} 需要你授權一次",
+            "{name} 需要你授权一次",
+            "{name} は一度の承認が必要です",
+            "needs you to authorize {name} once",
+        ],
+        Some(CrewProblem::ProgramMissing) => [
+            "找不到 {name} 的程式",
+            "找不到 {name} 的程序",
+            "{name} のプログラムが見つかりません",
+            "can’t find the {name} program",
+        ],
+        Some(CrewProblem::VersionNotAllowed) => [
+            "組織不允許這個版本的 {name}",
+            "组织不允许这个版本的 {name}",
+            "組織がこのバージョンの {name} を許可していません",
+            "runs a version of {name} its organization doesn’t allow",
+        ],
+        Some(CrewProblem::CannotStart) => [
+            "{name} 啟動不了",
+            "{name} 启动不了",
+            "{name} を起動できません",
+            "can’t start {name}",
+        ],
+        Some(CrewProblem::OrgSettings) => [
+            "{name} 載入不了組織要求的設定",
+            "{name} 加载不了组织要求的设置",
+            "{name} が組織で必須の設定を読み込めません",
+            "can’t load its organization’s settings for {name}",
+        ],
+        None => [
+            "{name} 現在不能工作",
+            "{name} 现在不能工作",
+            "{name} は今は作業できません",
+            "can’t use {name} now",
+        ],
+    }
+}
+
+/// The same of a program of this computer, which the card is about by its own name.
 fn trouble(problem: Option<CrewProblem>) -> Words {
     match problem {
         Some(CrewProblem::SignedOut) => SIGN_IN,

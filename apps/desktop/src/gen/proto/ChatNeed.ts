@@ -12,7 +12,7 @@ export type ChatNeed = { "kind": "approval", tool: string, subject: string, } | 
  */
 isExpired?: boolean, 
 /**
- * What the menu that holds the keys (reason `menu`) shows, once read off the screen.
- * Older viewers leave it out.
+ * What holds the keys there, once read off the screen: a menu (reason `menu`), or what
+ * the CLI asks before it begins (reason `dialog`). Older viewers leave it out.
  */
 prompt?: TerminalPrompt, } | { "kind": "unknown" };

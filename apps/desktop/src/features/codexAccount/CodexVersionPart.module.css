@@ -1,0 +1,39 @@
+.progress {
+  display: grid;
+  gap: 7px;
+}
+
+.doing {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+  color: var(--color-text);
+}
+
+.percent {
+  color: var(--color-text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.meanwhile {
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  color: var(--color-text-tertiary);
+}
+
+.failure {
+  display: grid;
+  gap: 8px;
+  padding: 6px 14px 11px;
+}
+
+.installed {
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+  color: var(--color-text-secondary);
+  font-variant-numeric: tabular-nums;
+  user-select: text;
+}

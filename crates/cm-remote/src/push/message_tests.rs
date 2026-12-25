@@ -25,9 +25,11 @@ fn message(kind: PushMessageKind, detail: Option<PushMessageDetail>) -> PushMess
         computer: COMPUTER_ID,
         account: [2; 16],
         conversation: Some([3; 16]),
+        provider: Provider::Claude,
         card: kind.has_card().then(|| "request-7".to_owned()),
         title: said("修正登入頁"),
         detail,
+        words: Vec::new(),
         quota: None,
         crew: None,
         actions: PushActions::NONE,
@@ -105,6 +107,7 @@ fn largest() -> PushMessage {
     largest.collapse_id =
         push_collapse_id(&largest.computer, &"t".repeat(MAX_COLLAPSE_TAG_LEN)).unwrap();
     largest.created_at_millis = u64::MAX;
+    largest.provider = Provider::Codex;
     largest.detail = Some(PushMessageDetail::Command {
         tool: wide(MAX_TOOL_LEN),
         command: wide(MAX_COMMAND_LEN),

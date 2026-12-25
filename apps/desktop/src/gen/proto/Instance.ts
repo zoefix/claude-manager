@@ -14,7 +14,7 @@ import type { Resources } from "./Resources";
 import type { Slot } from "./Slot";
 
 /**
- * An account: one Linux VM with its own proxy, folders, and `claudeN` command.
+ * An account: one Linux VM with its own proxy, folders, and command ([`Instance::command`]).
  */
 export type Instance = { id: InstanceId, slot: Slot, name: InstanceName, color: Color, proxyId: ProxyId | null, environment: Environment, resources: Resources, 
 /**
@@ -49,7 +49,7 @@ claudeOptions: Array<string>,
  */
 taskLimit?: number, 
 /**
- * Where Claude's builds, test suites and package installs run (docs/host-builds.md).
+ * Where its agents' builds, test suites and package installs run (docs/host-builds.md).
  */
 buildPlace: BuildPlace, 
 /**
@@ -61,6 +61,15 @@ claudeVersion?: ClaudeVersion,
  * Which sign-in conversations and 協作 work with when they choose none (docs/engines.md).
  */
 engine: ClaudeEngineSetting, 
+/**
+ * Whether the account has Claude. It has Claude, Codex or both; one that does not say is
+ * from before Codex, and has Claude alone.
+ */
+hasClaude?: boolean, 
+/**
+ * Whether the account has OpenAI's Codex.
+ */
+hasCodex?: boolean, 
 /**
  * Version of the account's picture (`avatar.png` in its folder): a short hash of the
  * file, so clients know when to fetch it again. `None` shows its initial on its color.

@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { useHostRecovery } from '@/features/terminal/hostRecovery';
 import type { ChatRecoveryCause } from '@/ipc/types';
 import { Spinner } from '@/ui/Spinner';
+import { useProgramName } from '../tabProvider';
 import styles from './RecoveryNote.module.css';
 
 const REBUILDING = {
@@ -19,12 +20,15 @@ const REBUILDING = {
  */
 export function RecoveryNote({ tabId }: { tabId: string }) {
   const { t } = useTranslation();
+  const program = useProgramName(tabId);
   const recovery = useHostRecovery(tabId);
   if (recovery?.state !== 'rebuilding') return null;
   return (
     <p className={styles.note} role="status">
       <Spinner size="small" className={styles.spinner} />
-      <span className={styles.what}>{t(REBUILDING[recovery.cause] ?? REBUILDING.unknown)}</span>
+      <span className={styles.what}>
+        {t(REBUILDING[recovery.cause] ?? REBUILDING.unknown, { program })}
+      </span>
       <span className={styles.hint}>
         {recovery.attempt > 1 && (
           <>

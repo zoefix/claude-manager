@@ -7,7 +7,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use cm_instance::{ClaudeSignIn, FollowOutput};
-use cm_model::{InstanceId, SessionId};
+use cm_model::{InstanceId, Provider, SessionId};
 use cm_proto::{
     ApiError, ErrorCode, Event, InstanceState, InstanceStatus, MailboxRenewal, SessionInfo,
     SessionKind, SetupState,
@@ -435,6 +435,7 @@ impl Monitor {
     fn evaluate(&mut self, id: InstanceId, status: &InstanceStatus) {
         let grace = self.intervals.hook_grace;
         let observed = status.signed_in_as.as_deref().map(list::normalize);
+        let has_claude = self.has_claude(id);
         self.copies_seen(id);
         let live = self.accounts.entry(id).or_insert_with(|| Live::new(grace));
         let previous = live.signed_in.replace(observed.clone());
@@ -442,7 +443,10 @@ impl Monitor {
             live.refused = None;
         }
         let refused = live.refused.clone();
-        if self.is_signed_in {
+        if self.is_signed_in && !has_claude {
+            // Nobody is signed in to Claude there any more, whatever its files still say.
+            self.signed_out_of_claude(id);
+        } else if self.is_signed_in {
             if let Some(seat) = self.saved.accounts.get(&id) {
                 match &observed {
                     Some(now) if *now != seat.email => self.signed_out_of_claude(id),
@@ -545,6 +549,9 @@ impl Monitor {
     /// The account's Linux is no longer signed in to the seat: its sessions end, that is
     /// reported, and monitoring stops.
     fn signed_out_of_claude(&mut self, id: InstanceId) {
+        if !self.saved.accounts.contains_key(&id) {
+            return;
+        }
         let Some(live) = self.accounts.get_mut(&id) else {
             return;
         };
@@ -808,6 +815,12 @@ impl Monitor {
             .instances
             .get(id)
             .is_some_and(|handle| handle.with_status(|status| status.signed_in_from_desktop))
+    }
+
+    /// One that is no more counts as before: it has nothing to end.
+    fn has_claude(&self, id: InstanceId) -> bool {
+        let handle = self.daemon.instances.get(id);
+        handle.is_none_or(|handle| handle.has(Provider::Claude))
     }
 
     fn is_running(&self, id: InstanceId) -> bool {

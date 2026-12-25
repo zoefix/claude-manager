@@ -6,7 +6,7 @@ use std::path::PathBuf;
 
 use cm_proto::{
     CrewCondition, CrewTaskState, CrewWaitReason, CrewWatch, CrewWatchState,
-    DEFAULT_CREW_WATCH_HOURS, DEFAULT_CREW_WATCHES, UpdateCrewProject,
+    DEFAULT_CREW_WATCH_HOURS, DEFAULT_CREW_WATCHES, TeamMemberRef, UpdateCrewProject,
 };
 use jiff::{SignedDuration, Timestamp};
 use pretty_assertions::assert_eq;
@@ -349,7 +349,7 @@ async fn a_pid_wait_takes_only_a_process_of_the_askers_own_host_job() {
 /// A watch of the lead sees what its account has shared with it.
 pub(super) async fn led_by_boss(fixture: &Fixture) {
     let led = LeadUpdate {
-        lead: Some(fixture.account),
+        lead: Some(TeamMemberRef::Account(fixture.account)),
         ..LeadUpdate::default()
     };
     fixture.crew.update(&fixture.goal, led).await.unwrap();
@@ -651,7 +651,7 @@ async fn what_the_lead_watches_outlives_its_conversation() {
     let id = id_of(&answer);
     // A new conversation, here of another account, is told what is watched…
     let led = LeadUpdate {
-        lead: Some(fixture.other),
+        lead: Some(TeamMemberRef::Account(fixture.other)),
         ..LeadUpdate::default()
     };
     fixture.crew.update(&fixture.goal, led).await.unwrap();

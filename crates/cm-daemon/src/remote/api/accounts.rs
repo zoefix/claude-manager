@@ -21,6 +21,7 @@ use super::deferred::audited;
 use super::errors::to_phone;
 use super::gate::{self, Action};
 use super::session::{Session, allowed_now};
+use super::whose::Ears;
 use super::work::{Job, Work};
 use crate::remote::secrets::PhoneId;
 use crate::remote::service::{Answer, Wake};
@@ -38,13 +39,20 @@ impl AccountsFeed {
     /// Follows from the moment `accounts.watch` is answered: whatever changes after that wakes
     /// the stream, and its first reading goes out whole, so that nothing a phone's
     /// `accounts.overview` read before or after it missed is left out.
-    fn start(shared: &Arc<Shared>, phone: PhoneId, work: &mut Work, wake: Wake) -> Self {
+    fn start(
+        shared: &Arc<Shared>,
+        phone: PhoneId,
+        ears: Ears,
+        work: &mut Work,
+        wake: Wake,
+    ) -> Self {
         let (sender, receiver) = mpsc::unbounded_channel();
         let accounts = Arc::clone(&shared.accounts);
         let changes = accounts.changes();
         let shared = Arc::clone(shared);
         let language = move || language_of(&shared, phone);
-        let task = work.spawn(follow(accounts, changes, language, sender, wake));
+        let heard = move |overview| ears.overview(overview);
+        let task = work.spawn(follow(accounts, changes, language, heard, sender, wake));
         Self { receiver, task }
     }
 
@@ -66,11 +74,13 @@ fn interval() -> Duration {
 }
 
 /// The stream: once something changed, wait the interval for whatever else does, read the
-/// overview once and send what differs from the last reading sent; the first, all of it.
+/// overview once and send what differs from the last reading sent, as the phone hears of each
+/// (`heard`); the first, all of it.
 async fn follow(
     accounts: Arc<dyn crate::remote::accounts::Accounts>,
     mut changes: broadcast::Receiver<()>,
     language: impl Fn() -> String + Send,
+    heard: impl Fn(AccountsOverview) -> AccountsOverview + Send,
     sender: mpsc::UnboundedSender<AccountsEvent>,
     wake: Wake,
 ) {
@@ -86,6 +96,7 @@ async fn follow(
         let Ok(now) = accounts.overview(&language()).await else {
             continue;
         };
+        let now = heard(now);
         let events = changed(last.as_ref(), &now);
         last = Some(now);
         if events.is_empty() {
@@ -145,12 +156,14 @@ impl Session {
         let accounts = Arc::clone(&self.shared.accounts);
         let language = language_of(&self.shared, self.phone);
         let allowed = Arc::clone(&self.allowed);
+        let ears = self.ears();
         self.later(Job::Free(Box::pin(async move {
             gate::still_allowed(&allowed_now(&allowed), Method::AccountsOverview)?;
             let overview = accounts
                 .overview(&language)
                 .await
                 .map_err(|error| to_phone(&error))?;
+            let overview = ears.overview(overview);
             Ok(Answer::ready(ApiResponse::AccountsOverview(overview)))
         })))
     }
@@ -161,6 +174,7 @@ impl Session {
             self.accounts_feed = Some(AccountsFeed::start(
                 &self.shared,
                 self.phone,
+                self.ears(),
                 &mut self.work,
                 self.wake.clone(),
             ));
@@ -178,6 +192,8 @@ impl Session {
         &mut self,
         request: GetAccountDetail,
     ) -> Result<cm_remote::api::AccountDetail, ApiError> {
+        let ears = self.ears();
+        ears.check(request.account)?;
         let accounts = Arc::clone(&self.shared.accounts);
         let language = language_of(&self.shared, self.phone);
         let allowed = Arc::clone(&self.allowed);
@@ -187,7 +203,9 @@ impl Session {
                 .detail(request.account, &language)
                 .await
                 .map_err(|error| to_phone(&error))?;
-            Ok(Answer::ready(ApiResponse::AccountDetail(detail)))
+            Ok(Answer::ready(ApiResponse::AccountDetail(
+                ears.detail(detail)?,
+            )))
         })))
     }
 
@@ -197,6 +215,8 @@ impl Session {
         &mut self,
         request: StopAccount,
     ) -> Result<cm_remote::api::AccountStop, ApiError> {
+        let ears = self.ears();
+        ears.check(request.account)?;
         let accounts = Arc::clone(&self.shared.accounts);
         let language = language_of(&self.shared, self.phone);
         let allowed = Arc::clone(&self.allowed);
@@ -239,7 +259,9 @@ impl Session {
                 }
                 None => work.await,
             };
-            Ok(Answer::ready(ApiResponse::StopAccount(stopped?)))
+            Ok(Answer::ready(ApiResponse::StopAccount(
+                ears.stop(stopped?)?,
+            )))
         })))
     }
 
@@ -284,6 +306,8 @@ mod tests {
             start_blocked: None,
             avatar: None,
             chat_start_blocked: None,
+            has_claude: true,
+            codex: None,
         }
     }
 
@@ -354,6 +378,7 @@ mod tests {
             Arc::clone(&changing) as Arc<dyn crate::remote::accounts::Accounts>,
             changes,
             || "en".to_owned(),
+            |overview| overview,
             sender,
             wake,
         ));

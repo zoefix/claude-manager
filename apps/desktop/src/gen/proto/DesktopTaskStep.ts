@@ -16,4 +16,8 @@ output: string, startedAt: string,
 /**
  * The CLI's worktree isolation refused it.
  */
-isBlocked: boolean, endedAt?: string, };
+isBlocked: boolean, 
+/**
+ * Turned down, as [`crate::ToolCall::is_refused`] has it.
+ */
+isRefused?: boolean, endedAt?: string, };

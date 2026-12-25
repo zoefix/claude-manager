@@ -54,16 +54,13 @@
     "thisComputerHint": "No folder needed, for quick tasks like troubleshooting; files go in this account’s own folder",
     "thisComputerShort": "No folder needed, for quick tasks like troubleshooting",
     "newTab": "New conversation or shell",
-    "newClaudeTab": "New Claude conversation",
-    "newClaudeTabOnThisComputer": "New Claude conversation on this computer",
     "onThisComputer": "On this computer",
     "newShellTab": "New shell",
     "reopenClosed": "Reopen last closed conversation",
     "chooseFolder": "Choose folder…",
     "recentFolders": "Recent folders",
-    "claudeTab": "Claude, {folder}",
     "shellTab": "Shell, {folder}",
-    "claudeNamedTab": "{title}, Claude, {place}",
+    "terminalTab": "Terminal, {folder}",
     "close": "Close",
     "closeOthers": "Close others",
     "starting": "Starting",
@@ -71,12 +68,10 @@
     "failed": "Couldn’t open",
     "cliSessions": "{count, plural, one {# more session} other {# more sessions}} in Terminal",
     "cliSessionsTitle": "Running in Terminal",
-    "sessionKindClaude": "Claude",
     "sessionKindShell": "Shell",
     "startedAgo": "started {time}",
-    "claudeWorktreeTab": "Claude, {folder}, worktree {name}",
     "worktreeTitle": "Folder: {folder}\nBranch: {branch}\nPath: {path}",
-    "newClaudeWorktreeTab": "New Claude conversation (worktree)",
+    "newWorktreeTab": "New {name} conversation (worktree)",
     "worktrees": "Worktrees…",
     "hidePanel": "Hide conversation list",
     "showPanel": "Show conversation list",
@@ -136,6 +131,7 @@
     "delete": {
       "title": "Delete “{title}”?",
       "body": "This permanently deletes the conversation’s record, with its subagent records, file checkpoints and to-dos. This can’t be undone. Where it’s synced to other accounts or this computer, it goes there too.",
+      "bodyRecord": "This deletes the conversation’s record and its subagents’ records, and they can’t be brought back. The copy kept on this computer goes too.",
       "running": "It’s running in this tab, so it ends first and the tab closes.",
       "subSessions": "Its {count, plural, one {sub-session is a conversation of its own and stays} other {# sub-sessions are conversations of their own and stay}} in the list.",
       "worktree": "The worktree and its files stay.",
@@ -143,10 +139,13 @@
       "confirmRunning": "End and delete",
       "deleting": "Deleting…",
       "done": "Deleted “{title}”",
+      "kept": "“{title}” isn’t deleted yet",
+      "keptLead": "Conversations forked from it still use it. It’s off the list for now, and will be deleted once those are deleted too.",
       "inUse": {
         "thisComputer": "This conversation is open in Claude Code on this computer. End it there first, then delete it.",
         "account": "This conversation is open in “{name}”. End it in that account first, then delete it.",
-        "linux": "This conversation is still running elsewhere in this account, such as a terminal. End it and delete it?"
+        "linux": "This conversation is still running elsewhere in this account, such as a terminal. End it and delete it?",
+        "terminal": "This conversation is running in a terminal. Wait for it to finish, then delete it."
       }
     }
   },
@@ -199,14 +198,14 @@
     "stepPending": "{step}, not started"
   },
   "setup": {
-    "title": "Installing Claude Code for {name}",
+    "title": "Installing {program} for {name}",
     "duration": "Takes about 1–3 minutes",
     "steps": "Setup steps",
     "linuxStarted": "Sandbox started",
     "step": {
       "system": "Prepare the system",
       "packages": "Install required packages",
-      "claudeCode": "Download and install Claude Code"
+      "agent": "Download and install {program}"
     },
     "retrying": "The last attempt didn’t finish. Trying again…",
     "versionUnavailable": "There’s no Claude Code {version} release. Choose another version or the latest one.",
@@ -223,7 +222,7 @@
     }
   },
   "chat": {
-    "region": "Claude chat",
+    "region": "{name} chat",
     "placeholder": "Ask for anything",
     "suggestion": {
       "key": "Tab",
@@ -247,6 +246,8 @@
     "paneLabel": "View",
     "paneChat": "Chat",
     "paneTerminal": "Terminal",
+    "goOnInTerminal": "Continue in terminal",
+    "backToChat": "Back to chat",
     "showTerminal": "See it in the terminal",
     "shellNote": "A {mark} command isn’t run from here: it goes to Claude as a message. To run it, type it in the terminal.",
     "jumpToLatest": "Jump to latest",
@@ -263,7 +264,7 @@
     "turnStopped": "Stopped this turn.",
     "turnStoppedTasks": "Stopped this turn. {count, plural, one {# background task is} other {# background tasks are}} still running.",
     "turnStoppedForYou": "Answering you first, then going on",
-    "turnInterrupted": "The last turn was cut off before it was done. To go on with it, send Claude a message.",
+    "turnInterrupted": "The last turn was cut off before it was done. To go on with it, send {name} a message.",
     "turnNotStarted": "Claude did not start on a message in time after it was sent. Look in the terminal: if its text is still in the input box, press Enter there to send it.",
     "turnError": "This turn ended with an error",
     "submitFailed": "The message was not sent",
@@ -297,7 +298,16 @@
     "stopped": {
       "title": "Stopped",
       "afterStart": "Start the account to see earlier messages",
-      "afterContinue": "Continue to see earlier messages"
+      "afterContinue": "Continue to see earlier messages",
+      "afterBringBack": "Bring it back to see earlier messages",
+      "notKept": "Earlier messages weren’t kept",
+      "notKeptHere": "Earlier messages aren’t kept on this computer. Start the account to see them",
+      "kept": "What you see was kept on this computer, up to {time}",
+      "past": "This conversation isn’t running",
+      "archived": "This conversation was taken off the list",
+      "bringBack": "Bring back",
+      "missing": "{name} no longer has this conversation",
+      "readOnly": "You can read it, but not continue it"
     },
     "thinking": "Thinking",
     "thinkingLive": "Thinking…",
@@ -320,7 +330,7 @@
       "title": "Allow {tool}?",
       "titleTarget": "Allow {tool}: {target}?",
       "denyWithReason": "Deny with reason",
-      "reasonLabel": "Tell Claude why",
+      "reasonLabel": "Tell {name} why",
       "reasonPlaceholder": "Optional, for example: leave this file alone for now",
       "denySend": "Deny",
       "position": "{current}/{total}",
@@ -343,16 +353,22 @@
       "subjectSeparator": ", "
     },
     "question": {
-      "label": "Question from Claude",
+      "label": "Question from {name}",
+      "inPassing": "{name} isn’t waiting on this. Answer whenever you’re ready.",
       "submit": "Submit",
       "skip": "Skip",
       "other": "Other",
       "otherLabel": "Another answer to “{question}”",
+      "answerLabel": "Answer to “{question}”",
       "otherPlaceholder": "Type your answer",
+      "secretNote": "What you type won’t show in the conversation, but {name} receives it and keeps it in its own records.",
+      "showAnswer": "Show answer",
+      "hideAnswer": "Hide answer",
+      "answered": "Answered",
       "dismissed": "Skipped the question"
     },
     "planApproval": {
-      "title": "Claude wants to start with this plan",
+      "title": "{name} wants to start with this plan",
       "approve": "Start",
       "keepPlanning": "Keep planning",
       "approved": "Plan approved.",
@@ -364,7 +380,7 @@
       "recordMode": "then {mode}",
       "modeFailed": "The plan is approved, but the mode could not be switched to “{mode}”. Use the mode menu under the message box.",
       "keepWithNote": "Keep planning with a note",
-      "noteLabel": "Tell Claude what to change",
+      "noteLabel": "Tell {name} what to change",
       "notePlaceholder": "Optional, for example: split step 2 into smaller parts"
     },
     "image": {
@@ -393,13 +409,14 @@
       "saved": "Image saved",
       "saveFailed": "The image wasn’t saved. Please try again.",
       "unavailable": "Couldn’t read this image. Press to try again",
+      "asleep": "Start the account to see this image",
       "broken": "This image can’t be shown. The file may be damaged or incomplete."
     },
     "picture": {
       "open": "Open image",
-      "changed": "This file has changed since Claude read it. This is how it looks now.",
+      "changed": "This file has changed since {name} read it. This is how it looks now.",
       "notSharedTitle": "This image isn’t in a shared folder",
-      "notShared": "It only exists in {name}’s sandbox, so it can’t be opened here. Ask Claude to save it to a shared folder and read it again from there, then open it here.",
+      "notShared": "It only exists in {name}’s sandbox, so it can’t be opened here. Ask {agent} to save it to a shared folder and read it again from there, then open it here.",
       "tooLarge": "This image is over 64 MB, so it can’t be opened here.",
       "notPicture": "This file is no longer an image that can be shown here.",
       "unreadable": "Couldn’t read this image. It may still be downloading from iCloud, another program may be using it, or its permissions don’t allow reading it."
@@ -423,7 +440,7 @@
       "linux": "Sandboxed",
       "hostTag": "Native Mac speed",
       "linuxTag": "Standard speed",
-      "hostDetail": "Builds and tests run on this Mac; the sandbox only runs Claude",
+      "hostDetail": "Builds and tests run on this Mac; the sandbox only runs conversations",
       "linuxDetail": "Builds and tests stay in the sandbox and leave this Mac alone",
       "about": "{tag}. {detail}",
       "changedHost": "Hardware acceleration: builds and tests run on this Mac",
@@ -431,7 +448,7 @@
       "failed": "Couldn’t change where builds run",
       "windows": {
         "hostTag": "Native PC speed",
-        "hostDetail": "Builds and tests run on this PC; the sandbox only runs Claude",
+        "hostDetail": "Builds and tests run on this PC; the sandbox only runs conversations",
         "linuxDetail": "Builds and tests stay in the sandbox and leave this PC alone",
         "changedHost": "Hardware acceleration: builds and tests run on this PC",
         "changedLinux": "Sandboxed: builds and tests stay inside"
@@ -589,6 +606,7 @@
       "runningOnHost": "Running {what} on this computer",
       "startedOnHost": "Started {what} on this computer",
       "started": "Started {what}",
+      "heldBack": "Blocked a command",
       "waiting": "Waiting for {what} to finish",
       "waited": "Waited for {what}",
       "looking": "Checking on it",
@@ -671,7 +689,7 @@
       "partial": "This conversation is long, so only the latest part is shown.",
       "previewFailed": "Couldn’t read this conversation.",
       "showEarlier": "Show earlier",
-      "resumeFailed": "Couldn’t read this conversation’s past, but Claude still remembers it.",
+      "resumeFailed": "Couldn’t read this conversation’s past, but {name} still remembers it.",
       "resumePartial": "This conversation is long, so only the latest part is shown above.",
       "loading": "Reading the conversation",
       "past": {
@@ -682,6 +700,11 @@
         "unreadDetail": "Trying again automatically. It will show up here once it can be read. You can also see it in the terminal.",
         "nothing": "Nothing from the earlier conversation could be read",
         "nothingDetail": "What came before can’t be shown here. You can see it in the terminal.",
+        "asleep": "What came before is still in the sandbox",
+        "asleepDetail": "Start the account to see it.",
+        "gone": "There’s nothing to show here",
+        "archivedDetail": "Bring it back to see it.",
+        "missingDetail": "Nothing of this conversation was kept on this computer.",
         "cut": "There’s too much before this to show here. You can see it in the terminal.",
         "retry": "Try again",
         "terminal": "See it in the terminal"
@@ -743,6 +766,7 @@
       "result": "Result",
       "output": "Output",
       "noOutput": "No output yet.",
+      "unreadable": "Its output can’t be read right now.",
       "noDetails": "The CLI gave no further details.",
       "exitCode": "Exit code {code}",
       "exitCodeNote": "Exit code {code}: {note}",
@@ -769,7 +793,11 @@
       "forkReplyHint": "Carries on in a new tab from this reply. This conversation stays as it is.",
       "rewindTitle": "Rewind to this message?",
       "rewindBody": "Claude restarts, and {count, plural, one {the background task} other {# background tasks}} running now will stop. The conversation as it was stays in the history.",
+      "rewindStops": "{count, plural, one {The background task} other {# background tasks}} running now will stop. The original conversation stays in the list.",
       "rewindConfirm": "Rewind",
+      "forkRunningTitle": "Take the turn in progress along?",
+      "forkRunningBody": "The new conversation gets what this turn has done so far and stops there. The original carries on as it is.",
+      "forkRunningConfirm": "Fork",
       "failed": "Couldn’t branch from this message",
       "failedLead": "The conversation is unchanged.",
       "notSaved": "This message isn’t saved yet. Try again in a moment."
@@ -813,10 +841,11 @@
         "baseFreshUnknown": "From the default start",
         "baseFreshUnknownDetail": "The remote’s default branch; with no remote, the current branch",
         "baseFreshDetail": "The remote’s default branch; Claude Code’s default",
+        "baseFreshPlainDetail": "The remote’s default branch",
         "baseHead": "From the current branch",
         "baseHeadDetail": "{branch}, with commits not pushed yet",
         "branchPreview": "The branch will be worktree-{name}",
-        "branchPreviewAuto": "The branch will be worktree- plus the name Claude Code picks",
+        "branchPreviewAuto": "The branch will be worktree- plus a name picked for it",
         "inWorktree": "This conversation runs in the worktree {name}",
         "launchFailed": "Couldn’t create the worktree: {reason}",
         "launchFailedUnknown": "Couldn’t create the worktree. Claude Code gave no reason.",
@@ -840,6 +869,7 @@
         "clean": "Clean",
         "unknown": "Status unknown",
         "collab": "Collaboration",
+        "kept": "Made by {name} itself",
         "noBranch": "No branch",
         "resume": "Resume conversation",
         "newChat": "New conversation",
@@ -850,6 +880,7 @@
         "copyPath": "Copy path",
         "remove": "Remove…",
         "removeInUse": "A tab or a program is using it, so it can’t be removed",
+        "removeKept": "{name} made this one itself, so it can’t be removed here",
         "noSession": "No conversation in this worktree yet",
         "removeTitle": "Remove “{name}”?",
         "removeBody": "This worktree still has {work}. Removing it deletes its files and the branch {branch}. This can’t be undone.",
@@ -933,6 +964,8 @@
       "discarded": "Waiting message deleted",
       "sent": "Waiting messages sent",
       "titleAsking": "{count, plural, one {# waiting} other {# waiting}} · sent once you answer the question above",
+      "titleChoosing": "{count, plural, one {# waiting} other {# waiting}} · sent once you choose in the terminal",
+      "titleStarting": "{count, plural, one {# waiting} other {# waiting}} · sent once {program} starts",
       "imagesLost": "{count, plural, one {# photo} other {# photos}} couldn’t be brought back. Add {count, plural, one {it} other {them}} again.",
       "endLost": "Only the first 2,000 characters of this message came back. The rest couldn’t be recovered."
     },
@@ -945,6 +978,10 @@
       "files": "Files only",
       "filesDetail": "Restored in the terminal; the conversation stays",
       "limit": "Only files Claude changed with its edit tools are restored. Files changed only by commands such as rm, mv or sed stay as they are.",
+      "alone": "Conversation",
+      "aloneDetail": "The next message goes back in the box, and the original conversation stays in the list",
+      "alonePlanDetail": "The plan waits for your answer again, and the original conversation stays in the list",
+      "filesStay": "Files don’t go back: whatever was changed after this point stays as it is.",
       "handoverTitle": "Restore files in the terminal",
       "handoverBody": "The terminal opens with the /rewind menu. Pick the message “{prompt}”, then choose Restore code. If Restore code is not offered, there is no file change after that point to restore.",
       "handoverConfirm": "Go to the terminal",
@@ -1117,9 +1154,9 @@
     "recovery": {
       "rebuilding": {
         "runnerFailed": "Something went wrong running this conversation. Reconnecting…",
-        "bridgeEnded": "The connection to Claude Code dropped. Reconnecting…",
-        "claudeEnded": "Claude Code quit unexpectedly. Starting it again…",
-        "startFailed": "Claude Code didn’t start. Trying again…",
+        "bridgeEnded": "The connection to {program} dropped. Reconnecting…",
+        "claudeEnded": "{program} quit unexpectedly. Starting it again…",
+        "startFailed": "{program} didn’t start. Trying again…",
         "unknown": "The conversation was interrupted. Reconnecting…"
       },
       "rebuildingHint": "You can keep typing; it’s sent once reconnected.",
@@ -1127,11 +1164,15 @@
       "stopped": "The conversation broke {attempt, plural, one {# time} other {# times}} in a row ({cause}), so it stopped reconnecting.",
       "cause": {
         "runnerFailed": "the background service failed",
-        "bridgeEnded": "the connection to Claude Code dropped",
-        "claudeEnded": "Claude Code quit unexpectedly",
-        "startFailed": "Claude Code couldn’t start",
+        "bridgeEnded": "the connection to {program} dropped",
+        "claudeEnded": "{program} quit unexpectedly",
+        "startFailed": "{program} couldn’t start",
         "unknown": "unknown reason"
       }
+    },
+    "noTools": {
+      "what": "Your computer was too busy, so this conversation opened without Claude Manager’s tools.",
+      "hint": "Once it’s less busy, close this conversation and open it again to connect them."
     },
     "recordGone": {
       "title": "Can’t find this conversation’s record",
@@ -1153,12 +1194,24 @@
       "failed": "Couldn’t close the menu. Open the terminal and press Esc there."
     },
     "inTerminal": "Claude Code is asking something in the terminal that this view wasn’t given.",
+    "startPrompt": {
+      "trust": {
+        "what": "{program} is waiting in the terminal for you to choose whether to trust this folder.",
+        "hint": "Once you choose, this chat comes back by itself, and messages you send now go out then.",
+        "action": "Choose in the terminal"
+      },
+      "unread": {
+        "what": "{program} stopped in the terminal and hasn’t started yet.",
+        "hint": "Open it to see what it waits for. Once it starts, this chat comes back by itself, and messages you send now go out then.",
+        "action": "Open the terminal"
+      }
+    },
     "markdown": {
       "taskDone": "Done",
       "taskOpen": "Not done"
     },
     "notSent": {
-      "stop": "Claude didn’t stop. Press stop again.",
+      "stop": "It didn’t stop. Press stop again.",
       "answer": "Your answer was not sent. Press it again.",
       "disconnected": "Message not sent: the connection to the background service was lost. Your text is still there. Wait a moment, then send again.",
       "unsure": "This message may or may not have been sent: the connection to the background service was lost. Your text is back in the box. Once the connection returns it is checked, and leaves the box if it was sent.",
@@ -1183,24 +1236,33 @@
         "weeklySonnet": "Weekly Sonnet limit reached",
         "other": "Usage limit reached"
       },
+      "named": {
+        "fiveHour": "{name} 5-hour limit reached",
+        "weekly": "{name} weekly limit reached",
+        "weeklyOpus": "Weekly Opus limit reached",
+        "weeklySonnet": "Weekly Sonnet limit reached",
+        "other": "{name} usage limit reached"
+      },
       "until": "{used} · resets {time}",
+      "stopped": "{name} can’t be used right now",
       "kept": "{count, plural, one {# message is} other {# messages are}} kept here and won’t be sent automatically",
       "reset": "You can send again",
       "unsent": "{count, plural, one {# message hasn’t} other {# messages haven’t}} been sent yet and will go with your next one. Take back or delete anything you don’t want sent.",
-      "sendNowHint": "Sends them now, without waiting for the reset"
+      "sendNowHint": "Sends them now, without waiting for the reset",
+      "tryNowHint": "Sends them now, to try again"
     },
     "turnFailed": {
-      "overloaded": "Claude’s servers are too busy right now, so this turn wasn’t finished.",
-      "server": "Something went wrong on Claude’s servers, so this turn wasn’t finished.",
-      "busy": "Claude’s servers are limiting requests for now (this isn’t your usage limit), so this turn wasn’t finished.",
-      "network": "There was a problem with the connection to Claude, so this turn wasn’t finished.",
-      "certificate": "This network uses a certificate that Claude Code doesn’t trust, so it couldn’t reach Claude and this turn wasn’t finished.",
-      "signIn": "Claude’s sign-in has ended. Sign in again to go on.",
-      "signedIn": "Claude’s sign-in had ended, so this turn wasn’t finished.",
+      "overloaded": "{name}’s servers are too busy right now, so this turn wasn’t finished.",
+      "server": "Something went wrong on {name}’s servers, so this turn wasn’t finished.",
+      "busy": "{name}’s servers are limiting requests for now (this isn’t your usage limit), so this turn wasn’t finished.",
+      "network": "There was a problem with the connection to {name}, so this turn wasn’t finished.",
+      "certificate": "This network uses a certificate that {program} doesn’t trust, so it couldn’t reach {name} and this turn wasn’t finished.",
+      "signIn": "{name}’s sign-in has ended. Sign in again to go on.",
+      "signedIn": "{name}’s sign-in had ended, so this turn wasn’t finished.",
       "signInAgain": "Sign in",
       "credit": "The account is out of credit. Add credit to go on.",
       "overLength": "There is more here than Claude can read at once, so this turn wasn’t finished. Send /compact to compact the conversation, or shorten your message, then try again.",
-      "messageTooLong": "Your message with its attachments is more than Claude can read at once, so this turn wasn’t finished. Shorten it or attach less, then send it again.",
+      "messageTooLong": "Your message with its attachments is more than {name} can read at once, so this turn wasn’t finished. Shorten it or attach less, then send it again.",
       "tooLong": "This conversation is too long to go on. Start a new one to continue.",
       "goOnHint": "Press Continue to go on from here. Your message isn’t sent again.",
       "goOnWords": "Continue"

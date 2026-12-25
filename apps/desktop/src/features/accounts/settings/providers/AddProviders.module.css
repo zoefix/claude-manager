@@ -1,0 +1,59 @@
+/* No card of its own: an empty place, in line with what the cards above hold. */
+.add {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px 10px;
+  padding: 2px 14px;
+}
+
+.slot {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 1px dashed var(--color-border-strong);
+  border-radius: var(--radius-item);
+  color: var(--color-text-tertiary);
+}
+
+.slot svg:global(.lucide) {
+  width: 15px;
+  height: 15px;
+}
+
+.words {
+  min-width: 0;
+}
+
+.title {
+  font-size: var(--text-body);
+  font-weight: var(--weight-medium);
+  line-height: var(--leading-body);
+  color: var(--color-text-secondary);
+}
+
+.names {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  color: var(--color-text-tertiary);
+}
+
+/* The explanation's button is taller than the line it stands on. */
+.names button {
+  margin-block: -3px;
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.error {
+  grid-column: 1 / -1;
+}

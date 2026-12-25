@@ -12,7 +12,7 @@ use std::time::Instant;
 
 use anyhow::{Context, bail};
 use base64::Engine;
-use cm_instance::{InstanceRuntime, StopMode};
+use cm_instance::{ExportFound, InstanceRuntime, StopMode};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use tokio_util::sync::CancellationToken;
@@ -280,11 +280,13 @@ async fn export_once(
             workspace.clone(),
             &CancellationToken::new(),
             None,
-            &|email| {
-                asked
-                    .lock()
-                    .expect("not poisoned")
-                    .push(email.map(str::to_owned));
+            &|found| {
+                if let ExportFound::ClaudeSignIn(email) = found {
+                    asked
+                        .lock()
+                        .expect("not poisoned")
+                        .push(email.map(str::to_owned));
+                }
                 true
             },
         )

@@ -3,6 +3,8 @@
 // on another's behalf never opens with what the CLI's box would act on, and its `@` mentions are
 // quieted so they attach no file.
 import type { SubSessionRefusal } from '@/gen/proto';
+import type { Provider } from '@/ipc/types';
+import { knownProvider } from '../provider';
 import { isRecord } from '../wireValues';
 
 export const MAX_TASK_CHARS = 20_000;
@@ -27,6 +29,12 @@ export const REFUSALS: readonly Refusal[] = [
   'repo',
   'closed',
   'chatLimit',
+  'providerMissing',
+  'notInstalled',
+  'signedOut',
+  'serverFailed',
+  'noWorktree',
+  'nearLimit',
 ];
 
 /** What a start card asks, and what became of it once answered. */
@@ -43,6 +51,15 @@ export interface StartAsk {
   refusal: Refusal | 'unknown' | null;
   /** With `chatLimit`: how many of the person's conversations may run at once. */
   limit: number | null;
+  /** Whose agent it is with, where that is not this conversation's own. */
+  provider?: Provider;
+  /** With `nearLimit`: when that agent has room again, where it is known. */
+  resetsAt?: string;
+}
+
+/** The agent a sub-session is with, to be named only where that is not its parent's. */
+export function otherAgent(agent: Provider | null | undefined, parent: Provider): Provider | null {
+  return agent && agent !== parent ? agent : null;
 }
 
 function refusalOf(refusal: unknown, limit: number | null): StartAsk['refusal'] {
@@ -62,6 +79,8 @@ export function startAskOf(input: unknown): StartAsk | null {
     typeof input.limit === 'number' && Number.isSafeInteger(input.limit) && input.limit > 0
       ? input.limit
       : null;
+  const provider = knownProvider(input.provider);
+  const { resetsAt } = input;
   return {
     title,
     prompt,
@@ -70,6 +89,8 @@ export function startAskOf(input: unknown): StartAsk | null {
     session: isSessionId(session) ? session : null,
     refusal: refusalOf(refusal, limit),
     limit,
+    ...(provider && { provider }),
+    ...(typeof resetsAt === 'string' && Number.isFinite(Date.parse(resetsAt)) && { resetsAt }),
   };
 }
 

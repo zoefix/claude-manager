@@ -29,9 +29,11 @@ fn ready() -> Ready {
 /// Everything the person could choose, which a plugin's conversation does not get.
 fn choice(mode: Option<PermissionModeId>) -> LaunchChoice {
     LaunchChoice {
+        provider: cm_model::Provider::Claude,
         mode,
         model: Some("opus".into()),
         effort: Some("max".into()),
+        tier: None,
         worktree: Some(WorktreeLaunch {
             name: Some("wt".into()),
             ..WorktreeLaunch::default()

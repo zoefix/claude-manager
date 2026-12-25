@@ -15,7 +15,8 @@ import { FindScopeContext } from '../find/findReveal';
 import { Markdown } from '../Markdown';
 import { SettledRequest } from '../PermissionCard';
 import { ReadCallsContext } from '../pictures/readCalls';
-import { isReport, ReportRow } from '../subSession/ReportRow';
+import { ReportRow } from '../subSession/ReportRow';
+import { isReport } from '../subSession/reportParts';
 import { SessionRecord } from '../subSession/SessionRecord';
 import { TaskBriefCard } from '../subSession/TaskBriefCard';
 import { isTaskBrief, parseTaskBrief } from '../subSession/taskBrief';
@@ -52,7 +53,7 @@ export function LeadNotes({
   children: (said: UserRow) => ReactNode;
 }) {
   const { notes, said, opened } = leadNotesOf(row.text);
-  const isSaid = said !== '' || row.images.length > 0;
+  const isSaid = said !== '' || row.images.length > 0 || row.pastImages !== undefined;
   return (
     <>
       {notes.map((kind, at) => (
@@ -82,7 +83,7 @@ function UserMessage({
   const { words, files } = splitAttachedFiles(row.text);
   return (
     <div className={styles.user} data-item-id={row.id} data-from-queue={row.fromQueue || undefined}>
-      <ChatImages tabId={tabId} images={row.images} saved={row.savedImages} />
+      <ChatImages tabId={tabId} images={row.images} past={row.pastImages} saved={row.savedImages} />
       <ChatFiles files={files} />
       {words && (
         <div className={styles.bubbleRow}>
@@ -107,7 +108,8 @@ export interface RowViewProps {
   openLink: (url: string) => void;
   openPath: (target: FileTarget) => void;
   copy: (text: string) => void;
-  onShowTerminal: () => void;
+  /** Left out where the conversation has no terminal: no row offers it then. */
+  onShowTerminal?: (() => void) | undefined;
   /** The conversation's first message (`openingPromptId`): the only one drawn as a brief. */
   isOpening?: boolean;
 }
@@ -228,6 +230,7 @@ export const RowView = memo(function RowView({
       return (
         <ItemFrame ids={[row.id]}>
           <SettledRequest
+            tabId={tabId}
             item={row}
             onLink={openLink}
             onPath={openPath}

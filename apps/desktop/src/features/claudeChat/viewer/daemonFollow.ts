@@ -2,6 +2,7 @@
 // app's own bridge: each message and each turn's end, the session's title and own id, the
 // folder's past sessions, the worktree the session's directory is in. Only what events added
 // counts; a snapshot is the past, already followed or never seen live.
+import { useTerminalStore } from '@/features/terminal/terminalStore';
 import type { ChatDesktop } from '@/ipc/types';
 import type { ChatPane } from '../chatModel';
 import { useChatStore } from '../chatStore';
@@ -17,7 +18,14 @@ import { followHello, followSession } from '../worktree/worktreeSession';
 import { linkOf } from './daemonLink';
 import { withView } from './daemonState';
 import { changeDaemonChat, daemonChatOf } from './daemonStore';
-import { activateView, revealViewTasks, setViewRewind, showViewPane } from './viewState';
+import { holdOnceNamed } from './providerStart';
+import {
+  activateView,
+  leaveViewStart,
+  revealViewTasks,
+  setViewRewind,
+  showViewPane,
+} from './viewState';
 
 export type AddedItem = { kind: 'user'; text: string } | { kind: 'turnEnd' };
 
@@ -92,11 +100,44 @@ export function followOpened(tabId: string): void {
       ),
     );
   }
+  holdOnceNamed(tabId);
   if (asked.has(link)) return;
   asked.add(link);
   refreshSessions(tabId);
   askSessionTitle(tabId);
   holdOwnSession(tabId);
+}
+
+/** How a tab stood on what its terminal asks before the conversation begins (`startPrompt`). */
+export interface StartPromptSeen {
+  isAsked: boolean;
+  /** Its chat was there, for the person to type in. */
+  isOpen: boolean;
+}
+
+export function startPromptSeen(tabId: string): StartPromptSeen {
+  const chat = useChatStore.getState().chats[tabId];
+  return { isAsked: Boolean(chat?.startPrompt), isOpen: chat?.phase === 'active' };
+}
+
+/**
+ * The terminal began to ask something before the conversation begins, or is done asking. A tab
+ * that opens on it, or that is not the one in front, shows the terminal meanwhile. Under someone
+ * who may be typing in the chat that does not come up by itself, as their next key would answer
+ * it: the chat says so, with the way there (`startPrompt/`).
+ */
+export function followStartPrompt(tabId: string, was: StartPromptSeen): void {
+  const { isAsked } = startPromptSeen(tabId);
+  if (isAsked === was.isAsked) return;
+  if (!isAsked) {
+    changeDaemonChat(tabId, (state) => withView(state, leaveViewStart));
+    return;
+  }
+  const { tabs, active } = useTerminalStore.getState();
+  const tab = tabs[tabId];
+  // One that is no tab's (協作's) shows its terminal in a way of its own.
+  if (!tab || (was.isOpen && active[tab.slot] === tabId)) return;
+  useChatStore.getState().showPane(tabId, 'terminal');
 }
 
 /** What only the desktop shows changed: the session's directory and its worktree base. */

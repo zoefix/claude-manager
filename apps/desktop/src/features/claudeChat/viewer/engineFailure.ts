@@ -5,10 +5,12 @@ import { create } from 'zustand';
 import { useTerminalStore } from '@/features/terminal/terminalStore';
 import type { ChatEndReason } from '@/gen/proto';
 import { useChatStore } from '../chatStore';
+import { isReadAnytime } from '../provider';
 import { logChatTab } from '../sessionLog';
 import { endConversation } from '../stopped/endConversation';
+import { tabProvider } from '../tabProvider';
 import { forgetCloseAsk } from '../worktree/worktreeClose';
-import { dropLink } from './daemonLink';
+import { dropLink, endLink } from './daemonLink';
 import { withView } from './daemonState';
 import { changeDaemonChat, daemonChatOf } from './daemonStore';
 import { fallBackView, unavailableReason } from './viewState';
@@ -35,14 +37,16 @@ export function endedByEngine(tabId: string, reason: ChatEndReason): void {
   logChatTab(tabId, 'the conversation of a chat tab on the daemon engine ended', { reason });
   // A question about closing the tab was about the session that just ended.
   forgetCloseAsk(tabId);
-  dropLink(tabId);
+  const isInTab = useTerminalStore.getState().tabs[tabId] !== undefined;
+  if (isInTab && isReadAnytime(tabProvider(tabId))) endLink(tabId);
+  else dropLink(tabId);
   // Said first: the bar over the terminal tells it, in place of the tab's usual notice.
   if (reason === 'failed' || reason === 'unsupported' || reason === 'unknown') {
     useEngineFailures.setState((state) => ({ tabs: { ...state.tabs, [tabId]: true } }));
   }
   const why = unavailableReason(reason);
   if (daemonChatOf(tabId)?.view.phase === 'unavailable') return;
-  if (useTerminalStore.getState().tabs[tabId]) endConversation(tabId, why);
+  if (isInTab) endConversation(tabId, why);
   // One watched outside the tabs may be watched again: it stays as it was left.
   else changeDaemonChat(tabId, (state) => withView(state, (view) => fallBackView(view, why)));
 }

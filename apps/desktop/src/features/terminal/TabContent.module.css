@@ -72,4 +72,5 @@
   color: var(--color-text-secondary);
   text-align: center;
   text-wrap: balance;
+  outline: none;
 }

@@ -2,7 +2,7 @@
   "subSession": {
     "card": {
       "title": "開始子對話？",
-      "lead": "Claude 想把這件事交給一段新的對話。它會出現在清單中這段對話的下方，每完成一輪就回報到這裡。",
+      "lead": "{agent} 想把這件事交給一段新的對話。它會出現在清單中這段對話的下方，每完成一輪就回報到這裡。",
       "task": "任務",
       "folder": "資料夾",
       "worktree": "在新的 worktree 中",
@@ -10,8 +10,13 @@
       "starting": "開始中…",
       "skip": "略過"
     },
+    "with": "交給 {agent}",
     "record": {
+      "starting": "正在開始子對話 {title}…",
       "started": "已開始子對話 {title}",
+      "waiting": "子對話 {title} 在等你",
+      "waitingHow": "打開它，在終端機裡回答要不要信任這個資料夾，答完它會自己開始。",
+      "stuckHow": "它停在終端機裡，還沒有開始。打開它，看看終端機裡問了什麼。",
       "skipped": "已略過子對話 {title}",
       "refused": "無法開始子對話 {title}",
       "open": "開啟",
@@ -23,22 +28,46 @@
         "limit": "這段對話開著的子對話已達上限。",
         "account": "這個帳號開著的子對話已達上限。",
         "busy": "這個帳號同時進行的任務已達你設定的上限。",
-        "rate": "Claude 在這幾分鐘內要求開的子對話太多了。",
+        "rate": "{asker} 在這幾分鐘內要求開的子對話太多了。",
         "depth": "子對話不能再往下巢狀。",
         "repo": "這個資料夾沒有含提交的 git 儲存庫。",
         "closed": "這段對話已經關閉。",
-        "chatLimit": "同時進行的對話已達上限：最多 {limit} 個，已經結束的不算在內。關掉幾個不再需要、還在進行的對話分頁，就能開新的。"
-      }
+        "chatLimit": "同時進行的對話已達上限：最多 {limit} 個，已經結束的不算在內。關掉幾個不再需要、還在進行的對話分頁，就能開新的。",
+        "providerMissing": "這個帳號沒有 {agent}。",
+        "notInstalled": "這個帳號的 {agent} 還沒安裝好。",
+        "signedOut": "這個帳號的 {agent} 還沒登入。",
+        "serverFailed": "這個帳號的 {agent} 沒能啟動。",
+        "noWorktree": "{agent} 還不能在新的 worktree 中開始。",
+        "nearLimit": "{agent} 的用量快到上限了。"
+      },
+      "nearLimitUntil": "{agent} 的用量快到上限了，{time} 恢復。",
+      "signIn": "登入 {agent}"
     },
     "report": {
       "title": "子對話回報",
       "open": "開啟 {title}",
       "show": "顯示完整回報",
-      "hide": "收合"
+      "hide": "收合",
+      "outcome": {
+        "answer": "{title} 做完了一輪",
+        "aborted": "{title} 還沒做完就停下了",
+        "byPerson": "{title} 還沒做完，被你停下了",
+        "error": "{title} 出錯停下了",
+        "other": "{title} 結束了一輪",
+        "cut": "{title} 還沒做完就被關掉了。打開它可以接著做",
+        "closed": "{title} 已經關閉。留著的話沒有丟，打開它就會送進去",
+        "waiting": "{title} 要等你回答一件事才開始：打開它，在終端機裡選要不要信任這個資料夾",
+        "stuck": "{title} 停在終端機裡，還沒有開始。打開它，看看終端機裡問了什麼",
+        "unstarted": "{title} 還沒拿到任務就關閉了，沒有開始做",
+        "plain": "{title} 改在終端機裡執行了，之後不會再回報到這裡。你可以在那裡接著用它",
+        "plainUnstarted": "{title} 還沒拿到任務就改在終端機裡執行了。你可以打開它，自己把任務交給它",
+        "gone": "{title} 不能再執行了，之後不會再回報到這裡。做過的都還在，你可以重新打開它",
+        "goneUnstarted": "{title} 沒能啟動，沒有開始做。打開它可以看到原因"
+      }
     },
     "closeWith": "連同子對話一起關閉",
     "brief": {
-      "startedFrom": "由 Claude 從「{title}」開啟",
+      "startedFrom": "由 {agent} 從「{title}」開啟",
       "openParent": "前往 {title}",
       "task": "任務",
       "context": "背景",

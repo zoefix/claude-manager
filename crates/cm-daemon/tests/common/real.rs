@@ -124,6 +124,8 @@ impl RealDaemon {
                     sync_host_sessions: false,
                     claude_version: None,
                     disk_location: None,
+                    has_claude: true,
+                    has_codex: false,
                     created_at: jiff::Timestamp::now(),
                 })
                 .unwrap();
@@ -176,7 +178,29 @@ impl RealDaemon {
         names: &[&str],
         endpoints: Endpoints,
     ) -> (Self, Vec<Instance>) {
-        let names: Vec<String> = names.iter().map(|name| (*name).to_owned()).collect();
+        let accounts = names.iter().map(|name| ((*name).to_owned(), false));
+        Self::start_with_kinds_in(location, accounts.collect(), endpoints).await
+    }
+
+    /// One account, `name`, that has Codex beside Claude, with the mock proxy and a client.
+    pub async fn with_ready_codex_account(name: &str) -> (Self, Client, InstanceId) {
+        let endpoints = Endpoints {
+            exit_ip: exit_ip_service(),
+            ..Endpoints::unchecked()
+        };
+        let accounts = vec![(name.to_owned(), true)];
+        let (daemon, accounts) = Self::start_with_kinds_in(None, accounts, endpoints).await;
+        let (client, ids) = daemon.made_ready(accounts).await;
+        (daemon, client, ids[0])
+    }
+
+    /// `accounts` are names, each with whether it has Codex beside Claude.
+    async fn start_with_kinds_in(
+        location: Option<DiskLocationRecord>,
+        accounts: Vec<(String, bool)>,
+        endpoints: Endpoints,
+    ) -> (Self, Vec<Instance>) {
+        let kinds = accounts;
         let (created, accounts) = std::sync::mpsc::channel();
         let daemon = Self::launch(true, endpoints, move |paths, _| {
             let mut store = Store::open(&paths.state_db()).unwrap();
@@ -187,7 +211,7 @@ impl RealDaemon {
                 preferences.new_account_disk_location = disk_location;
                 store.save_preferences(&preferences).unwrap();
             }
-            for (index, name) in names.iter().enumerate() {
+            for (index, (name, has_codex)) in kinds.iter().enumerate() {
                 let seed = [0x40 + u8::try_from(index).unwrap(); 32];
                 let account = store
                     .create_instance(NewInstanceRecord {
@@ -206,6 +230,8 @@ impl RealDaemon {
                         sync_host_sessions: false,
                         claude_version: None,
                         disk_location,
+                        has_claude: true,
+                        has_codex: *has_codex,
                         created_at: jiff::Timestamp::now(),
                     })
                     .unwrap();
@@ -287,6 +313,8 @@ impl RealDaemon {
                     sync_host_sessions: false,
                     claude_version,
                     disk_location: None,
+                    has_claude: true,
+                    has_codex: false,
                     created_at: jiff::Timestamp::now(),
                 })
                 .unwrap();

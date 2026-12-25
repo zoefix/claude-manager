@@ -12,7 +12,7 @@ use cm_remote::api::{ApiError, OpenPlace};
 use serde_json::{Value, json};
 
 use crate::real_plugin::allow_full_access;
-use crate::resumed::{host_of, phone_starts};
+use crate::resumed::{host_of, no_claude, phone_starts};
 use crate::rewound::{labels, name, pin};
 use crate::served::eventually;
 use crate::setup::{Computer, PhoneLink};
@@ -20,6 +20,8 @@ use crate::support::{event, file_until};
 
 const REF: &str = "00000000-0000-4000-8000-0000000000a1";
 pub const COPY: &str = "0bad0000-1111-4222-8333-444455556666";
+/// What Claude Code calls a copy it makes itself.
+const FORK: &str = "0bad0000-1111-4222-8333-444455557777";
 
 /// The phone asks for all the second contract version lets it do in a conversation.
 pub async fn declare(phone: &mut PhoneLink) {
@@ -148,6 +150,15 @@ async fn hosts(computer: &Computer) -> Vec<String> {
         .collect()
 }
 
+/// The plugin of the `run`th Claude Code, which comes up in a host that none of `known` is, says
+/// that it runs `session`.
+async fn comes_up(computer: &Computer, known: &[String], run: u32, session: &str) {
+    let is_new = |host: &String| !known.contains(host);
+    eventually(|| async { hosts(computer).await.iter().any(is_new) }).await;
+    let made = hosts(computer).await.into_iter().find(is_new).unwrap();
+    computer.served.hello(&made, run, session).await;
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_phone_goes_back_in_its_own_conversation_and_ends_the_copy() {
     let mut computer = Computer::start().await;
@@ -272,17 +283,22 @@ async fn where_the_computer_has_it_open_going_back_is_refused_and_copies_go_besi
         Some(COPY)
     );
 
-    let duplicated = phone
-        .call(
-            "chat.branch",
-            json!({"chat": chat, "key": "b3", "kind": "duplicate"}),
-        )
-        .await
-        .unwrap();
+    let duplicate = json!({"chat": chat, "key": "b3", "kind": "duplicate"});
+    let known = hosts(&computer).await;
+    let (duplicated, ()) = tokio::join!(
+        phone.call("chat.branch", duplicate.clone()),
+        comes_up(&computer, &known, 3, FORK)
+    );
+    let duplicated = duplicated.unwrap();
     assert!(duplicated.get("draft").is_none());
     let args = args_of(&computer, 3).await;
     assert_eq!(flag(&args, "--resume").as_deref(), Some(session.as_str()));
     assert!(args.iter().any(|arg| arg == "--fork-session"), "{args:?}");
+    // It is told what the copy goes by for good, and so again where the answer was lost.
+    assert_eq!(duplicated["chat"]["session"], FORK);
+    let again = phone.call("chat.branch", duplicate).await.unwrap();
+    assert_eq!(again, duplicated);
+    no_claude(&computer, 4);
     assert!(
         hosts(&computer).await.contains(&host),
         "the conversation open on the computer is not touched"

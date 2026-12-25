@@ -19,6 +19,7 @@ use cm_chat_proto::{
     ChatListQuery, ChatOpened, ChatRef, ChatStarted, InstanceId, ItemTextPage, ItemTextQuery,
     OpenChat, StartChat,
 };
+use cm_model::Provider;
 use cm_proto::ApiError;
 use cm_remote::api::limits::{ITEMS_PAGE, LIST_PAGE, MAX_BODY_BYTES, page_limit};
 use tokio::sync::{broadcast, watch};
@@ -88,6 +89,8 @@ fn as_sent(phone: &PhoneViewer, opened: &mut ChatOpened) {
 fn state_of(now: ChatNow) -> ChatState {
     ChatState {
         title: now.title,
+        provider: now.provider,
+        folder: cm_chat::codex::folder_as_here(&now.folder),
         status: now.status,
         controls: now.controls,
         cards: now
@@ -98,6 +101,7 @@ fn state_of(now: ChatNow) -> ChatState {
                 card: Card {
                     ask: waiting.ask,
                     state: CardState::Pending,
+                    words: waiting.words,
                 },
                 since: Some(waiting.since),
             })
@@ -153,13 +157,14 @@ impl Chats for ServiceChats {
             fit_snapshot(snapshot, MAX_BODY_BYTES - AROUND);
         }
         let mut opened = watch.opened.clone();
-        not_running::say_on(&self.service, &chat, &mut opened).await;
+        not_running::say_on(&self.service, &chat, &phone.capabilities, &mut opened).await;
         let mut standing = Standing::default();
         standing.opened(&chat, asked_epoch.as_deref(), &opened);
         let feed = WatchFeed::new(
             watch,
             Arc::clone(&self.service),
             chat,
+            phone.capabilities.clone(),
             standing,
             self.conditions.clone(),
         );
@@ -230,7 +235,9 @@ impl Chats for ServiceChats {
     }
 
     async fn start(&self, phone: &PhoneViewer, start: StartChat) -> Result<ChatStarted, ApiError> {
-        self.service.start(&viewer(phone), start).await
+        self.service
+            .start_for_phone(&viewer(phone), start, None)
+            .await
     }
 
     async fn command(
@@ -260,6 +267,10 @@ impl Chats for ServiceChats {
 
     async fn current(&self, chat: &ChatRef) -> Option<ChatState> {
         self.service.current(chat).await.ok().map(state_of)
+    }
+
+    async fn provider_of(&self, chat: &ChatRef) -> Provider {
+        self.service.provider_of_chat(chat).await
     }
 
     async fn resume(
@@ -362,7 +373,7 @@ impl Chats for ServiceChats {
         worktree: WorktreeLaunch,
     ) -> Result<ChatStarted, ApiError> {
         self.service
-            .start_in_worktree(&viewer(phone), start, Some(worktree))
+            .start_for_phone(&viewer(phone), start, Some(worktree))
             .await
     }
 

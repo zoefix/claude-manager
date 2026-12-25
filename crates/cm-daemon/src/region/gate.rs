@@ -59,7 +59,7 @@ impl Regions {
         cancel: &CancellationToken,
     ) -> Result<Admitted, ApiError> {
         if account.proxy_id.is_none() {
-            return Err(proxy_not_set(&account.slot.command()));
+            return Err(proxy_not_set(&account.command()));
         }
         tokio::select! {
             biased;
@@ -101,7 +101,7 @@ impl Regions {
                 return Ok(Admitted::as_it_was(account));
             }
             let Some(proxy) = account.proxy_id else {
-                return Err(proxy_not_set(&account.slot.command()));
+                return Err(proxy_not_set(&account.command()));
             };
             progress(BootPhase::CheckingProxy, None);
             if region.follow == RegionFollow::Undecided {
@@ -163,7 +163,7 @@ impl Regions {
         let (state, shown) = watch::channel(Beginning::Written(found));
         let beside = Beside {
             id,
-            command: account.slot.command(),
+            command: account.command(),
             daemon: self.daemon(),
             shown,
             pauses: self.timing.retries,
@@ -332,7 +332,7 @@ async fn is_up(daemon: &Daemon, account: &Instance, proxy: ProxyId) -> bool {
         return false;
     };
     if endpoint.kind() == ProxyKind::Server {
-        return proxy_check::is_server_up(&endpoint.config).await;
+        return proxy_check::is_server_up(&endpoint.config, account.default_provider()).await;
     }
     // The proxy engine accepts a connection before its node has said anything: only the
     // account's own gateway can tell.

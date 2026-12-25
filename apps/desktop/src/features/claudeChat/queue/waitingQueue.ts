@@ -31,3 +31,8 @@ export function takeBackAll(tabId: string): number {
 export function sendNow(tabId: string): void {
   daemon.sendNow(tabId);
 }
+
+/** Has the agent read what waits while it goes on with the turn. */
+export function tellNow(tabId: string): void {
+  void daemon.tellNow(tabId);
+}

@@ -10,10 +10,10 @@
     "back": "上一步",
     "continue": "继续",
     "welcome": {
-      "title": "同时使用多个 Claude 账号",
+      "title": "同时使用多个 {agents} 账号",
       "pointLinux": "每个账号都有自己的沙箱",
       "pointProxy": "每个账号只通过自己的代理服务器联网",
-      "pointCommand": "在任意终端中用 <code>claude1</code> 打开",
+      "pointCommand": "在任意终端中用 {commands} 打开",
       "start": "开始使用",
       "restore": "从备份恢复…"
     },
@@ -28,7 +28,7 @@
       "location": "安装位置：{dir}",
       "onPath": "已在 PATH 中",
       "managerCommand": "管理账号、文件夹和代理服务器",
-      "accountCommand": "用 {name} 打开 Claude Code",
+      "accountCommand": "用 {name} 打开 {program}",
       "notOnPath": "{dir} 不在 PATH 中",
       "notOnPathDescription": "会在 {file} 中添加一段配置，卸载时会移除。",
       "conflict": "已被占用：{what}",

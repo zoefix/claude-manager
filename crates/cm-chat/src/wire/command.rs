@@ -37,6 +37,14 @@ pub enum BridgeCommand {
         #[serde(skip_serializing_if = "Vec::is_empty")]
         account_plugins: Vec<BTreeMap<String, String>>,
     },
+    /// Whom a sub-session can be with, for the plugin's own tools to say: sent only where the
+    /// account has more than one agent, before the plugin's `hello` and again whenever it changes.
+    SessionAgents {
+        /// Each agent's word, which `start_session` takes as `agent`; this conversation's own too.
+        agents: Vec<String>,
+        /// What the tool's description says of them.
+        about: String,
+    },
     View {
         view: View,
     },

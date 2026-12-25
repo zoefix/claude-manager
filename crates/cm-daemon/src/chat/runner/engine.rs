@@ -59,7 +59,9 @@ impl Runner {
     /// Starts `claude` again for a change that waits, once nothing runs.
     pub(super) async fn try_engine(&mut self) {
         let status = &self.shown_status;
-        let is_free = match status.state {
+        // A card of the daemon's own keeps nothing of `claude`'s waiting.
+        let beneath = self.conversation.state_but_for_own_card();
+        let is_free = match beneath.unwrap_or(status.state) {
             ConversationState::Idle => true,
             // Its last turn went wrong: a used-up limit is what a sign-in is changed for.
             ConversationState::Failed => status.is_live,
@@ -152,3 +154,7 @@ impl Runner {
         })
     }
 }
+
+#[cfg(test)]
+#[path = "engine_tests.rs"]
+mod tests;

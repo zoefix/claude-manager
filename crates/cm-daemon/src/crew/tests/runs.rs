@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use cm_proto::{
     CrewActivityKind, CrewInboxKind, CrewOutcome, CrewProblem, CrewStanding, CrewStopCause,
-    CrewStopReason, CrewTaskState, CrewWaitReason, CrewWorkerState, EndTeamRest, TeamMemberRef,
+    CrewStopReason, CrewTaskState, CrewWaitReason, CrewWorkerState, TeamMemberRef,
 };
 use jiff::{SignedDuration, Timestamp};
 use pretty_assertions::assert_eq;
@@ -14,6 +14,7 @@ use super::fixture;
 use super::holds::MovingLinux;
 use crate::crew::engine::{End, Input, NOT_READY_DETAIL, Output, Start};
 use crate::crew::lead_port::CrewForLead;
+use crate::mcp::session::TOOLS_LATE;
 use crate::team::integration::tests::local::IDLE;
 use crate::team::linux::LinuxCapacity;
 
@@ -201,10 +202,7 @@ async fn a_usage_limit_rests_the_worker_and_the_task_goes_on_once_it_resets() {
     // The person has it tried now.
     fixture
         .crew
-        .end_rest(EndTeamRest {
-            helper: Some(fixture.other),
-            agent: None,
-        })
+        .end_rest(TeamMemberRef::Account(fixture.other).into())
         .await
         .unwrap();
     assert_eq!(fixture.engines.next().await.spec.task, task);
@@ -299,10 +297,7 @@ async fn settings_that_do_not_load_are_told_of_once_and_wait_in_the_tray() {
     // The person has it tried now: 駕駛員's account is passed over no more either.
     fixture
         .crew
-        .end_rest(EndTeamRest {
-            helper: Some(fixture.other),
-            agent: None,
-        })
+        .end_rest(TeamMemberRef::Account(fixture.other).into())
         .await
         .unwrap();
     assert_eq!(fixture.engines.next().await.spec.task, task);
@@ -506,6 +501,54 @@ async fn a_member_not_ready_in_a_busy_linux_is_tried_later_in_the_same_conversat
     run.end(not_ready());
     let view = fixture.until(&task, CrewTaskState::Stopped).await;
     assert_eq!(view.stop.unwrap().reason, CrewStopReason::CannotStart);
+}
+
+/// Only too much to do keeps them from it, whatever Linux says by then. What it was told
+/// meanwhile goes in once it goes on.
+#[tokio::test(start_paused = true)]
+async fn a_member_whose_tools_were_late_goes_on_by_itself_with_all_it_was_told() {
+    let fixture = fixture().await;
+    let (task, mut run) = fixture.playing("Front").await;
+    *fixture.linux.capacity.lock().unwrap() = Some(IDLE);
+    for (tries, wait) in [60, 120, 300, 300].into_iter().enumerate() {
+        run.end(End::CannotStart {
+            detail: TOOLS_LATE.into(),
+        });
+        let view = fixture
+            .until_that(&task, |view| {
+                view.activity
+                    .as_ref()
+                    .is_some_and(|doing| doing.kind == CrewActivityKind::Retrying)
+            })
+            .await;
+        assert_eq!(view.state, CrewTaskState::Working);
+        let said = view.activity.unwrap().text.unwrap();
+        assert!(said.starts_with(TOOLS_LATE), "{said}");
+        let before = tokio::time::Instant::now();
+        if tries == 0 {
+            let words = json!({"task": task, "text": "Also the docs."});
+            fixture.lead("send", words).await.unwrap();
+        }
+        run = fixture.engines.next().await;
+        let waited = before.elapsed().as_secs();
+        assert!((wait - 1..=wait + 1).contains(&waited), "after {waited} s");
+        let Start::Resume { session, message } = &run.spec.start else {
+            panic!("nothing is wrong with its conversation");
+        };
+        assert_eq!(session, "s-1");
+        let told = message.as_ref().unwrap();
+        assert!(told.text.contains("Also the docs."), "{}", told.text);
+        assert_eq!(fixture.view(&task).await.unread, 1);
+    }
+    run.started("s-1").await;
+    if let Start::Resume {
+        message: Some(told),
+        ..
+    } = &run.spec.start
+    {
+        run.delivered(&told.id).await;
+    }
+    fixture.until_that(&task, |view| view.unread == 0).await;
 }
 
 #[tokio::test(start_paused = true)]
@@ -810,6 +853,19 @@ async fn a_report_written_out_in_words_is_taken_as_one() {
     let (_, text, _) = run.message().await;
     assert!(text.contains("no status Claude Manager can read"), "{text}");
     assert_eq!(fixture.view(&task).await.state, CrewTaskState::Working);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_report_in_its_last_words_stands_though_its_program_ended_with_them() {
+    let fixture = fixture().await;
+    let (task, run) = fixture.playing("Front").await;
+    run.turn_ended("CM-REPORT: succeeded\nAll done.").await;
+    run.end(End::Exited { detail: "x".into() });
+    fixture.until(&task, CrewTaskState::Done).await;
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    let view = fixture.view(&task).await;
+    assert_eq!(view.state, CrewTaskState::Done, "{:?}", view.stop);
+    assert_eq!(view.summary.as_deref(), Some("All done."));
 }
 
 #[tokio::test(start_paused = true)]

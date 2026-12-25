@@ -6,6 +6,7 @@ import { MoveDiskSheet } from '@/features/accounts/disk/MoveDiskSheet';
 import { NewAccountSheet } from '@/features/accounts/NewAccountSheet';
 import { BothSidesDialog } from '@/features/accounts/startChoice/BothSidesDialog';
 import { StartChoiceSheet } from '@/features/accounts/startChoice/StartChoiceSheet';
+import { CodexSignInSheet } from '@/features/codexAccount/CodexSignInSheet';
 import { MoveDialog } from '@/features/continueInDesktop/MoveDialog';
 import { EngineSignInSheet } from '@/features/engines/EngineSignInSheet';
 import { HypervisorDialog } from '@/features/errors/HypervisorDialog';
@@ -98,6 +99,10 @@ function DialogHost({
           onDone={request.onDone}
         />
       );
+    case 'codexSignIn':
+      return (
+        <CodexSignInSheet {...props} instanceId={request.instanceId} onDone={request.onDone} />
+      );
     case 'deleteAccount':
       return <DeleteAccountDialog {...props} instanceId={request.instanceId} />;
     case 'moveDisk':
@@ -113,7 +118,9 @@ function DialogHost({
         />
       );
     case 'proxyEditor':
-      return <ProxyEditorSheet {...props} proxyId={request.proxyId} />;
+      return (
+        <ProxyEditorSheet {...props} proxyId={request.proxyId} isNotStored={request.isNotStored} />
+      );
     case 'sshServerEditor':
       return <SshServerEditorSheet {...props} serverId={request.serverId} />;
     case 'sshImport':

@@ -6,10 +6,10 @@ use std::collections::HashSet;
 use std::ops::ControlFlow;
 use std::sync::Arc;
 
-use cm_model::{Instance, Preferences, SessionId};
+use cm_model::{Instance, Preferences, Provider, SessionId};
 use cm_proto::{
     ApiError, DiskMissing, ErrorCode, Event, InstanceState, InstanceStatus, Notice, NoticeCode,
-    SessionClosed, SessionInfo, SetupState, StatusChanged,
+    SessionClosed, SessionInfo, SessionKind, SetupState, StatusChanged, provider,
 };
 use jiff::Timestamp;
 use tokio::sync::{mpsc, watch};
@@ -19,6 +19,7 @@ use tokio_util::sync::CancellationToken;
 use self::boot::Boot;
 use super::activity::{Activity, ActivityGuard};
 use super::command::{Command, Reply};
+use super::providers::SharedProviders;
 use super::registry::{ActorContext, OpenedSession, SessionOpen};
 use super::running_stop::RunningStop;
 use super::sessions::Sessions;
@@ -47,6 +48,7 @@ pub(super) struct Actor {
     lost_proxy: Option<ApiError>,
     running_stop: RunningStop,
     engine_setting: SharedSetting,
+    providers: SharedProviders,
 }
 
 /// What an actor starts with.
@@ -61,6 +63,8 @@ pub(super) struct ActorParts {
     pub(super) running_stop: RunningStop,
     /// Shared with the handles, which say it.
     pub(super) engine_setting: SharedSetting,
+    /// The same.
+    pub(super) providers: SharedProviders,
 }
 
 impl Actor {
@@ -87,6 +91,7 @@ impl Actor {
             lost_proxy: None,
             running_stop: parts.running_stop,
             engine_setting: parts.engine_setting,
+            providers: parts.providers,
         }
     }
 
@@ -187,15 +192,36 @@ impl Actor {
                 let instance = *instance;
                 let mut needs_restart = needs_restart;
                 if let Some(account) = &self.account {
-                    account.config_changed(&instance);
+                    account.config_changed(&instance).await;
                     // After the change is in: a boot that takes it later needs no restart.
-                    needs_restart |= account.claude_version_waits(&instance);
+                    needs_restart &= account.needs_restart();
                 }
                 self.engine_setting.set(instance.engine);
+                self.providers.follow(&instance);
+                let is_claude_news = self.instance.has_claude != instance.has_claude;
+                let is_codex_news = self.instance.has_codex != instance.has_codex;
                 self.instance = instance;
-                if needs_restart && self.state().is_active() {
-                    self.status
-                        .send_modify(|status| status.pending_restart = true);
+                if let Some(account) = &self.account {
+                    // It goes by what the account had when this daemon met it.
+                    if is_claude_news && self.instance.has_claude {
+                        account.want_claude();
+                    }
+                    if is_codex_news && self.instance.has_codex {
+                        account.want_codex();
+                    }
+                }
+                let must_restart = needs_restart && self.state().is_active();
+                if must_restart || is_claude_news || is_codex_news {
+                    let codex = self.instance.has_codex.then(crate::codex::unseen);
+                    self.status.send_modify(|status| {
+                        status.pending_restart |= must_restart;
+                        if is_claude_news {
+                            forget_claude(status);
+                        }
+                        if is_codex_news {
+                            status.codex = codex;
+                        }
+                    });
                     self.publish_status();
                 }
             }
@@ -280,6 +306,13 @@ impl Actor {
                 let old = old.map(|old| *old);
                 if self.status.borrow().old_disk != old {
                     self.status.send_modify(|status| status.old_disk = old);
+                    self.publish_status();
+                }
+            }
+            Command::SetCodex(codex) => {
+                let codex = Some(*codex);
+                if self.instance.has_codex && self.status.borrow().codex != codex {
+                    self.status.send_modify(|status| status.codex = codex);
                     self.publish_status();
                 }
             }
@@ -435,12 +468,15 @@ impl Actor {
     }
 
     fn open_session(&mut self, open: SessionOpen) -> Result<OpenedSession, ApiError> {
+        if open.kind == SessionKind::Claude {
+            provider::require(&self.instance, Provider::Claude)?;
+        }
         let (Some(account), Some(machine), InstanceState::Running) =
             (self.account.clone(), self.machine.as_ref(), self.state())
         else {
             return Err(
                 ApiError::new(ErrorCode::InstanceNotRunning, "the account is not running")
-                    .with_param("account", self.instance.slot.command()),
+                    .with_param("account", self.instance.command()),
             );
         };
         let commands = self
@@ -452,6 +488,11 @@ impl Actor {
             id: open.id,
             instance: self.instance.id,
             kind: open.kind,
+            provider: open
+                .request
+                .program
+                .provider()
+                .filter(|_| open.kind == SessionKind::Shell),
             client: open.client,
             cwd: open.request.cwd.clone(),
             origin: open.origin,
@@ -574,6 +615,15 @@ impl Actor {
                 status: self.snapshot(),
             })));
     }
+}
+
+/// All the status says about the account's Claude, unknown again.
+fn forget_claude(status: &mut InstanceStatus) {
+    status.signed_in_as = None;
+    status.signed_in_from_desktop = false;
+    status.sign_in_ended = false;
+    status.engines = None;
+    status.claude_code = None;
 }
 
 fn deleting() -> ApiError {

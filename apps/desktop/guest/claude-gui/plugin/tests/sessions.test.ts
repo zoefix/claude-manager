@@ -52,6 +52,123 @@ test('a sub-session the person asked for is put to the view and its id handed ba
   await view.close();
 });
 
+/** The words of the tool in an account whose only agent is Claude, to the letter. */
+const ALONE =
+  'Starts a sub-session: a new, separate Claude Code conversation in this same account, which ' +
+  'the person sees in the Claude Manager sidebar nested under this conversation and can open, ' +
+  'talk to and stop like any other. It starts from the task (prompt) and the background you give ' +
+  'it (context), since it sees nothing of this conversation, and works on its own; each time it ' +
+  'finishes a turn, a short report of its last reply comes back here as a message. This ' +
+  'conversation and its sub-sessions may share a notes folder outside the repository, for ' +
+  'hand-over notes and large findings; the result names it when there is one. ' +
+  'Use it to split off a substantial, self-contained piece of work that deserves its own ' +
+  'conversation. It is not the Agent tool (a subagent works inside this conversation and only ' +
+  'returns a result). Set person_asked to true only when the ' +
+  "person's latest message explicitly asked to start a separate session or split the work off. " +
+  'Even then Claude Manager starts at most one at once for that message, and none at once in a ' +
+  'sub-session; otherwise the person is asked first and the call waits for their answer.';
+const ABOUT = 'This account has Claude and Codex. Codex is not signed in in this account.';
+const AGENTS = { agents: ['claude', 'codex'], about: ABOUT };
+
+test('an account with Claude alone is offered the start as it always was', async ($, on) => {
+  const view = bridge(on);
+
+  await view.open($);
+  const [offered, ...more] = view.offered('start_session');
+
+  expect(more).toEqual([]);
+  expect(offered?.description).toBe(ALONE);
+  expect(Object.keys(offered?.inputSchema.properties ?? {})).toEqual([
+    'title',
+    'prompt',
+    'context',
+    'worktree',
+    'folder',
+    'person_asked',
+  ]);
+  await view.close();
+});
+
+test('an account with another agent too is told of both, and a start may name one', async ($, on) => {
+  const answers = { ...STARTED.answers, agent: 'Codex' };
+  const view = bridge(on, { answer: { ...STARTED, answers }, sessionAgents: AGENTS });
+  const given = { tool: START, title: 'Ok', prompt: 'Do it.', context: CONTEXT };
+
+  await view.open($);
+  const [offered] = view.offered('start_session');
+  const other = await $.tool.call({ ...given, agent: 'codex' });
+  await $.tool.call(given);
+  const wrong = await $.tool.call({ ...given, agent: 'gemini' });
+
+  expect(offered?.description).toBe(
+    `${ALONE.replace('Claude Code conversation', 'conversation')} ${ABOUT}`,
+  );
+  // Of a description's first 4096 characters the model reads every one.
+  expect(offered?.description.length).toBeLessThan(4096);
+  expect(offered?.inputSchema.properties?.agent?.enum).toEqual(['claude', 'codex']);
+  expect(view.requested().map((request) => (request.input as { agent?: string }).agent)).toEqual([
+    'codex',
+    undefined,
+  ]);
+  expect(String(other.result)).toContain('"Fix login" (id tab-a1) with Codex in /work/app.');
+  expect(wrong.deny).toBe('agent must be one this account has: claude, codex.');
+  await view.close();
+});
+
+test('a change of the account’s agents offers the start anew, and the same words do not', async ($, on) => {
+  const view = bridge(on, { sessionAgents: AGENTS });
+  const told = (about: unknown, agents: unknown = AGENTS.agents) =>
+    view.command({ type: 'session_agents', agents, about });
+
+  await view.open($);
+  await told(ABOUT);
+  expect(view.offered('start_session')).toHaveLength(1);
+
+  await told('This account has Claude and Codex.');
+  expect(view.offered('start_session').at(-1)?.description).toBe(
+    `${ALONE.replace('Claude Code conversation', 'conversation')} This account has Claude and Codex.`,
+  );
+  expect(view.offered('start_session')).toHaveLength(2);
+  expect(view.offered('list_sessions')).toHaveLength(1);
+
+  // Taken away again: as it always was, and one named from before is refused here.
+  await told('', []);
+  const last = view.offered('start_session').at(-1);
+  expect(last?.description).toBe(ALONE);
+  expect(last?.inputSchema.properties?.agent).toBeUndefined();
+  const gone = await $.tool.call({
+    tool: START,
+    title: 'Ok',
+    prompt: 'Do it.',
+    context: CONTEXT,
+    agent: 'codex',
+  });
+  expect(gone.deny).toBe('agent must be one this account has: claude.');
+  expect(view.asked()).toBe(0);
+  await view.close();
+});
+
+test('the list says whose each is where it is another’s, and how each agent stands', async ($, on) => {
+  const sessions = [
+    { id: 'a1', title: 'Docs', status: 'working', folder: '/work/app', agent: 'Codex' },
+    { id: 'a2', title: 'CI', status: 'idle', folder: '/work/app', model: 'Haiku 5.5' },
+  ];
+  const view = bridge(on, {
+    answer: { decision: 'allow', answers: { sessions, agents: ABOUT } },
+    sessionAgents: AGENTS,
+  });
+
+  await view.open($);
+  const listed = await $.tool.call({ tool: LIST });
+
+  expect(listed.result).toBe(
+    'Open sub-sessions of this conversation:\n' +
+      '- a1: "Docs" — working, with Codex, in /work/app\n' +
+      `- a2: "CI" — idle, on Haiku 5.5, in /work/app\n${ABOUT}`,
+  );
+  await view.close();
+});
+
 test('a sub-session the person skipped tells Claude not to start it again', async ($, on) => {
   const view = bridge(on, { answer: { decision: 'deny', answers: { outcome: 'skipped' } } });
 
@@ -285,6 +402,22 @@ test('a message to a sub-session goes to the view, which says whether it waits',
     },
   ]);
   expect(String(result.result)).toContain('Queued for "Fix login"');
+  await view.close();
+});
+
+test('a message the person is to let through is kept, and not to be sent again', async ($, on) => {
+  const view = bridge(on, {
+    answer: { decision: 'allow', answers: { outcome: 'held', id: 'tab-a1', title: 'Fix login' } },
+  });
+
+  await view.open($);
+  const result = await $.tool.call({ tool: SEND, session: 'tab-a1', message: 'And the logout?' });
+
+  expect(String(result.result)).toBe(
+    'Held for "Fix login": the two of you have gone back and forth many times with no word from ' +
+      'the person, so your message waits until they let you go on. A card asks them now. End ' +
+      'your turn here, and do not send it again.',
+  );
   await view.close();
 });
 

@@ -12,13 +12,23 @@ import { ChatButton } from './kit/ChatButton';
 import { ICON_XS } from './kit/icons';
 import { Markdown } from './Markdown';
 import styles from './PermissionCard.module.css';
-import { PermissionOptions } from './permission/PermissionOptions';
+import { type CardLine, saidLines, subjectWords, withLines } from './permission/cardLines';
+import { cardWords } from './permission/ownLines';
+import { PermissionOptions, RuleNote } from './permission/PermissionOptions';
 import { RefusalField, useRefusalNote } from './permission/RefusalNote';
 import { PlanModeSelect } from './plan/PlanModeSelect';
 import { PlanRecord, planText } from './plan/PlanRecord';
-import { approvePlan, defaultPlanFollowMode, type PlanFollowMode } from './plan/planFollowUp';
-import { QuestionCard, questionsOf } from './QuestionCard';
+import {
+  approvePlan,
+  defaultPlanFollowMode,
+  nearestOffered,
+  offeredModes,
+  type PlanFollowMode,
+} from './plan/planFollowUp';
+import { plansOnByItself } from './provider';
+import { firstQuestion, QuestionCard } from './QuestionCard';
 import { SessionCard } from './subSession/SessionCard';
+import { useAgentName, useHasTabTerminal, useTabProvider } from './tabProvider';
 import { inputDiff } from './toolActivity';
 import { toolLabel, toolTarget } from './toolSummary';
 import { ExpiredRow } from './transcript/SystemRows';
@@ -40,7 +50,8 @@ export interface RequestCardProps {
 const LEAD_FIELDS = ['command', 'file_path', 'url', 'path'] as const;
 
 function permissionTitle(item: RequestItem, t: TFunction): string {
-  const target = toolTarget(item.input).short;
+  const worded = item.words ? subjectWords(item.words, t) : null;
+  const target = worded ?? toolTarget(item.input).short;
   const tool = toolLabel(item.tool);
   return target
     ? t('chat.permission.titleTarget', { tool, target })
@@ -120,13 +131,44 @@ function Card({
   );
 }
 
-/** The change an edit makes, or all the call was given, for the person to read before saying yes. */
-function InputDetails({ tool, input }: { tool: string; input: unknown }) {
+/**
+ * What is said of the request, under its title. The daemon's own words come a sentence a line, and
+ * what a person must know before they say yes stands out among them.
+ */
+function Said({ item: { words, input } }: { item: RequestItem }) {
   const { t } = useTranslation();
+  if (words) {
+    return saidLines(words, t).map(({ text, isTelling }) => (
+      <p key={text} className={styles.description} data-line data-telling={isTelling || undefined}>
+        {text}
+      </p>
+    ));
+  }
+  const description = (input as { description?: unknown } | null)?.description;
+  if (typeof description !== 'string' || !description) return null;
+  return <p className={styles.description}>{description}</p>;
+}
+
+/** The change an edit makes, or all the call was given, for the person to read before saying yes. */
+function InputDetails({
+  tabId,
+  tool,
+  input,
+  words,
+}: {
+  tabId: string;
+  tool: string;
+  input: unknown;
+  words?: readonly CardLine[];
+}) {
+  const { t } = useTranslation();
+  const hasTerminal = useHasTabTerminal(tabId);
+  const name = useAgentName(tabId);
   const cut = cutInput(input);
   const diff = cut === null ? inputDiff(tool, input) : null;
-  const text = diff ? null : (cut ?? fullInput(input));
-  if (!diff && !text) return null;
+  const given = diff ? null : (cut ?? fullInput(input));
+  if (!diff && !given) return null;
+  const text = given && words ? withLines(given, words, t) : given;
   return (
     <>
       {/* biome-ignore lint/a11y/useSemanticElements: a fieldset holds form controls; this is text. */}
@@ -140,26 +182,41 @@ function InputDetails({ tool, input }: { tool: string; input: unknown }) {
       >
         {diff ? <DiffView diff={diff} /> : <pre className={styles.detailText}>{text}</pre>}
       </div>
-      {cut !== null && <p className={styles.note}>{t('chat.permission.truncated')}</p>}
+      {cut !== null && (
+        <p className={styles.note}>
+          {hasTerminal
+            ? t('chat.permission.truncated')
+            : t('codex.chat.permission.truncated', { name })}
+        </p>
+      )}
     </>
   );
 }
 
 function PlanApproval({ tabId, item, position, total, onLink }: RequestCardProps) {
   const { t } = useTranslation();
-  const [offered] = useState<PlanFollowMode>(() => defaultPlanFollowMode(tabId));
-  const [mode = offered, setMode] = useCardDraft(tabId, item.id, 'mode');
+  const name = useAgentName(tabId);
+  const plansOn = plansOnByItself(useTabProvider(tabId));
+  const modes = offeredModes(item.thenModes);
+  const [first] = useState<PlanFollowMode>(() =>
+    nearestOffered(defaultPlanFollowMode(tabId), modes),
+  );
+  const [mode = first, setMode] = useCardDraft(tabId, item.id, 'mode');
   const approveButton = useRef<HTMLButtonElement>(null);
   const plan = planText(item.input);
   const isFirst = position === 1;
   const approve = () => approvePlan(tabId, item.id, mode);
   const refusal = useRefusalNote(tabId, item.id);
-  const keepWithNote = () => answerRequest(tabId, item.id, 'deny', refusal.words);
+  // Without a word one that does not plan on by itself would do nothing.
+  const canKeep = plansOn || refusal.words !== undefined;
+  const keepWithNote = () => {
+    if (canKeep) answerRequest(tabId, item.id, 'deny', refusal.words);
+  };
   usePrimaryShortcut(approveButton, isFirst && !refusal.isOpen, approve);
 
   return (
     <Card
-      title={t('chat.planApproval.title')}
+      title={t('chat.planApproval.title', { name })}
       badge={<CardPosition position={position} total={total} />}
     >
       {plan && (
@@ -173,15 +230,19 @@ function PlanApproval({ tabId, item, position, total, onLink }: RequestCardProps
             {/* In the bar that stays in sight, however long the plan is. */}
             <RefusalField
               note={refusal}
-              label={t('chat.planApproval.noteLabel')}
-              placeholder={t('chat.planApproval.notePlaceholder')}
+              label={t('chat.planApproval.noteLabel', { name })}
+              placeholder={t(
+                plansOn
+                  ? 'chat.planApproval.notePlaceholder'
+                  : 'codex.chat.planApproval.notePlaceholder',
+              )}
               onSend={keepWithNote}
             />
             <div className={styles.refuse}>
               <ChatButton onPress={() => refusal.setIsOpen(false)}>{t('common.back')}</ChatButton>
             </div>
             <div className={styles.accept}>
-              <ChatButton variant="primary" onPress={keepWithNote}>
+              <ChatButton variant="primary" isDisabled={!canKeep} onPress={keepWithNote}>
                 {t('chat.planApproval.keepPlanning')}
               </ChatButton>
             </div>
@@ -190,14 +251,14 @@ function PlanApproval({ tabId, item, position, total, onLink }: RequestCardProps
           <>
             <div className={styles.refuse}>
               <ChatButton onPress={() => answerRequest(tabId, item.id, 'deny')}>
-                {t('chat.planApproval.keepPlanning')}
+                {t(plansOn ? 'chat.planApproval.keepPlanning' : 'codex.chat.planApproval.leave')}
               </ChatButton>
               <ChatButton variant="ghost" onPress={() => refusal.setIsOpen(true)}>
                 {t('chat.planApproval.keepWithNote')}
               </ChatButton>
             </div>
             <div className={styles.accept}>
-              <PlanModeSelect mode={mode} onChange={setMode} />
+              <PlanModeSelect tabId={tabId} modes={modes} mode={mode} onChange={setMode} />
               <ChatButton ref={approveButton} variant="primary" onPress={approve}>
                 {t('chat.planApproval.approve')}
                 {isFirst && <PrimaryKeys />}
@@ -212,13 +273,13 @@ function PlanApproval({ tabId, item, position, total, onLink }: RequestCardProps
 
 function PermissionAsk({ tabId, item, position, total }: RequestCardProps) {
   const { t } = useTranslation();
+  const name = useAgentName(tabId);
   const refusal = useRefusalNote(tabId, item.id);
   const allowButton = useRef<HTMLButtonElement>(null);
   const isFirst = position === 1;
 
-  const description = (item.input as { description?: unknown } | null)?.description;
   const allow = () => answerRequest(tabId, item.id, 'allow');
-  // Today's refusal: the call is refused and Claude goes on, told why when a note was written.
+  // Today's refusal: the call is refused and the agent goes on, told why when a note was written.
   const deny = () => answerRequest(tabId, item.id, 'deny');
   const denyWithNote = () => answerRequest(tabId, item.id, 'deny', refusal.words);
   usePrimaryShortcut(allowButton, isFirst && !refusal.isOpen, allow);
@@ -228,18 +289,17 @@ function PermissionAsk({ tabId, item, position, total }: RequestCardProps) {
       title={permissionTitle(item, t)}
       badge={<CardPosition position={position} total={total} />}
     >
-      {typeof description === 'string' && description && (
-        <p className={styles.description}>{description}</p>
-      )}
-      <InputDetails tool={item.tool} input={item.input} />
+      <Said item={item} />
+      <InputDetails tabId={tabId} tool={item.tool} input={item.input} words={item.words} />
       {refusal.isOpen && (
         <RefusalField
           note={refusal}
-          label={t('chat.permission.reasonLabel')}
+          label={t('chat.permission.reasonLabel', { name })}
           placeholder={t('chat.permission.reasonPlaceholder')}
           onSend={denyWithNote}
         />
       )}
+      {!refusal.isOpen && <RuleNote tabId={tabId} item={item} />}
       <div className={styles.actions}>
         {refusal.isOpen ? (
           <>
@@ -302,11 +362,13 @@ function CardBody(props: RequestCardProps) {
 }
 
 /** What the card asked, for an answer that did not stand: its question, never its yes. */
-function askedOf(item: RequestItem, t: TFunction): string {
+function askedOf(item: RequestItem, name: string, t: TFunction): string {
   if (item.request === 'question') {
-    return questionsOf(item.input)[0]?.question ?? t('chat.question.label');
+    return firstQuestion(item, t) ?? t('chat.question.label', { name });
   }
-  return item.request === 'plan' ? t('chat.planApproval.title') : permissionTitle(item, t);
+  return item.request === 'plan'
+    ? t('chat.planApproval.title', { name })
+    : permissionTitle(item, t);
 }
 
 /** The head of an answered plan's record. One that did not stand says only that it is the plan. */
@@ -323,18 +385,22 @@ const NO_LINK = () => {};
 
 /** What a settled question left in the conversation. */
 export function SettledRequest({
+  tabId,
   item,
   onLink = NO_LINK,
   onPath,
   onShowTerminal,
 }: {
+  /** The conversation it is in. */
+  tabId?: string;
   item: RequestItem;
   onLink?: (url: string) => void;
   onPath?: (target: FileTarget) => void;
   /** Shows the conversation's terminal, where a card that expired is asked now. */
-  onShowTerminal?: () => void;
+  onShowTerminal?: (() => void) | undefined;
 }) {
   const { t } = useTranslation();
+  const name = useAgentName(tabId);
   const record =
     item.request === 'plan' ? (
       <PlanRecord
@@ -364,7 +430,7 @@ export function SettledRequest({
     return (
       <div className={styles.overruled}>
         <p className={styles.settled}>
-          <span>{askedOf(item, t)} </span>
+          <span>{askedOf(item, name, t)} </span>
           {answer && <strong className={styles.answer}>{answer}</strong>}
         </p>
         {record}
@@ -375,11 +441,11 @@ export function SettledRequest({
     if (item.state === 'denied') {
       return <p className={styles.settled}>{t('chat.question.dismissed')}</p>;
     }
-    const asked = questionsOf(item.input)[0]?.question;
+    const asked = firstQuestion(item, t);
     return (
       <p className={styles.settled}>
         {asked && <span>{asked} </span>}
-        <strong className={styles.answer}>{item.summary}</strong>
+        <strong className={styles.answer}>{cardWords(item.summary, item.words ?? [], t)}</strong>
       </p>
     );
   }

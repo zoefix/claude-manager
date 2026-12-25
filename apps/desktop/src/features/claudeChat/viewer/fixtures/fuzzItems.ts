@@ -107,8 +107,14 @@ function body(r: Random): unknown {
             {
               kind: 'question',
               questions: maybe(r, [
-                { text: 'Q?', options: [{ label: 'A' }], isMulti: maybe(r, true) },
+                {
+                  text: 'Q?',
+                  options: [{ label: 'A' }],
+                  isMulti: maybe(r, true),
+                  isSecret: maybe(r, true),
+                },
               ]),
+              isInPassing: maybe(r, true),
             },
             // biome-ignore lint/suspicious/noThenProperty: the contract's field, never awaited.
             { kind: 'planReview', plan: maybe(r, '# P'), then: maybe(r, ['auto']) },

@@ -3,7 +3,7 @@ import { i18n } from '@/i18n';
 import type { DesktopStatus } from '@/ipc/desktopApp';
 import type { InstanceView } from '@/ipc/types';
 import { formatBytes } from '@/lib/format';
-import { sampleInstance } from '@/test/fixtures';
+import { codexAlone, codexBeside, sampleInstance } from '@/test/fixtures';
 import { T7, unplugged } from '../disk/missingDiskTestKit';
 import {
   desktopHasNotice,
@@ -90,6 +90,12 @@ describe('the Claude Desktop notice', () => {
     expect(desktopHasNotice(failed('internal'), viewIn({ kind: 'failed', error }))).toBe(true);
   });
 
+  it('is over once the account has no Claude', () => {
+    const view = viewIn({ kind: 'running' });
+    expect(desktopHasNotice(failed('internal'), codexBeside(view))).toBe(true);
+    expect(desktopHasNotice(failed('internal'), codexAlone(view))).toBe(false);
+  });
+
   it('leaves a missing disk to the account’s own notice', () => {
     expect(desktopHasNotice(failed('disk_missing'), unplugged())).toBe(false);
     expect(desktopHasNotice(failed('internal'), unplugged())).toBe(true);
@@ -112,6 +118,11 @@ describe('opening Claude Desktop', () => {
     expect(desktopIsDisabled(moving, ready)).toBe(true);
     const busy = { ...ready, desktop: { supported: true, busy: true } };
     expect(desktopIsDisabled(viewIn({ kind: 'running' }), busy)).toBe(true);
+  });
+
+  it('is off in an account with Codex alone, which has no desktop app', () => {
+    expect(desktopIsDisabled(codexAlone(viewIn({ kind: 'running' })), ready)).toBe(true);
+    expect(desktopIsDisabled(codexBeside(viewIn({ kind: 'running' })), ready)).toBe(false);
   });
 
   it('is off where it cannot work: an unsupported computer, or an account that cannot start', () => {

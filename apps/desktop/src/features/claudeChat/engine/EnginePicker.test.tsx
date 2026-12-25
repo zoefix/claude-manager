@@ -79,6 +79,13 @@ describe('the engine a conversation works with', () => {
     },
   );
 
+  it('is not said in a conversation with Codex, which neither is a way to sign in to', async () => {
+    useTerminalStore.getState().updateTab(tab, { provider: 'codex' });
+    const { queryClient } = open('both');
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+    expect(screen.queryByRole('button', { name: /^對話引擎/ })).toBeNull();
+  });
+
   it('is said when it is not the obvious one', async () => {
     open('cliOnly', engine('desktop', { choice: 'desktop' }));
     expect(await control('桌面版')).toBeVisible();

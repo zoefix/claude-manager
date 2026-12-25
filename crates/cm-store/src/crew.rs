@@ -1,12 +1,12 @@
 //! 協作 projects with their member cards and handbook (`docs/crew.md`). Bodies the protocol
 //! defines (avatars, capacities) are JSON the daemon writes and reads.
 
-use cm_model::InstanceId;
+use cm_model::{InstanceId, Provider};
 use jiff::Timestamp;
 use rusqlite::{OptionalExtension, Row, Transaction, params};
 
 use crate::Store;
-use crate::convert::{millis, optional_timestamp, parsed_optional, timestamp};
+use crate::convert::{millis, optional_timestamp, parsed, parsed_optional, timestamp};
 use crate::error::StoreError;
 use crate::teams::TeamWorkerRecord;
 
@@ -34,7 +34,8 @@ pub struct CrewMemberRecord {
     /// A `TeamRoleAvatar` as JSON.
     pub avatar: String,
     pub worker: TeamWorkerRecord,
-    /// The account's or agent's name as it is now; ignored when saving.
+    /// The account's or agent's name as it is now, as [`Provider::worker_name`] tells an account's
+    /// two apart; ignored when saving.
     pub worker_name: String,
     pub is_lead: bool,
     pub model: Option<String>,
@@ -99,9 +100,10 @@ impl Store {
 
     fn crew_members(&self, project: &str) -> Result<Vec<CrewMemberRecord>, StoreError> {
         let mut statement = self.conn.prepare(
-            "SELECT m.id, m.name, m.avatar, m.instance_id, m.agent_id, m.is_lead, m.model, \
-             m.effort, m.tier, m.seats, m.note, m.engine, m.is_held, m.held_by, m.template, \
-             COALESCE(i.name, a.name, '') AS worker_name \
+            "SELECT m.id, m.name, m.avatar, m.instance_id, m.agent_id, m.provider, m.is_lead, \
+             m.model, m.effort, m.tier, m.seats, m.note, m.engine, m.is_held, m.held_by, \
+             m.template, COALESCE(i.name, a.name, '') AS worker_name, \
+             COALESCE(i.has_claude, 0) AS has_claude, COALESCE(i.has_codex, 0) AS has_codex \
              FROM crew_members m LEFT JOIN instances i ON i.id = m.instance_id \
              LEFT JOIN host_agents a ON a.id = m.agent_id \
              WHERE m.project_id = ?1 ORDER BY m.is_lead DESC, m.position, m.id",
@@ -250,15 +252,18 @@ pub(crate) fn write_project(
         [&project.id],
     )?;
     for (position, member) in project.members.iter().enumerate() {
-        let (instance, agent) = match &member.worker {
-            TeamWorkerRecord::Account(id) => (Some(id.to_string()), None),
-            TeamWorkerRecord::Agent(id) => (None, Some(id.as_str())),
+        let (instance, provider, agent) = match &member.worker {
+            TeamWorkerRecord::Account(id) => (Some(id.to_string()), Provider::Claude, None),
+            TeamWorkerRecord::Codex(id) => (Some(id.to_string()), Provider::Codex, None),
+            // An agent has none: its row reads as one from before there were two.
+            TeamWorkerRecord::Agent(id) => (None, Provider::default(), Some(id.as_str())),
         };
         tx.execute(
             "INSERT INTO crew_members (id, project_id, name, avatar, instance_id, agent_id, \
              is_lead, model, effort, tier, seats, note, engine, is_held, position, template, \
-             held_by) \
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17)",
+             held_by, provider) \
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, \
+             ?18)",
             params![
                 member.id,
                 project.id,
@@ -280,6 +285,7 @@ pub(crate) fn write_project(
                     .is_held
                     .then_some(member.held_by.as_deref())
                     .flatten(),
+                provider.as_str(),
             ],
         )?;
     }
@@ -303,16 +309,25 @@ fn project_from_row(row: &Row<'_>) -> rusqlite::Result<CrewProjectRecord> {
 
 fn member_from_row(row: &Row<'_>) -> rusqlite::Result<CrewMemberRecord> {
     let account = parsed_optional(row, "instance_id", str::parse::<InstanceId>)?;
-    let worker = match account {
-        Some(id) => TeamWorkerRecord::Account(id),
-        None => TeamWorkerRecord::Agent(row.get("agent_id")?),
+    let provider = parsed(row, "provider", str::parse::<Provider>)?;
+    let name: String = row.get("worker_name")?;
+    let (worker, worker_name) = match (account, provider) {
+        (Some(id), Provider::Claude) => (
+            TeamWorkerRecord::Account(id),
+            provider.worker_name(&name, row.get("has_codex")?),
+        ),
+        (Some(id), Provider::Codex) => (
+            TeamWorkerRecord::Codex(id),
+            provider.worker_name(&name, row.get("has_claude")?),
+        ),
+        (None, _) => (TeamWorkerRecord::Agent(row.get("agent_id")?), name),
     };
     Ok(CrewMemberRecord {
         id: row.get("id")?,
         name: row.get("name")?,
         avatar: row.get("avatar")?,
         worker,
-        worker_name: row.get("worker_name")?,
+        worker_name,
         is_lead: row.get("is_lead")?,
         model: row.get("model")?,
         effort: row.get("effort")?,

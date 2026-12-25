@@ -1,8 +1,8 @@
-import { useQueryClient } from '@tanstack/react-query';
+import { type QueryClient, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import { useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import { terminalNoticeToast } from '@/features/crew/attention/terminalNotice';
+import { type HeldTask, terminalNoticeToast } from '@/features/crew/attention/terminalNotice';
 import { switchedToast } from '@/features/crew/chat/takeOver/switchedToast';
 import { leadNoticeToast } from '@/features/crew/handover/leadNotice';
 import { quotaNoticeToast } from '@/features/crew/lineup/quota/quotaNotice';
@@ -16,10 +16,17 @@ import { describeError } from '@/i18n/errorText';
 import { useDaemon, useDaemonEvents, useHost } from '@/ipc/DaemonProvider';
 import { isErrorCode } from '@/ipc/errors';
 import { queryKeys } from '@/ipc/queryKeys';
-import type { ApiError, InstanceView } from '@/ipc/types';
+import type { ApiError, CrewTask, InstanceView, Notice, TeamMemberRef } from '@/ipc/types';
 import { isWindows } from '@/lib/platform';
 import { useFormat } from '@/lib/useFormat';
 import { showToast } from '@/ui/Toast';
+
+/** Who does the task a notice is about, where it was read. */
+function workerIn(queryClient: QueryClient, { params }: Notice): TeamMemberRef | undefined {
+  const { project = '', task = '' } = params ?? {};
+  const open = queryClient.getQueryData<CrewTask[]>(queryKeys.crewOpenTasks(project));
+  return open?.find((each) => each.id === task)?.worker;
+}
 
 /**
  * Turns daemon notices that aren't tied to a view into toasts. 協作's are the notice window's,
@@ -90,9 +97,8 @@ export function useNoticeToasts(): void {
         showToast(due, { timeout: 10_000 });
         return;
       }
-      const held = terminalNoticeToast(notice, t, (search) => {
-        void navigate({ to: '/team', search });
-      });
+      const goTo = (search: HeldTask) => void navigate({ to: '/team', search });
+      const held = terminalNoticeToast(notice, t, goTo, workerIn(queryClient, notice));
       if (held) {
         showToast(held, { timeout: 15_000 });
         return;

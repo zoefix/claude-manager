@@ -10,6 +10,14 @@ describe('linuxResumeCommand', () => {
     );
   });
 
+  it('is with the program the conversation belongs to', () => {
+    const node = { session: SESSION, projectPath: '/home/claude/app' };
+    expect(linuxResumeCommand(node, 'codex')).toBe(
+      `cd '/home/claude/app' && codex resume ${SESSION}`,
+    );
+    expect(linuxResumeCommand(node, 'claude')).toBe(linuxResumeCommand(node));
+  });
+
   it('gives nothing for an id that is not a session, or a folder with a line break', () => {
     expect(linuxResumeCommand({ session: '$(reboot)', projectPath: '/home/x' })).toBeNull();
     expect(linuxResumeCommand({ session: null, projectPath: '/home/x' })).toBeNull();

@@ -24,9 +24,10 @@ use cm_client::Client;
 use cm_daemon::Endpoints;
 use cm_daemon::auth::fake::{FakeAccountServer, FakeMonitoringReport};
 use cm_instance::{MonitorHooksStatus, MonitorHooksVersion};
-use cm_model::InstanceId;
+use cm_model::{InstanceId, Provider};
 use cm_proto::method;
-use cm_proto::{InstanceState, InstanceTarget, StartInstance};
+use cm_proto::{AddProvider, InstanceState, InstanceTarget, RemoveProvider, StartInstance};
+use common::codex::window;
 use common::eventually;
 use common::membership::{self, EMAIL};
 use common::real::{RealDaemon, exit_ip_service};
@@ -499,6 +500,53 @@ async fn signing_linux_in_to_another_claude_account_ends_the_reports() {
 #[tokio::test]
 async fn signing_linux_out_of_claude_ends_the_reports() {
     reports_end_when_linux_signs_in_as(None).await;
+}
+
+/// Nobody works with the seat there any more. An account of a person's own may go on with Codex
+/// alone, which no company hears of.
+#[tokio::test]
+async fn taking_claude_out_of_the_account_ends_the_reports() {
+    let Setup {
+        server,
+        daemon,
+        client,
+        work,
+    } = setup(SEAT).await;
+    start(&client).await;
+    eventually(|| async { daemon.hypervisor.os.lock().unwrap().monitor_files.is_some() }).await;
+    write_hook_lines(&daemon, &[hook_line("SessionStart", None)]);
+    eventually(|| async { has_event(&server, "session.started", |_| true) }).await;
+
+    let window = window(&daemon.daemon).await;
+    let add = AddProvider {
+        instance: work.to_string(),
+        provider: Provider::Codex,
+    };
+    let added = window.call::<method::InstanceAddProvider>(add).await;
+    added.unwrap();
+    let remove = RemoveProvider {
+        instance: work.to_string(),
+        provider: Provider::Claude,
+        deletes_records: false,
+    };
+    let removed = window.call::<method::InstanceRemoveProvider>(remove).await;
+    removed.unwrap();
+    eventually(|| async {
+        has_event(&server, "claude.signed_out", |event| event["email"] == SEAT)
+    })
+    .await;
+    assert!(has_event(&server, "session.ended", |event| event["email"] == SEAT));
+    eventually(|| async { !is_monitored(&client).await }).await;
+    eventually(|| async { daemon.hypervisor.os.lock().unwrap().monitor_files.is_none() }).await;
+
+    // Nor are its next starts reported, with the sign-in still in its records.
+    let reports = events(&server).len();
+    stop(&client).await;
+    start(&client).await;
+    tokio::time::sleep(Duration::from_millis(1500)).await;
+    assert_eq!(events(&server).len(), reports);
+    assert!(daemon.hypervisor.os.lock().unwrap().monitor_files.is_none());
+    daemon.stop().await;
 }
 
 async fn reports_end_when_linux_signs_in_as(next: Option<&str>) {

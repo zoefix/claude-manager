@@ -1,9 +1,9 @@
-use cm_proto::{CrewWorkerSignIn, HostUsage, TeamQuotaReading};
+use cm_proto::{CrewWorkerSignIn, HostUsage, TeamMemberRef, TeamQuotaReading};
 use cm_remote::api as phone;
 use cm_remote::api::limits::CREW_LINE_BYTES;
 
 use super::text::Places;
-use super::{View, name_of, words, worker};
+use super::{View, name_of, words};
 
 /// Usage windows of one sign-in a phone is shown.
 const MAX_WINDOWS: usize = 12;
@@ -14,6 +14,40 @@ const MAX_FAMILIES: usize = 8;
 const MAX_FAMILY_CHARS: usize = 100;
 
 impl View {
+    /// Whether this phone's lists have `worker`: it names an account's Codex only once it was
+    /// given `codex`, and could tell two of them apart by nothing.
+    pub(super) fn lists(&self, worker: &TeamMemberRef) -> bool {
+        match worker {
+            TeamMemberRef::Codex(_) => self.codex,
+            TeamMemberRef::Account(_) | TeamMemberRef::Agent(_) | TeamMemberRef::Unknown => true,
+        }
+    }
+
+    pub(crate) fn workers(&self, found: &[cm_proto::CrewWorker]) -> Vec<phone::CrewWorker> {
+        found
+            .iter()
+            .filter(|one| self.lists(&one.worker))
+            .map(|one| self.worker(one))
+            .collect()
+    }
+
+    /// The usage windows of `worker`: which of an account's two they are of, it says alone.
+    pub(super) fn usage_windows(
+        &self,
+        worker: &TeamMemberRef,
+        readings: &[TeamQuotaReading],
+    ) -> Vec<phone::CrewQuota> {
+        let is_codex = self.codex && matches!(worker, TeamMemberRef::Codex(_));
+        let codex = is_codex.then_some(phone::CrewQuotaSource::AccountCodex);
+        let shown = readings.iter().take(MAX_WINDOWS).map(quota);
+        shown
+            .map(|shown| phone::CrewQuota {
+                source: codex.or(shown.source),
+                ..shown
+            })
+            .collect()
+    }
+
     pub(crate) fn worker(&self, found: &cm_proto::CrewWorker) -> phone::CrewWorker {
         let cm_proto::CrewWorker {
             worker: who,
@@ -33,15 +67,18 @@ impl View {
         } = found;
         let places = self.places();
         self.shown(phone::CrewWorker {
-            worker: worker(who),
+            worker: self.worker_ref(who),
             name: name_of(name),
-            kind: words::worker_kind(*kind),
+            kind: match who {
+                TeamMemberRef::Codex(_) if self.codex => phone::CrewWorkerKind::AccountCodex,
+                _ => words::worker_kind(*kind),
+            },
             standing: phone::CrewStanding {
                 state: words::worker_state(*state),
                 until: *until,
                 problem: problem.map(words::problem_as_is),
                 detail: plain(&places, detail.as_deref()),
-                windows: windows.iter().take(MAX_WINDOWS).map(quota).collect(),
+                windows: self.usage_windows(who, windows),
                 holds_new_starts: *holds_new_starts,
             },
             running: running.iter().take(MAX_LISTED).cloned().collect(),
@@ -86,7 +123,7 @@ fn standing(places: &Places, sign_in: &CrewWorkerSignIn) -> phone::CrewStanding 
     }
 }
 
-pub(super) fn quota(reading: &TeamQuotaReading) -> phone::CrewQuota {
+fn quota(reading: &TeamQuotaReading) -> phone::CrewQuota {
     let TeamQuotaReading {
         window,
         minutes,

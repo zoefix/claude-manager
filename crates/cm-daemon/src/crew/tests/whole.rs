@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use cm_proto::{
     CrewCounts, CrewStopReason, CrewTaskState, CrewTasksQuery, CrewWaitReason, Event,
-    UpdateCrewGoal,
+    TeamMemberRef, UpdateCrewGoal,
 };
 use pretty_assertions::assert_eq;
 use serde_json::json;
@@ -238,6 +238,7 @@ async fn news_within_three_seconds_come_as_one() {
 #[tokio::test(start_paused = true)]
 async fn the_lead_step_keeps_what_a_goal_shows() {
     let fixture = fixture().await;
+    let boss = TeamMemberRef::Account(fixture.account);
     assert_eq!(
         *fixture.leads.asked.lock().unwrap(),
         [format!("start {}", fixture.goal)]
@@ -249,7 +250,7 @@ async fn the_lead_step_keeps_what_a_goal_shows() {
             LeadUpdate {
                 state: Some(cm_proto::CrewGoalState::Running),
                 session: Some("s-9".into()),
-                lead: Some(fixture.account),
+                lead: Some(boss.clone()),
                 host: Some(Some("h".into())),
                 ..LeadUpdate::default()
             },
@@ -259,20 +260,13 @@ async fn the_lead_step_keeps_what_a_goal_shows() {
     assert_eq!(goal.session.as_deref(), Some("s-9"));
     assert_eq!(goal.lead.unwrap().name, "Boss");
     let known = CrewForLead::goal(fixture.crew.as_ref(), &fixture.goal).unwrap();
-    assert_eq!(known.lead, Some(fixture.account));
-    assert_eq!(fixture.crew.resting(fixture.account, None), None);
-    fixture.crew.observed(fixture.account, None, None, None);
+    assert_eq!(known.lead, Some(boss.clone()));
+    assert_eq!(fixture.crew.resting(&boss, None), None);
+    fixture.crew.observed(&boss, None, None, None);
     tokio::time::sleep(Duration::from_secs(1)).await;
-    assert_eq!(fixture.crew.resting(fixture.account, None), Some(None));
-    fixture
-        .crew
-        .end_rest(cm_proto::EndTeamRest {
-            helper: Some(fixture.account),
-            agent: None,
-        })
-        .await
-        .unwrap();
-    assert_eq!(fixture.crew.resting(fixture.account, None), None);
+    assert_eq!(fixture.crew.resting(&boss, None), Some(None));
+    fixture.crew.end_rest(boss.clone().into()).await.unwrap();
+    assert_eq!(fixture.crew.resting(&boss, None), None);
     let leads = fixture.crew.leads(&fixture.project);
     assert_eq!(leads.len(), 1);
     let brief = fixture.crew.brief(&fixture.goal);

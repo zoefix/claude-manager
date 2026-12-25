@@ -143,6 +143,17 @@ describe('a tab in its folder', () => {
   });
 });
 
+describe('a tab whose terminal asks the person something before it begins', () => {
+  it('lifts the curtain at once, for the question to be answered', async () => {
+    const { id } = content({ phase: 'ready', chat: 'starting' });
+    expect(await screen.findByText('正在連線…')).toBeInTheDocument();
+    const startPrompt = { title: 'Is this a project you created or one you trust?' };
+    act(() => useChatStore.setState({ chats: { [id]: { ...INITIAL_CHAT, startPrompt } } }));
+    expect(screen.queryByText('正在連線…')).toBeNull();
+    expect(screen.queryByTestId('chat')).toBeNull();
+  });
+});
+
 describe('a tab whose claude waits for its conversations', () => {
   const MOVING = '正在等這個帳號的對話搬到這台電腦，搬完就開啟…';
 
@@ -601,6 +612,19 @@ describe('a turn that ended while nobody looked', () => {
       }));
     });
     expect(markSeen).toHaveBeenCalledExactlyOnceWith(id);
+  });
+
+  it('is seen in the terminal its conversation goes on in too', async () => {
+    vi.spyOn(document, 'hasFocus').mockReturnValue(true);
+    const chat = unseen(true);
+    patchChat(chat, { sessionId: 'said-before' });
+    const terminal = useTerminalStore.getState().openTab(1, 'shell', FOLDER, {
+      continues: { provider: 'codex', session: 'said-before', folder: FOLDER },
+    });
+    useTerminalStore.getState().updateTab(terminal, { phase: 'ready' });
+    renderWithProviders(<LiveTab id={terminal} />);
+    await screen.findByTestId('terminal');
+    expect(markSeen).toHaveBeenCalledExactlyOnceWith(chat);
   });
 
   it('asks nothing while there is nothing to see', async () => {

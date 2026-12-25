@@ -7,7 +7,7 @@ use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use cm_proto::{ApiError, CrewEventKind, CrewJob, CrewSpeaker, CrewTaskState, TeamMemberRef};
+use cm_proto::{ApiError, CrewEventKind, CrewJob, CrewSpeaker, CrewTaskState};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -125,7 +125,7 @@ impl Crew {
     fn job_folder(&self, task: &str) -> Result<PathBuf, ApiError> {
         let state = self.state();
         let found = state.tasks.get(task).ok_or_else(|| task_not_found(task))?;
-        if matches!(found.worker, TeamMemberRef::Account(_)) {
+        if found.worker.account().is_some() {
             return Err(invalid(
                 "job",
                 "elsewhere",

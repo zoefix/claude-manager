@@ -59,7 +59,7 @@
     "category": "DeveloperTool",
     "copyright": "Copyright 2026 Claude Manager contributors",
     "license": "Apache-2.0",
-    "shortDescription": "Run several Claude Code accounts side by side.",
+    "shortDescription": "Run several AI coding accounts side by side.",
     "icon": ["icons/icon.icns", "icons/icon.png"],
     "macOS": {
       "minimumSystemVersion": "26.0"

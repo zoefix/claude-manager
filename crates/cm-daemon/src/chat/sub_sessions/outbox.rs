@@ -6,14 +6,15 @@
 
 use std::path::Path;
 
+use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
 use super::model::{Report, excerpt, report_message};
 use crate::chat_host::files::replace_file;
 
 pub(super) const MAX_PARCELS: usize = 32;
-/// What a kept outbox may weigh; a larger file is not read.
-const MAX_FILE_BYTES: u64 = 1024 * 1024;
+/// What a kept file may weigh, more than all it may hold; a larger one is not read.
+const MAX_FILE_BYTES: u64 = 4 * 1024 * 1024;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
@@ -74,56 +75,63 @@ fn file_of(folder: &Path, session: &str) -> Option<std::path::PathBuf> {
     cm_chat_proto::is_session_id(session).then(|| folder.join(format!("{session}.json")))
 }
 
-/// The outbox kept for `session` in `folder`; none when there is none or it cannot be read.
-pub(super) fn load(folder: &Path, session: &str) -> Vec<Parcel> {
-    let Some(path) = file_of(folder, session) else {
-        return Vec::new();
-    };
+/// What `folder` keeps for `session`; none when there is nothing or it cannot be read.
+pub(super) fn read<T: DeserializeOwned>(folder: &Path, session: &str) -> Option<T> {
+    let path = file_of(folder, session)?;
     let is_small = std::fs::metadata(&path).is_ok_and(|meta| meta.len() <= MAX_FILE_BYTES);
     if !is_small {
-        return Vec::new();
+        return None;
     }
-    std::fs::read(&path)
-        .ok()
-        .and_then(|bytes| serde_json::from_slice::<Kept>(&bytes).ok())
-        .map(|kept| kept.parcels.into_iter().take(MAX_PARCELS).collect())
-        .unwrap_or_default()
+    serde_json::from_slice(&std::fs::read(&path).ok()?).ok()
 }
 
-/// Keeps `parcels` for `session` in `folder`, a report's reply as the parent will hear of it.
-pub(super) fn save(folder: &Path, session: &str, parcels: &[Parcel]) {
+/// Keeps `kept` for `session` in `folder`, and for none nothing any more.
+pub(super) fn write<T: Serialize>(folder: &Path, session: &str, kept: Option<&T>) {
     let Some(path) = file_of(folder, session) else {
         return;
     };
-    if parcels.is_empty() {
+    let Some(kept) = kept else {
         if path.exists()
             && let Err(error) = std::fs::remove_file(&path)
         {
-            tracing::warn!(%error, "could not remove a kept sub-session outbox");
+            tracing::warn!(%error, "could not remove what was kept for a sub-session");
         }
         return;
-    }
-    let kept = Kept {
-        parcels: parcels
-            .iter()
-            .map(|parcel| match parcel {
-                Parcel::Report { report } => Parcel::Report {
-                    report: Report {
-                        reply: excerpt(&report.reply),
-                        ..report.clone()
-                    },
-                },
-                Parcel::Message { .. } => parcel.clone(),
-            })
-            .collect(),
     };
     let name = format!("{session}.json");
     let written = std::fs::create_dir_all(folder)
-        .and_then(|()| serde_json::to_vec(&kept).map_err(std::io::Error::other))
+        .and_then(|()| serde_json::to_vec(kept).map_err(std::io::Error::other))
         .and_then(|bytes| replace_file(folder, &name, &bytes));
     if let Err(error) = written {
-        tracing::warn!(%error, "could not keep a sub-session outbox");
+        tracing::warn!(%error, "could not keep what waits for a sub-session");
     }
+}
+
+/// The outbox kept for `session` in `folder`; none when there is none or it cannot be read.
+pub(super) fn load(folder: &Path, session: &str) -> Vec<Parcel> {
+    let kept = read::<Kept>(folder, session).unwrap_or_default();
+    kept.parcels.into_iter().take(MAX_PARCELS).collect()
+}
+
+/// `parcel` as it is kept: a report's reply as the parent will hear of it.
+pub(super) fn as_kept(parcel: &Parcel) -> Parcel {
+    match parcel {
+        Parcel::Report { report } => Parcel::Report {
+            report: Report {
+                reply: excerpt(&report.reply),
+                ..report.clone()
+            },
+        },
+        Parcel::Message { .. } => parcel.clone(),
+    }
+}
+
+/// Keeps `parcels` for `session` in `folder`.
+pub(super) fn save(folder: &Path, session: &str, parcels: &[Parcel]) {
+    let kept = Kept {
+        parcels: parcels.iter().map(as_kept).collect(),
+    };
+    write(folder, session, (!parcels.is_empty()).then_some(&kept));
 }
 
 #[cfg(test)]
@@ -139,6 +147,7 @@ mod tests {
                 outcome: TurnOutcome::Answer,
                 reply: format!("from {id}"),
                 switch: None,
+                agent: None,
             },
         }
     }
@@ -185,6 +194,7 @@ mod tests {
             outcome: TurnOutcome::Answer,
             reply: reply.to_owned(),
             switch: switch.map(str::to_owned),
+            agent: None,
         };
         let put_all = |reports: Vec<Report>| {
             let mut parcels = Vec::new();
@@ -223,6 +233,7 @@ mod tests {
                 outcome: TurnOutcome::Answer,
                 reply: "x".repeat(5000),
                 switch: None,
+                agent: None,
             },
         };
         let session = "0b0e4d7c-5c55-4e07-9a43-8d2c0f1e2b3a";

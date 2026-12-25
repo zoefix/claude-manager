@@ -85,12 +85,9 @@ impl Scratch {
 impl Crew {
     /// One round, at `now`, over the accounts whose Linux runs.
     pub(in crate::crew) async fn clear_scratch(self: &Arc<Self>, now: Timestamp) {
-        let accounts: Vec<InstanceId> = {
+        let accounts: HashSet<InstanceId> = {
             let state = self.state();
-            let accounts = state.names.keys().filter_map(|worker| match worker {
-                TeamMemberRef::Account(account) => Some(*account),
-                TeamMemberRef::Agent(_) => None,
-            });
+            let accounts = state.names.keys().filter_map(TeamMemberRef::account);
             accounts.collect()
         };
         for account in accounts {

@@ -290,6 +290,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(target_os = "linux", ignore = "macOS only: Linux watches no folder")]
     fn forgetting_a_folder_stops_only_its_watch() {
         let directory = tempfile::tempdir().unwrap();
         let first = directory.path().join("first");

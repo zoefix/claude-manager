@@ -536,7 +536,7 @@ describe('codeTokens', () => {
     }
   });
 
-  const fill = (unit: string) => unit.repeat(Math.floor(99_990 / unit.length));
+  const fill = (unit: string) => (length: number) => unit.repeat(Math.floor(length / unit.length));
   const ADVERSARIAL = [
     fill('"\\\'`/*<!--$(${#[@a:b=1 -x '),
     fill('"\\\'`/*<!--$(${#[@a:b=1 -x \n'),
@@ -552,16 +552,39 @@ describe('codeTokens', () => {
     fill('x='),
     fill('[('),
     fill('@@ -1 +1 @@\n-a\n'),
-    `${'a'.repeat(99_000)}(`,
+    (length: number) => `${'a'.repeat(length - 1)}(`,
   ];
+  const PARTS = 32;
+  const MOST_GROWTH = 4;
 
-  it.each(REPRESENTATIVES)('finishes adversarial input quickly in %j', (language) => {
-    for (const input of ADVERSARIAL) {
+  /**
+   * How many times as long a text takes as `PARTS` short ones of its kind, which are as long
+   * together: once while the scanner is linear, up to `PARTS` times where it reads the same text
+   * again and again. A slow or busy computer holds up both alike, and only ever adds to a time, so
+   * the best of a few tries counts.
+   */
+  function growth(textOf: (length: number) => string, language: string): number {
+    const whole = textOf(16_000);
+    const part = textOf(16_000 / PARTS);
+    let ofWhole = Number.POSITIVE_INFINITY;
+    let ofParts = Number.POSITIVE_INFINITY;
+    for (let tries = 0; tries < 6; tries += 1) {
       const started = performance.now();
-      const tokens = codeTokens(input, language);
-      const elapsed = performance.now() - started;
-      expect(tokens.length).toBeGreaterThan(0);
-      expect(elapsed).toBeLessThan(200);
+      for (let count = 0; count < PARTS; count += 1) codeTokens(part, language);
+      const between = performance.now();
+      codeTokens(whole, language);
+      ofWhole = Math.min(ofWhole, performance.now() - between);
+      ofParts = Math.min(ofParts, between - started);
+      if (tries > 0 && ofWhole < MOST_GROWTH * ofParts) break;
+    }
+    return ofWhole / ofParts;
+  }
+
+  it.each(REPRESENTATIVES)('stays linear on adversarial input in %j', (language) => {
+    for (const textOf of ADVERSARIAL) {
+      expect(growth(textOf, language)).toBeLessThan(MOST_GROWTH);
+      // As long as any text that is coloured at all.
+      expect(codeTokens(textOf(99_990), language).length).toBeGreaterThan(0);
     }
   });
 });

@@ -6,14 +6,21 @@
 //! now: a conversation with a past never looks like a new one, and its page says what keeps it
 //! away. A record page is before one of the record's items (`hb.<item>`) or carries the record's
 //! own cursor (`h1.…`). Where memory began mid-turn, the record repeats the end of that turn once.
+//! Codex's own history (`codex/past.rs`) goes on by its items alone, for which its ids do.
+
+use std::collections::HashSet;
+use std::time::Duration;
 
 use cm_chat::conversation::HistoryBoundary;
 use cm_conversations::history::HistoryError;
-use cm_proto::chat::limits::MAX_PAGE_ITEMS;
+use cm_model::Provider;
+use cm_proto::chat::limits::{MAX_PAGE_ITEMS, SNAPSHOT_ITEMS};
 use cm_proto::chat::{
-    ChatItem, ChatItemsPage, ChatItemsQuery, ChatOpened, ChatRef, ItemBody, ViewerRequest,
+    ChatItem, ChatItemsPage, ChatItemsQuery, ChatOpened, ChatRef, ChatSnapshot, ItemBody,
+    ViewerRequest,
 };
 use cm_proto::{ApiError, ErrorCode};
+use tokio::time::timeout;
 
 use super::archive::from_history;
 use super::handlers::check;
@@ -23,6 +30,8 @@ use super::viewers::Viewer;
 
 /// Pages of memory looked through for its oldest message of the person's.
 const MAX_MEMORY_PAGES: usize = 20;
+/// How long whoever opens a conversation that is over waits for the past it ended without.
+const LAST_LOOK: Duration = Duration::from_secs(8);
 const NEWEST: &str = "hn";
 pub(super) const BEFORE: &str = "hb.";
 
@@ -71,14 +80,19 @@ impl Memory<'_> {
     }
 }
 
+fn no_cursor() -> ApiError {
+    ApiError::invalid_request("the cursor is no longer good")
+}
+
 fn is_person(item: &ChatItem) -> bool {
     matches!(item.body, ItemBody::User { .. })
 }
 
-fn empty() -> ChatItemsPage {
+pub(super) fn empty() -> ChatItemsPage {
     ChatItemsPage {
         items: Vec::new(),
         earlier: None,
+        kept: None,
     }
 }
 
@@ -118,7 +132,7 @@ impl ChatService {
             return match self.find(&chat) {
                 Found::Live(live) => memory_page(&Memory::Live(&live), query).await,
                 Found::Ended { ended, .. } => memory_page(&Memory::Ended(&ended), query).await,
-                Found::Closed => Err(ApiError::invalid_request("the cursor is no longer good")),
+                Found::Closed => Err(no_cursor()),
             };
         }
         if let Some(item) = cursor.strip_prefix(BEFORE) {
@@ -154,21 +168,57 @@ impl ChatService {
         cursor: Option<String>,
         limit: u32,
     ) -> Result<ChatItemsPage, ApiError> {
-        self.with_history(chat, move |history| {
-            history
-                .page(cursor.as_deref(), Some(limit))
-                .map_err(|error| from_history(&error))
-        })
-        .await
+        match (self.whose(chat, &self.find(chat)).await, cursor) {
+            (Provider::Codex, None) => self.codex_page(chat, None, Some(limit)).await,
+            (Provider::Codex, Some(_)) => Err(no_cursor()),
+            (Provider::Claude, cursor) => {
+                self.with_history(chat, move |history| {
+                    history
+                        .page(cursor.as_deref(), Some(limit))
+                        .map_err(|error| from_history(&error))
+                })
+                .await
+            }
+        }
     }
 
     /// A snapshot that holds all of memory leads into the record too.
     pub(super) async fn lead_into_record(&self, live: &Live, opened: &mut ChatOpened) {
-        if let ChatOpened::Snapshot(snapshot) = opened
-            && snapshot.earlier.is_none()
-        {
-            snapshot.earlier = Memory::Live(live).record_cursor().await;
+        let ChatOpened::Snapshot(snapshot) = opened else {
+            return;
+        };
+        if snapshot.earlier.is_some() {
+            return;
         }
+        snapshot.earlier = Memory::Live(live).record_cursor().await;
+        let is_past_missed =
+            !snapshot.status.is_live && snapshot.earlier.as_deref() == Some(NEWEST);
+        match live.host.provider {
+            Provider::Codex if is_past_missed => self.give_past(snapshot).await,
+            Provider::Codex | Provider::Claude => {}
+        }
+    }
+
+    /// A conversation with Codex that ended before its past came, as while it was linked again,
+    /// has the newest of it in its snapshot: a viewer whose conversation is over asks for no more
+    /// of it, and what it showed until then would be gone. Without it the snapshot stays as it is.
+    pub(super) async fn give_past(&self, snapshot: &mut ChatSnapshot) {
+        let room = SNAPSHOT_ITEMS.saturating_sub(snapshot.items.len()).max(1);
+        let limit = u32::try_from(room).ok();
+        let past = self.codex_last_page(&snapshot.chat, limit);
+        let Ok(Ok(past)) = timeout(LAST_LOOK, past).await else {
+            return;
+        };
+        let known: HashSet<String> = past.items.iter().map(|item| item.id.clone()).collect();
+        let own = std::mem::replace(&mut snapshot.items, past.items);
+        let own = own.into_iter().filter(|item| !known.contains(&item.id));
+        snapshot.items.extend(own);
+        // Nothing follows its end: no number of memory's own is met again.
+        for (item, order) in snapshot.items.iter_mut().zip(0..) {
+            item.order = order;
+        }
+        snapshot.earlier = past.earlier;
+        snapshot.kept = past.kept;
     }
 
     /// The record's items before its item `id`, newest first back from it.
@@ -178,6 +228,9 @@ impl ChatService {
         id: String,
         limit: u32,
     ) -> Result<ChatItemsPage, ApiError> {
+        if self.whose(chat, &self.find(chat)).await == Provider::Codex {
+            return self.codex_page(chat, Some(id), Some(limit)).await;
+        }
         self.with_history(chat, move |history| {
             match history.page_before(&id, Some(limit)) {
                 Err(HistoryError::NoItem) => Ok(empty()),

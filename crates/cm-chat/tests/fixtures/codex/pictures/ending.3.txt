@@ -1,0 +1,3 @@
+replying · mode bypass · model gpt-5.5 · effort unknown
+user "go"
+tool Bash running "sleep 40.3" · given "{\"command\":\"sleep 40.3\"}"

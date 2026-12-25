@@ -1,13 +1,13 @@
 use std::fs::{File, OpenOptions};
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
-use std::time::SystemTime;
+use std::time::{Duration, SystemTime};
 
 use cm_vm::seed::{GuestBridge, GuestNetwork, GuestUser, SeedConfig, SeedKeys};
 use cm_vm::{MacAddress, NicSpec, ShareKey, ShareSet, SharedDir, VmSpec, disk};
-use uuid::Uuid;
 
 use crate::archive_export::cleanup::Worker;
+use crate::archive_export::leftovers;
 use crate::error::{InstanceError, Result};
 use crate::instance_dir::InstanceDir;
 
@@ -107,18 +107,9 @@ pub(super) fn prepare(inputs: Inputs) -> Result<Plan> {
         file,
         size,
     };
-    let id = Uuid::new_v4();
-    #[cfg(unix)]
-    let temporary = tempfile::Builder::new()
-        .prefix(&id.to_string())
-        .rand_bytes(0)
-        .tempdir_in(&instances)
-        .map_err(InstanceError::io("creating the private disk initializer"))?;
-    #[cfg(unix)]
-    let worker = Worker::new(temporary)?;
-    #[cfg(windows)]
-    let worker = Worker::create_private(&instances.join(id.to_string()))?;
-    let directory = InstanceDir::new(&instances, id);
+    leftovers::clear(&instances, Duration::ZERO);
+    let worker = Worker::create(&instances)?;
+    let (id, directory) = (worker.id(), worker.dir().clone());
     directory.create_private_dirs()?;
     let base_file = open(&inputs.base_image, false)?;
     let base = (|| -> io::Result<Base> {
@@ -264,6 +255,8 @@ mod size_tests;
 
 #[cfg(test)]
 mod tests {
+    use uuid::Uuid;
+
     use super::*;
 
     const ID: Uuid = Uuid::from_u128(42);

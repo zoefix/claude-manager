@@ -67,7 +67,7 @@ pub(crate) async fn add(
     }
     let commands_of: BTreeMap<InstanceId, String> = instances
         .iter()
-        .map(|instance| (instance.id, instance.slot.command()))
+        .map(|instance| (instance.id, instance.command()))
         .collect();
     let replace = params.replace;
     // Planning and changing happen in one store call, so concurrent requests can't overlap.

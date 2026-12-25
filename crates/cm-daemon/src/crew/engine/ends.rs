@@ -32,6 +32,9 @@ pub(in crate::crew) const NOT_READY_DETAIL: &str =
 const SLOW: &[&str] = &[
     NOT_READY_DETAIL,
     "Claude Code did not start",
+    "Codex did not start",
+    "Codex service did not start",
+    "Codex did not open the conversation",
     "began no turn within",
     "did not finish within",
     "was not ready within",

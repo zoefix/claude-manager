@@ -279,6 +279,7 @@ async fn only_claude_managers_own_folders_and_linuxs_cannot_be_shared() {
         (data.join("instances"), ErrorCode::FolderForbidden),
         ("/".into(), ErrorCode::FolderReplacesLinux),
         ("/usr".into(), ErrorCode::FolderReplacesLinux),
+        #[cfg(not(target_os = "linux"))] // A link to /usr/bin there.
         ("/bin".into(), ErrorCode::FolderReplacesLinux),
     ] {
         let error = client

@@ -44,6 +44,8 @@ fn account(store: &mut Store, name: &str) -> InstanceId {
             sync_host_sessions: false,
             claude_version: None,
             disk_location: None,
+            has_claude: true,
+            has_codex: false,
             created_at: Timestamp::UNIX_EPOCH,
         })
         .unwrap();
@@ -165,6 +167,34 @@ async fn readings_last_across_a_restart_and_changes_are_told() {
     let restarted = team(&fixture.root, &fixture.store, &fixture.linux);
     restarted.load_quota().await;
     assert_eq!(restarted.standing(fixture.lucky).limited, None);
+}
+
+/// What an account whose Claude was taken out read last may come back with it.
+#[tokio::test]
+async fn readings_of_an_account_without_claude_are_kept_but_count_for_nothing() {
+    let fixture = fixture().await;
+    let (lucky, other) = (fixture.lucky, fixture.other);
+    let until = Timestamp::now() + SignedDuration::from_hours(48);
+    for account in [lucky, other] {
+        let reading = vec![("seven_day".to_owned(), limited(until))];
+        fixture.team.observe_quota(account, reading).await;
+    }
+    let has_claude = |has_claude: bool| {
+        fixture.store.call(move |store| {
+            let now = Timestamp::now();
+            store.set_has_codex(lucky, true, now)?;
+            store.set_has_claude(lucky, has_claude, now)
+        })
+    };
+    let limits = async || {
+        let restarted = team(&fixture.root, &fixture.store, &fixture.linux);
+        restarted.load_quota().await;
+        [lucky, other].map(|account| restarted.standing(account).limited.is_some())
+    };
+    has_claude(false).await.unwrap();
+    assert_eq!(limits().await, [false, true]);
+    has_claude(true).await.unwrap();
+    assert_eq!(limits().await, [true, true]);
 }
 
 #[tokio::test]

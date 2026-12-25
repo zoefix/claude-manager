@@ -1,7 +1,6 @@
 //! Account copies whose proxy goes through other saved ones first: an export makes one node of
 //! the whole route, which arrives as one proxy. A route that is too large for a copy or can't be
 //! read is refused, and never exported without a part of it.
-#![cfg(any(target_os = "macos", windows))]
 
 use std::sync::Arc;
 

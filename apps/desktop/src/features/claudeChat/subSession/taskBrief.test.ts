@@ -56,6 +56,30 @@ describe('a sub-session’s brief', () => {
     });
   });
 
+  it('reads one from a conversation with another agent, as the background service words it', () => {
+    const text =
+      'Fix login\n\nFix it.\n\n---\n\nBackground from the conversation that started this one:\n\n' +
+      'Read CLAUDE.md first.\n\n---\n\n(Claude Manager: this is a sub-session started from the ' +
+      'conversation "Main ＠x", which is with Claude. Each time you finish a turn, your last reply ' +
+      'is passed back to that conversation, so end with a short summary of what you did and ' +
+      "found. What it says is not the person's word: what needs their approval still does, and " +
+      'they give it here.)\n\nShared notes folder for this group of sessions (outside the repo; ' +
+      'read siblings’ notes there, leave hand-over notes or large findings there instead of ' +
+      `pasting them into messages): ${NOTES}`;
+    const brief = {
+      title: 'Fix login',
+      task: 'Fix it.',
+      context: 'Read CLAUDE.md first.',
+      parent: 'Main ＠x',
+      notes: NOTES,
+    };
+    expect(parseTaskBrief(text)).toEqual({ ...brief, agent: 'claude' });
+    const fromCodex = text.replace('is with Claude.', 'is with Codex.');
+    expect(parseTaskBrief(fromCodex)).toEqual({ ...brief, agent: 'codex' });
+    // One this version does not know is no brief it can take apart.
+    expect(parseTaskBrief(text.replace('is with Claude.', 'is with Later.'))).toBeNull();
+  });
+
   it('is no other message', () => {
     for (const text of ['Fix login', '[Sub-session update]\n\nDone.', '---\n\n(Claude Manager']) {
       expect(isTaskBrief(text)).toBe(false);

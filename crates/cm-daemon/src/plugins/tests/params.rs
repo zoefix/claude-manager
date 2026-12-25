@@ -61,6 +61,7 @@ async fn plugins_add_accounts_with_the_persons_defaults_and_up_to_a_limit() {
             json!({ "name": "New", "claudeVersion": "2.1.300" }),
             "claudeVersion",
         ),
+        (json!({ "name": "New", "hasCodex": true }), "hasCodex"),
     ] {
         assert_eq!(
             refusal(call(&run, "accounts.create", params).await),

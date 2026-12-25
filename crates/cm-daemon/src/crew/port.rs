@@ -3,7 +3,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use cm_model::{InstanceId, Language};
+use cm_model::{InstanceId, Language, Provider};
 use cm_proto::{
     ApiError, ClaudeEngine, CrewGoal, CrewHandInState, CrewLandingState, CrewMember, CrewProblem,
     CrewShortage, Event, Notice, NoticeCode, TeamMemberRef, TeamQuotaWindow,
@@ -32,7 +32,7 @@ fn lead_goal(goal: &Goal) -> LeadGoal {
         title: goal.title.clone(),
         folder: goal.folder.clone(),
         session: goal.session.clone(),
-        lead: goal.lead,
+        lead: goal.lead.clone(),
         wanted: goal.wanted.clone(),
         is_archived: goal.is_archived,
         lead_changes: goal.lead_changes.clone(),
@@ -67,29 +67,32 @@ impl CrewForLead for Crew {
                 .any(|task| task.goal == goal && is_merged_now(task))
     }
 
-    fn usage(&self, account: InstanceId, choice: Option<ClaudeEngine>) -> Vec<LeadUsage> {
-        self.lead_usage(account, choice)
+    fn usage(&self, worker: &TeamMemberRef, choice: Option<ClaudeEngine>) -> Vec<LeadUsage> {
+        self.lead_usage(worker, choice)
     }
 
-    fn lead_alone(&self, goal: &str, account: InstanceId, usage: LeadUsage) {
-        let (title, name) = {
+    fn lead_alone(&self, goal: &str, worker: &TeamMemberRef, usage: LeadUsage) {
+        let (title, name, provider) = {
             let state = self.state();
             let Some(found) = state.goals.get(goal) else {
                 return;
             };
             let card = state.project(&found.project).and_then(|project| {
-                project.view.members.iter().find(|member| {
-                    member.is_lead && member.worker == TeamMemberRef::Account(account)
-                })
+                let mut members = project.view.members.iter();
+                members.find(|member| member.is_lead && member.worker == *worker)
             });
             let name = card.map(|card| card.name.clone()).unwrap_or_default();
-            (found.title.clone(), name)
+            (found.title.clone(), name, state.provider_said(worker))
         };
-        let mut notice = Notice::new(NoticeCode::CrewLeadNearlyFull, Some(account));
+        let mut notice = Notice::new(NoticeCode::CrewLeadNearlyFull, worker.account());
         let mut param = |key: &str, value: String| notice.params.insert(key.into(), value);
         param("goal", goal.to_owned());
         param("title", title);
         param("name", name);
+        // Without it, Claude's: what waits then is worded by it.
+        if let Some(provider) = provider {
+            param("provider", provider.as_str().to_owned());
+        }
         let window = match usage.window {
             TeamQuotaWindow::FiveHour => "five_hour",
             TeamQuotaWindow::Weekly => "weekly",
@@ -157,6 +160,12 @@ impl CrewForLead for Crew {
         })
     }
 
+    fn switches_accounts(&self, project: &str, provider: Provider) -> bool {
+        self.state()
+            .project(project)
+            .is_some_and(|project| project.switches_accounts(provider))
+    }
+
     fn brief(&self, goal: &str) -> String {
         self.brief_of(goal)
     }
@@ -210,11 +219,11 @@ impl CrewForLead for Crew {
 
     fn resting(
         &self,
-        account: InstanceId,
+        worker: &TeamMemberRef,
         choice: Option<ClaudeEngine>,
     ) -> Option<Option<Timestamp>> {
         let state = self.state();
-        let sign_in = state.sign_in_of(&TeamMemberRef::Account(account), choice);
+        let sign_in = state.sign_in_of(worker, choice);
         self.limit_of(&state, &sign_in, Timestamp::now())
     }
 
@@ -250,12 +259,12 @@ impl CrewForLead for Crew {
 
     fn observed(
         &self,
-        account: InstanceId,
+        worker: &TeamMemberRef,
         choice: Option<ClaudeEngine>,
         until: Option<Timestamp>,
         problem: Option<CrewProblem>,
     ) {
-        self.lead_observed(account, choice, until, problem);
+        self.lead_observed(worker, choice, until, problem);
     }
 
     fn grant(&self, goal: &str, account: InstanceId, session: &str) -> LeadGrant {

@@ -395,6 +395,74 @@ describe('closing all of a folder’s conversations', () => {
   });
 });
 
+describe('where the account has both agents', () => {
+  const view = { ...work, instance: { ...work.instance, hasCodex: true } };
+  /** The folder's menu, and what is behind its row for closing: whose there are to close. */
+  const closing = async (rendered: ReturnType<typeof render>) => {
+    const menu = await rendered.menuOf(/^legacy-api，/);
+    await rendered.user.click(await menu.findByRole('menuitem', { name: /^關閉全部對話/ }));
+    return within(await screen.findByRole('menu', { name: /^關閉全部對話/ }));
+  };
+  const said = (menu: Awaited<ReturnType<typeof closing>>) =>
+    menu.getAllByRole('menuitem').map((row) => [row.textContent, row.getAttribute('aria-label')]);
+
+  it('closes those with one of them, and leaves the others open', async () => {
+    terminal().updateTab(openHere(ENDPOINTS), { provider: 'codex' });
+    const claude = openHere(PAGING);
+    const rendered = render(connect(), view);
+    const choices = await closing(rendered);
+    expect(said(choices)).toEqual([
+      ['全部2', '關閉全部對話，共 2 段'],
+      ['Claude1', '關閉 Claude 對話，共 1 段'],
+      ['Codex1', '關閉 Codex 對話，共 1 段'],
+    ]);
+    await rendered.user.click(choices.getByRole('menuitem', { name: /^關閉 Codex/ }));
+    expect(await screen.findByText('已關閉 1 段對話')).toBeInTheDocument();
+    expect(order()).toEqual([claude]);
+    expect(screen.queryByRole('menu')).toBeNull();
+
+    // With one agent's left there is nothing to choose from: the row does it at once.
+    const menu = await rendered.menuOf(/^legacy-api，/);
+    const row = menu.getByRole('menuitem', { name: '關閉全部對話，共 1 段' });
+    expect(row).not.toHaveAttribute('aria-haspopup');
+    await rendered.user.click(row);
+    await waitFor(() => expect(order()).toEqual([]));
+    rendered.unmount();
+  });
+
+  it('asks only about those that would close', async () => {
+    const codex = openHere(ENDPOINTS, { isRunning: true });
+    terminal().updateTab(codex, { provider: 'codex' });
+    openHere(PAGING, { isRunning: true });
+    const rendered = render(connect(), view);
+    const choices = await closing(rendered);
+    await rendered.user.click(choices.getByRole('menuitem', { name: /^關閉 Claude/ }));
+    const asked = await screen.findByRole('alertdialog', { name: '要關閉 1 段 Claude 對話嗎？' });
+    expect(within(asked).getAllByRole('listitem')).toHaveLength(1);
+    expect(within(asked).getByText('修正分頁參數')).toBeInTheDocument();
+    await rendered.user.click(within(asked).getByRole('button', { name: /^全部關閉|^關閉 1/ }));
+    await waitFor(() => expect(order()).toEqual([codex]));
+    rendered.unmount();
+  });
+
+  it('says whose each busy one is, after its title', async () => {
+    terminal().updateTab(openHere(ENDPOINTS, { isRunning: true }), { provider: 'codex' });
+    openHere(PAGING, { isRunning: true });
+    const rendered = render(connect(), view);
+    const { user, unmount } = rendered;
+    const choices = await closing(rendered);
+    await user.click(choices.getByRole('menuitem', { name: /^關閉全部對話/ }));
+    const asked = await screen.findByRole('alertdialog', { name: '要關閉 2 段對話嗎？' });
+    const rows = within(asked)
+      .getAllByRole('listitem')
+      .map((row) => row.textContent);
+    expect(rows).toHaveLength(2);
+    expect(rows.find((row) => row?.includes('Codex'))).toMatch(/^舊 API 的 v1 端點下線計畫Codex/);
+    expect(rows.find((row) => !row?.includes('Codex'))).toMatch(/\S+Claude/);
+    unmount();
+  });
+});
+
 describe('closing every tab but one', () => {
   const closeOthers = '關閉其他分頁';
 

@@ -14,7 +14,7 @@
 </p>
 
 <p align="center">
-  Claude Manager 让一台 Mac 或 Windows 电脑同时使用多个 Claude Code 账号。每个账号在自己的 Linux 沙箱里运行，有自己的网络出口、自己的浏览器，只看得到你共享给它的文件夹。你可以在应用里和 Claude 对话，也可以在任何终端输入 <code>claude1</code>、<code>claude2</code>，以那个账号开始工作。
+  Claude Manager 让一台 Mac 或 Windows 电脑同时使用多个 AI 编程账号。每个账号在自己的 Linux 沙箱里运行，有自己的网络出口、自己的浏览器，只看得到你共享给它的文件夹；里面可以运行 Claude Code、OpenAI Codex，或者两个都有。你可以在应用里和它们对话，也可以在任何终端输入 <code>claude1</code> 或 <code>codex1</code>，以那个账号开始工作。
 </p>
 
 <p align="center">
@@ -44,7 +44,7 @@
   </picture>
 </p>
 
-> Claude Manager 是独立的项目，与 Anthropic 没有关联，也未经 Anthropic 认可。每个账号运行未经修改的 Claude Code，由账号在自己的沙箱里从 Anthropic 安装，并由你用自己的 Claude 账号登录。
+> Claude Manager 是独立的项目，与 Anthropic、OpenAI 都没有关联，也未经它们认可。账号里运行的是未经修改的 Claude Code 和 OpenAI Codex，由账号在自己的沙箱里分别从 Anthropic 和 OpenAI 安装，并由你用自己的 Claude 或 ChatGPT 账号登录。
 
 ## 功能
 
@@ -55,7 +55,7 @@
         <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/accounts-dark-zh-hans.png">
         <img src="docs/images/readme/accounts-light-zh-hans.png" width="100%" alt="账号总览">
       </picture>
-      <p><b>账号与沙箱</b><br>每个 Claude 账号在自己的 Linux 虚拟机里运行，文件、设置和登录状态彼此分开。所有账号在同一个列表里启动、停止和管理。</p>
+      <p><b>账号与沙箱</b><br>每个账号在自己的 Linux 虚拟机里运行，里面可以有 Claude Code、OpenAI Codex，或者两个都有。文件、设置和登录状态彼此分开。所有账号在同一个列表里启动、停止和管理。</p>
     </td>
     <td width="50%" valign="top">
       <picture>
@@ -78,14 +78,14 @@
         <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/terminal-dark-zh-hans.png">
         <img src="docs/images/readme/terminal-light-zh-hans.png" width="100%" alt="账号的终端里运行的 Claude Code">
       </picture>
-      <p><b>终端命令</b><br><code>claude1</code>、<code>claude2</code> 在当前文件夹打开对应账号的 Claude Code；<code>cm</code> 用来管理账号、文件夹和代理服务器。</p>
+      <p><b>终端命令</b><br><code>claude1</code>、<code>codex1</code> 在当前文件夹打开对应账号的 Claude Code 或 Codex；<code>cm</code> 用来管理账号、文件夹和代理服务器。</p>
     </td>
   </tr>
 </table>
 
 <table>
   <tr>
-    <td width="50%" valign="top"><b>Claude 对话</b><br>在应用里和每个账号的 Claude Code 对话。工具的进度、文件的更改和权限请求都看得清楚，需要时一键切换到终端。</td>
+    <td width="50%" valign="top"><b>对话</b><br>在应用里和每个账号的 Claude Code、OpenAI Codex 对话。工具的进度、文件的更改和权限请求都看得清楚，需要时可以一键到终端里接着用。</td>
     <td width="50%" valign="top"><b>账号浏览器</b><br>每个账号的 Linux 里都有自己的 Google Chrome，Cookie、登录信息和历史记录分开保存，连接只经过账号的网络出口。</td>
   </tr>
   <tr>
@@ -93,19 +93,19 @@
     <td valign="top"><b>MCP 服务器</b><br>这台电脑和各账号沙箱里配置的 MCP 服务器全部列在同一页，逐一决定哪些账号可以使用。</td>
   </tr>
   <tr>
-    <td valign="top"><b>控制这台电脑</b><br>账号里的 Claude 可以在这台电脑上运行命令、截图、读取界面、点击和输入，适合开发和测试 Mac 与 Windows 软件。随时一键全部停止。</td>
+    <td valign="top"><b>控制这台电脑</b><br>账号里的编程助手可以在这台电脑上运行命令、截图、读取界面、点击和输入，适合开发和测试 Mac 与 Windows 软件。随时一键全部停止。</td>
     <td valign="top"><b>SSH 服务器</b><br>登记一次服务器并授权给账号，密码和私钥只留在这台电脑的钥匙串里。</td>
   </tr>
   <tr>
     <td valign="top"><b>协作</b><br>你只和驾驶员说话，它马上回。成员是一张张职责卡：账号，或这台电脑上的 Codex、Claude Code、Gemini，各有自己的模型和推理强度，账号还能选 CLI 或桌面版。驾驶员指定谁做什么，成员各在自己的分支完成，由驾驶员合并到你的分支，从不推送。每个任务的对话都能在旁边打开，随时全部暂停或继续。</td>
-    <td valign="top"><b>同步对话</b><br>共享文件夹里的对话只有一份，任何账号和这台电脑上的 Claude Code 都能接着聊。</td>
+    <td valign="top"><b>同步对话</b><br>共享文件夹里和 Claude 的对话只有一份，任何账号和这台电脑上的 Claude Code 都能接着聊。</td>
   </tr>
   <tr>
-    <td valign="top"><b>分享链接、备份与迁移</b><br>把 Claude 做的页面发布成链接；把设置存成加密备份，或把账号迁移到另一台电脑。</td>
+    <td valign="top"><b>分享链接、备份与迁移</b><br>把账号里做的页面发布成链接；把设置存成加密备份，或把账号迁移到另一台电脑。</td>
     <td valign="top"><b>更新</b><br>新版本来自本仓库的 GitHub Releases，签名验证无误才会安装。</td>
   </tr>
   <tr>
-    <td colspan="2" valign="top"><b>手机遥控</b><br>用手机上的 Agent Manager 查看和操作这台电脑上的对话，全程端到端加密。手机 App 目前暂停提供下载，之后会再推出。</td>
+    <td colspan="2" valign="top"><b>手机遥控</b><br>用手机上的 Agent Manager 查看和操作这台电脑上的对话，全程端到端加密。Android 从官网的<a href="https://cmc.moe/zh-hans/download/">下载页</a>安装，iPhone 从同一页的 TestFlight 链接安装。</td>
   </tr>
 </table>
 
@@ -121,7 +121,7 @@
   <tr>
     <td valign="top">
       <p><a href="https://github.com/zoefix/claude-manager/releases/latest"><code>Claude-Manager-&lt;版本&gt;-macos-arm64.zip</code></a></p>
-      <p>解压后把 Claude Manager 移到“应用程序”文件夹。应用还没有经过 Apple 公证，第一次打开时要在“系统设置 › 隐私与安全性”里允许它（<a href="https://cmc.moe/zh-hans/docs/start/install-mac/">步骤</a>）。</p>
+      <p>解压后把 Claude Manager 移到“应用程序”文件夹，打开就能用。第一次打开时，系统会问要不要打开这个从网络下载的应用，点击“打开”即可（<a href="https://cmc.moe/zh-hans/docs/start/install-mac/">步骤</a>）。</p>
     </td>
     <td valign="top">
       <p><a href="https://github.com/zoefix/claude-manager/releases/latest"><code>Claude-Manager-&lt;版本&gt;-windows-x64-setup.exe</code></a></p>
@@ -173,7 +173,7 @@
 
 另外需要：
 
-- **每个账号各需要 Claude Code 和一个 Claude 账号。** Claude Manager 运行 Claude Code，并不取代它。每个沙箱会从 Anthropic 安装 Claude Code，你在那里登录自己的 Claude 账号。
+- **每个账号需要一个 Claude 账号，或用来登录 Codex 的 ChatGPT 账号。** Claude Manager 运行 Claude Code 和 OpenAI Codex，并不取代它们。沙箱会从 Anthropic 和 OpenAI 安装它们，你在那里登录自己的账号。
 - **Claude Manager 登录。** 用发到邮箱的验证码登录，或通过 `cmc.moe` 以 GitHub、Google 或通行密钥登录。这个账号服务另行运营，不属于本仓库。
 - **代理服务器**：每个账号都需要一个，多个账号可以共用。
 - **网络连接**：登录、下载 Linux 基础镜像和获取更新时都需要。
@@ -227,9 +227,9 @@
 
 | 路径 | 内容 |
 |---|---|
-| `apps/desktop` | 桌面应用：React 界面（`src/`）和 Tauri 外壳（`src-tauri/`，crate `cm-desktop`）；`guest/claude-gui` 是把会话接到应用对话界面的 Claude Code 插件。 |
+| `apps/desktop` | 桌面应用：React 界面（`src/`）和 Tauri 外壳（`src-tauri/`，crate `cm-desktop`）；`guest/claude-gui` 是把会话接到应用对话界面的 Claude Code 插件，`guest/codex` 是连接 Codex 常驻服务的中转程序。 |
 | `crates/cm-daemon` | 后台服务。 |
-| `crates/cm-cli` | `cm` 命令行工具和 `claudeN` 命令。 |
+| `crates/cm-cli` | `cm` 命令行工具，以及 `claudeN`、`codexN` 命令。 |
 | `crates/cm-client` | 后台服务本机连接的客户端：必要时启动服务、调用、事件、流。 |
 | `crates/cm-proto` | 后台服务与客户端之间的协议：帧、方法、事件、错误码、TypeScript 类型。 |
 | `crates/cm-model` | 领域类型与验证，不做 I/O。 |
@@ -246,12 +246,12 @@
 | `crates/cm-guest` | 每个账号 Linux 里的 SSH 会话、登录链接处理和挂载规划。 |
 | `crates/cm-ssh` | 连接你在应用里登记的 SSH 服务器的客户端。 |
 | `crates/cm-gitguard` | 保护共享文件夹里的 git 仓库，不让沙箱埋入的配置或 hook 在这台电脑上运行。 |
-| `crates/cm-hostctl` | 让 Claude 控制这台电脑的内置 MCP 服务器。 |
+| `crates/cm-hostctl` | 让账号里的编程助手控制这台电脑的内置 MCP 服务器。 |
 | `crates/cm-conversations` | 账号的对话如何经由对话库共享。 |
 | `crates/cm-chat`、`cm-chat-proto`、`cm-chat-screen` | 后台服务的对话引擎、它与应用和手机之间的约定，以及它的终端画面读取。 |
 | `crates/cm-desktop-display`、`cm-desktop-wire` | 把 Claude Desktop 的 Linux 窗口显示在这台电脑上的显示服务器，以及它的传输格式。 |
 | `crates/cm-remote` | 这台电脑与手机应用之间的配对和端到端加密。 |
-| `scripts/` | QEMU、Xray-core、固件和 Linux 软件包的构建，以及发布脚本。 |
+| `scripts/` | QEMU、Xray-core、固件和 Linux 软件包的构建，发布脚本，以及更换 Codex 版本的脚本。 |
 | `vendor/russh` | 修改过的 russh SSH 库（见 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)）。 |
 
 </details>
@@ -262,9 +262,9 @@
 
 - **留在你的电脑上**：每个账号的沙箱、文件、对话和浏览器数据都留在你的电脑上，密码和密钥存放在 macOS 的钥匙串或 Windows 凭据管理器。
 - **登录时发送的信息**：后台服务会连接 Claude Manager 账号服务 `cmc.moe`，让你登录并保持登录：发送你的邮箱和验证码、你设置的名称和头像、这台电脑的随机 ID、应用版本、平台和界面语言，以及每个账号的 ID 和名称。
-- **只在你使用时**：你发送的报告、Claude 发布成分享链接的页面，以及手机遥控的消息（端到端加密），只有在你使用这些功能时才会经过它。
+- **只在你使用时**：你发送的报告、账号里发布成分享链接的页面，以及手机遥控的消息（端到端加密），只有在你使用这些功能时才会经过它。
 - **受监控的席位**：如果账号里的 Claude 登录的是账号服务登记要监控的 Claude 席位（例如提供方给的 Team 席位），应用也会报告那个席位的状态和用量，绝不报告对话或文件，并在应用里显示提示（[`docs/monitoring.md`](docs/monitoring.md)）。
-- **从不发送**：你的对话、提示、文件和代码从不发送到账号服务；每个账号经由自己的代理服务器连接 Anthropic。
+- **从不发送**：你的对话、提示、文件和代码从不发送到账号服务；每个账号经由自己的代理服务器连接 Anthropic 和 OpenAI。
 - **来自 GitHub**：更新和 Linux 基础镜像。
 
 详见[隐私与数据](https://cmc.moe/zh-hans/docs/help/privacy/)。
@@ -275,7 +275,7 @@
 
 ## 商标
 
-Claude Manager 是独立的项目，与 Anthropic 没有关联，也未受其赞助或认可。Claude 和 Claude Code 是 Anthropic, PBC 的商标。应用里出现的其他产品名称和标志属于各自的所有者。
+Claude Manager 是独立的项目，与 Anthropic、OpenAI 都没有关联，也未受它们赞助或认可。Claude 和 Claude Code 是 Anthropic, PBC 的商标；OpenAI、ChatGPT 和 Codex 是 OpenAI 的商标。应用里出现的其他产品名称和标志属于各自的所有者。
 
 ## 许可证
 

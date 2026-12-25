@@ -41,6 +41,8 @@ pub(crate) fn follow(daemon: &Arc<Daemon>) {
                 Err(RecvError::Closed) => return,
             };
             let Some(engines) = changed.status.engines else {
+                // Its Claude went, maybe with its records: what is read once it is back is new.
+                kept.remove(&changed.instance);
                 continue;
             };
             if kept.get(&changed.instance) == Some(&*engines) {

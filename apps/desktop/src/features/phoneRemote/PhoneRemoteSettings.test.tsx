@@ -74,7 +74,7 @@ describe('設定 › 手機', () => {
     expect(toggle).not.toBeChecked();
     expect(screen.queryByRole('list', { name: '已加入的手機' })).toBeNull();
     expect(toggle).toHaveAccessibleDescription(
-      '用手機的 Agent Manager 看與操作這台電腦上的 Claude 對話，全程端對端加密。',
+      '用手機的 Agent Manager 看與操作這台電腦上的對話，全程端對端加密。',
     );
     expect(screen.queryByRole('button', { name: '加入手機' })).toBeNull();
 
@@ -243,7 +243,7 @@ describe('設定 › 手機', () => {
     const fullAccess = within(sheet).getByRole('switch', { name: '使用完整訪問權限' });
     expect(fullAccess).not.toBeChecked();
     expect(fullAccess).toHaveAccessibleDescription(
-      '可以讓 Claude 不經確認就執行指令：切到「自動」或「完整訪問權限」，或在核准時選「之後都允許」。也能改變對話：送斜線指令、切換推理強度、快速模式與輸出風格、倒回與分岔、開始子對話、開新的 worktree 或移除 worktree。也能指揮協作：對駕駛員與成員說話、派工、合併、核准成員的指令、修改專案與成員、清理舊版 worktree。也能刪除對話（刪了不能復原）。',
+      '可以讓指令不經確認就執行：切到「自動」或「完整訪問權限」，或在核准時選「之後都允許」。也能改變對話：送斜線指令、切換推理強度、快速模式與輸出風格、倒回與分岔、開始子對話、開新的 worktree 或移除 worktree。也能指揮協作：對駕駛員與成員說話、派工、合併、核准成員的指令、修改專案與成員、清理舊版 worktree。也能刪除對話（刪了不能復原）。',
     );
     await user.click(fullAccess);
     let confirm = await screen.findByRole('alertdialog', {
@@ -251,7 +251,7 @@ describe('設定 › 手機', () => {
     });
     expect(
       within(confirm).getByText(
-        /Claude 會不經確認就修改檔案、執行指令。它也能送斜線指令、.*倒回或分岔對話.*worktree。它也能指揮協作：.*核准成員要執行的指令.*，駕駛員與成員會照做。它也能刪除對話（刪了不能復原）。$/,
+        /；之後修改檔案、執行指令都不再確認。它也能送斜線指令、.*倒回或分岔對話.*worktree。它也能指揮協作：.*核准成員要執行的指令.*，駕駛員與成員會照做。它也能刪除對話（刪了不能復原）。$/,
       ),
     ).toBeInTheDocument();
     expect(within(confirm).getByRole('button', { name: '取消' })).toHaveFocus();
@@ -392,7 +392,7 @@ describe('設定 › 手機', () => {
     expect(screen.getByText('要打開手機遙控，再按一次開關。')).toBeInTheDocument();
     expect(toggle).not.toBeChecked();
     expect(toggle).toHaveAccessibleDescription(
-      '用手機的 Agent Manager 看與操作這台電腦上的 Claude 對話，全程端對端加密。 已取消驗證，沒有做任何更改 要打開手機遙控，再按一次開關。',
+      '用手機的 Agent Manager 看與操作這台電腦上的對話，全程端對端加密。 已取消驗證，沒有做任何更改 要打開手機遙控，再按一次開關。',
     );
     expect(screen.queryByRole('button', { name: '加入手機' })).toBeNull();
     // Not a failure to report as a notification: the note says it all.
@@ -482,7 +482,7 @@ describe('設定 › 手機', () => {
     const answers = within(sheet).getByRole('switch', { name: '回答核准與提問' });
     const fullAccess = within(sheet).getByRole('switch', { name: '使用完整訪問權限' });
     expect(answers).toHaveAccessibleDescription(
-      '可以替你核准或拒絕 Claude 的請求、回答提問與計畫，也可以切到「自動接受編輯」。',
+      '可以替你核准或拒絕請求、回答提問與計畫，也可以切到「自動接受編輯」。',
     );
     await user.click(fullAccess);
     const confirm = await screen.findByRole('alertdialog');

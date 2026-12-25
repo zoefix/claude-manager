@@ -7,6 +7,8 @@
 //! - An existing account keeps its slot. A new one keeps its slot from the backup unless
 //!   another account has it; then it gets the next slot, as a newly created account would, so
 //!   a slot is never handed out twice.
+//! - An account gets Claude and Codex as the backup says, and one here also keeps what it has:
+//!   taking either out is work in its Linux, which no restore does.
 //! - Folders are matched by path, and the backup's accounts are added to their access. The
 //!   accounts that see a folder already keep what they may do; the ones added only read it
 //!   if the backup says so (see [`super::format::BackupFolder::read_only`]).
@@ -273,10 +275,12 @@ fn instances(
             None => wanted.slot,
         };
         owners.insert(slot, wanted.id);
+        let has_claude = wanted.has_claude || previous.is_some_and(|instance| instance.has_claude);
+        let has_codex = wanted.has_codex || previous.is_some_and(|instance| instance.has_codex);
         let (name, is_renamed) = names.claim(
             wanted.name.as_str(),
             InstanceName::MAX_CHARS,
-            InstanceName::parse,
+            InstanceName::kept,
         )?;
         report.push(RestoredAccount {
             id: wanted.id,
@@ -284,6 +288,8 @@ fn instances(
             slot,
             backup_name: is_renamed.then(|| wanted.name.clone()),
             backup_slot: (slot != wanted.slot).then_some(wanted.slot),
+            has_claude,
+            has_codex,
             is_new: previous.is_none(),
         });
         let hardware = restored_hardware(wanted, previous.copied(), &taken_presets, &taken_macs)?;
@@ -320,6 +326,8 @@ fn instances(
                 .as_deref()
                 .and_then(|text| cm_model::ClaudeVersion::read(text).ok()),
             engine: wanted.engine,
+            has_claude,
+            has_codex,
             avatar: None,
             // Not in backups: an account here keeps its disk, a new one gets it where every
             // new account does.

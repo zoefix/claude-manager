@@ -2,6 +2,7 @@ import type { TFunction } from 'i18next';
 import { Bug, Lightbulb, Send, Trash } from 'lucide-react';
 import { type ReactNode, useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { commandOf } from '@/features/accounts/accountStatus';
 import { useHost } from '@/ipc/DaemonProvider';
 import { useInstances } from '@/ipc/queries';
 import type { FeedbackKind, InstanceId } from '@/ipc/types';
@@ -275,7 +276,7 @@ export function FeedbackSheet({ isOpen, onOpenChange }: ModalProps) {
                     key={view.instance.id}
                     id={view.instance.id}
                     textValue={view.instance.name}
-                    detail={`claude${view.instance.slot}`}
+                    detail={commandOf(view)}
                   >
                     {view.instance.name}
                   </SelectItem>

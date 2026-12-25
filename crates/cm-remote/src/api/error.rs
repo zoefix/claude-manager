@@ -1,4 +1,4 @@
-use cm_chat_proto::{EngineBlock, InstanceId};
+use cm_chat_proto::{CodexBlock, EngineBlock, InstanceId};
 use serde::{Deserialize, Serialize};
 
 use super::capability::PhoneCapability;
@@ -63,6 +63,10 @@ pub enum ApiError {
     /// it as any other refusal of its category.
     #[error("a sign-in waits for the person at the computer")]
     EngineBlocked { block: EngineBlock },
+    /// The account's Codex waits for the person at the computer, or is not there at all. An older
+    /// phone reads it as any other refusal of its category.
+    #[error("the account's Codex waits for the person at the computer")]
+    CodexBlocked { block: CodexBlock },
     /// `list.delete` would cut the conversation off where it is open: `place` says where, and
     /// `account` which other account. Only where this account's Linux runs it may the phone ask
     /// again with `stop`. Older phones never delete.
@@ -73,6 +77,10 @@ pub enum ApiError {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         account: Option<InstanceId>,
     },
+    /// The conversation was put away and is in no list: it is taken out again at the computer
+    /// alone. An older phone reads it as any other that was not found.
+    #[error("the conversation was put away")]
+    ChatArchived,
     #[error("the computer failed")]
     Internal,
     /// One this version cannot read, from a newer computer: only its category is known.
@@ -126,6 +134,10 @@ pub enum OpenPlace {
     Account,
     /// This account's Linux: `stop` ends it there first.
     Linux,
+    /// A program in a terminal of this account's Linux, such as `codex exec`, is at work in it.
+    /// Nothing ends it from here, `stop` neither: it is over by itself. Older phones read it as
+    /// `Unknown`.
+    Terminal,
     /// A place could not say whether it has it open, so it counts as open.
     #[default]
     #[serde(other)]
@@ -200,8 +212,9 @@ impl ApiError {
             Self::Busy { .. } | Self::RateLimited { .. } | Self::ChatOpen { .. } => ErrorCode::Busy,
             Self::AccountStopped { .. }
             | Self::AccountStarting { .. }
-            | Self::EngineBlocked { .. } => ErrorCode::Unavailable,
-            Self::NotFound { .. } => ErrorCode::NotFound,
+            | Self::EngineBlocked { .. }
+            | Self::CodexBlocked { .. } => ErrorCode::Unavailable,
+            Self::NotFound { .. } | Self::ChatArchived => ErrorCode::NotFound,
             Self::TooLarge { .. }
             | Self::Unsupported { .. }
             | Self::Invalid { .. }

@@ -44,6 +44,7 @@
       "linuxOnly": "只在沙箱裡：{path}",
       "linuxOnlyShort": "只在沙箱裡",
       "new": "在這裡開始新對話",
+      "newWith": "在這裡新增 {name} 對話",
       "newShell": "在這裡開啟 Shell",
       "moveUp": "上移",
       "moveDown": "下移",
@@ -53,7 +54,7 @@
     },
     "linuxOnly": {
       "title": "這段對話只在帳號的沙箱裡",
-      "body": "它的資料夾沒有從這台電腦共用，只能在沙箱的終端機用 claude --resume 接續。",
+      "body": "它的資料夾沒有從這台電腦共用，只能在沙箱的終端機用 {command} 接續。",
       "copy": "複製指令"
     },
     "menu": {
@@ -86,7 +87,7 @@
     "filter": {
       "label": "篩選對話",
       "showHeadless": "顯示背景對話",
-      "headlessHint": "以 claude -p 執行的對話，例如腳本",
+      "headlessHint": "以 {commands} 執行的對話，例如腳本",
       "hidden": "目前隱藏 {count, plural, other {# 段}}",
       "onlyHeadless": "這裡只有背景對話（{count, plural, other {# 段}}），目前隱藏。"
     },
@@ -109,10 +110,13 @@
     "bulk": {
       "open": "開啟全部對話",
       "openCount": "開啟全部對話，共 {count} 段",
+      "openWith": "開啟 {name} 對話，共 {count} 段",
       "close": "關閉全部對話",
       "closeCount": "關閉全部對話，共 {count} 段",
+      "closeWith": "關閉 {name} 對話，共 {count} 段",
       "stop": "停止開啟對話",
       "stopCount": "停止開啟對話，已開 {done} 段，共 {total} 段",
+      "all": "全部",
       "why": {
         "allOpen": "都已經開著",
         "cannotOpen": "沒有可以開啟的對話",
@@ -126,8 +130,11 @@
       },
       "ask": {
         "title": "要開啟 {count, plural, other {# 段對話}}嗎？",
+        "titleWith": "要開啟 {count, plural, other {# 段 {name} 對話}}嗎？",
         "titleElsewhere": "{count, plural, other {# 段對話}}正開在別處",
         "each": "每段對話都會執行一個 Claude Code 程式，佔用一些記憶體。它們會一段接一段開啟，中途可以停下。",
+        "eachWith": "每段和 {name} 的對話都會執行一個 {program} 程式，佔用一些記憶體。對話會一段接一段開啟，中途可以停下。",
+        "inTurn": "對話會一段接一段開啟，中途可以停下。",
         "start": "「{name}」的沙箱沒有在執行，會先啟動它，可能需要一點時間。",
         "takeOver": "另外 {count, plural, other {# 段}}正開在別處，在這裡也繼續",
         "interleaved": "從兩個地方同時續寫，內容會交錯在一起。",
@@ -139,6 +146,7 @@
       "end": {
         "opened": "已開啟 {count, plural, other {# 段對話}}",
         "allOpen": "「{name}」的對話都已經開著",
+        "allOpenWith": "「{name}」裡的 {agent} 對話都已經開著",
         "failed": "{count, plural, other {# 段對話}}沒能開啟",
         "names": "沒能開啟的：{names}。",
         "slow": "等了兩分鐘還沒啟動好的：{names}。",
@@ -151,11 +159,13 @@
         "raise": "可在帳號設定調高記憶體。",
         "accountDown": "「{name}」的沙箱停了",
         "accountFailed": "「{name}」的沙箱沒能啟動",
+        "signIn": "{agent} 需要登入",
         "tally": "{opened, plural, =0 {一段都沒有開啟，還有 {left} 段。} other {已開啟 # 段，還有 {left} 段沒有開啟。}}",
         "rest": "其餘 {count, plural, other {# 段}}已經開啟。"
       },
       "closing": {
         "title": "要關閉 {count, plural, other {# 段對話}}嗎？",
+        "titleWith": "要關閉 {count, plural, other {# 段 {name} 對話}}嗎？",
         "titleOthers": "要關閉另外 {count, plural, other {# 個分頁}}嗎？",
         "busy": "其中 {count, plural, other {# 段}}還有事沒做完：",
         "busyOthers": "其中 {count, plural, other {# 個}}還有事沒做完：",

@@ -27,7 +27,7 @@ export function instanceNameProblem(input: string): NameProblem | null {
   const problem = displayNameProblem(name);
   if (problem) return problem;
   if (/^[0-9]+$/.test(name)) return 'only_digits';
-  if (/^claude[0-9]+$/i.test(name)) return 'looks_like_command';
+  if (/^(claude|codex)[0-9]+$/i.test(name)) return 'looks_like_command';
   if (UUID.test(name)) return 'looks_like_id';
   return null;
 }

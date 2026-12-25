@@ -44,6 +44,7 @@
       "linuxOnly": "Only in the sandbox: {path}",
       "linuxOnlyShort": "Only in the sandbox",
       "new": "New conversation here",
+      "newWith": "New {name} conversation here",
       "newShell": "New shell here",
       "moveUp": "Move up",
       "moveDown": "Move down",
@@ -53,7 +54,7 @@
     },
     "linuxOnly": {
       "title": "This conversation lives only in the account’s sandbox",
-      "body": "Its folder isn’t shared from this computer, so continue it from a terminal in the sandbox with claude --resume.",
+      "body": "Its folder isn’t shared from this computer, so continue it from a terminal in the sandbox with {command}.",
       "copy": "Copy command"
     },
     "menu": {
@@ -86,7 +87,7 @@
     "filter": {
       "label": "Filter conversations",
       "showHeadless": "Show background conversations",
-      "headlessHint": "Run with claude -p, such as scripts",
+      "headlessHint": "Run with {commands}, such as scripts",
       "hidden": "{count, plural, other {# hidden}}",
       "onlyHeadless": "Only background conversations here ({count, plural, one {# is} other {# are}} hidden)."
     },
@@ -109,10 +110,13 @@
     "bulk": {
       "open": "Open all conversations",
       "openCount": "Open all conversations, {count} in all",
+      "openWith": "Open {name} conversations, {count} in all",
       "close": "Close all conversations",
       "closeCount": "Close all conversations, {count} in all",
+      "closeWith": "Close {name} conversations, {count} in all",
       "stop": "Stop opening conversations",
       "stopCount": "Stop opening conversations, {done} of {total} open",
+      "all": "All",
       "why": {
         "allOpen": "All of them are open",
         "cannotOpen": "None of them can be opened",
@@ -126,8 +130,11 @@
       },
       "ask": {
         "title": "Open {count, plural, one {# conversation} other {# conversations}}?",
+        "titleWith": "Open {count, plural, one {# {name} conversation} other {# {name} conversations}}?",
         "titleElsewhere": "{count, plural, one {# conversation is} other {# conversations are}} open elsewhere",
         "each": "Each one runs a Claude Code of its own and takes some memory. They open one after another, and you can stop along the way.",
+        "eachWith": "Each one with {name} runs a {program} of its own and takes some memory. They open one after another, and you can stop along the way.",
+        "inTurn": "They open one after another, and you can stop along the way.",
         "start": "{name}’s sandbox isn’t running. It starts first, which can take a moment.",
         "takeOver": "Continue here too with {count, plural, one {# that is} other {# that are}} open elsewhere",
         "interleaved": "Writing in one from two places mixes the two together.",
@@ -139,6 +146,7 @@
       "end": {
         "opened": "Opened {count, plural, one {# conversation} other {# conversations}}",
         "allOpen": "The conversations in “{name}” are all open",
+        "allOpenWith": "The {agent} conversations in “{name}” are all open",
         "failed": "{count, plural, one {# conversation} other {# conversations}} couldn’t open",
         "names": "Couldn’t open: {names}.",
         "slow": "Still not started after two minutes: {names}.",
@@ -151,11 +159,13 @@
         "raise": "Its account’s settings can raise it.",
         "accountDown": "{name}’s sandbox stopped",
         "accountFailed": "{name}’s sandbox couldn’t start",
+        "signIn": "{agent} needs you to sign in",
         "tally": "{opened, plural, =0 {None of the {left} opened.} other {# opened, {left} not opened.}}",
         "rest": "The other {count, plural, one {one is} other {# are}} open."
       },
       "closing": {
         "title": "Close {count, plural, one {# conversation} other {# conversations}}?",
+        "titleWith": "Close {count, plural, one {# {name} conversation} other {# {name} conversations}}?",
         "titleOthers": "Close {count, plural, one {# other tab} other {# other tabs}}?",
         "busy": "{count, plural, one {# of them isn’t} other {# of them aren’t}} finished:",
         "busyOthers": "{count, plural, one {# of them isn’t} other {# of them aren’t}} finished:",

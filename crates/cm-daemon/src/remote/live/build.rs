@@ -4,6 +4,7 @@
 
 use std::collections::HashMap;
 
+use cm_chat_proto::Provider;
 use cm_remote::api::{PhoneCapabilities, PhoneCapability, SeenDigest};
 use cm_remote::live::{
     LIVE_ACT_ALLOW, LIVE_ACT_DENY, LIVE_VERSION, LiveAnswer, LiveItem, LiveItemState, LiveNeed,
@@ -19,13 +20,30 @@ use crate::remote::push::allow;
 pub(crate) struct PhoneView {
     pub(crate) language: Language,
     pub(crate) is_detailed: bool,
+    /// Its app can do `codex`: it hears of every account.
+    pub(crate) knows_codex: bool,
     pub(crate) capabilities: PhoneCapabilities,
     /// The notifications it was sent of what needs the person, by collapse tag.
     pub(crate) cards: HashMap<String, PushMessage>,
 }
 
+impl PhoneView {
+    /// Whose the phone is told something of `provider`'s is.
+    fn told(&self, provider: Provider) -> Provider {
+        if self.knows_codex {
+            provider
+        } else {
+            Provider::default()
+        }
+    }
+}
+
 /// The summary for `view`'s phone, fitted; its time is set as it is sealed.
 pub(crate) fn summarize(inputs: &LiveInputs, view: &PhoneView) -> LiveSummary {
+    let inputs = match &inputs.told_to_all {
+        Some(told_to_all) if !view.knows_codex => told_to_all,
+        _ => inputs,
+    };
     let detailed = view.is_detailed;
     let mut summary = LiveSummary {
         v: LIVE_VERSION,
@@ -46,6 +64,7 @@ pub(crate) fn summarize(inputs: &LiveInputs, view: &PhoneView) -> LiveSummary {
     for (index, item) in inputs.items.iter().take(MAX_LIVE_ITEMS).enumerate() {
         summary.i.push(LiveItem {
             k: item.kind,
+            pv: view.told(item.provider),
             s: if item.is_you {
                 LiveItemState::You
             } else {
@@ -83,6 +102,7 @@ fn need(index: usize, item: &LiveInput, view: &PhoneView) -> Option<LiveNeed> {
     let mut said = LiveNeed {
         i: u8::try_from(index).ok()?,
         k: need.kind,
+        pv: view.told(item.provider),
         c: need.crew,
         ..LiveNeed::default()
     };
@@ -132,8 +152,9 @@ fn notified<'a>(need: &NeedInput, view: &'a PhoneView) -> Option<&'a PushMessage
     is_about_it.then_some(message)
 }
 
-/// The notification's 允許 and 拒絕: 允許 only beside the whole command, on a phone that shows
-/// it, and where the conversation's mode lets this phone allow.
+/// The notification's 允許 and 拒絕: 允許 only beside the whole command, where nothing else is
+/// asked with it, on a phone that shows it, and where the conversation's mode lets this phone
+/// allow.
 fn offer(said: &mut LiveNeed, need: &NeedInput, message: &PushMessage, view: &PhoneView) {
     let (Some(card), Some((account, conversation)), Some(tag)) =
         (&need.card, &need.chat, &need.tag)
@@ -145,6 +166,7 @@ fn offer(said: &mut LiveNeed, need: &NeedInput, message: &PushMessage, view: &Ph
     }
     let offered = message.actions_to_offer(view.is_detailed);
     let may_allow = offered.allow
+        && card.is_plain
         && !said.qc
         && said.q.is_some()
         && allow::allows_in_mode(&card.id, card.mode, &view.capabilities);
@@ -172,6 +194,7 @@ mod tests {
     fn goal(is_you: bool) -> LiveInput {
         LiveInput {
             kind: LiveItemKind::Goal,
+            provider: Provider::default(),
             is_you,
             since: 1_765_399_000,
             title: Titled::Plain("整理推播設定".to_owned()),
@@ -197,6 +220,7 @@ mod tests {
         PhoneView {
             language: Language::Traditional,
             is_detailed,
+            knows_codex: false,
             capabilities: PhoneCapabilities::default(),
             cards: HashMap::new(),
         }
@@ -213,7 +237,27 @@ mod tests {
                 (Language::English, "Fix login".to_owned()),
                 (Language::Traditional, "修好登入".to_owned()),
             ])),
+            told_to_all: None,
         }
+    }
+
+    #[test]
+    fn a_phone_that_does_not_hear_of_every_account_is_told_what_is_left() {
+        let mut inputs = inputs();
+        inputs.told_to_all = Some(Box::new(LiveInputs {
+            phase: LivePhase::Done,
+            name: inputs.name.clone(),
+            ..LiveInputs::default()
+        }));
+        let older = summarize(&inputs, &view(true));
+        assert_eq!((older.p, older.i.len()), (LivePhase::Done, 0));
+        assert_eq!((older.o, older.d, older.f), (0, 0, None));
+        let knows_codex = PhoneView {
+            knows_codex: true,
+            ..view(true)
+        };
+        let newer = summarize(&inputs, &knows_codex);
+        assert_eq!((newer.p, newer.i.len()), (LivePhase::Run, 3));
     }
 
     #[test]
@@ -237,6 +281,24 @@ mod tests {
             (None, None, 0),
             "no notification went"
         );
+    }
+
+    #[test]
+    fn what_is_codexs_is_said_to_be_to_a_phone_that_knows_codex() {
+        let mut inputs = inputs();
+        inputs.items[0].provider = Provider::Codex;
+        for (knows_codex, provider) in [(true, Provider::Codex), (false, Provider::Claude)] {
+            for is_detailed in [true, false] {
+                let view = PhoneView {
+                    knows_codex,
+                    ..view(is_detailed)
+                };
+                let summary = summarize(&inputs, &view);
+                assert_eq!(summary.y.unwrap().pv, provider);
+                let items: Vec<_> = summary.i.iter().map(|item| item.pv).collect();
+                assert_eq!(items, [provider, Provider::Claude, Provider::Claude]);
+            }
+        }
     }
 
     #[test]

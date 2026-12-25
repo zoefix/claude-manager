@@ -143,23 +143,33 @@ export function launchedBy(
   return task;
 }
 
-/** The end of a file that may be far too long to read whole. */
-async function tailOf($: EngineInterface, file: string): Promise<string> {
+/** The end of a file that may be far too long to read whole; null when it cannot be read. */
+async function tailOf($: EngineInterface, file: string): Promise<string | null> {
   try {
-    const { stdout } = await $.process.run(
+    const { exitCode, stdout } = await $.process.run(
       ['tail', '-c', String(MAX_TASK_OUTPUT_BYTES), '--', file],
       { timeoutMs: TAIL_TIMEOUT_MS },
     );
-    return stdout;
+    return exitCode === 0 ? stdout : null;
   } catch {
-    return '';
+    return null;
   }
 }
 
-/** Sends what a background command has written so far, when the view asks to see it. */
+/**
+ * Sends what a background command has written so far, when the view asks to see it. The app takes
+ * few questions at once and each holds its place until it is answered, so this answers too when
+ * there is nothing to read: the file is gone, or no call said where the command writes.
+ */
 export function sendTaskOutput($: EngineInterface, task: string) {
   const file = outputFiles.get(task);
-  if (file) void tailOf($, file).then((text) => push({ kind: 'task_output', task, text }));
+  void (file ? tailOf($, file) : Promise.resolve(null)).then((text) =>
+    push(
+      text === null
+        ? { kind: 'task_output', task, text: '', isUnreadable: true }
+        : { kind: 'task_output', task, text },
+    ),
+  );
 }
 
 /**
@@ -221,7 +231,7 @@ export async function reportNotification($: EngineInterface, text: string) {
   if (!status) return;
   const task = tagOf(head, 'task-id');
   const file = task ? outputFiles.get(task) : undefined;
-  const output = file ? await tailOf($, file) : '';
+  const output = (file && (await tailOf($, file))) || '';
   if (task) outputFiles.delete(task);
   push({
     kind: 'task_end',

@@ -53,7 +53,7 @@ pub(super) async fn slot_for(
     };
     match slots.take(&request).await {
         Ok(slot) => Ok(Some(slot)),
-        Err(error @ SlotError::Busy { .. }) => {
+        Err(error @ (SlotError::Busy { .. } | SlotError::Closed)) => {
             Err(ToolError::Busy(format!("{error} {NOT_STARTED}")))
         }
         Err(error) => Err(error.into()),
@@ -125,20 +125,15 @@ mod tests {
             folder
         }
 
-        fn context(project: &Path, state: Option<&Path>) -> Context {
+        fn context(project: &Path) -> Context {
             let (desktop, _run) = crate::platform::run_desktop();
-            Context::new(
-                desktop,
-                project.to_owned(),
-                Some("A".to_owned()),
-                state.map(Path::to_owned),
-            )
-            .with_build_slots(Some(BuildSlots::new(project.join("slots"), "A".to_owned())))
+            Context::new(desktop, project.to_owned(), Some("A".to_owned()), None)
+                .with_build_slots(Some(BuildSlots::new(project.join("slots"), "A".to_owned())))
         }
 
         fn waiting(project: &Path, wait: Duration) -> Context {
             let slots = BuildSlots::new(project.join("slots"), "A".to_owned()).waiting(wait);
-            context(project, None).with_build_slots(Some(slots))
+            context(project).with_build_slots(Some(slots))
         }
 
         /// Two other accounts' builds, holding both slots until dropped.
@@ -164,7 +159,7 @@ mod tests {
         async fn a_build_waits_its_turn_and_says_who_holds_the_slots_when_none_frees() {
             let project = project();
             let impatient = waiting(project.path(), Duration::from_millis(300));
-            let context = context(project.path(), None);
+            let context = context(project.path());
             let (first, _second) = other_builds(project.path()).await;
 
             let (is_error, light) = call("run", json!({ "command": "echo light" }), &context).await;
@@ -198,7 +193,7 @@ mod tests {
         #[tokio::test]
         async fn the_wait_for_a_slot_is_not_counted_in_the_time_limit() {
             let project = project();
-            let context = context(project.path(), None);
+            let context = context(project.path());
             let (first, _second) = other_builds(project.path()).await;
             let release = tokio::spawn(async move {
                 tokio::time::sleep(Duration::from_millis(3400)).await;
@@ -223,7 +218,7 @@ mod tests {
         async fn a_cancelled_call_stops_waiting_and_never_runs() {
             let project = project();
             let marker = project.path().join("ran");
-            let context = std::sync::Arc::new(context(project.path(), None));
+            let context = std::sync::Arc::new(context(project.path()));
             let held = other_builds(project.path()).await;
             let command = format!("./vitest run && touch '{}'", marker.display());
             let waiting = tokio::spawn({
@@ -241,21 +236,10 @@ mod tests {
         }
 
         #[tokio::test]
-        async fn a_background_build_takes_a_slot_but_a_detached_one_does_not() {
+        async fn a_background_build_takes_a_slot() {
             let project = project();
-            let state = tempfile::tempdir().unwrap();
-            let context = context(project.path(), Some(state.path()));
+            let context = context(project.path());
             let (first, _second) = other_builds(project.path()).await;
-
-            let (is_error, detached) = call(
-                "job_start",
-                json!({ "command": "./vitest run", "detached": true }),
-                &context,
-            )
-            .await;
-            assert!(!is_error, "{detached}");
-            assert!(!detached.contains("build slots"), "{detached}");
-
             let release = tokio::spawn(async move {
                 tokio::time::sleep(std::time::Duration::from_millis(700)).await;
                 drop(first);
@@ -275,7 +259,7 @@ mod tests {
         #[tokio::test]
         async fn a_watcher_starts_at_once_without_a_slot() {
             let project = project();
-            let context = context(project.path(), None);
+            let context = context(project.path());
             let _held = other_builds(project.path()).await;
             let (is_error, started) = call(
                 "job_start",

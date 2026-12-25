@@ -59,25 +59,36 @@ pub const PRESET_AVATARS: [(&str, &str); 12] = [
     ("docs", r#"{"kind":"icon","icon":"docs","color":"violet"}"#),
 ];
 
-/// A member: an account or an agent on this computer.
+/// A member: an account's Claude, an account's Codex (never in an old team) or an agent on this
+/// computer.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum TeamWorkerRecord {
     Account(InstanceId),
+    Codex(InstanceId),
     Agent(String),
 }
 
+/// After the account in a key: its Codex. An account alone is its Claude, as in every key from
+/// before Codex.
+const CODEX: &str = "#codex";
+
 impl TeamWorkerRecord {
-    /// `account:<uuid>` or `agent:<id>`, as `team_jobs.avoid_worker` and the holds name it.
+    /// `account:<uuid>`, `account:<uuid>#codex` or `agent:<id>`, as `crew_tasks.worker` and the
+    /// holds name it.
     pub fn key(&self) -> String {
         match self {
             Self::Account(id) => format!("account:{id}"),
+            Self::Codex(id) => format!("account:{id}{CODEX}"),
             Self::Agent(id) => format!("agent:{id}"),
         }
     }
 
     pub fn from_key(key: &str) -> Option<Self> {
-        if let Some(id) = key.strip_prefix("account:") {
-            return id.parse().ok().map(Self::Account);
+        if let Some(account) = key.strip_prefix("account:") {
+            return match account.strip_suffix(CODEX) {
+                Some(id) => id.parse().ok().map(Self::Codex),
+                None => account.parse().ok().map(Self::Account),
+            };
         }
         key.strip_prefix("agent:")
             .filter(|id| !id.is_empty())
@@ -566,6 +577,8 @@ fn write_roles(tx: &Transaction<'_>, team: &TeamRecord) -> Result<(), StoreError
                     require_account(tx, *id)?;
                     (Some(id.to_string()), None)
                 }
+                // Teams are from before an account could have one.
+                TeamWorkerRecord::Codex(_) => return Err(StoreError::Corrupt("team member")),
                 TeamWorkerRecord::Agent(id) => {
                     crate::team::require_agent(tx, id)?;
                     (None, Some(id.as_str()))

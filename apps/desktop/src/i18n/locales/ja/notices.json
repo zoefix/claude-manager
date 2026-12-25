@@ -79,7 +79,6 @@
         "notMoved": "サンドボックスを移動できませんでした",
         "notStarted": "新しい場所で起動できませんでした"
       },
-      "signIn": "Claude への再サインインが必要です",
       "filesLow": "開いているファイルが上限に近づいています",
       "quota": {
         "reached": {
@@ -101,6 +100,27 @@
           "fiveHour": "5 時間枠が残りわずかです",
           "weekly": "週間枠が残りわずかです",
           "other": "利用枠が残りわずかです"
+        },
+        "named": {
+          "reached": {
+            "fiveHour": "{name} の 5 時間枠を使い切りました",
+            "weekly": "{name} の週間枠を使い切りました",
+            "other": "{name} の利用枠を使い切りました"
+          },
+          "restored": {
+            "fiveHour": "{name} の 5 時間枠がリセットされました",
+            "weekly": "{name} の週間枠がリセットされました",
+            "other": "{name} の利用枠がリセットされました"
+          },
+          "nearlyFull": {
+            "fiveHour": "{name} の 5 時間枠が残りわずかです",
+            "weekly": "{name} の週間枠が残りわずかです",
+            "other": "{name} の利用枠が残りわずかです"
+          }
+        },
+        "workspace": {
+          "reached": "{name}：会社またはワークスペースの上限に達しました",
+          "restored": "{name}：会社またはワークスペースの上限が解除されました"
         }
       },
       "down": {
@@ -110,7 +130,16 @@
         "version_not_allowed": "組織がこのバージョンを許可していません",
         "cannot_start": "起動できません",
         "org_settings": "組織の設定を読み込めません",
-        "plain": "今は動けません"
+        "plain": "今は動けません",
+        "named": {
+          "signed_out": "{name} への再サインインが必要です",
+          "needs_authorization": "{name} は一度の承認が必要です",
+          "program_missing": "{name} のプログラムが見つかりません",
+          "version_not_allowed": "組織がこのバージョンの {name} を許可していません",
+          "cannot_start": "{name} を起動できません",
+          "org_settings": "{name} が組織の設定を読み込めません",
+          "plain": "{name} は今は動けません"
+        }
       },
       "hidden": {
         "needsYou": "あなたの対応が必要です",
@@ -135,6 +164,14 @@
         "notHere": "キューではマージ済み、ここにはまだ取り込めません"
       }
     },
+    "line": {
+      "reached": {
+        "fiveHour": "{name} 5 時間枠を使い切り、{time} にリセット",
+        "weekly": "{name} 週間枠を使い切り、{time} にリセット",
+        "other": "{name} 利用枠を使い切り、{time} にリセット"
+      },
+      "asks": "質問があります：{question}"
+    },
     "say": {
       "advice": {
         "yes": "パイロットは許可を勧めています",
@@ -143,6 +180,7 @@
       },
       "handIn": "このコンピュータであなたとして実行します：",
       "worktree": "新しい worktree で作業します",
+      "withAgent": "{agent} に任せます",
       "queue": {
         "byHand": "このキューの状況はここから確認できません。マージされたか差し戻されたら、タスクで記録してください",
         "notHere": "pull していないことがよくあります。自動で再試行します"
@@ -175,6 +213,13 @@
       "filesMost": "多く開いているのは {programs}",
       "join": "、",
       "goal": "{count, plural, other {# 件のタスクがすべて終わりました}}"
+    },
+    "exchanges": {
+      "asked": "{from} と {to} が「{title}」で {count} 回やり取りしました。その間だれも発言していないため、いったん止めています。このまま続けますか？",
+      "goOn": "続ける",
+      "goOnAbout": "あと {count} 回、やり取りを続けます",
+      "stopHere": "ここで止める",
+      "stopHereAbout": "まだ届けていないメッセージは残しておきます。どちらかの会話であなたが発言すると、やり取りが再開します"
     },
     "due": {
       "soon": "期限は {time} です",
@@ -227,8 +272,22 @@
         "repo": "開始できません：コミットのある git リポジトリがありません",
         "closed": "開始できません：この会話は閉じられました",
         "chatLimit": "開始できません：同時に進行できる会話が上限です",
+        "providerMissing": "開始できません：このアカウントにそのエージェントがありません",
+        "notInstalled": "開始できません：相手がまだインストールされていません",
+        "signedOut": "開始できません：相手がまだサインインしていません",
+        "serverFailed": "開始できません：相手を起動できませんでした",
+        "noWorktree": "開始できません：相手はまだ新しい worktree で開始できません",
+        "nearLimit": "開始できません：相手の使用量が上限に近づいています",
         "unknown": "開始できませんでした。アプリで確認してください",
         "unsure": "開始したか確認できません。アプリで確認してください"
+      },
+      "startOf": {
+        "providerMissing": "開始できません：このアカウントに {agent} がありません",
+        "notInstalled": "開始できません：{agent} がまだインストールされていません",
+        "signedOut": "開始できません：{agent} にまだサインインしていません",
+        "serverFailed": "開始できません：{agent} を起動できませんでした",
+        "noWorktree": "開始できません：{agent} はまだ新しい worktree で開始できません",
+        "nearLimit": "開始できません：{agent} の使用量が上限に近づいています"
       },
       "paused": {
         "merge": "すべて一時停止中です。再開してからマージしてください",

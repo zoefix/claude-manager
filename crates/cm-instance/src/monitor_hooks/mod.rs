@@ -254,6 +254,7 @@ pub(crate) fn settings() -> String {
 }
 
 pub(crate) async fn status(inner: &Arc<Inner>) -> Result<MonitorHooksStatus> {
+    inner.require_claude()?;
     let output = run(inner, "status", "", false, Bytes::new()).await?;
     let first = output.lines().next().unwrap_or_default();
     serde_json::from_str(first).map_err(|_| unexpected("checking the monitoring hook"))
@@ -273,6 +274,7 @@ fn install_request() -> serde_json::Value {
 /// hook working: `cm` is only missing from the sessions until a chat tab writes the folder,
 /// or a check at the next start of Linux finds it out of date ([`MonitorHooksStatus`]).
 pub(crate) async fn install(inner: &Arc<Inner>) -> Result<()> {
+    inner.require_claude()?;
     let input = Bytes::from(install_request().to_string());
     let output = run(inner, "install", "", true, input).await?;
     expect_state(&output, "installed", "installing the monitoring hook")?;
@@ -301,7 +303,7 @@ fn marketplace_state(output: &str) -> Option<MarketplaceState> {
 
 /// Removes the hook, the settings, the monitored marker and the user's event file, stopping
 /// a follower still there. The marketplace folder stays: the chat view uses it on
-/// organization accounts.
+/// organization accounts. Without Claude too: none of it is Claude Code's own.
 pub(crate) async fn remove(inner: &Arc<Inner>) -> Result<()> {
     let output = run(inner, "remove", "", true, Bytes::new()).await?;
     expect_state(&output, "removed", "removing the monitoring hook")?;
@@ -315,6 +317,7 @@ pub(crate) async fn set_renewal(
     inner: &Arc<Inner>,
     reminder: Option<&serde_json::Value>,
 ) -> Result<()> {
+    inner.require_claude()?;
     let input = reminder.map_or_else(Bytes::new, |reminder| Bytes::from(reminder.to_string()));
     let output = run(inner, "renewal", "", false, input).await?;
     let wanted = if reminder.is_some() {
@@ -334,7 +337,7 @@ pub(crate) async fn follow(
     from: FollowPosition,
     sink: mpsc::Sender<FollowOutput>,
 ) -> Result<()> {
-    let client = inner.ready_machine()?.connected_client().await?;
+    let client = inner.claude_machine()?.connected_client().await?;
     let arguments = format!("{} {}", from.inode, from.offset);
     let closed = sink.clone();
     let options = RunOpts {

@@ -49,8 +49,8 @@
         "thisComputer": "Accounts that have it on can run it on this PC with your permissions",
         "forwarded": "Accounts that have it on can use it to drive software on this PC"
       },
-      "claudeFeedback": "On by default. When Claude runs into a problem with Claude Manager itself, it can send the problem or an idea, with cleaned logs, to the team without asking. You’re notified each time and can see exactly what was sent in About and diagnostics.",
-      "claudePages": "On by default. Claude can publish web pages on the Claude Manager server and make share links that anyone with the link can open. Turn pages off, set when they expire or delete them in Settings › Share links."
+      "claudeFeedback": "On by default. When a coding agent runs into a problem with Claude Manager itself, it can send the problem or an idea, with cleaned logs, to the team without asking. You’re notified each time and can see exactly what was sent in About and diagnostics.",
+      "claudePages": "On by default. Coding agents can publish web pages on the Claude Manager server and make share links that anyone with the link can open. Turn pages off, set when they expire or delete them in Settings › Share links."
     },
     "unavailable": "Can’t be used",
     "problem": {
@@ -61,6 +61,7 @@
     },
     "recheck": "Check again",
     "access": "Accounts that can use it",
+    "terminalHint": "{program} can’t use this server yet when you run it in a terminal yourself, because the server needs a key. In the app’s conversations it works as usual.",
     "accessToggle": "{name} can use it",
     "accessSummary": "Available to {accounts}",
     "noAccess": "No account can use it",

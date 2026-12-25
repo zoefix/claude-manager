@@ -1,5 +1,6 @@
 import { useMutationState } from '@tanstack/react-query';
 import { usePendingInstancePatch } from '@/features/accounts/settings/usePendingInstancePatch';
+import { canSyncConversations } from '@/features/claudeChat/provider';
 import { usePreferences } from '@/ipc/queries';
 import type {
   ConversationSyncProblem,
@@ -77,5 +78,6 @@ export function useSyncForAccount(): (view: InstanceView) => boolean {
 /** Whether this account's conversations are the shared ones right now; unknown counts as no. */
 export function useIsSyncing(view: InstanceView | undefined): boolean {
   const { data: preferences } = usePreferences();
-  return Boolean(preferences?.conversationSync && view?.instance.syncHostSessions);
+  if (!view || !canSyncConversations(view.instance)) return false;
+  return Boolean(preferences?.conversationSync && view.instance.syncHostSessions);
 }

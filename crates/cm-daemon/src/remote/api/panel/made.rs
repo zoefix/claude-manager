@@ -5,8 +5,6 @@
 //! waits on in its terminal, a subagent's calls, a compaction (its status says busy). Without
 //! `fullItems` a task has no summary or result and no card's input is given.
 
-use cm_chat_proto::ChatRef;
-use cm_chat_proto::Usd;
 use cm_chat_proto::desktop::{
     ChatDesktop, DesktopAnnouncements, DesktopCardInput, DesktopContext, DesktopEngine,
     DesktopMcpServer, DesktopMcpSource, DesktopMcpStatus, DesktopModes, DesktopOutcome,
@@ -15,21 +13,29 @@ use cm_chat_proto::desktop::{
     DesktopUsage,
 };
 use cm_chat_proto::limits::cut_bytes;
+use cm_chat_proto::{ChatRef, ModelTier, Usd};
+use cm_model::Provider;
 use cm_remote::api::limits::{MAX_PANEL_TASKS, PANEL_TASK_RESULT_BYTES};
 use cm_remote::api::{
     ChatPanel, PanelAnnouncements, PanelCardInput, PanelCommand, PanelContext,
     PanelContextCategory, PanelEngine, PanelMcpServer, PanelMcpSource, PanelMcpStatus, PanelModes,
     PanelOutcome, PanelOutcomeResult, PanelPlanItem, PanelPlanStatus, PanelRateLimit, PanelTask,
-    PanelTaskKind, PanelTaskState, PanelUltracode, PanelUsage,
+    PanelTaskKind, PanelTaskState, PanelTier, PanelUltracode, PanelUsage, SlashRoute,
 };
 
 use super::fit::fit;
 use super::route::route_of;
 use crate::remote::api::shown::Sight;
 
-/// `chat`'s panel as a phone shown `sight` gets it, from what the computer's app shows; an empty
-/// one when nothing runs the conversation. Within one answer: see [`fit`].
-pub(crate) fn panel_of(chat: ChatRef, desktop: Option<ChatDesktop>, sight: Sight) -> ChatPanel {
+/// The panel of `chat`, which is with `provider`, as a phone shown `sight` gets it, from what the
+/// computer's app shows; an empty one when nothing runs the conversation. Within one answer: see
+/// [`fit`].
+pub(crate) fn panel_of(
+    chat: ChatRef,
+    provider: Provider,
+    desktop: Option<ChatDesktop>,
+    sight: Sight,
+) -> ChatPanel {
     let Some(desktop) = desktop else {
         return ChatPanel::empty(chat);
     };
@@ -56,6 +62,7 @@ pub(crate) fn panel_of(chat: ChatRef, desktop: Option<ChatDesktop>, sight: Sight
         is_clearing,
         engine,
         account_dialog: _,
+        lacks_tools: _,
         compacting_since: _,
         usage_limit: _,
     } = desktop;
@@ -68,7 +75,10 @@ pub(crate) fn panel_of(chat: ChatRef, desktop: Option<ChatDesktop>, sight: Sight
         usage: usage.map(usage_of),
         context: context.map(context_of),
         mcp_servers: mcp_servers.map(|servers| servers.into_iter().map(server).collect()),
-        commands: commands.into_iter().map(command).collect(),
+        commands: commands
+            .into_iter()
+            .map(|shown| command(shown, provider))
+            .collect(),
         suggestion,
         announcements: announcements.map(announced),
         tasks: tasks
@@ -80,7 +90,11 @@ pub(crate) fn panel_of(chat: ChatRef, desktop: Option<ChatDesktop>, sight: Sight
         ultracode: ultracode_of(ultracode),
         engine: engine.map(engine_of),
         cards: if is_full {
-            cards.into_iter().map(card_input).collect()
+            cards
+                .into_iter()
+                .filter(|card| !is_said_on_the_card(card))
+                .map(card_input)
+                .collect()
         } else {
             Vec::new()
         },
@@ -208,10 +222,18 @@ fn server(server: DesktopMcpServer) -> PanelMcpServer {
     }
 }
 
-fn command(command: DesktopSlashCommand) -> PanelCommand {
-    let DesktopSlashCommand { name, description } = command;
+fn command(command: DesktopSlashCommand, provider: Provider) -> PanelCommand {
+    let DesktopSlashCommand {
+        name,
+        description,
+        is_skill: _,
+    } = command;
     PanelCommand {
-        route: route_of(&name),
+        route: match provider {
+            Provider::Claude => route_of(&name),
+            // It has no screens a command could open: each goes as a message.
+            Provider::Codex => SlashRoute::Conversation,
+        },
         name,
         description,
     }
@@ -305,6 +327,9 @@ fn modes_of(modes: DesktopModes) -> PanelModes {
     let DesktopModes {
         is_fast,
         is_switching_fast,
+        tiers,
+        tier,
+        is_switching_tier,
         output_style,
         output_styles,
         is_style_list_complete,
@@ -319,6 +344,22 @@ fn modes_of(modes: DesktopModes) -> PanelModes {
         is_style_list_complete,
         is_style_locked,
         is_switching_style,
+        tiers: tiers.into_iter().map(speed).collect(),
+        tier,
+        is_switching_tier,
+    }
+}
+
+fn speed(tier: ModelTier) -> PanelTier {
+    let ModelTier {
+        id,
+        label,
+        description,
+    } = tier;
+    PanelTier {
+        id,
+        label,
+        description,
     }
 }
 
@@ -346,6 +387,11 @@ fn engine_of(engine: DesktopEngine) -> PanelEngine {
         engine: Some(engine),
         is_switching,
     }
+}
+
+/// A row beside a card's own with what this app says on it, which a phone reads in the card.
+fn is_said_on_the_card(card: &DesktopCardInput) -> bool {
+    card.card.ends_with(cm_chat::codex::CARD_WORDS)
 }
 
 fn card_input(card: DesktopCardInput) -> PanelCardInput {

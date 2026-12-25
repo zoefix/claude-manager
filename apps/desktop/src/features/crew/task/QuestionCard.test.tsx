@@ -1,7 +1,7 @@
 import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
-import type { CrewQuestion } from '@/ipc/types';
+import type { CrewQuestion, CrewQuestionKind, Language } from '@/ipc/types';
 import { renderWithProviders } from '@/test/renderWithProviders';
 import { QuestionCard } from './QuestionCard';
 import type { HeldMenu } from './useHeldMenu';
@@ -78,5 +78,46 @@ describe('a menu of Claude Code’s own that holds the task', () => {
     expect(within(region).getByRole('heading').textContent).toBe('在終端機裡等你回答');
     expect(within(region).queryByRole('button', { name: '關閉選單' })).toBeNull();
     expect(within(region).getByText(QUESTION.text)).toBeTruthy();
+  });
+});
+
+describe('what an account’s Codex asks', () => {
+  function asked(kind: CrewQuestionKind, language: Language = 'zh-TW') {
+    renderWithProviders(
+      <QuestionCard
+        question={{ ...QUESTION, kind, text: '測試要先跑哪一邊？', options: ['後端'] }}
+        worker={{ codex: 'a1' }}
+        isAnswering
+        isPending={false}
+        onAnswer={vi.fn()}
+        onStepIn={vi.fn()}
+        onShowTerminal={vi.fn()}
+      />,
+      { language },
+    );
+    return screen.findByRole('region');
+  }
+
+  // A daemon that does not know better may still call it a terminal's.
+  it.each(['question', 'terminal'] as const)(
+    'is answered on its card in the conversation, never in a terminal (%s)',
+    async (kind) => {
+      const region = await asked(kind);
+      expect(within(region).getByRole('heading').textContent).toBe('在對話裡問了一件事，等你回答');
+      expect(within(region).getByText('用上面的卡片回答。')).toBeInTheDocument();
+      expect(within(region).getByText('測試要先跑哪一邊？')).toBeInTheDocument();
+      expect(region).not.toHaveTextContent('終端機');
+      expect(within(region).queryByRole('button')).toBeNull();
+    },
+  );
+
+  it.each<[Language, string, string]>([
+    ['zh-CN', '在对话里问了一件事，等你回答', '用上面的卡片回答。'],
+    ['en', 'Waiting for your answer in the conversation', 'Answer it with the card above.'],
+    ['ja', '会話の中で質問しました。回答を待っています', '上のカードで回答してください。'],
+  ])('says so in %s too', async (language, title, how) => {
+    const region = await asked('question', language);
+    expect(within(region).getByRole('heading').textContent).toBe(title);
+    expect(within(region).getByText(how)).toBeInTheDocument();
   });
 });

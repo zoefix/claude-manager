@@ -62,6 +62,6 @@ pub(crate) struct StartRequest {
     pub(crate) env: Vec<(String, String)>,
     pub(crate) is_detached: bool,
     pub(crate) priority: Priority,
-    /// Held until the job's shell exits; detached jobs take none.
+    /// Held until the job's shell exits; a detached job holds it itself.
     pub(crate) slot: Option<Slot>,
 }

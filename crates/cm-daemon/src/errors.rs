@@ -5,7 +5,7 @@ use std::error::Error;
 use std::fmt;
 
 use cm_model::{
-    BackupPassword, BackupPasswordProblem, ClaudeVersion, HardwareError, Slot, ValidationError,
+    BackupPassword, BackupPasswordProblem, ClaudeVersion, HardwareError, ValidationError,
 };
 use cm_platform::{FolderError, SecretError};
 use cm_proto::{ApiError, ErrorCode};
@@ -60,17 +60,9 @@ pub(crate) fn proxy_managed() -> ApiError {
     )
 }
 
-/// The account (`claudeN`) has no proxy, so it cannot go online.
+/// The account, named by its command, has no proxy, so it cannot go online.
 pub(crate) fn proxy_not_set(account: &str) -> ApiError {
     ApiError::new(ErrorCode::ProxyNotSet, "the account has no proxy").with_param("account", account)
-}
-
-pub(crate) fn commands(slots: &[Slot]) -> String {
-    slots
-        .iter()
-        .map(|slot| slot.command())
-        .collect::<Vec<_>>()
-        .join(", ")
 }
 
 impl IntoApiError for StoreError {
@@ -90,11 +82,11 @@ impl IntoApiError for StoreError {
                 "an account keeps at most 2000 conversation titles and pins",
             )
             .with_param("reason", "too_many_labels"),
-            Self::ProxyInUse { users } => ApiError::new(
+            Self::ProxyInUse { commands, .. } => ApiError::new(
                 ErrorCode::ProxyInUse,
-                format!("the proxy is used by {} account(s)", users.len()),
+                format!("the proxy is used by {} account(s)", commands.len()),
             )
-            .with_param("accounts", commands(&users)),
+            .with_param("accounts", commands.join(", ")),
             Self::ProxyInUseBySshServers { servers } => ApiError::new(
                 ErrorCode::ProxyInUse,
                 format!("the proxy is used by {} SSH server(s)", servers.len()),

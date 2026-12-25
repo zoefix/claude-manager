@@ -99,7 +99,9 @@ describe('guestPath', () => {
       '/mnt/cm-host/c/Users/Alice/my project',
     );
     expect(guestFolder('/Users/me/app')).toBe('/Users/me/app');
-    for (const unseen of ['\\\\server\\share', 'C:work', 'C:\\a\\..\\b', 'C:\\a:stream', 'C:\\']) {
+    expect(guestFolder('D:\\')).toBe('/mnt/cm-host/d');
+    expect(guestPath('docs/a.md', 'D:\\')).toBe('/mnt/cm-host/d/docs/a.md');
+    for (const unseen of ['\\\\server\\share', 'C:work', 'C:\\a\\..\\b', 'C:\\a:stream']) {
       expect(guestFolder(unseen), unseen).toBeNull();
       expect(guestPath('x.md', unseen), unseen).toBeNull();
     }

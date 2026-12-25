@@ -7,6 +7,7 @@ import type { InstalledPlugin, InstanceId, InstanceView } from '@/ipc/types';
 import { Button } from '@/ui/Button';
 import { Checkbox } from '@/ui/Checkbox';
 import { type ModalProps, Sheet } from '@/ui/Sheet';
+import { someGetToolsOnly } from '../toolsOnly';
 import styles from './AccountsSheet.module.css';
 import { useSetPluginAccounts } from './usePlugins';
 
@@ -79,6 +80,11 @@ export function AccountsSheet({
         </ul>
       ) : (
         <p className={styles.empty}>{t('plugins.accounts.none')}</p>
+      )}
+      {accounts && someGetToolsOnly(accounts, [...picked]) && (
+        <p className={styles.note} role="status">
+          {t('plugins.accounts.toolsOnly')}
+        </p>
       )}
     </Sheet>
   );

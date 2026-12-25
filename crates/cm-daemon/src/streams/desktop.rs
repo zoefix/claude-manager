@@ -15,11 +15,11 @@ use std::time::Duration;
 
 use bytes::Bytes;
 use cm_instance::DesktopButtons;
-use cm_model::Instance;
+use cm_model::{Instance, Provider};
 use cm_platform::ipc::Stream as IpcStream;
 use cm_proto::{
     ApiError, DesktopApp, DesktopAppOpened, DesktopInstallProgress, ErrorCode, Frame, FrameCodec,
-    InstanceState, OpenDesktopApp, Response, StreamCommand, StreamEvent,
+    InstanceState, OpenDesktopApp, Response, StreamCommand, StreamEvent, provider,
 };
 use futures::StreamExt;
 use futures::stream::{SplitSink, SplitStream};
@@ -30,7 +30,7 @@ pub(crate) use self::keyring::forget as forget_keyring;
 pub(crate) use self::keyring::is_well_formed as is_keyring_password;
 use self::relay::{Diagnostics, Ended, Pending, WRITE_LIMIT};
 use self::sessions::Claim;
-pub(crate) use self::sessions::{DesktopSessions, Link, Shown};
+pub(crate) use self::sessions::{DesktopSessions, Link, Shown, WaitingPage};
 use super::send;
 use crate::daemon::Daemon;
 use crate::errors::api;
@@ -115,16 +115,20 @@ pub(super) async fn serve(
     run(&daemon, sink, frames, admitted).await;
 }
 
-/// Refused before anything starts: an unknown account, one whose app is open, or one that may
-/// not start.
+/// Refused before anything starts: an unknown account, one without what the app is for, one whose
+/// app is open, or one that may not start.
 async fn admit(daemon: &Daemon, reference: &str, app: DesktopApp) -> Result<Admitted, ApiError> {
     let (instance, handle) = resolve::handle(daemon, reference).await?;
+    match app {
+        DesktopApp::Claude => provider::require(&instance, Provider::Claude)?,
+        DesktopApp::Chrome => {}
+    }
     let (claim, links) = daemon.desktop.claim(instance.id, app).ok_or_else(|| {
         let error = ApiError::new(
             ErrorCode::Busy,
             format!("{} is already open for this account", name(app)),
         )
-        .with_param("account", instance.slot.command());
+        .with_param("account", instance.command());
         match app {
             DesktopApp::Claude => error,
             DesktopApp::Chrome => error.with_param("app", app.as_str()),
@@ -203,7 +207,7 @@ async fn open(daemon: &Daemon, admitted: &Admitted, sink: &mut Sink) -> Result<O
                 ErrorCode::GuestUnreachable,
                 format!("{} ended before it started", name(app)),
             )
-            .with_param("account", instance.slot.command());
+            .with_param("account", instance.command());
             match app {
                 DesktopApp::Claude => error,
                 DesktopApp::Chrome => error.with_param("app", app.as_str()),
@@ -348,7 +352,7 @@ async fn relay_session(
                     ErrorCode::GuestUnreachable,
                     format!("{} stopped taking input", name(app)),
                 )
-                .with_param("account", instance.slot.command()),
+                .with_param("account", instance.command()),
             ))
         }
         Some(Ended::Exited(status)) if is_running => Some(StreamEvent::Exit(status)),
@@ -374,7 +378,7 @@ async fn last_word(sink: &mut Sink, event: &StreamEvent) {
 
 fn not_running(instance: &Instance) -> ApiError {
     ApiError::new(ErrorCode::InstanceNotRunning, "Linux is not running")
-        .with_param("account", instance.slot.command())
+        .with_param("account", instance.command())
 }
 
 fn left() -> ApiError {

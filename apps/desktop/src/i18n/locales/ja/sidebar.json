@@ -44,6 +44,7 @@
       "linuxOnly": "サンドボックス内のみ：{path}",
       "linuxOnlyShort": "サンドボックス内のみ",
       "new": "ここで新しい会話を始める",
+      "newWith": "ここで新規 {name} 会話",
       "newShell": "ここでシェルを開く",
       "moveUp": "上へ移動",
       "moveDown": "下へ移動",
@@ -53,7 +54,7 @@
     },
     "linuxOnly": {
       "title": "この会話はアカウントのサンドボックス内にしかありません",
-      "body": "フォルダがこのコンピュータから共有されていないため、サンドボックスのターミナルで claude --resume を使って続けてください。",
+      "body": "フォルダがこのコンピュータから共有されていないため、サンドボックスのターミナルで {command} を使って続けてください。",
       "copy": "コマンドをコピー"
     },
     "menu": {
@@ -86,7 +87,7 @@
     "filter": {
       "label": "会話の絞り込み",
       "showHeadless": "バックグラウンドの会話を表示",
-      "headlessHint": "claude -p で実行した会話（スクリプトなど）",
+      "headlessHint": "{commands} で実行した会話（スクリプトなど）",
       "hidden": "{count, plural, other {# 件}}を非表示中",
       "onlyHeadless": "バックグラウンドの会話（{count, plural, other {# 件}}）だけがあり、非表示にしています。"
     },
@@ -109,10 +110,13 @@
     "bulk": {
       "open": "すべての会話を開く",
       "openCount": "すべての会話を開く、全 {count} 件",
+      "openWith": "{name} の会話を開く、全 {count} 件",
       "close": "すべての会話を閉じる",
       "closeCount": "すべての会話を閉じる、全 {count} 件",
+      "closeWith": "{name} の会話を閉じる、全 {count} 件",
       "stop": "会話を開くのをやめる",
       "stopCount": "会話を開くのをやめる、{total} 件中 {done} 件を開きました",
+      "all": "すべて",
       "why": {
         "allOpen": "すべて開いています",
         "cannotOpen": "開ける会話がありません",
@@ -126,8 +130,11 @@
       },
       "ask": {
         "title": "{count, plural, other {# 件の会話}}を開きますか？",
+        "titleWith": "{count, plural, other {# 件の {name} 会話}}を開きますか？",
         "titleElsewhere": "{count, plural, other {# 件の会話}}がほかで開いています",
         "each": "会話ごとに Claude Code が 1 つ動き、メモリを使います。順番に開いていき、途中で止められます。",
+        "eachWith": "{name} との会話ごとに {program} が 1 つ動き、メモリを使います。順番に開いていき、途中で止められます。",
+        "inTurn": "順番に開いていき、途中で止められます。",
         "start": "「{name}」のサンドボックスは実行されていません。先に起動するため、少し時間がかかることがあります。",
         "takeOver": "ほかで開いている {count, plural, other {# 件}}を、ここでも続ける",
         "interleaved": "2 か所から同時に書き込むと、内容が入り混じります。",
@@ -139,6 +146,7 @@
       "end": {
         "opened": "{count, plural, other {# 件の会話}}を開きました",
         "allOpen": "「{name}」の会話はすべて開いています",
+        "allOpenWith": "「{name}」の {agent} 会話はすべて開いています",
         "failed": "{count, plural, other {# 件の会話}}を開けませんでした",
         "names": "開けなかった会話：{names}。",
         "slow": "2 分待っても起動しなかった会話：{names}。",
@@ -151,11 +159,13 @@
         "raise": "アカウント設定でメモリを増やせます。",
         "accountDown": "「{name}」のサンドボックスが停止しました",
         "accountFailed": "「{name}」のサンドボックスを起動できませんでした",
+        "signIn": "{agent} にサインインする必要があります",
         "tally": "{opened, plural, =0 {{left} 件とも開いていません。} other {# 件を開き、{left} 件は開いていません。}}",
         "rest": "残りの {count, plural, other {# 件}}は開いています。"
       },
       "closing": {
         "title": "{count, plural, other {# 件の会話}}を閉じますか？",
+        "titleWith": "{count, plural, other {# 件の {name} 会話}}を閉じますか？",
         "titleOthers": "ほかの {count, plural, other {# 個のタブ}}を閉じますか？",
         "busy": "そのうち {count, plural, other {# 件}}はまだ終わっていません：",
         "busyOthers": "そのうち {count, plural, other {# 個}}はまだ終わっていません：",

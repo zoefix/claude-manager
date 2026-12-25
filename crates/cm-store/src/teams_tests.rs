@@ -22,6 +22,8 @@ pub(crate) fn account(store: &mut Store, name: &str) -> InstanceId {
             sync_host_sessions: false,
             claude_version: None,
             disk_location: None,
+            has_claude: true,
+            has_codex: false,
             created_at: Timestamp::UNIX_EPOCH,
         })
         .unwrap();
@@ -475,6 +477,17 @@ fn holds_are_kept_once_and_go_with_their_account() {
     store.delete_instance(work, false).unwrap();
     assert!(store.team_worker_holds().unwrap().is_empty());
     assert_eq!(TeamWorkerRecord::from_key(&held.key()), Some(held));
-    assert_eq!(TeamWorkerRecord::from_key("agent:"), None);
-    assert_eq!(TeamWorkerRecord::from_key("account:nope"), None);
+    let codex = TeamWorkerRecord::Codex(work);
+    assert_eq!(codex.key(), format!("account:{work}#codex"));
+    assert_eq!(TeamWorkerRecord::from_key(&codex.key()), Some(codex));
+    for broken in [
+        "agent:",
+        "account:nope",
+        "account:nope#codex",
+        "account:#codex",
+        &format!("account:{work}#desktop"),
+        &format!("account:{work}#codex#codex"),
+    ] {
+        assert_eq!(TeamWorkerRecord::from_key(broken), None, "{broken}");
+    }
 }

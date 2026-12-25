@@ -88,7 +88,7 @@ pub(super) async fn serve(
 async fn open(daemon: &Daemon, reference: &str) -> Result<Opened, ApiError> {
     let (instance, handle) = resolve::handle(daemon, reference).await?;
     let id = instance.id;
-    let command = instance.slot.command();
+    let command = instance.command();
     let permit = daemon.ssh.admit(id).map_err(|refusal| match refusal {
         Refusal::Revoked => ssh_access::disabled(),
         Refusal::TooMany => ApiError::new(
@@ -181,10 +181,10 @@ async fn relay(daemon: &Daemon, mut sink: Sink, mut frames: Frames, opened: Open
                 ErrorCode::GuestUnreachable,
                 "the connection to the SSH server in Linux was lost",
             )
-            .with_param("account", instance.slot.command()),
+            .with_param("account", instance.command()),
         )),
         Ended::Stopped => Some(StreamEvent::Error(ssh_access::not_running(
-            &instance.slot.command(),
+            &instance.command(),
         ))),
         Ended::Revoked => Some(StreamEvent::Error(ssh_access::disabled())),
     };

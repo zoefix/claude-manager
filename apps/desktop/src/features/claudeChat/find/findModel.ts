@@ -2,6 +2,7 @@
 // where the query occurs in them. Pure; the find bar and its marks are drawn elsewhere.
 import { splitAttachedFiles } from '../attachmentNote';
 import type { ChatItem, NoticeCode } from '../chatModel';
+import { isReport, reportWords } from '../subSession/reportParts';
 import type { ToolDetail } from '../toolDetail';
 import { NOT_KEPT } from '../viewer/attachmentsNotKept';
 import { notSentKey } from '../viewer/notSent';
@@ -67,6 +68,7 @@ const SHOWS_DETAIL: ReadonlySet<NoticeCode> = new Set([
   'message_too_long',
   'model_reread',
   'effort_reread',
+  'codex_warning',
 ]);
 
 function noticeWords({ code, detail }: { code: NoticeCode; detail: string }): string[] {
@@ -78,6 +80,7 @@ function noticeWords({ code, detail }: { code: NoticeCode; detail: string }): st
 function wordsOf(item: ChatItem): string[] | null {
   switch (item.kind) {
     case 'user': {
+      if (item.isReport || isReport(item.text)) return reportWords(item.text);
       // As drawn: the names of its files, then its words.
       const { words, files } = splitAttachedFiles(item.text);
       return [...files.map((file) => file.name), words];

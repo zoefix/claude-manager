@@ -23,10 +23,12 @@ pub(crate) fn worker<'de, D: Deserializer<'de>>(
     #[serde(rename_all = "camelCase")]
     enum Named {
         Account(InstanceId),
+        Codex(InstanceId),
         Agent(String),
     }
     match Named::deserialize(deserializer)? {
         Named::Account(id) => Ok(CrewWorkerRef::Account(id)),
+        Named::Codex(id) => Ok(CrewWorkerRef::Codex(id)),
         Named::Agent(id) if cm_chat_proto::limits::is_valid_key(&id) => {
             Ok(CrewWorkerRef::Agent(id))
         }

@@ -1,0 +1,14 @@
+idle · mode bypass · model gpt-5.5 · effort unknown
+user "b1"
+says "answer b1"
+end done · tokens 11 in 7 out 0/0 cache
+user "b2"
+says "answer b2"
+end done · tokens 11 in 7 out 0/0 cache
+user "b3"
+says "answer b3"
+end done · tokens 11 in 7 out 0/0 cache
+user "b4"
+says "answer b4"
+end done · tokens 11 in 7 out 0/0 cache
+usage 18 of 258400 tokens

@@ -112,10 +112,7 @@ async fn a_linux_that_never_takes_the_time_zone_is_stopped_again() {
     refuse_timezone(data, account.id, u32::MAX).unwrap();
     let error = start(&client, account.id).await.unwrap_err();
     assert_eq!(error.code, ErrorCode::TimezoneNotSet);
-    assert_eq!(
-        error.param("account"),
-        Some(account.slot.command().as_str())
-    );
+    assert_eq!(error.param("account"), Some(account.command().as_str()));
     let state = view(&client, account.id).await.status.state;
     assert_eq!(state, InstanceState::Failed { error });
 

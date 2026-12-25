@@ -17,6 +17,7 @@ import { flushSync } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { useDialogs } from '@/app/dialogs';
 import { AccountAvatar } from '@/features/accounts/avatar/AccountAvatar';
+import { canSyncConversations } from '@/features/claudeChat/provider';
 import { useErrorToast } from '@/features/errors/useErrorToast';
 import { useDaemon } from '@/ipc/DaemonProvider';
 import { useInstanceById } from '@/ipc/queries';
@@ -98,6 +99,11 @@ export function AccountSettingsSheet({
   if (!view) return null;
   const { name } = view.instance;
   const { pendingRestart, state } = view.status;
+  // All there is to set for conversations is whether they are shared.
+  const sections = ACCOUNT_SETTINGS_SECTIONS.filter(
+    (id) => id !== 'conversations' || canSyncConversations(view.instance),
+  );
+  const shown = sections.includes(section) ? section : 'general';
   const restart = () =>
     void client
       .call('instance.restart', { instance: instanceId, wait: false })
@@ -119,7 +125,7 @@ export function AccountSettingsSheet({
       <AccountSettingsNavigation.Provider value={navigation}>
         <Tabs
           orientation="vertical"
-          selectedKey={section}
+          selectedKey={shown}
           onSelectionChange={(key: Key) => setPlace({ section: key as AccountSettingsSection })}
           className={styles.tabs}
         >
@@ -129,11 +135,11 @@ export function AccountSettingsSheet({
               aria-label={t('accountSettings.sectionsLabel')}
               className={styles.nav}
             >
-              {ACCOUNT_SETTINGS_SECTIONS.map((id) => {
+              {sections.map((id) => {
                 const Icon = ICONS[id];
                 return (
                   <Tab key={id} id={id} className={styles.navItem}>
-                    <SelectionIndicator className={styles.navThumb} isSelected={id === section} />
+                    <SelectionIndicator className={styles.navThumb} isSelected={id === shown} />
                     <Icon aria-hidden="true" className={styles.navIcon} />
                     <span className={styles.navLabel}>{t(`accountSettings.sections.${id}`)}</span>
                   </Tab>
@@ -150,7 +156,7 @@ export function AccountSettingsSheet({
               {t('accountSettings.delete')}
             </Button>
           </div>
-          {ACCOUNT_SETTINGS_SECTIONS.map((id) => {
+          {sections.map((id) => {
             const Section = SECTIONS[id];
             return (
               <TabPanel key={id} id={id} className={styles.panel}>

@@ -1,6 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useDialogs } from '@/app/dialogs';
+import { useTerminalStore } from '@/features/terminal/terminalStore';
 import { createMockConnection } from '@/ipc/mock';
 import { nextVersion } from '@/ipc/mock/updates';
 import { idleAccount, movingAccount, sampleDiskLocations, stubDisks } from '@/test/disks';
@@ -131,6 +132,28 @@ describe('installing with conversations in progress', () => {
     expect(confirm).toHaveTextContent(
       '「這一輪結束後再更新」只等 Claude 工作中的對話；在等你回答的對話會保留到更新後再繼續，但還沒回答的問題會消失。',
     );
+    unmount();
+  });
+
+  it.each([
+    ['Codex', ['codex', 'codex'], '只等 Codex 工作中的對話；'],
+    ['either', [undefined, 'codex'], '只等工作中的對話；'],
+  ] as const)('says whose each is where the account has both: %s', async (_, whose, waits) => {
+    const connection = await readyConnection();
+    connection.scenarios.codex.play(2, 'signedIn');
+    const first = openChat(2, '第一段', START);
+    const second = openChat(2, '第二段', START, asking('p1'));
+    const terminal = useTerminalStore.getState();
+    terminal.updateTab(first, { provider: whose[0] });
+    terminal.updateTab(second, { provider: whose[1] });
+    const { confirm, unmount } = await confirmFromSheet(connection);
+    const rows = within(within(confirm).getByRole('list', { name: '進行中的對話' })).getAllByRole(
+      'listitem',
+    );
+    const name = whose[0] ? 'Codex' : 'Claude';
+    expect(rows[0]).toHaveTextContent(`第一段${name}Personal·${name} 工作中`);
+    expect(rows[1]).toHaveTextContent('第二段CodexPersonal·在等你回答');
+    expect(confirm).toHaveTextContent(`「這一輪結束後再更新」${waits}`);
     unmount();
   });
 

@@ -18,7 +18,7 @@ describe('conversation settings', () => {
     await waitFor(() => expect(forAll).toBeChecked());
     expect(
       screen.getByText(
-        '共用資料夾裡的對話只有一份，所有帳號和這台 Mac 上的 Claude Code 都能接著聊。',
+        '共用資料夾裡和 Claude 的對話只有一份，所有帳號和這台 Mac 上的 Claude Code 都能接著聊。',
       ),
     ).toBeVisible();
 
@@ -52,6 +52,16 @@ describe('conversation settings', () => {
     });
     // Research's Linux is off, so it syncs once it starts.
     expect(await within(accounts).findByText('已停止')).toBeVisible();
+    unmount();
+  });
+
+  it('leaves out an account with Codex alone, whose conversations are always its own', async () => {
+    const connection = connected();
+    connection.scenarios.codex.takeClaudeOut(2);
+    const { unmount } = renderWithProviders(<ConversationsSettings />, { connection });
+    const accounts = await screen.findByRole('region', { name: '帳號' });
+    expect(within(accounts).getAllByRole('switch')).toHaveLength(3);
+    expect(within(accounts).queryByRole('switch', { name: '同步 Personal 的對話' })).toBeNull();
     unmount();
   });
 
@@ -136,7 +146,7 @@ describe('conversation settings', () => {
     const { unmount } = renderWithProviders(<ConversationsSettings />, { connection });
     expect(
       await screen.findByText(
-        '共用資料夾裡的對話只有一份，所有帳號和這台電腦上的 Claude Code 都能接著聊。',
+        '共用資料夾裡和 Claude 的對話只有一份，所有帳號和這台電腦上的 Claude Code 都能接著聊。',
       ),
     ).toBeVisible();
     const accounts = await screen.findByRole('region', { name: '帳號' });

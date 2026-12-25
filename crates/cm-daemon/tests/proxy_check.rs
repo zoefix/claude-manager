@@ -83,6 +83,7 @@ async fn draft_settings_are_checked_before_saving() {
         link: None,
         saved: None,
         front: None,
+        providers: None,
     };
     let check = client
         .call::<method::ProxyTestDraft>(draft(socks.address().port()))
@@ -130,6 +131,7 @@ async fn draft_settings_are_checked_before_saving() {
             link: None,
             saved: None,
             front: None,
+            providers: None,
         })
         .await
         .unwrap_err();
@@ -152,6 +154,7 @@ async fn a_working_proxy_whose_exit_address_cant_be_told_is_not_blamed() {
             link: None,
             saved: None,
             front: None,
+            providers: None,
         })
         .await
         .unwrap_err();

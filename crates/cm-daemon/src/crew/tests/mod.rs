@@ -8,6 +8,7 @@ mod board;
 mod capacity;
 mod choices;
 mod claims;
+mod codex;
 mod cut;
 mod directory;
 mod dispatch;
@@ -23,6 +24,7 @@ mod lead;
 mod looks;
 mod memory;
 mod merges;
+mod next_account;
 pub(in crate::crew) mod play;
 mod plugins;
 mod reads;
@@ -95,6 +97,8 @@ pub(super) fn account(store: &mut Store, name: &str) -> InstanceId {
             sync_host_sessions: false,
             claude_version: None,
             disk_location: None,
+            has_claude: true,
+            has_codex: false,
             created_at: Timestamp::UNIX_EPOCH,
         })
         .unwrap();
@@ -154,6 +158,7 @@ pub(super) fn setup(
         events: events.clone(),
         team,
         linux,
+        codex: Arc::new(crate::codex::NoCodex::default()),
         data: root.to_owned(),
         language: Box::new(|| Language::En),
     }
@@ -200,6 +205,7 @@ pub(crate) async fn fixture() -> Fixture {
             name: Some("Editor".into()),
             folders: vec![fixture.repo.display().to_string()],
             lead: Some(lead),
+            lead_provider: None,
         })
         .await
         .unwrap();
@@ -228,6 +234,20 @@ impl Fixture {
     /// Boss's, the lead's.
     pub(crate) fn account(&self) -> InstanceId {
         self.account
+    }
+
+    /// Boss's account has these from now on, as a new daemon finds it.
+    pub(crate) async fn account_has(&mut self, claude: bool, codex: bool) {
+        let account = self.account;
+        self.store
+            .call(move |store| {
+                let mut account = store.instance(account)?.unwrap();
+                (account.has_claude, account.has_codex) = (claude, codex);
+                store.update_instance(&account)
+            })
+            .await
+            .unwrap();
+        self.restart().await;
     }
 
     /// A new daemon's crew on the same store, with the same engines, places and leads.

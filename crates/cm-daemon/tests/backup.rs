@@ -193,7 +193,7 @@ async fn backups_from_newer_versions_or_other_formats_are_refused() {
     let path = files.path().join("settings.cmbackup");
     create(&client, &path).await.unwrap();
 
-    rewrite(&path, |contents| contents["version"] = json!(5));
+    rewrite(&path, |contents| contents["version"] = json!(6));
     let error = inspect(&client, &path, PASSWORD).await.unwrap_err();
     assert_eq!(error.code, ErrorCode::BackupUnsupportedVersion);
     let error = common::backup::restore(&client, &path).await.unwrap_err();

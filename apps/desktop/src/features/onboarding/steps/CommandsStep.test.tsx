@@ -2,7 +2,7 @@ import { screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { createMockConnection } from '@/ipc/mock';
 import type { ShortcutStatus } from '@/ipc/types';
-import { pretendPlatform, stubShortcuts } from '@/test/fixtures';
+import { ids, pretendPlatform, stubShortcuts } from '@/test/fixtures';
 import { renderWithProviders } from '@/test/renderWithProviders';
 import type { useOnboardingFlow } from '../useOnboardingFlow';
 import { CommandsStep } from './CommandsStep';
@@ -74,6 +74,20 @@ describe('commands step', () => {
     expect(await screen.findByText('~/.local/bin 不在 PATH 中')).toBeVisible();
     expect(screen.getByText('會在 ~/.zshrc 加入一段設定，解除安裝時移除。')).toBeVisible();
     expect(screen.getByRole('button', { name: '幫我加入 PATH' })).toBeEnabled();
+    unmount();
+  });
+
+  it('says which program each command of an account opens', async () => {
+    pretendPlatform('mac');
+    const connection = createMockConnection({ live: false, latency: 0 });
+    await connection.client.call('instance.addProvider', { instance: ids.work, provider: 'codex' });
+    const { unmount } = renderWithProviders(<CommandsStep flow={flow} />, { connection });
+
+    const rowOf = async (name: string) => (await screen.findByText(name)).closest('li');
+    expect(await rowOf('claude1')).toHaveTextContent('用 Work 開啟 Claude Code');
+    expect(await rowOf('codex1')).toHaveTextContent('用 Work 開啟 Codex');
+    expect(await rowOf('claude2')).toHaveTextContent('用 Personal 開啟 Claude Code');
+    expect(screen.queryByText('codex2')).toBeNull();
     unmount();
   });
 

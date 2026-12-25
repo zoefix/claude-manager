@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use cm_chat::conversation::{
-    CommandOutcome, HistoryBoundary, ItemText, SendState, SwitchReport, ViewerCommand,
+    CommandOutcome, HistoryBoundary, ItemText, OwnCard, SendState, SwitchReport, ViewerCommand,
     ViewerDesktopCommand, WaitingMessage, WantedSwitch,
 };
 use cm_proto::ApiError;
@@ -46,6 +46,11 @@ pub(crate) trait Runner: Send + Sync {
         &self,
         command: ViewerDesktopCommand,
     ) -> Result<CommandOutcome, RunnerGone>;
+    /// A card of the daemon's own as it stands now: put up, or settled. Nothing for one that
+    /// stands so already, and in a conversation that ended.
+    async fn own_card(&self, _card: OwnCard) -> Result<(), RunnerGone> {
+        Err(RunnerGone)
+    }
     async fn items(&self, query: ChatItemsQuery) -> Result<ChatItemsPage, RunnerGone>;
     /// `chat.itemText` as memory answers it; a reply's or thinking's text it let go says how to
     /// find it in the record.
@@ -95,6 +100,16 @@ pub(crate) trait Runner: Send + Sync {
     /// Lets go of the items' whole texts; the bytes it freed.
     async fn drop_full_texts(&self) -> Result<usize, RunnerGone>;
     async fn close(&self);
+    /// Whether it was told to close. One with Codex first stops what the conversation runs, and
+    /// takes nothing in meanwhile.
+    fn is_closing(&self) -> bool {
+        false
+    }
+    /// As [`Self::close`], for one that ended and that nobody gave up: another runner takes it
+    /// up right away, or may later.
+    async fn give_way(&self) {
+        self.close().await;
+    }
     async fn finished(&self);
     /// Whether [`Self::finished`] has resolved: the conversation is over, though the service
     /// may still list it for a moment.
@@ -177,6 +192,10 @@ impl Runner for RunnerHandle {
         RunnerHandle::desktop_command(self, command).await
     }
 
+    async fn own_card(&self, card: OwnCard) -> Result<(), RunnerGone> {
+        RunnerHandle::own_card(self, card).await
+    }
+
     async fn items(&self, query: ChatItemsQuery) -> Result<ChatItemsPage, RunnerGone> {
         RunnerHandle::items(self, query).await
     }
@@ -254,6 +273,14 @@ impl Runner for RunnerHandle {
 
     async fn close(&self) {
         RunnerHandle::close(self).await;
+    }
+
+    fn is_closing(&self) -> bool {
+        RunnerHandle::is_closing(self)
+    }
+
+    async fn give_way(&self) {
+        RunnerHandle::give_way(self).await;
     }
 
     async fn finished(&self) {

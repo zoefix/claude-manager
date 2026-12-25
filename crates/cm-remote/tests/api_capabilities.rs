@@ -817,6 +817,66 @@ fn crew3_field_rows() -> Vec<Row> {
     ])
 }
 
+/// What names Codex needs what the same request needs of Claude, from a session given `codex`.
+fn codex_rows() -> Vec<Row> {
+    let codex = json!({ "provider": "codex" });
+    let worker = json!({ "codex": INSTANCE });
+    let member = |method: Method| {
+        let mut body = sound(method);
+        body["member"]["worker"] = worker.clone();
+        body
+    };
+    let full = Expect::Needs(SEND_ANSWER_FULL, Some("crew"));
+    let rows = [
+        (
+            Method::AccountOptions,
+            with(sound(Method::AccountOptions), codex.clone()),
+            Expect::Needs(VIEW_SEND, Some("accountOptions")),
+        ),
+        (
+            Method::StartChat,
+            with(sound(Method::StartChat), codex.clone()),
+            Expect::Needs(VIEW_SEND, Some("start")),
+        ),
+        (
+            Method::StartInProject,
+            with(sound(Method::StartInProject), codex),
+            Expect::Needs(VIEW_SEND, Some("list")),
+        ),
+        (
+            Method::ChatSetting,
+            json!({ "chat": chat_json(), "key": "k-set", "action": { "kind": "tier", "tier": "fast" } }),
+            Expect::Needs(SEND_ANSWER_FULL, Some("chat")),
+        ),
+        (
+            Method::CrewChoices,
+            json!({ "worker": worker }),
+            Expect::Needs(VIEW_SEND, Some("crew")),
+        ),
+        (
+            Method::EndCrewRest,
+            json!({ "worker": worker }),
+            full.clone(),
+        ),
+        (
+            Method::AddCrewMember,
+            member(Method::AddCrewMember),
+            full.clone(),
+        ),
+        (
+            Method::UpdateCrewMember,
+            member(Method::UpdateCrewMember),
+            full,
+        ),
+    ];
+    rows.into_iter()
+        .map(|(method, body, expect)| {
+            given(format!("{} of codex", method.name()), method, body, expect)
+        })
+        .flat_map(|row| [not_given(&row, "codex"), row])
+        .collect()
+}
+
 /// A batch that holds tasks back needs what stopping one needs; any other makes 協作 move.
 fn batch_rows() -> Vec<Row> {
     let batch = |name: &str, extra: Value, expect: Expect| {
@@ -1391,6 +1451,7 @@ fn every_row() -> Vec<Row> {
         .iter()
         .flat_map(|method| rows(*method))
         .chain(crew3_field_rows())
+        .chain(codex_rows())
         .collect()
 }
 

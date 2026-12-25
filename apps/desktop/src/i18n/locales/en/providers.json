@@ -1,0 +1,55 @@
+{
+  "providers": {
+    "choose": {
+      "signIn": {
+        "claude": "Signs in with a Claude account",
+        "codex": "Signs in with a ChatGPT account"
+      },
+      "several": "Separate sign-ins, one sandbox",
+      "none": "Choose at least one"
+    },
+    "remove": {
+      "button": "Remove {provider}…",
+      "onlyOne": "This account has only {provider}",
+      "title": "Remove {provider} from {name}?",
+      "endsOpen": "Any open {provider} conversations end first.",
+      "stays": {
+        "claude": "Claude Code and Claude Desktop are both removed. Their conversations, sign-in, settings, and skills stay in the account, and are back when you add Claude again.",
+        "codex": "Its conversations, sign-in, settings, and skills stay in the account, and are back when you add it again."
+      },
+      "gone": {
+        "claude": "In <code>~/.claude</code> and Claude Desktop, the conversations, sign-in, settings you wrote, CLAUDE.md, skills, and plugins are all deleted. That can’t be undone. Conversations in shared folders stay, because other accounts use them too.",
+        "codex": "In <code>~/.codex</code>, the conversations, sign-in, settings you wrote, AGENTS.md, and skills are all deleted. That can’t be undone. Worktrees opened with <code>codex --worktree</code> stay if there are still files in them."
+      },
+      "alsoDelete": "Also delete {provider}’s conversations, sign-in, settings, and skills",
+      "reported": "Your company will no longer see how this account is used.",
+      "startsFirst": "The account starts first, then the removal begins.",
+      "mayClose": "You can close this window. You’ll be told when it’s done.",
+      "confirm": "Remove",
+      "confirmDelete": "Remove and delete",
+      "done": "{provider} was removed from {name}",
+      "failed": "Couldn’t remove {provider} from {name}",
+      "refused": {
+        "conversations_running": {
+          "title": "{provider} conversations are still running",
+          "hint": {
+            "claude": "End this account’s Claude conversations first, including those in the terminal and Claude Desktop, then remove it.",
+            "codex": "End this account’s Codex conversations first, then remove it."
+          }
+        },
+        "crew_member": {
+          "title": "{provider} still has collaboration tasks",
+          "hint": "Wait until they are done, or take its card out of the collaboration first."
+        },
+        "crew_lead": {
+          "title": "{provider} is piloting a goal",
+          "hint": "It’s working on “{goal}”. Wait until it finishes its turn, or stop it in the collaboration first."
+        },
+        "only_provider": {
+          "title": "This account has only {provider}",
+          "hint": "If you no longer need it, delete the whole account."
+        }
+      }
+    }
+  }
+}

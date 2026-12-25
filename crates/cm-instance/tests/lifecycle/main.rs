@@ -7,14 +7,17 @@
 mod boot;
 mod builds;
 mod claude_version;
+mod codex;
 mod conversation_view;
 mod conversations;
+mod cut_short;
 mod desktop_stop;
 mod desktop_update;
 mod disk_location;
 mod export;
 mod fixture;
 mod guest_browser;
+mod held_folder;
 mod lan;
 mod late_projects;
 mod local_ssh;
@@ -26,6 +29,7 @@ mod receiver_plugins;
 mod shares;
 mod stop;
 mod usage;
+mod without_claude;
 
 use cm_instance::{InstanceState, Provisioning};
 

@@ -3,8 +3,8 @@
     "accessibleName": "{name}，{command}，{status}",
     "command": "终端命令 {command}",
     "copyCommand": "复制命令",
+    "copyNamedCommand": "复制 {command}",
     "commandCopied": "已复制 {command}",
-    "newClaudeTab": "新建 Claude 对话",
     "settings": "设置…",
     "delete": "删除…"
   },

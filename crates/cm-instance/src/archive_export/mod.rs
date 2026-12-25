@@ -1,11 +1,13 @@
 pub(crate) mod cleanup;
 mod diagnostic;
 mod files;
+pub(crate) mod leftovers;
 mod refusal;
 mod space;
 mod vocabulary;
 mod worker;
 
+pub use leftovers::clear_worker_leftovers;
 pub use refusal::export_found_damaged_disk;
 pub use space::export_space_needed;
 
@@ -30,9 +32,17 @@ pub enum ExportPhase {
 /// Told how far the worker got: the pass, then bytes done of the pass's total.
 pub type ExportProgress = Arc<dyn Fn(ExportPhase, u64, u64) + Send + Sync>;
 
-/// Asked, once the worker read who Claude Code in the stopped Linux is signed in as (the
-/// address, if any), whether the copy may be made; nothing is copied before it answers.
-pub type ExportGate<'a> = &'a (dyn Fn(Option<&str>) -> bool + Send + Sync);
+/// What the worker read in the stopped Linux before it copies anything.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ExportFound<'a> {
+    /// Who Claude Code is signed in as (the address, if any), in each of its places.
+    ClaudeSignIn(Option<&'a str>),
+    /// How many folders of `codex --worktree` hold files, which the copy leaves out; never 0.
+    CodexWorktrees(u32),
+}
+
+/// Asked of each thing found whether the copy may be made; nothing is copied before it answers.
+pub type ExportGate<'a> = &'a (dyn Fn(ExportFound<'_>) -> bool + Send + Sync);
 
 #[derive(Debug)]
 pub struct ExportedDisk {
@@ -85,11 +95,13 @@ pub(crate) async fn run(
     )
     // Asked before the worker's disk is removed, which would hide a disk that filled up.
     .map_err(|error| match error {
-        InstanceError::CopyRestricted => error,
+        InstanceError::CopyRestricted
+        | InstanceError::CodexWorktreesLeftOut(_)
+        | InstanceError::CodexSignInInKeyring => error,
         error if cancel.is_cancelled() || export_found_damaged_disk(&error) => error,
         error => plan.room.after_failure(error),
     });
-    diagnostic::at("cleanup-worker", plan.worker.remove().await)?;
+    plan.worker.finish().await;
     let (output, claude_email) = copied?;
     let proof: Proof =
         serde_json::from_slice(&output).map_err(|_| failed("invalid disk exclusion proof"))?;

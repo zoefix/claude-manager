@@ -25,18 +25,18 @@ describe('reports Claude sends by itself', () => {
 
     const region = await screen.findByRole('region', { name: /通知/ });
     const toast = within(region)
-      .getByText('Claude 已送出回報')
+      .getByText('已自動送出一份回報')
       .closest('[role="alertdialog"]') as HTMLElement;
     expect(
       within(toast).getByText('Work · 換了代理伺服器之後，帳號的 Chrome 一直回報 ECONNRESET'),
     ).toBeVisible();
     await user.click(within(toast).getByRole('button', { name: '查看內容' }));
 
-    const sheet = await screen.findByRole('dialog', { name: 'Claude 送出的回報' });
+    const sheet = await screen.findByRole('dialog', { name: '自動送出的回報' });
     expect(
       await within(sheet).findByText('換了代理伺服器之後，帳號的 Chrome 一直回報 ECONNRESET'),
     ).toBeVisible();
-    expect(within(sheet).getByText(/Work 的 Claude 在 .+ 直接送出了這份回報/)).toBeVisible();
+    expect(within(sheet).getByText(/Work 的程式助手在 .+ 直接送出了這份回報/)).toBeVisible();
     expect(within(sheet).getByText('Bug 回饋')).toBeVisible();
     expect(within(sheet).getAllByText('Work · claude1')[0]).toBeVisible();
     expect(within(sheet).getByText(/net::ERR_CONNECTION_RESET/)).toBeVisible();
@@ -58,7 +58,7 @@ describe('reports Claude sends by itself', () => {
       connection,
       path: '/settings',
     });
-    const group = await screen.findByRole('region', { name: 'Claude 自動送出的回報' });
+    const group = await screen.findByRole('region', { name: '自動送出的回報' });
     expect(within(group).getByText('讓帳號瀏覽器的分頁可以在帳號之間移動')).toBeVisible();
     expect(within(group).getByText(/^Research · .+ · 回報編號 [0-9A-Z]{8}$/)).toBeVisible();
 
@@ -74,7 +74,7 @@ describe('reports Claude sends by itself', () => {
       '查看「讓帳號瀏覽器的分頁可以在帳號之間移動」',
     ]);
     await user.click(views[1] as HTMLElement);
-    const sheet = await screen.findByRole('dialog', { name: 'Claude 送出的回報' });
+    const sheet = await screen.findByRole('dialog', { name: '自動送出的回報' });
     expect(await within(sheet).findByText('沒有附上記錄或診斷資料。')).toBeVisible();
     expect(within(sheet).getByText('功能建議')).toBeVisible();
     unmount();
@@ -100,7 +100,7 @@ describe('reports Claude sends by itself', () => {
       path: '/settings',
     });
     await waitFor(() => expect(queryClient.getQueryData(queryKeys.claudeFeedback)).toEqual([]));
-    expect(screen.queryByRole('region', { name: 'Claude 自動送出的回報' })).toBeNull();
+    expect(screen.queryByRole('region', { name: '自動送出的回報' })).toBeNull();
     unmount();
   });
 });

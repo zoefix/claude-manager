@@ -83,11 +83,52 @@ open_document() {
 
 github() { env -u GH_REPO GH_HOST=github.com GH_PROMPT_DISABLED=1 GH_NO_UPDATE_NOTIFIER=1 gh "$@"; }
 
-# Prints <jq> of an API read; nothing when the read fails (gh then prints the error body instead).
+# How often GitHub is asked in all when it does not answer, and the seconds in between.
+github_tries=4
+github_pause=5
+
+# After try <n> of a question that got no answer (<why>): says so and waits, or fails when that
+# was the last. Only for questions; what writes to GitHub goes out once.
+ask_again() {
+    if (($1 >= github_tries)); then
+        say "GitHub did not answer $1 times in a row ($2)"
+        return 1
+    fi
+    say "GitHub did not answer ($2); asking again in $github_pause s ($(($1 + 1)) of $github_tries)"
+    sleep "$github_pause"
+}
+
+# Runs gh with <arguments>, which must only read, and leaves what it prints in <out>. Asks again
+# when the connection fails or breaks off or GitHub has a server error; any other answer is taken
+# at once. Returns 1 when GitHub refused and 2 when it never answered, with why in github_said.
+github_ask() {
+    local out=$1 try=0 failed said
+    shift
+    while :; do
+        try=$((try + 1)) failed=0
+        said="$(github "$@" 2>&1 >"$out")" || failed=$?
+        ((failed)) || return 0
+        github_said=${said%%$'\n'*}
+        # A refusal comes with its HTTP status, which `gh release view` puts in words. gh exits
+        # with 4 when it is not signed in, and the shell with 126 or 127 when it cannot run gh.
+        case $failed:$said in
+            *"HTTP 5"[0-9][0-9]*) ;;
+            4:* | 12[67]:* | *"HTTP "[1-4][0-9][0-9]* | *"GraphQL: "* | *"release not found"*) return 1 ;;
+        esac
+        ask_again "$try" "$github_said" || return 2
+    done
+}
+
+# Stops a run that GitHub gave no answer about <what>.
+unanswered() { stop "GitHub did not answer, so $1 could not be checked"; }
+
+# Prints <jq> of an API read, nothing when GitHub refuses it; fails when it does not answer.
 github_value() {
-    local value
-    value="$(github api "$1" --jq "$2" 2>/dev/null)" || return 0
-    printf '%s\n' "$value"
+    local out result=0
+    out="$(mktemp "$tmp/value.XXXXXX")"
+    github_ask "$out" api "$1" --jq "$2" || result=$?
+    ((result < 2)) || return "$result"
+    ((result)) || cat "$out"
 }
 
 # Whether <login> is one of github_identities, exactly.
@@ -101,8 +142,9 @@ github_writer() {
 
 check_identity() {
     local login
-    login="$(github_value user .login)"
-    if [[ -z $login ]] || ! github_writer "$login"; then
+    if ! login="$(github_value user .login)"; then
+        unanswered "who gh is signed in as"
+    elif [[ -z $login ]] || ! github_writer "$login"; then
         stop "gh is signed in as ${login:-no one}, which may not write releases (${github_identities[*]} may); make one of them gh's active account yourself, then run again"
     fi
 }
@@ -119,12 +161,12 @@ github_write() {
     github "$@"
 }
 
-# An API read: prints the HTTP status and leaves the body in <out>.
+# An API read: prints the HTTP status (000 without an answer) and leaves the body in <out>.
 github_read() {
-    local response status
+    local response status="" result=0
     response="$(mktemp "$tmp/response.XXXXXX")"
-    github api -i "$1" >"$response" 2>/dev/null || true
-    status="$(head -n 1 "$response" | awk '{ print $2 }')"
+    github_ask "$response" api -i "$1" || result=$?
+    ((result == 2)) || status="$(head -n 1 "$response" | awk '{ print $2 }')"
     awk 'body { print } !body && /^\r?$/ { body = 1 }' "$response" >"$2"
     printf '%s\n' "${status:-000}"
 }
@@ -134,15 +176,21 @@ github_read() {
 check_commit() {
     local status branch compare
     status="$(github_read "repos/$github_repo/commits/$1" "$tmp/commit.json")"
-    if [[ $status != 200 ]]; then
+    if [[ $status == 000 ]]; then
+        unanswered "commit $1"
+        return
+    elif [[ $status != 200 ]]; then
         stop "commit $1 is not in $github_repo on GitHub (HTTP $status)"
         return
     fi
-    branch="$(github_value "repos/$github_repo" .default_branch)"
-    compare="$(github_value "repos/$github_repo/compare/$branch...$1" .status)"
+    if ! branch="$(github_value "repos/$github_repo" .default_branch)" ||
+        ! compare="$(github_value "repos/$github_repo/compare/$branch...$1" .status)"; then
+        unanswered "whether commit $1 is on $github_repo's ${branch:-default} branch"
+        return
+    fi
     case $compare in
         identical | behind) ;;
-        *) stop "commit $1 is not on $github_repo's ${branch:-default} branch (${compare:-no answer})" ;;
+        *) stop "commit $1 is not on $github_repo's ${branch:-default} branch (${compare:-GitHub cannot compare them})" ;;
     esac
 }
 
@@ -152,6 +200,7 @@ check_new_tag() {
     case $status in
         404 | 409) ;; # 409: the repository has no commits yet
         200) stop "the tag $1 already exists in $github_repo" ;;
+        000) unanswered "the tag $1" ;;
         *) stop "could not ask GitHub about the tag $1 (HTTP $status)" ;;
     esac
 }
@@ -159,9 +208,9 @@ check_new_tag() {
 # Prints none, or draft when an earlier run left a draft of <tag> at <commit> (- for any).
 release_state() {
     local state
-    if ! github api "repos/$github_repo/releases?per_page=100" --paginate \
-        --jq ".[] | select(.tag_name == \"$1\") | {draft, target_commitish, html_url}" >"$tmp/releases.json" 2>/dev/null; then
-        stop "could not list the releases of $github_repo"
+    if ! github_ask "$tmp/releases.json" api "repos/$github_repo/releases?per_page=100" --paginate \
+        --jq ".[] | select(.tag_name == \"$1\") | {draft, target_commitish, html_url}"; then
+        stop "could not list the releases of $github_repo ($github_said)"
         echo none
         return
     fi
@@ -208,18 +257,20 @@ stage_draft() {
 
 # GitHub's record of <tag>'s files must match the list exactly. <tag> <draft|published> <commit or ->
 check_assets() {
-    github release view "$1" --repo "$github_repo" --json assets,isDraft,targetCommitish >"$tmp/view.json" ||
-        die "could not read the release $1 from GitHub"
+    github_ask "$tmp/view.json" release view "$1" --repo "$github_repo" --json assets,isDraft,targetCommitish ||
+        die "could not read the release $1 from GitHub ($github_said)"
     py check-release "$tmp/view.json" "$tmp/expected" "$2" "$3"
 }
 
 check_tag() {
     local sha
-    sha="$(github_value "repos/$github_repo/git/ref/tags/$1" 'select(.object.type == "commit") | .object.sha')"
+    sha="$(github_value "repos/$github_repo/git/ref/tags/$1" 'select(.object.type == "commit") | .object.sha')" ||
+        unanswered "the tag $1"
     [[ -n $sha ]] || die "GitHub has no tag $1 on a commit"
     [[ $2 == - || $sha == "$2" ]] || die "the tag $1 points at $sha, not $2"
 }
 
+# Prints the tag of the latest release, nothing when there is none; fails without an answer.
 latest_tag() { github_value "repos/$github_repo/releases/latest" .tag_name; }
 
 # Asks for <word> to be typed, unless --yes was given; a dry run never asks.
@@ -241,30 +292,62 @@ use_download_base() {
     curl_proto="=http,https"
 }
 
-# Downloads <url> to <out>; prints the HTTP status (000 when nothing answered).
-fetch() {
-    curl -sS -L --proto "$curl_proto" --proto-redir "$curl_proto" --max-time 300 \
-        -o "$2" -w '%{http_code}' -- "$1" 2>/dev/null || true
+# Reads the public <url> with curl's <arguments>; prints the HTTP status, or 000 when nothing
+# answered or the answer broke off.
+read_public() {
+    local url=$1 code
+    shift
+    code="$(curl -sS -L --proto "$curl_proto" --proto-redir "$curl_proto" -w '%{http_code}' "$@" \
+        -- "$url" 2>/dev/null)" || code=000
+    printf '%s\n' "$code"
 }
+
+# read_public, asking again as github_ask does; what broke off is written anew from the start.
+# Prints 000 when it never got an answer.
+ask_public() {
+    local try=0 code
+    while :; do
+        try=$((try + 1))
+        code="$(read_public "$@")"
+        [[ $code == 000 || $code == 5* ]] || break
+        ask_again "$try" "$1: HTTP $code" || {
+            code=000
+            break
+        }
+    done
+    printf '%s\n' "$code"
+}
+
+# Downloads <url> to <out>; prints the HTTP status (000 without an answer).
+fetch() { ask_public "$1" --max-time 300 -o "$2"; }
 
 # A newly published file may take a moment to be served.
 fetch_published() {
     local attempt
     for attempt in 1 2 3 4 5 6 7 8 9 10 11 12; do
-        [[ $(fetch "$1" "$2") == 200 ]] && return 0
+        [[ $(read_public "$1" --max-time 300 -o "$2") == 200 ]] && return 0
         ((attempt == 12)) || sleep 5
     done
     return 1
 }
 
-# The size <url> serves, from a one-byte range request (or the whole length without ranges).
+# The size <url> serves, from a one-byte range request (or the whole length without ranges);
+# nothing when it is not served; fails without an answer.
 served_size() {
-    : >"$tmp/served-headers"
-    curl -sS -L --proto "$curl_proto" --proto-redir "$curl_proto" --max-time 120 -r 0-0 \
-        -D "$tmp/served-headers" -o /dev/null -- "$1" 2>/dev/null || true
+    local code
+    code="$(ask_public "$1" --max-time 120 -r 0-0 -D "$tmp/served-headers" -o /dev/null)"
+    [[ $code != 000 ]] || return 1
+    [[ $code == 20[06] ]] || return 0
     tr -d '\r' <"$tmp/served-headers" | awk '
         /^HTTP\// { range = ""; len = "" }
         tolower($1) == "content-range:" { count = split($3, part, "/"); range = part[count] }
         tolower($1) == "content-length:" { len = $2 }
         END { print (range != "" ? range : len) }'
+}
+
+# After publishing: <url> must be served at <size> bytes.
+check_size() {
+    local served
+    served="$(served_size "$1")" || die "GitHub did not answer, so the size of $1 could not be checked"
+    [[ $served == "$2" ]] || die "$1 serves ${served:-no} bytes, not $2"
 }

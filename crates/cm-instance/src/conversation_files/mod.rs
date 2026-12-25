@@ -92,7 +92,7 @@ async fn run(
     context: &'static str,
 ) -> Result<Vec<u8>> {
     let script = command(action, session)?;
-    let client = inner.ready_machine()?.connected_client().await?;
+    let client = inner.claude_machine()?.connected_client().await?;
     let hold = inner.activity.hold();
     tokio::spawn(async move {
         let _hold = hold;

@@ -3,12 +3,14 @@ import type { CSSProperties, ReactNode } from 'react';
 import { Button, TreeItem, TreeItemContent } from 'react-aria-components';
 import { useTranslation } from 'react-i18next';
 import { useChatStore } from '@/features/claudeChat/chatStore';
+import { ProviderIcon } from '@/features/claudeChat/ProviderIcon';
+import { providerName } from '@/features/claudeChat/provider';
 import { TabActivityMark } from '@/features/claudeChat/TabActivityMark';
 import { type TabActivity, useTabActivity } from '@/features/claudeChat/tabActivity';
 import { requestCloseTab } from '@/features/claudeChat/worktree/worktreeClose';
 import { useTabWorktree } from '@/features/claudeChat/worktree/worktreeStore';
 import { useFoldedActivity } from '@/features/terminal/foldedActivity';
-import { useEngineRefusal } from '@/features/terminal/hostRefusal';
+import { needsCodexSignIn, useEngineRefusal } from '@/features/terminal/hostRefusal';
 import {
   contentStart,
   guidePath,
@@ -16,7 +18,7 @@ import {
   ROW_GEOMETRY,
   type RowGuides,
 } from '@/features/terminal/treeGuides';
-import type { Color } from '@/ipc/types';
+import type { Color, Provider } from '@/ipc/types';
 import { tildePath } from '@/lib/paths';
 import { type FoldedRows, NOTHING_FOLDED } from './foldedRows';
 import {
@@ -64,6 +66,8 @@ export interface ConversationItemProps {
   folded?: FoldedRows;
   /** It changed since the person last looked. */
   isUnseen: boolean;
+  /** Whose agent it is with, where the list has those of another one too. */
+  agent?: Provider | null;
   /** Where it is open is being checked before it is taken up. */
   isChecking?: boolean;
   /** The background service runs it itself, with no tab of this window on it. */
@@ -91,7 +95,12 @@ function statusOf(
   if (run) return run.activity ?? 'live';
   if (node.kind === 'conversation' && node.indexed?.isOpen) return 'live';
   if (isUnseen) return 'unseen';
-  return phase === 'exited' ? 'ended' : null;
+  return hasEnded(node) ? 'ended' : null;
+}
+
+/** Its tab is over with what ran in it, which one opened only to be read never had. */
+function hasEnded({ tab }: ConversationNode | ShellNode): boolean {
+  return tab?.phase === 'exited' && !tab.isPast;
 }
 
 /**
@@ -111,6 +120,7 @@ export function ConversationItem({
   isOpen,
   folded = NOTHING_FOLDED,
   isUnseen,
+  agent = null,
   isChecking = false,
   run,
   origin,
@@ -127,11 +137,14 @@ export function ConversationItem({
   const hasTabMoved = useChatStore(
     (state) => state.chats[node.tab?.id ?? '']?.attention?.isExpired === true,
   );
+  const asksToBegin = useChatStore((state) =>
+    Boolean(state.chats[node.tab?.id ?? '']?.startPrompt),
+  );
   const tabWorktree = useTabWorktree(node.tab?.id ?? '');
   const worktree =
     tabWorktree?.name ?? (node.kind === 'conversation' ? (node.indexed?.worktree ?? null) : null);
   // A sign-in that is missing waits on the person, who finishes it in the conversation's place.
-  const isRefused = useEngineRefusal(node.tab) !== null;
+  const isRefused = useEngineRefusal(node.tab) !== null || needsCodexSignIn(node.tab);
   const status: RowStatus = isChecking
     ? 'starting'
     : isRefused
@@ -157,7 +170,7 @@ export function ConversationItem({
       ? null
       : hasMoved
         ? t('sidebar.row.movedToTerminal')
-        : run?.isAtTerminal
+        : run?.isAtTerminal || asksToBegin
           ? t('sidebar.row.atTerminal')
           : null;
 
@@ -176,7 +189,7 @@ export function ConversationItem({
             status === 'tasks'
               ? t(ACTIVITY_WORDS[status])
               : null));
-  const endedWords = phase === 'exited' && !isRunning ? t('sidebar.row.ended') : null;
+  const endedWords = hasEnded(node) && !isRunning ? t('sidebar.row.ended') : null;
   const runWords =
     endedWords ??
     (isShell ? null : isRunning ? t('sidebar.row.running') : t('sidebar.row.notRunning'));
@@ -194,8 +207,12 @@ export function ConversationItem({
   const worktreeWords = worktree ? t('sidebar.row.worktree', { name: worktree }) : null;
   // Ran with `claude -p` only; listed when the person asked for those.
   const isHeadless = node.kind === 'conversation' && node.indexed?.isHeadless === true;
+  const agentName = agent && providerName(agent);
   const label = [
-    isShell ? t('tabs.shellTab', { folder: title.place }) : title.title,
+    isShell
+      ? t(node.tab?.continues ? 'tabs.terminalTab' : 'tabs.shellTab', { folder: title.place })
+      : title.title,
+    agentName,
     where,
     isHeadless ? t('sidebar.row.headlessWords') : null,
     worktreeWords,
@@ -263,6 +280,11 @@ export function ConversationItem({
             <StatusMark status={status} title={markTitle} />
           ))}
         <span className={styles.name}>
+          {agent && (
+            <span className={styles.agent} title={agentName ?? undefined} aria-hidden="true">
+              <ProviderIcon provider={agent} isTinted />
+            </span>
+          )}
           <span className={styles.title} title={tooltip} data-row-title="">
             <Marked text={title.title} query={query} />
           </span>

@@ -9,8 +9,9 @@ import { useChatStore } from '../chatStore';
 import { MAX_IMAGES } from '../composerFiles';
 import { readDraft } from '../draft/draftStore';
 import { hasUnsent } from '../queue/sendButton';
+import { isHandedOver } from '../queue/tellNow';
 import { REPORT_HEAD } from '../subSession/subSessionModel';
-import { canRetry, noteRefusal, stop, tryCommand } from './daemonCommands';
+import { canRetry, desktopCommand, noteRefusal, stop, tryCommand } from './daemonCommands';
 import { putInBox, settleUnheard, unqueue } from './unqueue';
 import { whileUnderWay } from './wordsUnderWay';
 
@@ -33,6 +34,12 @@ export function sendNow(tabId: string): void {
   const isAtWork = chat.isRunning || chat.compactingSince !== null;
   if (head && canRetry(tabId) && (hasUnsent(chat.waiting) || !isAtWork)) void retry(tabId);
   else if (isAtWork) stop(tabId);
+}
+
+/** Has the agent read what waits at its next step, with nothing stopped for it. */
+export async function tellNow(tabId: string): Promise<void> {
+  if (await desktopCommand(tabId, 'tell', { kind: 'tellNow' })) return;
+  showToast({ title: i18n.t('codex.chat.queue.tellFailed'), tone: 'warn' });
 }
 
 async function retry(tabId: string): Promise<void> {
@@ -86,7 +93,7 @@ function takenByBox(tabId: string): QueuedPrompt[] {
   let room = roomIn(tabId);
   const taken: QueuedPrompt[] = [];
   for (const entry of store().chats[tabId]?.waiting ?? []) {
-    if (isOthersWords(entry.text)) continue;
+    if (isOthersWords(entry.text) || isHandedOver(entry)) continue;
     if (entry.images.length > room) break;
     room -= entry.images.length;
     taken.push(entry);

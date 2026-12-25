@@ -102,6 +102,27 @@ async fn a_menu_closes_when_answered_so_and_takes_no_other_answer() {
     assert_eq!((view.question, view.held_since), (None, None));
 }
 
+/// Never for a moment a question that words answer.
+#[tokio::test(start_paused = true)]
+async fn what_only_the_person_answers_there_says_so_from_the_first() {
+    let fixture = fixture().await;
+    let (task, run) = fixture.playing("Front").await;
+    let mut events = fixture.events.subscribe();
+    run.say(Output::Needs {
+        kind: CrewQuestionKind::Plan,
+        text: "Claude Code asks for its plan to be reviewed.".into(),
+        options: Vec::new(),
+    })
+    .await;
+    fixture.until(&task, CrewTaskState::Asking).await;
+    let mut told = std::iter::from_fn(|| events.try_recv().ok());
+    let first = told.find_map(|event| match event {
+        Event::CrewTask(shown) if shown.id == task => shown.question,
+        _ => None,
+    });
+    assert_eq!(first.unwrap().kind, Some(CrewQuestionKind::Plan));
+}
+
 #[tokio::test(start_paused = true)]
 async fn a_menu_already_gone_or_what_only_the_person_answers_is_said_as_it_is() {
     let fixture = fixture().await;

@@ -1,6 +1,6 @@
 import { MessageCircle, SquareTerminal } from 'lucide-react';
 import './chatTheme.css';
-import { useEffect, useRef } from 'react';
+import { useRef } from 'react';
 import { Radio, RadioGroup, SelectionIndicator } from 'react-aria-components';
 import { useTranslation } from 'react-i18next';
 import { useShownChat } from '@/features/terminal/shownChat';
@@ -11,18 +11,8 @@ import styles from './ChatPaneSwitch.module.css';
 import { showChatPane } from './chatActions';
 import type { ChatPane } from './chatModel';
 import { useChatStore } from './chatStore';
-import { isShown } from './kit/isShown';
-
-/** The keys that flip between the two views, written the macOS way. */
-export const PANE_SWITCH_KEYS = '⌃`';
-
-/**
- * Whether the switch answers the keys: on screen, and not in a part of the page that is out of
- * reach (a view on its way out, or what lies under a modal).
- */
-function isAtHand(element: Element | null): boolean {
-  return element !== null && isShown(element) && element.closest('[inert]') === null;
-}
+import { PANE_SWITCH_KEYS, usePaneSwitchKeys } from './paneSwitchKeys';
+import { useHasTabTerminal } from './tabProvider';
 
 /**
  * 對話｜終端機: two views of the same running conversation, the chosen one on a raised thumb that
@@ -42,21 +32,7 @@ export function PaneSwitch({
 }) {
   const { t } = useTranslation();
   const group = useRef<HTMLDivElement>(null);
-  const latest = useRef({ value, onChange });
-  latest.current = { value, onChange };
-
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (!event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
-      if (event.code !== 'Backquote' || !isAtHand(group.current)) return;
-      event.preventDefault();
-      event.stopPropagation();
-      const { value: shown, onChange: change } = latest.current;
-      change(shown === 'chat' ? 'terminal' : 'chat');
-    };
-    window.addEventListener('keydown', onKeyDown, { capture: true });
-    return () => window.removeEventListener('keydown', onKeyDown, { capture: true });
-  }, []);
+  usePaneSwitchKeys(group, () => onChange(value === 'chat' ? 'terminal' : 'chat'));
 
   const label = classNames(styles.label, labelClassName);
   return (
@@ -91,6 +67,7 @@ export function ChatPaneSwitch({ tabId }: { tabId: string }) {
   const phase = useChatStore((state) => state.chats[tabId]?.phase);
   const pane = useChatStore((state) => state.chats[tabId]?.pane);
   const { isOver, isShown } = useShownChat(useTerminalStore((state) => state.tabs[tabId] ?? null));
-  if (pane === undefined || !(phase === 'active' || isOver || isShown)) return null;
+  const hasTerminal = useHasTabTerminal(tabId);
+  if (!hasTerminal || pane === undefined || !(phase === 'active' || isOver || isShown)) return null;
   return <PaneSwitch value={pane} onChange={(next) => showChatPane(tabId, next)} />;
 }

@@ -8,7 +8,7 @@ use cm_model::InstanceId;
 use cm_platform::FolderRules;
 use cm_proto::ApiError;
 
-use super::error::{ArchiveError, Context, Result, Role, require};
+use super::error::{ArchiveError, Context, Result, Role};
 use super::files;
 use crate::account_files;
 use crate::daemon::Daemon;
@@ -34,7 +34,7 @@ impl AccountFolders {
         };
         let folders = Self {
             dir: daemon.disk_locations.dir(&account),
-            account: account.slot.command(),
+            account: account.command(),
         };
         folders.check().await?;
         // The export itself works in the folder the running account knows.
@@ -103,11 +103,8 @@ impl OwnFolders {
     pub(super) fn refuse(&self, path: &Path) -> Result<()> {
         files::directory(&self.accounts).role(Role::AccountFiles)?;
         let accounts = std::fs::canonicalize(&self.accounts).role(Role::AccountFiles)?;
-        require(
-            !path.starts_with(accounts),
-            "archive output must be outside all account directories",
-        )?;
-        let is_among_disks = self.disks.protected_holding(path).is_some()
+        let is_among_disks = path.starts_with(accounts)
+            || self.disks.protected_holding(path).is_some()
             || path
                 .ancestors()
                 .skip(1)

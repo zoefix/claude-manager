@@ -54,16 +54,13 @@
     "thisComputerHint": "フォルダを選ぶ必要はありません。トラブル調査などの小さな作業向けで、ファイルはこのアカウント専用のフォルダに置かれます",
     "thisComputerShort": "フォルダ不要。トラブル調査などの小さな作業向け",
     "newTab": "新規会話またはシェル",
-    "newClaudeTab": "新規 Claude 会話",
-    "newClaudeTabOnThisComputer": "このコンピュータで新規 Claude 会話",
     "onThisComputer": "このコンピュータで",
     "newShellTab": "新規シェル",
     "reopenClosed": "最後に閉じた会話を開く",
     "chooseFolder": "フォルダを選択…",
     "recentFolders": "最近使ったフォルダ",
-    "claudeTab": "Claude、{folder}",
     "shellTab": "シェル、{folder}",
-    "claudeNamedTab": "{title}、Claude、{place}",
+    "terminalTab": "ターミナル、{folder}",
     "close": "閉じる",
     "closeOthers": "ほかを閉じる",
     "starting": "起動中",
@@ -71,12 +68,10 @@
     "failed": "開けませんでした",
     "cliSessions": "ほかに {count, plural, one {# 個のセッション} other {# 個のセッション}}がターミナルで実行中",
     "cliSessionsTitle": "ターミナルで実行中",
-    "sessionKindClaude": "Claude",
     "sessionKindShell": "シェル",
     "startedAgo": "{time}に開始",
-    "claudeWorktreeTab": "Claude、{folder}、worktree {name}",
     "worktreeTitle": "フォルダ：{folder}\nブランチ：{branch}\nパス：{path}",
-    "newClaudeWorktreeTab": "新規 Claude 会話（Worktree）",
+    "newWorktreeTab": "新規 {name} 会話（Worktree）",
     "worktrees": "Worktree…",
     "hidePanel": "会話の一覧を隠す",
     "showPanel": "会話の一覧を表示",
@@ -136,6 +131,7 @@
     "delete": {
       "title": "「{title}」を削除しますか？",
       "body": "この会話の記録を、サブエージェントの記録、ファイルのチェックポイント、ToDo とあわせて完全に削除します。元に戻せません。ほかのアカウントやこのコンピュータに同期されている場合は、そちらからも消えます。",
+      "bodyRecord": "この会話の記録とサブエージェントの記録を削除します。あとから元に戻すことはできません。このコンピュータに残してある控えも一緒に削除されます。",
       "running": "このタブで実行中のため、先に終了してから削除し、タブも閉じます。",
       "subSessions": "{count, plural, other {# 件のサブセッション}}はそれぞれ別の会話のため削除されず、一覧に残ります。",
       "worktree": "Worktree とその中のファイルは残ります。",
@@ -143,10 +139,13 @@
       "confirmRunning": "終了して削除",
       "deleting": "削除しています…",
       "done": "「{title}」を削除しました",
+      "kept": "「{title}」はまだ削除されていません",
+      "keptLead": "ここから分岐した会話がまだ使っているため、いまは一覧から外しました。それらも削除されたときに、一緒に削除します。",
       "inUse": {
         "thisComputer": "この会話はこのコンピュータの Claude Code で開かれています。そちらで終了してから削除してください。",
         "account": "この会話は「{name}」で開かれています。そのアカウントで終了してから削除してください。",
-        "linux": "この会話はこのアカウントのほかの場所（ターミナルなど）でまだ実行中です。終了して削除しますか？"
+        "linux": "この会話はこのアカウントのほかの場所（ターミナルなど）でまだ実行中です。終了して削除しますか？",
+        "terminal": "この会話はターミナルで実行中です。終わってから削除してください。"
       }
     }
   },
@@ -199,14 +198,14 @@
     "stepPending": "{step}、未開始"
   },
   "setup": {
-    "title": "{name} に Claude Code をインストール中",
+    "title": "{name} に {program} をインストール中",
     "duration": "1〜3 分ほどかかります",
     "steps": "セットアップの手順",
     "linuxStarted": "サンドボックスを起動しました",
     "step": {
       "system": "システムを準備",
       "packages": "必要なパッケージをインストール",
-      "claudeCode": "Claude Code をダウンロードしてインストール"
+      "agent": "{program} をダウンロードしてインストール"
     },
     "retrying": "前回の試行が完了しませんでした。もう一度試しています…",
     "versionUnavailable": "Claude Code {version} は存在しません。ほかのバージョンか最新版を選択してください。",
@@ -223,7 +222,7 @@
     }
   },
   "chat": {
-    "region": "Claude チャット",
+    "region": "{name} チャット",
     "placeholder": "何でも聞いてください",
     "suggestion": {
       "key": "Tab",
@@ -247,6 +246,8 @@
     "paneLabel": "表示",
     "paneChat": "チャット",
     "paneTerminal": "ターミナル",
+    "goOnInTerminal": "ターミナルで続ける",
+    "backToChat": "チャットに戻る",
     "showTerminal": "ターミナルで見る",
     "shellNote": "ここでは {mark} コマンドは実行されず、メッセージとして Claude に送られます。実行するには、ターミナルで入力してください。",
     "jumpToLatest": "最新へ移動",
@@ -263,7 +264,7 @@
     "turnStopped": "このターンを停止しました。",
     "turnStoppedTasks": "このターンを停止しました。{count} 件のバックグラウンドタスクは実行中です。",
     "turnStoppedForYou": "先に返事をしてから、続けます",
-    "turnInterrupted": "前のターンは途中で中断され、完了していません。続けるには、Claude にメッセージを送ってください。",
+    "turnInterrupted": "前のターンは途中で中断され、完了していません。続けるには、{name} にメッセージを送ってください。",
     "turnNotStarted": "送信したメッセージへの応答が、時間内に始まりませんでした。ターミナルを確認してください。文字が入力欄に残っていれば、Enter を押すと送信できます。",
     "turnError": "このターンはエラーで終了しました",
     "submitFailed": "メッセージを送信できませんでした",
@@ -297,7 +298,16 @@
     "stopped": {
       "title": "停止しました",
       "afterStart": "アカウントを起動すると、これより前も見られます",
-      "afterContinue": "続けると、これより前も見られます"
+      "afterContinue": "続けると、これより前も見られます",
+      "afterBringBack": "元に戻すと、これより前も見られます",
+      "notKept": "これより前の内容は残っていません",
+      "notKeptHere": "これより前はこのコンピュータに残っていません。アカウントを起動すると見られます",
+      "kept": "このコンピュータに残っている {time} までの内容です",
+      "past": "この会話は実行中ではありません",
+      "archived": "この会話は一覧から外されています",
+      "bringBack": "元に戻す",
+      "missing": "{name} にこの会話の記録はもうありません",
+      "readOnly": "読むことはできますが、続けることはできません"
     },
     "thinking": "思考プロセス",
     "thinkingLive": "思考中…",
@@ -320,7 +330,7 @@
       "title": "{tool} を許可しますか？",
       "titleTarget": "{tool}：{target} を許可しますか？",
       "denyWithReason": "理由を付けて拒否",
-      "reasonLabel": "Claude に理由を伝える",
+      "reasonLabel": "{name} に理由を伝える",
       "reasonPlaceholder": "任意。例：このファイルは今は変更しないで",
       "denySend": "拒否",
       "position": "{current}/{total}",
@@ -343,16 +353,22 @@
       "subjectSeparator": "、"
     },
     "question": {
-      "label": "Claude からの質問",
+      "label": "{name} からの質問",
+      "inPassing": "{name} は回答を待っていません。準備ができたら答えてください。",
       "submit": "送信",
       "skip": "スキップ",
       "other": "その他",
       "otherLabel": "「{question}」へのほかの回答",
+      "answerLabel": "「{question}」への回答",
       "otherPlaceholder": "回答を入力",
+      "secretNote": "入力した内容は会話には表示されませんが、{name} に届き、{name} 自身の記録に残ります。",
+      "showAnswer": "回答を表示",
+      "hideAnswer": "回答を隠す",
+      "answered": "回答済み",
       "dismissed": "質問をスキップしました"
     },
     "planApproval": {
-      "title": "Claude はこの計画で開始しようとしています",
+      "title": "{name} はこの計画で開始しようとしています",
       "approve": "開始",
       "keepPlanning": "計画を続ける",
       "approved": "計画を承認しました。",
@@ -364,7 +380,7 @@
       "recordMode": "その後「{mode}」",
       "modeFailed": "計画は承認されましたが、「{mode}」に切り替えられませんでした。入力欄の下にあるモードメニューを使用してください。",
       "keepWithNote": "要望を伝えて計画を続ける",
-      "noteLabel": "変えてほしい点を Claude に伝える",
+      "noteLabel": "変えてほしい点を {name} に伝える",
       "notePlaceholder": "任意。例：手順 2 をもっと細かく分けて"
     },
     "image": {
@@ -393,13 +409,14 @@
       "saved": "画像を保存しました",
       "saveFailed": "画像を保存できませんでした。もう一度お試しください。",
       "unavailable": "この画像を読み込めませんでした。押すと再試行します",
+      "asleep": "アカウントを起動すると見られます",
       "broken": "この画像を表示できません。ファイルが壊れているか、途中までしか保存されていない可能性があります。"
     },
     "picture": {
       "open": "画像を開く",
-      "changed": "Claude が読み込んだ後に、このファイルは変更されています。現在の内容を表示しています。",
+      "changed": "{name} が読み込んだ後に、このファイルは変更されています。現在の内容を表示しています。",
       "notSharedTitle": "この画像は共有フォルダにありません",
-      "notShared": "この画像は {name} のサンドボックスにしかないため、ここでは開けません。共有フォルダに保存してもう一度読み込むよう Claude に頼むと、ここから開けるようになります。",
+      "notShared": "この画像は {name} のサンドボックスにしかないため、ここでは開けません。共有フォルダに保存してもう一度読み込むよう {agent} に頼むと、ここから開けるようになります。",
       "tooLarge": "画像が 64 MB を超えているため、ここでは開けません。",
       "notPicture": "このファイルは表示できる画像ではなくなったため、ここでは開けません。",
       "unreadable": "この画像を読み込めませんでした。iCloud からのダウンロードが終わっていないか、ほかのアプリが使用中か、読み取りが許可されていない可能性があります。"
@@ -423,7 +440,7 @@
       "linux": "サンドボックス隔離",
       "hostTag": "Mac ネイティブ性能",
       "linuxTag": "標準性能",
-      "hostDetail": "ビルドとテストをこの Mac で実行し、サンドボックスは Claude だけを動かします",
+      "hostDetail": "ビルドとテストをこの Mac で実行し、サンドボックスは会話だけを動かします",
       "linuxDetail": "ビルドとテストはすべてサンドボックス内で実行し、この Mac は使いません",
       "about": "{tag}。{detail}",
       "changedHost": "ハードウェア加速：ビルドとテストをこの Mac で実行します",
@@ -431,7 +448,7 @@
       "failed": "ビルドの実行場所を変更できませんでした",
       "windows": {
         "hostTag": "Windows ネイティブ性能",
-        "hostDetail": "ビルドとテストをこの PC で実行し、サンドボックスは Claude だけを動かします",
+        "hostDetail": "ビルドとテストをこの PC で実行し、サンドボックスは会話だけを動かします",
         "linuxDetail": "ビルドとテストはすべてサンドボックス内で実行し、この PC は使いません",
         "changedHost": "ハードウェア加速：ビルドとテストをこの PC で実行します",
         "changedLinux": "サンドボックス隔離：ビルドとテストをサンドボックス内で実行します"
@@ -589,6 +606,7 @@
       "runningOnHost": "このコンピュータで {what} を実行中",
       "startedOnHost": "このコンピュータで {what} を開始",
       "started": "{what} を開始",
+      "heldBack": "コマンドをブロック",
       "waiting": "{what} の完了を待機中",
       "waited": "{what} の完了を待機",
       "looking": "進捗を確認中",
@@ -671,7 +689,7 @@
       "partial": "この会話は長いため、最新の部分だけを表示しています。",
       "previewFailed": "この会話を読み込めませんでした。",
       "showEarlier": "以前の内容を表示",
-      "resumeFailed": "この会話の過去の内容を読み込めませんでしたが、Claude は内容を覚えています。",
+      "resumeFailed": "この会話の過去の内容を読み込めませんでしたが、{name} は内容を覚えています。",
       "resumePartial": "この会話は長いため、上には最新の部分だけを表示しています。",
       "loading": "会話を読み込み中",
       "past": {
@@ -682,6 +700,11 @@
         "unreadDetail": "自動で再試行しています。読み込めると、ここに表示されます。先にターミナルで見ることもできます。",
         "nothing": "これまでの会話は見つかりませんでした",
         "nothingDetail": "以前の内容をここに表示できません。ターミナルで見られます。",
+        "asleep": "これまでの内容はまだサンドボックスにあります",
+        "asleepDetail": "アカウントを起動すると見られます。",
+        "gone": "ここに表示できる内容はありません",
+        "archivedDetail": "元に戻すと見られます。",
+        "missingDetail": "この会話の内容はこのコンピュータに残っていません。",
         "cut": "これより前の内容は多すぎるため、ここには表示されません。ターミナルで見られます。",
         "retry": "再試行",
         "terminal": "ターミナルで見る"
@@ -743,6 +766,7 @@
       "result": "結果",
       "output": "出力",
       "noOutput": "まだ出力はありません。",
+      "unreadable": "今は出力を読み取れません。",
       "noDetails": "CLI からそれ以上の詳細は提供されていません。",
       "exitCode": "終了コード {code}",
       "exitCodeNote": "終了コード {code}：{note}",
@@ -769,7 +793,11 @@
       "forkReplyHint": "この返信の時点から新しいタブで続けます。この会話はそのまま残ります。",
       "rewindTitle": "このメッセージまで巻き戻しますか？",
       "rewindBody": "Claude が再起動し、実行中の {count, plural, one {バックグラウンドタスク} other {# 件のバックグラウンドタスク}}は停止します。元の会話は履歴に残ります。",
+      "rewindStops": "実行中の {count, plural, one {バックグラウンドタスク} other {# 件のバックグラウンドタスク}}は停止します。元の会話は一覧に残ります。",
       "rewindConfirm": "巻き戻す",
+      "forkRunningTitle": "進行中のターンも引き継ぎますか？",
+      "forkRunningBody": "新しい会話には、このターンのここまでの内容が入り、そこで止まります。元の会話はそのまま続きます。",
+      "forkRunningConfirm": "分岐する",
       "failed": "このメッセージから分岐できませんでした",
       "failedLead": "会話は変更されていません。",
       "notSaved": "このメッセージはまだ保存されていません。少し待ってからもう一度お試しください。"
@@ -813,10 +841,11 @@
         "baseFreshUnknown": "デフォルトの開始点から",
         "baseFreshUnknownDetail": "リモートのデフォルトブランチ。リモートがない場合は現在のブランチ",
         "baseFreshDetail": "リモートのデフォルトブランチ。Claude Code のデフォルトです",
+        "baseFreshPlainDetail": "リモートのデフォルトブランチ",
         "baseHead": "現在のブランチから",
         "baseHeadDetail": "{branch}（まだプッシュしていないコミットを含む）",
         "branchPreview": "ブランチ名は worktree-{name} になります",
-        "branchPreviewAuto": "ブランチ名は worktree- に Claude Code が付ける名前を続けたものになります",
+        "branchPreviewAuto": "ブランチ名は worktree- に自動で付ける名前を続けたものになります",
         "inWorktree": "この会話は worktree {name} で実行されています",
         "launchFailed": "worktree を作成できませんでした：{reason}",
         "launchFailedUnknown": "worktree を作成できませんでした。Claude Code から理由は示されていません。",
@@ -840,6 +869,7 @@
         "clean": "変更なし",
         "unknown": "状態不明",
         "collab": "コラボレーション",
+        "kept": "{name} が作成",
         "noBranch": "ブランチなし",
         "resume": "会話を再開",
         "newChat": "新しい会話",
@@ -850,6 +880,7 @@
         "copyPath": "パスをコピー",
         "remove": "削除…",
         "removeInUse": "タブまたはプログラムが使用中のため、削除できません",
+        "removeKept": "{name} が自分で作成したため、ここでは削除できません",
         "noSession": "この worktree にはまだ会話がありません",
         "removeTitle": "「{name}」を削除しますか？",
         "removeBody": "この worktree にはまだ {work}があります。削除すると、ファイルとブランチ {branch} が削除されます。この操作は取り消せません。",
@@ -933,6 +964,8 @@
       "discarded": "待機中のメッセージを削除しました",
       "sent": "待機中のメッセージを送信しました",
       "titleAsking": "{count, plural, other {# 件待機中}} · 上の質問に答えると送信",
+      "titleChoosing": "{count, plural, other {# 件待機中}} · ターミナルで選ぶと送信",
+      "titleStarting": "{count, plural, other {# 件待機中}} · {program} が始まると送信",
       "imagesLost": "{count, plural, other {# 枚の写真}}を戻せませんでした。もう一度追加してください。",
       "endLost": "このメッセージは先頭の 2000 文字だけ戻しました。残りは戻せませんでした。"
     },
@@ -945,6 +978,10 @@
       "files": "ファイルのみ",
       "filesDetail": "ターミナルで復元します。会話はそのままです",
       "limit": "復元されるのは、Claude が編集ツールで変更したファイルだけです。rm、mv、sed などのコマンドだけで変更されたファイルはそのまま残ります。",
+      "alone": "会話",
+      "aloneDetail": "次のメッセージは入力欄に戻り、元の会話は一覧に残ります",
+      "alonePlanDetail": "計画はもう一度承認待ちになり、元の会話は一覧に残ります",
+      "filesStay": "ファイルは巻き戻されません。これ以降に変更されたファイルはそのまま残ります。",
       "handoverTitle": "ターミナルでファイルを復元",
       "handoverBody": "ターミナルに切り替わり、/rewind メニューが開きます。メッセージ「{prompt}」を選んでから、Restore code を選択してください。Restore code が表示されない場合、その時点以降に復元できるファイルの変更はありません。",
       "handoverConfirm": "ターミナルへ移動",
@@ -1117,9 +1154,9 @@
     "recovery": {
       "rebuilding": {
         "runnerFailed": "この会話の処理中にエラーが起きました。再接続しています…",
-        "bridgeEnded": "Claude Code との接続が切れました。再接続しています…",
-        "claudeEnded": "Claude Code が予期せず終了しました。再起動しています…",
-        "startFailed": "Claude Code を起動できませんでした。もう一度試しています…",
+        "bridgeEnded": "{program} との接続が切れました。再接続しています…",
+        "claudeEnded": "{program} が予期せず終了しました。再起動しています…",
+        "startFailed": "{program} を起動できませんでした。もう一度試しています…",
         "unknown": "会話が中断されました。再接続しています…"
       },
       "rebuildingHint": "そのまま入力できます。再接続すると送信されます。",
@@ -1127,11 +1164,15 @@
       "stopped": "{cause}で会話が {attempt, plural, other {# 回}}続けて中断したため、自動の再接続を止めました。",
       "cause": {
         "runnerFailed": "バックグラウンドサービスのエラー",
-        "bridgeEnded": "Claude Code との接続の切断",
-        "claudeEnded": "Claude Code の予期しない終了",
-        "startFailed": "Claude Code の起動失敗",
+        "bridgeEnded": "{program} との接続の切断",
+        "claudeEnded": "{program} の予期しない終了",
+        "startFailed": "{program} の起動失敗",
         "unknown": "不明な原因"
       }
+    },
+    "noTools": {
+      "what": "コンピュータの負荷が高く、この会話は Claude Manager のツールに接続できませんでした。",
+      "hint": "負荷が落ち着いてから、この会話を閉じて開き直すと接続されます。"
     },
     "recordGone": {
       "title": "この会話の記録が見つかりません",
@@ -1153,6 +1194,18 @@
       "failed": "メニューを閉じられませんでした。ターミナルを開いて Esc を押してください。"
     },
     "inTerminal": "Claude Code がターミナルで、ここに表示されていない質問をしています。",
+    "startPrompt": {
+      "trust": {
+        "what": "{program} はターミナルで止まっています。このフォルダを信頼するかどうかを選んでください。",
+        "hint": "選ぶと自動でここに戻り、いま送ったメッセージもそのとき自動で送信されます。",
+        "action": "ターミナルで選ぶ"
+      },
+      "unread": {
+        "what": "{program} はターミナルで止まっていて、まだ始まっていません。",
+        "hint": "開いて、何を待っているか確認してください。始まると自動でここに戻り、いま送ったメッセージもそのとき自動で送信されます。",
+        "action": "ターミナルを開く"
+      }
+    },
     "markdown": {
       "taskDone": "完了",
       "taskOpen": "未完了"
@@ -1183,24 +1236,33 @@
         "weeklySonnet": "Sonnet の週間枠を使い切りました",
         "other": "利用枠を使い切りました"
       },
+      "named": {
+        "fiveHour": "{name} の 5 時間枠を使い切りました",
+        "weekly": "{name} の週間枠を使い切りました",
+        "weeklyOpus": "Opus の週間枠を使い切りました",
+        "weeklySonnet": "Sonnet の週間枠を使い切りました",
+        "other": "{name} の利用枠を使い切りました"
+      },
       "until": "{used}（{time} にリセット）",
+      "stopped": "{name} は今は使えません",
       "kept": "{count, plural, other {# 件}}のメッセージはここに残し、自動では送信しません",
       "reset": "また送信できます",
       "unsent": "{count, plural, other {# 件}}のメッセージはまだ送信していません。次のメッセージと一緒に送信されます。不要なものは先に戻すか削除してください。",
-      "sendNowHint": "リセットを待たずに、今すぐ送信します"
+      "sendNowHint": "リセットを待たずに、今すぐ送信します",
+      "tryNowHint": "今すぐ送信して、もう一度試します"
     },
     "turnFailed": {
-      "overloaded": "Claude のサーバーが混み合っていて、このターンは完了していません。",
-      "server": "Claude のサーバーで問題が起き、このターンは完了していません。",
-      "busy": "Claude のサーバーが一時的にリクエストを制限しています（あなたの利用枠ではありません）。このターンは完了していません。",
-      "network": "Claude との接続に問題が起き、このターンは完了していません。",
-      "certificate": "このネットワークの証明書を Claude Code が信頼していないため、Claude に接続できず、このターンは完了していません。",
-      "signIn": "Claude へのサインインが無効になりました。続けるには、サインインし直してください。",
-      "signedIn": "Claude へのサインインが無効になっていたため、このターンは完了していません。",
+      "overloaded": "{name} のサーバーが混み合っていて、このターンは完了していません。",
+      "server": "{name} のサーバーで問題が起き、このターンは完了していません。",
+      "busy": "{name} のサーバーが一時的にリクエストを制限しています（あなたの利用枠ではありません）。このターンは完了していません。",
+      "network": "{name} との接続に問題が起き、このターンは完了していません。",
+      "certificate": "このネットワークの証明書を {program} が信頼していないため、{name} に接続できず、このターンは完了していません。",
+      "signIn": "{name} へのサインインが無効になりました。続けるには、サインインし直してください。",
+      "signedIn": "{name} へのサインインが無効になっていたため、このターンは完了していません。",
       "signInAgain": "サインイン",
       "credit": "アカウントの残高が足りません。続けるには、クレジットを追加してください。",
       "overLength": "Claude が一度に読める長さを超えたため、このターンは完了していません。/compact を送って会話を圧縮するか、メッセージを短くして、もう一度試してください。",
-      "messageTooLong": "メッセージと添付ファイルを合わせた長さが、Claude が一度に読める長さを超えたため、このターンは完了していません。短くするか添付を減らして、もう一度送ってください。",
+      "messageTooLong": "メッセージと添付ファイルを合わせた長さが、{name} が一度に読める長さを超えたため、このターンは完了していません。短くするか添付を減らして、もう一度送ってください。",
       "tooLong": "この会話は長すぎて続けられません。新しい会話を始めてください。",
       "goOnHint": "「続ける」を押すと続きから再開します。メッセージをもう一度送ることはありません。",
       "goOnWords": "続けて"

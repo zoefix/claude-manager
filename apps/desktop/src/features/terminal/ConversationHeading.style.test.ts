@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import panes from '@/features/claudeChat/ChatPaneSwitch.module.css?raw';
+import tag from '@/features/claudeChat/ProviderTag.module.css?raw';
 import tasks from '@/features/claudeChat/tasks/TasksButton.module.css?raw';
+import beside from './BesideSwitch.module.css?raw';
 import cli from './CliSessionsButton.module.css?raw';
 import css from './ConversationHeading.module.css?raw';
 import area from './TerminalArea.module.css?raw';
@@ -52,6 +55,21 @@ describe('the conversation’s heading in the card’s bar', () => {
         expect(text, selector).toContain(part);
       }
       expect(text, selector).toContain('white-space: nowrap');
+    }
+  });
+
+  it('cuts a long title short before the name of the agent it is with', () => {
+    const named = rule(css, '.named');
+    for (const part of ['display: inline-flex', 'min-width: 0']) expect(named).toContain(part);
+    expect(tag).toContain('flex: none');
+  });
+
+  it('asks for no more than six characters of its title before the names beside it give way', () => {
+    expect(rule(css, '[data-measured] .title')).toContain('max-width: 7em');
+    expect(rule(css, '[data-measured] .place')).toContain('position: absolute');
+    expect(rule(tag, '[data-folded~="agent"] .tag')).toContain('overflow: hidden');
+    for (const labels of [panes, beside]) {
+      expect(rule(labels, '[data-folded~="panes"] .label')).toContain('display: none');
     }
   });
 

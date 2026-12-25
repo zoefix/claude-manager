@@ -1,10 +1,12 @@
 //! What a folder path really refers to: its canonical spelling and its identity.
 #![allow(unsafe_code)]
 
+#[cfg(target_os = "macos")]
 use std::ffi::OsString;
 use std::fs::{File, Metadata};
 use std::io;
 use std::os::fd::AsRawFd;
+#[cfg(target_os = "macos")]
 use std::os::unix::ffi::OsStringExt;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Component, Path, PathBuf};
@@ -176,6 +178,7 @@ pub fn repository_root(path: &Path) -> Option<PathBuf> {
 }
 
 /// The path the kernel has for an open file (`F_GETPATH`).
+#[cfg(target_os = "macos")]
 pub(crate) fn kernel_path(file: &File) -> io::Result<PathBuf> {
     let mut buffer = vec![0u8; libc::MAXPATHLEN as usize];
     // SAFETY: F_GETPATH writes a NUL-terminated path of at most MAXPATHLEN bytes into the
@@ -190,6 +193,15 @@ pub(crate) fn kernel_path(file: &File) -> io::Result<PathBuf> {
         .unwrap_or(buffer.len());
     buffer.truncate(len);
     Ok(PathBuf::from(OsString::from_vec(buffer)))
+}
+
+/// The path the kernel has for an open file.
+#[cfg(target_os = "linux")]
+pub(crate) fn kernel_path(file: &File) -> io::Result<PathBuf> {
+    if file.metadata()?.nlink() == 0 {
+        return Err(io::Error::from_raw_os_error(libc::ENOENT));
+    }
+    std::fs::read_link(format!("/proc/self/fd/{}", file.as_raw_fd()))
 }
 
 #[cfg(test)]

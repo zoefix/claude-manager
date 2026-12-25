@@ -1,0 +1,155 @@
+# Whether anything goes on in the account's Codex service: prints `busy` or `idle`.
+# Usage, as the user: codex-busy <socket>. When it cannot tell: exit code 1, the reason on stderr.
+# With `reload` after the socket it asks nothing, but has the service read its settings of MCP
+# servers again, which open conversations go by from their next turn on.
+# With `since <unix time>` it prints whether a turn got through after that second, `yes` or `no`:
+# any answer shows that this release can tell of the account's conversations.
+# Told in front of this: VERSION, the app's.
+#
+# Busy: a conversation, a sub-agent's included, is in a turn, be it one that waits for the
+# person, or has a command left running, which would go down with the service. So is one in a
+# state this does not know. It only asks: no conversation is opened, joined or changed.
+
+import base64
+import json
+import os
+import signal
+import socket
+import struct
+import sys
+
+LIMIT_S = 10
+MAX_HEADER = 8 * 1024
+MAX_MESSAGE = 64 * 1024 * 1024
+# A turn that failed leaves `systemError`.
+QUIET = ("idle", "systemError", "notLoaded")
+# Every kind of conversation but Codex's own helpers.
+KINDS = ("cli", "vscode", "exec", "appServer", "unknown")
+# How many conversations, and turns of each, are looked at: the latest ones.
+LATEST = 10
+TEXT, CLOSE, PING, PONG = 1, 8, 9, 10
+
+
+class Service:
+    """A WebSocket on the service's Unix socket: one question at a time."""
+
+    def __init__(self, path):
+        self.asked = 0
+        # A turn began while others were being asked about.
+        self.has_begun = False
+        self.socket = socket.socket(socket.AF_UNIX)
+        self.socket.connect(path)
+        self.file = self.socket.makefile("rb")
+        key = base64.b64encode(os.urandom(16))
+        self.socket.sendall(
+            b"GET / HTTP/1.1\r\nHost: localhost\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+            b"Sec-WebSocket-Key: " + key + b"\r\nSec-WebSocket-Version: 13\r\n\r\n"
+        )
+        if self.file.readline(MAX_HEADER).split()[1:2] != [b"101"]:
+            raise ConnectionError("no WebSocket there")
+        while self.file.readline(MAX_HEADER).strip():
+            pass
+
+    def send(self, kind, data):
+        size = len(data)
+        length = bytes([0x80 | size]) if size < 126 else struct.pack(">BH", 0x80 | 126, size)
+        # A client has to mask what it sends; a mask of zeros leaves it as it is.
+        self.socket.sendall(bytes([0x80 | kind]) + length + bytes(4) + data)
+
+    def tell(self, message):
+        self.send(TEXT, json.dumps(message).encode())
+
+    def take(self, size):
+        data = self.file.read(size)
+        if len(data) < size:
+            raise ConnectionError("the service hung up")
+        return data
+
+    def hear(self):
+        """The next message, put together from its frames."""
+        whole = bytearray()
+        while True:
+            first, size = self.take(2)
+            if size == 126:
+                (size,) = struct.unpack(">H", self.take(2))
+            elif size == 127:
+                (size,) = struct.unpack(">Q", self.take(8))
+            if len(whole) + size > MAX_MESSAGE:
+                raise ConnectionError("a message is too long")
+            kind, data = first & 0x0F, self.take(size)
+            if kind == PING:
+                self.send(PONG, data)
+            elif kind == CLOSE:
+                raise ConnectionError("the service hung up")
+            elif kind <= 2:
+                whole += data
+                if first & 0x80:
+                    return json.loads(whole)
+
+    def ask(self, method, **params):
+        self.asked += 1
+        self.tell({"id": self.asked, "method": method, "params": params})
+        while True:
+            message = self.hear()
+            if "method" in message:
+                # News, or a question for whoever answers them: that is not us.
+                if message["method"] == "thread/status/changed":
+                    self.has_begun |= message["params"]["status"]["type"] not in QUIET
+            elif message.get("id") == self.asked:
+                if "error" in message:
+                    raise RuntimeError(f"{method}: {message['error']['message']}")
+                return message["result"]
+
+    def greet(self):
+        # What the last one to say hello calls itself goes into what every conversation sends to
+        # the model's service. The app's own connections say the same.
+        client = {"name": "claude_manager", "title": "Claude Manager", "version": VERSION}
+        self.ask("initialize", clientInfo=client, capabilities={"experimentalApi": True})
+        self.tell({"method": "initialized"})
+
+    def is_in_use(self, thread):
+        status = self.ask("thread/read", threadId=thread)["thread"]["status"]["type"]
+        if status in ("idle", "systemError"):
+            return bool(self.ask("thread/backgroundTerminals/list", threadId=thread)["data"])
+        return status not in QUIET
+
+    def is_busy(self):
+        page = {"nextCursor": None}
+        while True:
+            page = self.ask("thread/loaded/list", cursor=page["nextCursor"])
+            if any(map(self.is_in_use, page["data"])):
+                return True
+            if page.get("nextCursor") is None:
+                return self.has_begun
+
+    def has_got_through(self, thread, moment):
+        try:
+            turns = self.ask("thread/turns/list", threadId=thread, limit=LATEST, itemsView="notLoaded")
+        except RuntimeError:
+            return False  # This one alone cannot be read.
+        # In whole seconds: one of that very second may have ended before the moment.
+        return any(turn["status"] == "completed" and (turn["completedAt"] or 0) > moment for turn in turns["data"])
+
+    def has_run_since(self, moment):
+        latest = {"limit": LATEST, "sortKey": "updated_at", "useStateDbOnly": True}
+        threads = self.ask("thread/list", **latest, modelProviders=[], sourceKinds=KINDS)["data"]
+        return any(self.has_got_through(thread["id"], moment) for thread in threads if thread["updatedAt"] >= moment)
+
+
+def give_up(*_):
+    raise TimeoutError(f"no answer within {LIMIT_S} s")
+
+
+signal.signal(signal.SIGALRM, give_up)
+signal.setitimer(signal.ITIMER_REAL, LIMIT_S)
+try:
+    service = Service(sys.argv[1])
+    service.greet()
+    if sys.argv[2:] == ["reload"]:
+        service.ask("config/mcpServer/reload")
+    elif sys.argv[2:3] == ["since"]:
+        print("yes" if service.has_run_since(int(sys.argv[3])) else "no")
+    else:
+        print("busy" if service.is_busy() else "idle")
+except Exception as error:
+    sys.exit(f"cannot tell whether Codex is busy: {error!r}")

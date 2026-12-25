@@ -6,7 +6,8 @@
 //!   lead before and this one sync their conversations (one library, `docs/conversation-sync.md`)
 //!   and its record is in that library on this computer; a turn the change cut short goes on
 //!   with `[Pilot handed over …] Continue where you left off.`
-//! - Without that, the new lead starts a new conversation from a brief (`contextLost`); so too
+//! - Without that, the new lead starts a new conversation from a brief (`contextLost`): always
+//!   when it goes to the agent of another provider, or to Codex in another account; so too
 //!   when its record names another Claude sign-in than the one the new lead runs as, which
 //!   Claude Code would ask about with nobody there to answer (`chat::session_owner`), unless the
 //!   person agreed for their organization.
@@ -24,7 +25,8 @@
 
 use std::time::Duration;
 
-use cm_proto::CrewHandoverNote;
+use cm_model::Provider;
+use cm_proto::{CrewHandoverNote, TeamMemberRef};
 
 use super::pending::{Anew, Handover, Pending, Queued};
 use super::pick::Lead;
@@ -74,6 +76,17 @@ fn new_session() -> String {
     uuid::Uuid::new_v4().hyphenated().to_string()
 }
 
+/// The id `goal`'s conversation was given, where one that nothing went into starts again under it
+/// with `lead`: Claude Code takes the id it is given. Codex names each new one itself, so that
+/// there is none to give again.
+fn given_id(goal: &LeadGoal, lead: &Lead) -> Option<String> {
+    let before = goal.lead.as_ref().and_then(TeamMemberRef::provider);
+    match (before, lead.provider) {
+        (None | Some(Provider::Claude), Provider::Claude) => goal.session.clone(),
+        (Some(Provider::Codex), _) | (_, Provider::Codex) => None,
+    }
+}
+
 impl Leads {
     pub(super) async fn plan(
         &self,
@@ -94,7 +107,7 @@ impl Leads {
             // Its first message never went in: it starts as new, under the id it was given if
             // it has one, which the bridge finds and takes up should Claude Code have written it;
             // under another when a new conversation is wanted.
-            let given = goal.session.clone().filter(|_| pending.anew.is_none());
+            let given = given_id(goal, lead).filter(|_| pending.anew.is_none());
             let session = given.unwrap_or_else(new_session);
             return Plan {
                 first: Some(text),
@@ -109,19 +122,13 @@ impl Leads {
         let cause = handover.and_then(|handover| handover.cause);
         let note = handover.and_then(|handover| handover.note.as_ref());
         let brief = |page: &str, summary: Option<&str>, earlier: Option<&CrewHandoverNote>| {
-            let from = from.filter(|from| from.account != lead.account);
+            let from = from.filter(|from| from.worker() != lead.worker());
             let given = prompt::Given {
                 page,
                 note: note.or(earlier),
                 is_earlier_note: note.is_none() && earlier.is_some(),
             };
-            prompt::brief(
-                &goal.title,
-                from.map(|from| from.card.as_str()),
-                cause,
-                summary,
-                given,
-            )
+            prompt::brief(&goal.title, from, cause, summary, given)
         };
         if pending.is_fresh && pending.line.is_some() {
             // The brief a new conversation was to start from never went in, so nothing of it was
@@ -137,17 +144,14 @@ impl Leads {
                 let earlier = self.earlier_note(&goal.id, handover).await;
                 pending.begin_with(brief(&page, None, earlier.as_ref()), true, is_quiet);
             }
-            let session = match pending.anew {
-                Some(_) => new_session(),
-                None => session,
-            };
+            let given = given_id(goal, lead).filter(|_| pending.anew.is_none());
+            let session = given.unwrap_or_else(new_session);
             return Plan::new(LaunchStart::New { session }, pending);
         }
         let mut anew = pending.anew;
-        if anew.is_none() && account::can_take_up(daemon, &session, goal.lead, lead.account).await {
-            let bytes = self
-                .record_bytes(daemon, &goal.id, lead.account, &session)
-                .await;
+        let ran = goal.lead.as_ref();
+        if anew.is_none() && account::can_take_up(daemon, &session, ran, lead).await {
+            let bytes = self.record_bytes(daemon, &goal.id, lead, &session).await;
             if bytes.is_some_and(record::is_too_large) {
                 tracing::info!(goal = goal.id, instance = %lead.account, ?bytes, "a goal's conversation is too large to take up again; it goes on in a new one");
                 anew = Some(Anew::TooLarge);
@@ -157,13 +161,21 @@ impl Leads {
             {
                 tracing::info!(goal = goal.id, instance = %lead.account, "a goal's conversation is another Claude sign-in's, which Claude Code would ask about; it starts over from a brief");
             } else {
-                if handover.is_some_and(|handover| handover.is_interrupted) {
+                // What a lead that never got going was to begin with waits still.
+                let is_told = from.is_none() && pending.line.is_some();
+                if handover.is_some_and(|handover| handover.is_interrupted) && !is_told {
                     let line = match from {
-                        Some(from) if from.account == lead.account => {
-                            prompt::taken_up_again(&lead.name, cause)
+                        Some(from) if from.worker() == lead.worker() => {
+                            prompt::taken_up_again(&lead.name, lead.provider, cause)
                         }
-                        Some(from) => prompt::handed_over(&from.card, &lead.name, cause),
-                        None => prompt::handed_over("the pilot before", &lead.name, cause),
+                        Some(from) => {
+                            prompt::handed_over(&from.card, from.provider, &lead.name, cause)
+                        }
+                        None if ran == Some(&lead.worker()) => prompt::cut_short(&lead.name),
+                        None => {
+                            let from = "the pilot before";
+                            prompt::handed_over(from, lead.provider, &lead.name, cause)
+                        }
                     };
                     pending.begin_with(line, false, false);
                 }
@@ -189,7 +201,7 @@ impl Leads {
                 is_earlier_note: earlier.is_some(),
             };
             let line = self
-                .anew_brief(daemon, goal, &session, lead.account, why, given)
+                .anew_brief(daemon, goal, &session, lead, why, given)
                 .await;
             // Asked for, the lead says where the goal stands; else the brief goes along with
             // what comes.
@@ -197,13 +209,14 @@ impl Leads {
             pending.begin_with(line, true, is_quiet);
         } else {
             tracing::info!(goal = goal.id, instance = %lead.account, "a goal's conversation can't come along to its new lead; it starts over from a brief");
-            let summary = record::last_summary(daemon, goal, &session, lead.account).await;
+            let summary = record::last_summary(daemon, goal, &session, lead).await;
             let earlier = self.earlier_note(&goal.id, handover).await;
             let line = brief(&page, summary.as_deref(), earlier.as_ref());
             pending.begin_with(line, true, !is_cut_short);
         }
         if let Some(handover) = handover {
-            pending.carry_first(handover.unanswered.iter().cloned().map(Queued::of));
+            let unanswered = handover.unanswered.iter().cloned();
+            pending.carry_first(unanswered.map(Queued::told_again));
         }
         Plan {
             is_context_lost: true,

@@ -178,6 +178,7 @@ async fn a_board_post_sent_again_is_made_once() {
         crew2: true,
         crew3: true,
         crew4: true,
+        codex: false,
     };
     let post = ApiRequest::PostCrewBoard(cm_remote::api::PostCrewBoard {
         key: "k1".into(),

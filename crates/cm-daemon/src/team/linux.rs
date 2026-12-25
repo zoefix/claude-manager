@@ -6,7 +6,7 @@ use std::sync::{OnceLock, Weak};
 use std::time::Duration;
 
 use cm_instance::ClearedScratch;
-use cm_model::{FolderId, InstanceId, SessionId};
+use cm_model::{FolderId, InstanceId, Provider, SessionId};
 use cm_proto::{ClientKind, InstanceState, Program, SessionKind, SetupState, TerminalEnv};
 use futures::future::BoxFuture;
 use jiff::Timestamp;
@@ -235,8 +235,9 @@ impl Linux for Accounts {
         Box::pin(async move {
             let account = handle
                 .as_ref()
+                .filter(|handle| handle.has(Provider::Claude))
                 .and_then(|handle| handle.account())
-                .ok_or("the account does not run")?;
+                .ok_or("the account does not run, or has no Claude")?;
             account
                 .service_output(super::quota::usage_command(), USAGE_OUTPUT, USAGE_TIME)
                 .await

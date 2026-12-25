@@ -14,14 +14,14 @@ use super::{LocalSsh, client};
 use crate::daemon::Daemon;
 use crate::errors::api;
 
-/// What stands between the settings on this computer and a working `ssh <alias>`.
+/// What stands between the settings on this computer and a working `ssh <name>`.
 #[derive(Default)]
 struct HostSide {
     /// Something that keeps every account from connecting.
     shared: Option<ApiError>,
     /// Names the user's own settings use as well.
     conflicts: Vec<String>,
-    /// Names whose private key is gone from the managed folder.
+    /// Aliases whose private key is gone from the managed folder.
     without_key: Vec<String>,
 }
 
@@ -34,31 +34,31 @@ pub(super) async fn all(daemon: &Daemon) -> Result<Vec<SshAccess>, ApiError> {
     let enabled: HashSet<InstanceId> = enabled.into_iter().map(|record| record.instance).collect();
     let ssh = &daemon.ssh;
     let users = users(daemon, &instances).await?;
-    let aliases: Vec<String> = instances
+    let (names, aliases): (Vec<String>, Vec<String>) = instances
         .iter()
         .filter(|instance| enabled.contains(&instance.id))
-        .map(|instance| ssh.alias(instance))
-        .collect();
+        .map(|instance| (ssh.name(instance), ssh.alias(instance)))
+        .unzip();
     // Without an account that has it, the user's settings are none of our business.
     let host = if aliases.is_empty() {
         HostSide::default()
     } else {
-        inspect(ssh, aliases).await?
+        inspect(ssh, names, aliases).await?
     };
     Ok(instances
         .iter()
         .map(|instance| {
-            let alias = ssh.alias(instance);
+            let name = ssh.name(instance);
             let is_enabled = enabled.contains(&instance.id);
             let (state, problem) = if is_enabled {
-                state(daemon, instance, &alias, &host)
+                state(daemon, instance, &name, &host)
             } else {
                 (SshAccessState::Disabled, None)
             };
             SshAccess {
                 instance_id: instance.id,
-                command: format!("ssh {alias}"),
-                alias,
+                command: format!("ssh {name}"),
+                alias: name,
                 user: users.get(&instance.id).cloned().unwrap_or_default(),
                 enabled: is_enabled,
                 state,
@@ -80,10 +80,11 @@ pub(super) async fn one(daemon: &Daemon, instance: InstanceId) -> Result<SshAcce
 fn state(
     daemon: &Daemon,
     instance: &Instance,
-    alias: &str,
+    name: &str,
     host: &HostSide,
 ) -> (SshAccessState, Option<ApiError>) {
     let ssh = &daemon.ssh;
+    let alias = ssh.alias(instance);
     let written = ssh.section_problem(instance.id);
     let host_problem = host
         .shared
@@ -91,14 +92,13 @@ fn state(
         .or_else(|| {
             host.conflicts
                 .iter()
-                .any(|taken| taken == alias)
-                .then(|| alias_conflict(alias))
+                .any(|taken| taken == name)
+                .then(|| alias_conflict(name))
         })
         .or(written)
         .or_else(|| {
             host.without_key
-                .iter()
-                .any(|missing| missing == alias)
+                .contains(&alias)
                 .then(|| incomplete("the account's key is missing"))
         });
     if let Some(problem) = host_problem {
@@ -138,8 +138,12 @@ async fn users(
     .map_err(api)
 }
 
-/// Looks at what this computer's `ssh` would read for `aliases`.
-async fn inspect(ssh: &LocalSsh, aliases: Vec<String>) -> Result<HostSide, ApiError> {
+/// Looks at what this computer's `ssh` would read for `names`, whose keys go by `aliases`.
+async fn inspect(
+    ssh: &LocalSsh,
+    names: Vec<String>,
+    aliases: Vec<String>,
+) -> Result<HostSide, ApiError> {
     if client::locate(ssh.client_replacement()).is_none() {
         return Ok(HostSide {
             shared: Some(client_missing()),
@@ -153,7 +157,7 @@ async fn inspect(ssh: &LocalSsh, aliases: Vec<String>) -> Result<HostSide, ApiEr
             shared: Some(config_error(&error, &home)),
             ..HostSide::default()
         };
-        let names: Vec<&str> = aliases.iter().map(String::as_str).collect();
+        let names: Vec<&str> = names.iter().map(String::as_str).collect();
         let conflicts = match files.conflicting_aliases(&names) {
             Ok(conflicts) => conflicts,
             Err(error) => return shared(error),

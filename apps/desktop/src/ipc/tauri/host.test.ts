@@ -155,6 +155,16 @@ describe('the Tauri host bridge', () => {
     expect(calls).toEqual([['menu_can_reopen', { canReopen: true }]]);
   });
 
+  it('tells the menu bar whom a new conversation is with', async () => {
+    const calls: unknown[] = [];
+    mockIPC((command, payload) => {
+      calls.push([command, payload]);
+      return null;
+    });
+    await createTauriHost().setNewTab('codex');
+    expect(calls).toEqual([['menu_new_tab', { provider: 'codex' }]]);
+  });
+
   it('hears that the notice window leads somewhere', async () => {
     mockIPC(() => null, { shouldMockEvents: true });
     const heard = vi.fn();

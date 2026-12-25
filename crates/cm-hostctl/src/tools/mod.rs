@@ -2,6 +2,8 @@
 
 mod apps;
 mod builds;
+#[cfg(all(test, unix))]
+mod detached_builds_tests;
 mod input;
 mod position;
 mod queue;

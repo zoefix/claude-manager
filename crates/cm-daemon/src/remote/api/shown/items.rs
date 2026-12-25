@@ -212,6 +212,7 @@ fn tool(call: ToolCall) -> ToolCall {
         target,
         state,
         is_blocked,
+        is_refused,
         file_change,
         input: _,
         output: _,
@@ -230,6 +231,7 @@ fn tool(call: ToolCall) -> ToolCall {
         target,
         state,
         is_blocked,
+        is_refused,
         file_change,
         input: None,
         output: None,
@@ -262,7 +264,7 @@ fn crew_call(mut call: CrewCall) -> CrewCall {
 
 /// A card as a phone answers it: a permission card's whole `detail` is what it approves.
 fn card_of(card: Card, sight: Sight) -> (Card, bool) {
-    let Card { ask, state } = card;
+    let Card { ask, state, words } = card;
     let (ask, is_whole) = match ask {
         CardAsk::Permission {
             tool,
@@ -282,7 +284,16 @@ fn card_of(card: Card, sight: Sight) -> (Card, bool) {
             },
             true,
         ),
-        CardAsk::Question { questions } => (CardAsk::Question { questions }, true),
+        CardAsk::Question {
+            questions,
+            is_in_passing,
+        } => (
+            CardAsk::Question {
+                questions,
+                is_in_passing,
+            },
+            true,
+        ),
         CardAsk::PlanReview {
             plan,
             plan_total,
@@ -303,6 +314,8 @@ fn card_of(card: Card, sight: Sight) -> (Card, bool) {
             session,
             refusal,
             limit,
+            provider,
+            resets_at,
         } => {
             // A phone never gets the folder; one given `fullItems` gets what was asked.
             let is_full = sight == Sight::Full;
@@ -315,6 +328,8 @@ fn card_of(card: Card, sight: Sight) -> (Card, bool) {
                     session,
                     refusal,
                     limit,
+                    provider,
+                    resets_at,
                 },
                 is_full,
             )
@@ -349,11 +364,15 @@ fn card_of(card: Card, sight: Sight) -> (Card, bool) {
         CardState::Cancelled => CardState::Cancelled,
         CardState::Unknown => CardState::Unknown,
     };
-    (Card { ask, state }, is_whole)
+    (Card { ask, state, words }, is_whole)
 }
 
 pub(crate) fn page(page: ChatItemsPage, is_crews: bool, sight: Sight) -> ChatItemsPage {
-    let ChatItemsPage { items, earlier } = page;
+    let ChatItemsPage {
+        items,
+        earlier,
+        kept,
+    } = page;
     let shown = |given| {
         let shown = item(given, sight);
         if is_crews { shown } else { not_crews(shown) }
@@ -361,6 +380,7 @@ pub(crate) fn page(page: ChatItemsPage, is_crews: bool, sight: Sight) -> ChatIte
     ChatItemsPage {
         items: items.into_iter().map(shown).collect(),
         earlier,
+        kept,
     }
 }
 

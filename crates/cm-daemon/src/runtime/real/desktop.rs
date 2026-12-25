@@ -71,7 +71,7 @@ impl RealAccount {
         self.runtime
             .install_desktop(assets, app, &mut report)
             .await
-            .map_err(|error| app_error(error, &self.command, app))
+            .map_err(|error| app_error(error, &self.command(), app))
     }
 
     pub(crate) async fn has_browser(&self) -> bool {
@@ -106,7 +106,7 @@ impl RealAccount {
         };
         let opened = self.runtime.open_desktop_session(session).await;
         self.note_own_start(running).await?;
-        let handle = opened.map_err(|error| app_error(error, &self.command, app))?;
+        let handle = opened.map_err(|error| app_error(error, &self.command(), app))?;
         let (input, input_queue) = mpsc::channel(QUEUE_DEPTH);
         let (output_queue, output) = mpsc::channel(QUEUE_DEPTH);
         let terminate = CancellationToken::new();

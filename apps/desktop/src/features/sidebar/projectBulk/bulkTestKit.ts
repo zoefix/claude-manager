@@ -39,6 +39,9 @@ export const conversation = (
   ...patch,
 });
 
+/** With whom it is, as the account's list says it of one with no tab. */
+export const withCodex = { provider: 'codex' } as IndexedConversation;
+
 /** What the background service says of one that runs with no tab here. */
 export const RUNS = { isOpen: true } as IndexedConversation;
 

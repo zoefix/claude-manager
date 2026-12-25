@@ -1,0 +1,3 @@
+failed [not live] · mode default · model unknown · effort unknown
+refused ServerFailed("Invalid request: unknown variant `readOnly`, expected one of `read-only`, `workspace-write`, `danger-full-access`")
+ended failed

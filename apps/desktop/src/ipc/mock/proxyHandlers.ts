@@ -1,3 +1,4 @@
+import { commandOf } from '@/features/accounts/accountStatus';
 import { isLinkProxy } from '@/features/proxies/proxyLink';
 import { behind, directlyBehind } from '@/features/proxies/proxyRoute';
 import { credentialsProblem, isValidPort, normalizeHost, proxyNameProblem } from '@/lib/validation';
@@ -13,9 +14,9 @@ import type {
 } from '../types';
 import type { MockProxy } from './fixtures';
 import {
+  behaviorAt,
   checkDraft,
   checkProxy,
-  exitFor,
   isUnreachableHost,
   reportProxyHealth,
 } from './proxyChecks';
@@ -134,7 +135,7 @@ export function proxyHandlers(runtime: MockRuntime) {
   const entryOf = (name: string, definition: Definition, frontId: ProxyId | null): MockProxy => {
     const { server, credentials, link } = definition;
     const now = runtime.timestamp();
-    const exit = exitFor(runtime, server.host);
+    const behavior = behaviorAt(runtime, server.host);
     const entry: MockProxy = {
       proxy: {
         id: crypto.randomUUID(),
@@ -148,10 +149,8 @@ export function proxyHandlers(runtime: MockRuntime) {
       credentials,
       link,
       behavior: {
-        exitIp: exit.exitIp,
-        country: exit.country ?? 'JP',
-        isSplit: exit.isSplit,
-        latencyMs: exit.latencyMs,
+        ...behavior,
+        country: behavior.country ?? 'JP',
         reachable: !isUnreachableHost(server.host),
       },
     };
@@ -233,7 +232,7 @@ export function proxyHandlers(runtime: MockRuntime) {
     const users = runtime
       .sortedInstances()
       .filter((instance) => instance.instance.proxyId === id)
-      .map((instance) => `claude${instance.instance.slot}`);
+      .map(commandOf);
     if (users.length > 0) {
       runtime.fail('proxy_in_use', `the proxy is used by ${users.join(', ')}`, {
         proxy: entry.proxy.name,
@@ -253,10 +252,10 @@ export function proxyHandlers(runtime: MockRuntime) {
   };
 
   // The company's hidden proxies can be tested too; the result names no address.
-  const test: Handler<'proxy.test'> = async ({ id }) => {
+  const test: Handler<'proxy.recheck'> = async ({ id, providers }) => {
     runtime.findUsableProxy(id);
     await runtime.sleep(700 + Math.random() * 500);
-    return checkProxy(runtime, id);
+    return checkProxy(runtime, id, { providers });
   };
 
   /** What is stored for a proxy, through the front of the draft instead of its own. */
@@ -272,7 +271,7 @@ export function proxyHandlers(runtime: MockRuntime) {
     const frontId = params.front ?? null;
     checkFront(runtime, { ...entry, proxy: { ...entry.proxy, frontId } });
     await runtime.sleep(700 + Math.random() * 500);
-    return checkProxy(runtime, id, frontId);
+    return checkProxy(runtime, id, { providers: params.providers, frontId });
   };
 
   const testDraft: Handler<'proxy.testDraft'> = async (params) => {
@@ -281,7 +280,7 @@ export function proxyHandlers(runtime: MockRuntime) {
     const { host, port } = definition.server;
     const draft = entryOf(authority(host, port), definition, params.front ?? null);
     await runtime.sleep(900 + Math.random() * 500);
-    return checkDraft(runtime, draft);
+    return checkDraft(runtime, draft, params.providers);
   };
 
   const parseLink: Handler<'proxy.parseLink'> = async ({ link }) => {

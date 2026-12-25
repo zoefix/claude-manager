@@ -15,6 +15,6 @@ impl RealAccount {
         self.runtime
             .save_attachment(folder, name, content)
             .await
-            .map_err(|error| mapping::instance_error(error, &self.command))
+            .map_err(|error| mapping::instance_error(error, &self.command()))
     }
 }

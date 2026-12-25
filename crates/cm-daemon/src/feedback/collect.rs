@@ -6,7 +6,7 @@ use std::fs::{self, Metadata};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
-use cm_model::{InstanceId, Slot};
+use cm_model::InstanceId;
 use cm_platform::Paths;
 use cm_proto::FeedbackItemKind;
 
@@ -58,7 +58,8 @@ pub(super) struct Source {
 #[derive(Debug, Clone)]
 pub(super) struct Account {
     pub(super) id: InstanceId,
-    pub(super) slot: Slot,
+    /// Its logs' folder in the report.
+    pub(super) command: String,
     /// The folder with its Linux disk, wherever that is; `None` when it can't be read.
     pub(super) linux: Option<PathBuf>,
 }
@@ -167,7 +168,7 @@ fn account_logs(account: &Account, now: SystemTime) -> Vec<Source> {
             let path = linux.join(file);
             let modified = regular_file(&path)?.modified().ok()?;
             is_recent(modified, now).then(|| Source {
-                name: format!("accounts/claude{}/{name}", account.slot.get()),
+                name: format!("accounts/{}/{name}", account.command),
                 kind: *kind,
                 path,
                 instance: Some(account.id),
@@ -271,7 +272,7 @@ mod tests {
         let instance = paths.instance_dir(id);
         let accounts = [Account {
             id,
-            slot: Slot::new(3).unwrap(),
+            command: "claude3".to_owned(),
             linux: Some(instance.join("vm")),
         }];
         write(&instance.join("vm/console.log"), "boot");
@@ -301,14 +302,14 @@ mod tests {
     fn linux_logs_come_from_where_the_disk_is() {
         let root = tempfile::tempdir().unwrap();
         let paths = Paths::with_root(Profile::Dev, root.path().join("data"));
-        let account = |slot, linux| Account {
+        let account = |command: &str, linux| Account {
             id: InstanceId::generate(),
-            slot: Slot::new(slot).unwrap(),
+            command: command.to_owned(),
             linux,
         };
         let there = root.path().join("disk/account");
-        let moved = account(1, Some(there.clone()));
-        let away = account(2, None);
+        let moved = account("claude1", Some(there.clone()));
+        let away = account("claude2", None);
         for file in ["console.log", "console.log.1", "helper.log", "helper.log.1"] {
             write(&there.join(file), "now");
             // What the disk left where it was.

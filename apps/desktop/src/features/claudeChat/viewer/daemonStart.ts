@@ -10,14 +10,17 @@ import type { DaemonClient } from '@/ipc/client';
 import { toApiError } from '@/ipc/errors';
 import type { ApiError, ChatHost, ChatRef, StartChat, WorktreeStart } from '@/ipc/types';
 import { useChatStore } from '../chatStore';
-import { launchEffort, launchModel, noteFolder } from '../chatTabs';
+import { keptModel, launchEffort, launchModel, noteFolder } from '../chatTabs';
 import { takeHostEnded } from '../hosting/hostEnded';
 import { putBackInBox } from '../hosting/putBack';
 import { currentSeam } from '../hosting/seamState';
+import { isOffered } from '../models/offeredModels';
 import { readFolderPrefs } from '../prefs/folderPrefs';
+import { hasDesktopApp, hasTerminal, saidProvider } from '../provider';
 import { logChatTab } from '../sessionLog';
 import { conversationOf } from '../subSession/subSessionIds';
 import { followSubSessions } from '../subSession/subSessionLinks';
+import { tabProvider } from '../tabProvider';
 import { takeLaunchChoice } from '../worktree/worktreeLaunch';
 import type { WorktreeLaunch } from '../worktree/worktreeModel';
 import { beginWorktrees } from '../worktree/worktreeSession';
@@ -30,8 +33,8 @@ import { putDaemonChat } from './daemonStore';
 import { noteDaemonTab } from './daemonTabs';
 import { watchChat } from './daemonWatch';
 import { forgetEngineFailure } from './engineFailure';
+import { firstView, isUnnamed, noteStandIn } from './providerStart';
 import { startEffort } from './startEffort';
-import { INITIAL_VIEW } from './viewState';
 
 export type StartClient = Pick<
   DaemonClient,
@@ -44,6 +47,8 @@ export interface DaemonLaunch {
   isUnspoken?: boolean;
   fork?: boolean;
   takesOver?: boolean;
+  /** The person has `resume` back, which was taken off the list. */
+  unarchive?: boolean;
   worktree?: WorktreeLaunch;
 }
 
@@ -59,13 +64,20 @@ function worktreeStartOf(launch: WorktreeLaunch): WorktreeStart {
 
 /** The saved conversation a tab goes on with, as `chat.start` takes it. */
 function resumeOf(
-  { resume, fork = false, takesOver = false }: DaemonLaunch,
+  { resume, fork = false, takesOver = false, unarchive = false }: DaemonLaunch,
   { capabilities }: ChatContract,
 ): Pick<StartChat, 'resume'> {
   if (!resume) return {};
   // A daemon that takes no `takeOver` starts it whatever Claude Desktop has open.
   const saysSo = takesOver && !fork && capabilities.includes(TAKE_OVER);
-  return { resume: { session: resume, isFork: fork, ...(saysSo ? { takeOver: true } : {}) } };
+  return {
+    resume: {
+      session: resume,
+      isFork: fork,
+      ...(saysSo ? { takeOver: true } : {}),
+      ...(unarchive && !fork ? { unarchive: true } : {}),
+    },
+  };
 }
 
 interface Begun {
@@ -96,9 +108,9 @@ function begin(tabId: string, begun: Begun): void {
     host: host.id,
     capabilities: begun.capabilities,
     chat,
-    standIn: begun.isFork ? chat : null,
+    standIn: begun.isFork || isUnnamed(tabId, chat) ? chat : null,
   });
-  putDaemonChat(tabId, createDaemonChat(chat, INITIAL_VIEW));
+  putDaemonChat(tabId, createDaemonChat(chat, firstView(tabId)));
   // It carries on a conversation that stopped while the app was away: the conversation says why.
   const endedBy = takeHostEnded(tabId);
   if (endedBy) store.notify(tabId, 'host_ended', endedBy, Date.now());
@@ -131,20 +143,23 @@ export async function startDaemonTab(
   const tab = useTerminalStore.getState().tabs[tabId];
   if (!tab) return true;
   const { instance, cwd } = host;
+  const provider = tabProvider(tabId);
   // Full access was confirmed where it was chosen: the menu asks, and a tab keeps its choice.
-  const mode = tab.mode ?? readFolderPrefs(instance, cwd).mode ?? undefined;
-  const model = launchModel(tabId);
+  const mode = tab.mode ?? readFolderPrefs(instance, cwd, provider).mode ?? undefined;
+  const isResumed = Boolean(launch.resume) && !launch.isUnspoken;
+  let model = launchModel(tabId);
+  const kept = model || isResumed ? null : keptModel(tabId, instance, cwd);
+  if (kept && (await isOffered(client, { provider, instance }, kept))) model = kept;
   const wanted = launchEffort(tabId, instance, cwd, launch.resume);
-  const size = terminalSizeOf(tabId);
+  const size = hasTerminal(provider) ? terminalSizeOf(tabId) : null;
   const parent = tab.parent ? conversationOf(tab.parent) : null;
   // A resumed session goes back to its worktree by itself.
   const worktree = launch.resume ? undefined : launch.worktree;
-  const isResumed = Boolean(launch.resume) && !launch.isUnspoken;
   const calls = chatCalls(client as DaemonClient);
-  const { engine } = tab;
+  const engine = hasDesktopApp(provider) ? tab.engine : undefined;
   const [contract, effort] = await Promise.all([
     readContract(calls),
-    startEffort(client, { instance, engine, model, isResumed }, wanted),
+    startEffort(client, { provider, instance, engine, model, isResumed }, wanted),
   ]);
   const params: StartChat = {
     instance,
@@ -160,6 +175,7 @@ export async function startDaemonTab(
     ...(size ? { size } : {}),
     ...(parent ? { parent } : {}),
     ...(engine ? { engine } : {}),
+    ...saidProvider(provider),
   };
   let chat: ChatRef;
   try {
@@ -179,6 +195,8 @@ export async function startDaemonTab(
   // What the tab it moved from chose went on its way with the start.
   takeLaunchChoice(tabId);
   logChatTab(tabId, 'a chat tab started on the daemon engine');
+  const isFork = launch.fork === true && launch.resume !== undefined;
+  noteStandIn(tabId, chat, launch.resume !== undefined && !isFork);
   begin(tabId, {
     client,
     instance,
@@ -186,7 +204,7 @@ export async function startDaemonTab(
     host,
     chat,
     capabilities: contract.capabilities,
-    isFork: launch.fork === true && launch.resume !== undefined,
+    isFork,
   });
   return true;
 }

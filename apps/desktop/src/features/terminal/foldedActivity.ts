@@ -2,7 +2,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { useChatStore } from '@/features/claudeChat/chatStore';
 import { type TabActivity, tabActivityOf } from '@/features/claudeChat/tabActivity';
 import { refusedEngine } from '@/features/engines/engineRefusal';
-import { useHostRefusals } from './hostRefusal';
+import { needsCodexSignIn, useHostRefusals } from './hostRefusal';
 import { useTerminalStore } from './terminalStore';
 
 const URGENCY: readonly TabActivity[] = ['waiting', 'working', 'unseen', 'tasks'];
@@ -12,13 +12,17 @@ export function mostUrgent(activities: readonly (TabActivity | null)[]): TabActi
   return URGENCY.find((activity) => activities.includes(activity)) ?? null;
 }
 
-/** Whether one of the tabs `ids` waits for a sign-in: `useEngineRefusal`, asked of many at once. */
+/**
+ * Whether one of the tabs `ids` waits for a sign-in: `useEngineRefusal` and `needsCodexSignIn`,
+ * asked of many at once.
+ */
 export function useWaitsForSignIn(ids: readonly string[]): boolean {
   const told = useHostRefusals((state) => state.tabs);
   return useTerminalStore((state) =>
     ids.some((id) => {
       const tab = state.tabs[id];
       if (tab?.kind !== 'claude') return false;
+      if (needsCodexSignIn(tab)) return true;
       if (tab.phase === 'failed' && refusedEngine(tab.error)) return true;
       return (tab.phase === 'exited' || tab.phase === 'failed') && told[id] !== undefined;
     }),

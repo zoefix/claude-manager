@@ -1,3 +1,4 @@
+import { commandOf } from '@/features/accounts/accountStatus';
 import type { TerminalHandlers, TerminalSession } from '../client';
 import { apiError, toApiError } from '../errors';
 import type { AttachParams, BootPhase, SessionInfo, StreamEvent } from '../types';
@@ -8,6 +9,7 @@ import { sharedFolderFor } from './folderHandlers';
 import type { Lifecycle } from './lifecycle';
 import type { MockRuntime } from './runtime';
 import { createClaudeProgram } from './scripts/claude';
+import { createCodexProgram } from './scripts/codex';
 import type { ProgramContext, ScriptProgram } from './scripts/program';
 import { createShellProgram } from './scripts/shell';
 import type { MockLaunch, MockProcess, MockWorktrees } from './worktrees';
@@ -36,6 +38,8 @@ export function attachTerminal(
   let columns = params.tty?.cols ?? 80;
   let stopListening: (() => void) | null = null;
   const args = 'claude' in params.program ? params.program.claude.args : null;
+  const argv = 'shell' in params.program ? params.program.shell.argv : null;
+  const codex = argv?.[0] === 'codex' ? argv.slice(1) : null;
   const asked = args ? readClaudeLaunch(args) : null;
   // A starting `claude` is told to the mock's git now: the worktree it starts in, or resumes in.
   const launch: MockLaunch | null = asked ? worktrees.launch(params.cwd, asked) : null;
@@ -88,7 +92,7 @@ export function attachTerminal(
       cwd: params.cwd,
       account: {
         name: entry.instance.name,
-        command: `claude${entry.instance.slot}`,
+        command: commandOf(entry),
         email: entry.status.signedInAs,
         proxyName: proxy?.proxy.name ?? null,
         exitIp: proxy?.behavior.exitIp ?? null,
@@ -102,6 +106,7 @@ export function attachTerminal(
       id: crypto.randomUUID(),
       instance: entry.instance.id,
       kind: 'claude' in params.program ? 'claude' : 'shell',
+      ...(codex ? { provider: 'codex' as const } : {}),
       client: 'gui',
       cwd: params.cwd,
       origin: params.origin || 'Claude Manager',
@@ -127,7 +132,7 @@ export function attachTerminal(
       shared.launch(readLaunchMode(args));
       program = createClaudeProgram({ ...context, cwd: launch.cwd }, launch.failure, shared);
     } else {
-      program = createShellProgram(context);
+      program = codex ? createCodexProgram(context, codex) : createShellProgram(context);
     }
     program.start();
     if (pending) {
@@ -151,7 +156,7 @@ export function attachTerminal(
       finish({
         error: apiError('folder_not_shared', `${params.cwd} is not shared with the account`, {
           path: params.cwd,
-          account: `claude${entry.instance.slot}`,
+          account: commandOf(entry),
           suggestion: params.cwd,
         }),
       });

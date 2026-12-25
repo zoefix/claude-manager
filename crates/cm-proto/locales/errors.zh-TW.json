@@ -29,7 +29,7 @@
   },
   "invalid_name": {
     "title": "「{name}」不能當作名稱",
-    "hint": "請使用 1 到 40 個字元。名稱不能只有數字、不能像 claude2 這樣的指令名稱，也不能包含控制字元。"
+    "hint": "請使用 1 到 40 個字元。名稱不能只有數字、不能像 claude2、codex2 這樣的指令名稱，也不能包含控制字元。"
   },
   "name_taken": {
     "title": "名稱「{name}」已經有人使用",
@@ -320,8 +320,8 @@
     "hint": "它已經放回過了，或保存的副本已被較新的項目取代而移除。"
   },
   "instructions_changed": {
-    "title": "CLAUDE.md 在你編輯時被改過了",
-    "hint": "沙箱裡有其他程式（例如 Claude Code 儲存記憶）寫入了較新的版本。可以重新載入查看，或保留你的版本並覆寫它。"
+    "title": "「{path}」在你編輯時被改過了",
+    "hint": "沙箱裡有其他程式（例如程式助手自己）寫入了較新的版本。可以重新載入查看，或保留你的版本並覆寫它。"
   },
   "instructions_unsupported": {
     "title": "無法在這裡編輯「{path}」",
@@ -329,7 +329,7 @@
   },
   "instructions_too_large": {
     "title": "「{path}」超過 {limit}",
-    "hint": "請控制在 {limit} 以內。每次對話都會載入這些指示，太長也會佔用 Claude Code 的上下文。"
+    "hint": "請控制在 {limit} 以內。每次對話都會載入這些指示，太長也會佔用上下文。"
   },
   "account_archive_conflict": {
     "title": "這個帳號已經存在",
@@ -346,6 +346,14 @@
   "account_copy_restricted": {
     "title": "這個帳號登入的是公司管理的 Claude 帳號",
     "hint": "公司不允許匯出、匯入或在這裡使用這類帳號的副本。如有需要，請洽詢公司。"
+  },
+  "codex_worktrees_left_out": {
+    "title": "Codex 的 {count} 個工作樹不會帶走",
+    "hint": "裡面還沒提交的變更，只在這台電腦上（沙箱的 ~/.codex/worktrees）。可以先處理好再匯出，也可以不帶它們，仍然匯出。"
+  },
+  "codex_sign_in_in_keyring": {
+    "title": "Codex 的登入存在沙箱的金鑰環裡，這個帳號暫時匯不出來",
+    "hint": "這樣的登入拿不出來，會跟著副本走。請先啟動帳號，在帳號設定裡登出 Codex，停止帳號後再匯出。"
   },
   "file_in_use": {
     "title": "另一個程式正在使用 Claude Manager 需要的檔案",
@@ -473,7 +481,7 @@
   },
   "ssh_server_name_invalid": {
     "title": "「{name}」不能當作伺服器名稱",
-    "hint": "請使用 1 到 64 個英文字母、數字、點（.）、底線（_）或連字號（-）。Claude 會用這個名稱指定伺服器。"
+    "hint": "請使用 1 到 64 個英文字母、數字、點（.）、底線（_）或連字號（-）。對話裡用這個名稱指定伺服器。"
   },
   "feedback_too_large": {
     "title": "這份回報太大，無法送出",
@@ -646,5 +654,53 @@
   "conversations_not_mounted": {
     "title": "對話資料夾還沒接上",
     "hint": "這個帳號的沙箱還沒接上這台電腦的對話資料夾。現在啟動，Claude 可能接到舊的一份，所以沒有啟動。請過一會兒再試一次。"
+  },
+  "provider_missing": {
+    "title": "這個帳號沒有 {provider}",
+    "hint": "請在帳號設定裡加上 {provider}，或換一個有它的帳號。"
+  },
+  "codex_not_installed": {
+    "title": "Codex 還沒裝好",
+    "hint": "請稍等片刻再試。如果一直沒裝好，到帳號設定裡按「再裝一次」。"
+  },
+  "codex_server_failed": {
+    "title": "Codex 沒有啟動成功",
+    "hint": "請再試一次。如果還是不行，等這個帳號裡的事都做完，再重新啟動帳號。"
+  },
+  "codex_signed_out": {
+    "title": "Codex 需要登入",
+    "hint": "請登入 Codex，再試一次。"
+  },
+  "codex_settings_broken": {
+    "title": "Codex 的設定檔有錯",
+    "hint": "請改好這個帳號裡的 ~/.codex/config.toml，再試一次。Codex 的說明：{reason}"
+  },
+  "codex_sign_in_timed_out": {
+    "title": "登入 Codex 等得太久，已經停了",
+    "hint": "請再試一次。"
+  },
+  "codex_device_code_off": {
+    "title": "現在不能用代碼登入",
+    "hint": "請先在 ChatGPT 的安全性設定裡允許；公司或學校的帳號由管理員開啟。"
+  },
+  "codex_not_removed": {
+    "title": "Codex 沒有移除乾淨",
+    "hint": "請再移除一次。沙箱的說明：{detail}"
+  },
+  "claude_not_removed": {
+    "title": "Claude 沒有移除乾淨",
+    "hint": "請再移除一次。沙箱的說明：{detail}"
+  },
+  "codex_conversation_archived": {
+    "title": "這段對話已經收起來了",
+    "hint": "按「拿回來」就能繼續。"
+  },
+  "codex_conversation_missing": {
+    "title": "Codex 裡已經沒有這段對話",
+    "hint": "不能接著聊了。這裡留著的歷史，照樣看得到。"
+  },
+  "worktree_failed": {
+    "title": "沒能在 worktree 裡開始",
+    "hint": "對話沒有開始。請再試一次，或者不用 worktree，直接在資料夾裡開始。"
   }
 }

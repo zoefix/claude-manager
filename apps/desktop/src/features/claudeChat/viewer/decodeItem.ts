@@ -193,6 +193,7 @@ function readTool(value: Raw): ToolCall | null {
     ...optional('target', str(value.target)),
     state: word(value.state, TOOL_STATES),
     isBlocked: value.isBlocked === true,
+    ...(value.isRefused === true ? { isRefused: true } : {}),
     ...optional('fileChange', readFileChange(value.fileChange) ?? undefined),
     ...optional('input', value.input),
     ...optional(

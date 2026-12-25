@@ -153,6 +153,8 @@ impl<'de> Deserialize<'de> for SeenDigest {
 
 #[cfg(test)]
 mod tests {
+    use cm_chat_proto::Provider;
+
     use super::*;
     use crate::pairing::ComputerId;
 
@@ -169,6 +171,7 @@ mod tests {
             computer: ComputerId::from_bytes([3; 16]),
             account: [1; 16],
             conversation: Some([2; 16]),
+            provider: Provider::Claude,
             card: Some("request-1".to_owned()),
             title: text("Fix login"),
             detail: Some(PushMessageDetail::Command {
@@ -176,6 +179,7 @@ mod tests {
                 command: text(command),
                 explanation: text(""),
             }),
+            words: Vec::new(),
             quota: None,
             crew: None,
             actions: crate::push::PushActions::NONE,

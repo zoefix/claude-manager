@@ -93,9 +93,11 @@ mod tests {
         FakeAccount {
             runtime: Arc::clone(runtime),
             id,
-            command: "claude1".to_owned(),
+            command: "claude1".into(),
             report: Arc::new(Box::new(|_| {})),
             setup: watch::Sender::new(Some(SetupState::Done)),
+            has_claude: watch::Sender::new(true),
+            codex: crate::runtime::fake::codex::Now::new(false),
         }
     }
 

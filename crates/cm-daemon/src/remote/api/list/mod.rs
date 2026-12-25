@@ -150,13 +150,14 @@ impl Session {
         }
     }
 
+    /// Refuses an account the computer does not have, or one this phone does not hear of.
     pub(super) fn check_account(&self, account: cm_chat_proto::InstanceId) -> Result<(), ApiError> {
         if self.shared.machine.has_account(account) == Some(false) {
             return Err(ApiError::NotFound {
                 what: Missing::Account,
             });
         }
-        Ok(())
+        self.ears().check(account)
     }
 
     pub(super) fn serve_list(&mut self, request: ApiRequest) -> Result<ApiResponse, ApiError> {

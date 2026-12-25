@@ -274,9 +274,10 @@ impl Follow<'_> {
             {
                 continue;
             }
+            let (goal, lead) = (&self.slot.goal, self.started.lead.provider);
             let put = self
                 .leads
-                .put_in(daemon, &self.slot.goal, &self.started.live, waiting);
+                .put_in(daemon, goal, lead, &self.started.live, waiting);
             match put.await {
                 Ok(sent) => self.went_in(sent),
                 Err(error) => {

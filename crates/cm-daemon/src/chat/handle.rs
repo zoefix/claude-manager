@@ -36,7 +36,7 @@
 use std::sync::Arc;
 
 use cm_chat::conversation::{
-    CommandOutcome, Conversation, HistoryBoundary, ItemText, SendState, SwitchReport,
+    CommandOutcome, Conversation, HistoryBoundary, ItemText, OwnCard, SendState, SwitchReport,
     ViewerCommand, ViewerDesktopCommand, WantedSwitch,
 };
 use cm_chat::wire::{BridgeCommand, BridgeMessage};
@@ -44,7 +44,7 @@ use cm_proto::ApiError;
 use cm_proto::chat::desktop::{ChatAppRequest, ChatDesktop, DesktopRunningTask};
 use cm_proto::chat::{
     ChatControls, ChatEndReason, ChatEvent, ChatItemsPage, ChatItemsQuery, ChatOpened, ChatRef,
-    ChatStatus, ItemTextQuery, OpenChat, Timestamp,
+    ChatStatus, ConversationState, ItemTextQuery, OpenChat, Timestamp,
 };
 use tokio::sync::{broadcast, mpsc, oneshot, watch};
 
@@ -58,7 +58,7 @@ pub(crate) use super::runner::config::{
 pub(crate) use super::runner::ended::EndedChat;
 #[allow(unused_imports)]
 pub(crate) use super::runner::{DaemonOpener, RoleOpener, RoleSpec};
-use super::supervisor::{self, Shared};
+use super::supervisor::{self, Shared, Spawn};
 use crate::chat_host::Host;
 
 /// Times a call that only reads is put to the runners that follow one another.
@@ -107,6 +107,8 @@ pub(crate) enum ClaudeStuck {
     CodeMode,
     /// Its plugin did not say `hello` in time after its terminal opened.
     NotReady,
+    /// Its own tools did not get ready, and without them it is not started.
+    NoTools,
 }
 
 /// Messages kept for a used-up limit, which the person sends (`ChatDesktop::usage_limit`).
@@ -160,7 +162,7 @@ pub(crate) struct RunnerStatus {
     /// The daemon's own `claude` that could not get going by itself (`runner::lead_start`).
     pub(crate) stuck: Option<ClaudeStuck>,
     /// What its terminal last showed, when its `claude` ended before its plugin said `hello`: why
-    /// it would not start.
+    /// it would not start. Of Codex, what its server said as it did not open the conversation.
     pub(crate) last_words: Option<String>,
     /// Its Claude Code compacts the conversation.
     pub(crate) is_compacting: bool,
@@ -172,6 +174,8 @@ pub(crate) struct RunnerStatus {
     pub(crate) chain: Vec<ChatRef>,
     pub(crate) epoch: String,
     pub(crate) status: ChatStatus,
+    /// How it stands but for a card of the daemon's own, where that card alone needs the person.
+    pub(crate) but_for_own_card: Option<ConversationState>,
     pub(crate) title: String,
     pub(crate) cwd: String,
     /// The worktree the session's directory is in, by name.
@@ -196,8 +200,23 @@ pub(crate) struct RunnerStatus {
     pub(crate) updated_at: Timestamp,
 }
 
+impl RunnerStatus {
+    /// How its agent stands, which a card of the daemon's own keeps from nothing.
+    pub(crate) fn agent_state(&self) -> ConversationState {
+        self.but_for_own_card.unwrap_or(self.status.state)
+    }
+
+    /// Whether its agent needs the person, whatever the daemon itself asks.
+    pub(crate) fn agent_waits(&self) -> bool {
+        self.status.need.is_some() && self.but_for_own_card.is_none()
+    }
+}
+
 /// `chat.open`: the page or snapshot, and the events that follow it.
 pub(crate) struct Opened {
+    /// The id the conversation goes by, and those events with it, whichever of its ids it was
+    /// asked for by.
+    pub(crate) chat: ChatRef,
     pub(crate) opened: ChatOpened,
     pub(crate) events: broadcast::Receiver<RunnerEvent>,
 }
@@ -226,6 +245,9 @@ pub(crate) enum AskRefused {
     NotRunning,
     #[error("too many questions wait for the bridge")]
     Busy,
+    /// Nobody answers a question of its kind in this conversation.
+    #[error("the conversation does not answer such a question")]
+    Unsupported,
     #[error(transparent)]
     Gone(#[from] RunnerGone),
 }
@@ -241,7 +263,12 @@ impl RunnerHandle {
     /// Takes `start.host` for the daemon's engine and starts the conversation: refused for a
     /// host that ended, runs on another engine, or ran a role already.
     pub(crate) fn start(start: RunnerStart) -> Result<Self, ApiError> {
-        let shared = supervisor::start(start)?;
+        Self::start_with(start, Arc::new(super::runner::spawn))
+    }
+
+    /// The same with runners that `spawn` makes.
+    pub(crate) fn start_with(start: RunnerStart, spawn: Spawn) -> Result<Self, ApiError> {
+        let shared = supervisor::start(start, spawn)?;
         Ok(Self { shared })
     }
 
@@ -375,6 +402,15 @@ impl RunnerHandle {
         let key = command.command.key.clone();
         self.keyed(true, &key, |reply| Message::Desktop {
             command: Box::new(command.clone()),
+            reply,
+        })
+        .await
+    }
+
+    /// A card of the daemon's own, as it stands now.
+    pub(crate) async fn own_card(&self, card: OwnCard) -> Result<(), RunnerGone> {
+        self.read(|reply| Message::OwnCard {
+            card: Box::new(card.clone()),
             reply,
         })
         .await
@@ -545,6 +581,20 @@ impl RunnerHandle {
     pub(crate) async fn close(&self) {
         self.shared.close();
         self.finished().await;
+    }
+
+    /// Whether the service let go: one with Codex stops what it runs before it ends.
+    pub(crate) fn is_closing(&self) -> bool {
+        self.shared.is_closing()
+    }
+
+    /// The same for a conversation that ended and that nobody gave up, as where another runner
+    /// takes it up right away: what it left running, where that outlives its programs, goes on.
+    pub(crate) async fn give_way(&self) {
+        if let Some(reached) = self.shared.current(None).await {
+            let _ = reached.inbox.send(Message::GiveWay).await;
+        }
+        self.close().await;
     }
 
     /// Resolves once the conversation's last runner ended and nothing more is rebuilt: let go,

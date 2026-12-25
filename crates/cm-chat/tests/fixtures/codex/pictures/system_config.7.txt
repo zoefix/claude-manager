@@ -1,0 +1,3 @@
+idle · mode default · model gpt-5.5 · effort unknown
+notice codex_warning · detail "Configured value for `approvals_reviewer` is disallowed by requirements; falling back to r" … "r] (set by /etc/codex/requirements.toml)" (242 characters) · in words "Codex 提醒：“Configured value for `approvals_reviewer` is disallowed by requirements; falling" … "] (set by /etc/codex/requirements.toml)”" (253 characters)
+mcp x connected

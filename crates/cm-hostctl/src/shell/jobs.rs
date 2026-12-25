@@ -65,14 +65,26 @@ impl Jobs {
 
     pub(crate) async fn start(&self, request: StartRequest) -> Result<JobSummary, JobError> {
         if request.is_detached {
-            let store = self.detached.as_ref().ok_or(JobError::NoStateFolder)?;
-            let entry = store.start(
-                &request.script,
-                &request.cwd,
-                &request.env,
-                request.priority,
-            )?;
-            self.processes.record_detached(&entry, &request.cwd);
+            let store = self.detached.clone().ok_or(JobError::NoStateFolder)?;
+            let processes = self.processes.clone();
+            // Goes on to its end even if the call is cancelled: what was started is listed.
+            let start = move || -> io::Result<Detached> {
+                let starting = store.start(
+                    &request.script,
+                    &request.cwd,
+                    &request.env,
+                    request.priority,
+                    request.slot,
+                )?;
+                let pid = starting.entry.pid;
+                processes.record_detached(&starting.entry, &request.cwd);
+                starting
+                    .leave()
+                    .inspect_err(|_| processes.forget_detached(pid))
+            };
+            let entry = tokio::task::spawn_blocking(start)
+                .await
+                .map_err(io::Error::other)??;
             return Ok(JobSummary {
                 id: format!("d{}", entry.pid),
                 pid: entry.pid,

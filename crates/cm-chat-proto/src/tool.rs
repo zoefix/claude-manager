@@ -25,6 +25,10 @@ pub struct ToolCall {
     /// The CLI's worktree isolation refused it: something to explain, not a failure.
     #[serde(default)]
     pub is_blocked: bool,
+    /// The person, or a rule in their stead, turned it down: it never ran (Codex).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[cfg_attr(feature = "ts", ts(as = "Option<bool>", optional))]
+    pub is_refused: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub file_change: Option<FileChange>,

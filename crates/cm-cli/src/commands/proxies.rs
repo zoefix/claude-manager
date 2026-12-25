@@ -74,7 +74,7 @@ fn proxies_table(texts: Texts, proxies: &[Proxy], instances: &[InstanceView]) ->
         let users: Vec<String> = instances
             .iter()
             .filter(|view| view.instance.proxy_id == Some(proxy.id))
-            .map(|view| view.instance.slot.command())
+            .map(|view| view.instance.command())
             .collect();
         let password = match (is_plain_socks(proxy), proxy.has_credentials) {
             (true, true) => texts.get("word.yes"),

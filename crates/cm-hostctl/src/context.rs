@@ -111,6 +111,13 @@ impl Context {
             .copied()
     }
 
+    /// The session is over: a build still waiting for its turn never starts.
+    pub(crate) fn leave_line(&self) {
+        if let Some(slots) = &self.build_slots {
+            slots.close();
+        }
+    }
+
     /// Stops what this connection started that should not outlive it, politely first.
     pub(crate) async fn finish(&self) {
         self.processes.shutdown(STOP_GRACE).await;

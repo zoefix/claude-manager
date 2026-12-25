@@ -1,0 +1,6 @@
+idle · mode bypass · model gpt-5.5 · effort unknown
+user "go"
+tool Bash stopped [refused] · gave "这台 Linux 不编译 (builds run on the host).\nUse host_run instead."
+says "fine"
+end done · tokens 22 in 14 out 0/0 cache
+usage 18 of 258400 tokens

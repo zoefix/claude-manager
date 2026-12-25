@@ -104,6 +104,7 @@ describe('a conversation’s menu', () => {
 
 const folder = (patch: Partial<ProjectFacts> = {}): ProjectFacts => ({
   isLinuxOnly: false,
+  providers: ['claude'],
   openable: 3,
   closable: 2,
   opening: null,
@@ -122,6 +123,22 @@ describe('a project’s menu', () => {
       ['reveal', 'copyPath'],
       ['(moveUp)', 'moveDown', 'resetOrder'],
     ]);
+  });
+
+  it('starts one with each agent the account has, in their order, and with none by name alone', () => {
+    const started = (patch: Partial<ProjectFacts>) =>
+      projectGroups(folder(patch))[0]?.map(({ action, provider }) => [action, provider]);
+    expect(started({ providers: ['claude', 'codex'] })).toEqual([
+      ['newConversation', 'claude'],
+      ['newConversation', 'codex'],
+      ['newShell', undefined],
+    ]);
+    expect(started({ providers: ['codex'] })).toEqual([
+      ['newConversation', undefined],
+      ['newShell', undefined],
+    ]);
+    const away = projectGroups(folder({ providers: ['claude', 'codex'], isLinuxOnly: true }));
+    expect(names(away)[0]).toEqual(['(newConversation)', '(newConversation)', '(newShell)']);
   });
 
   it('starts nothing in a folder only Linux has, and does not move while searching', () => {

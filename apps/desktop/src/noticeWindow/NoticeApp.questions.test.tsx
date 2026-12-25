@@ -1,6 +1,6 @@
 import { act, fireEvent, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { multi, question, single } from './testing/notices';
+import { exchanges, multi, question, single } from './testing/notices';
 import {
   answersIn,
   button,
@@ -129,6 +129,22 @@ describe('a question', () => {
     expect(answersIn(shell)).toEqual([
       { kind: 'question', answers: [{ labels: ['Postgres'] }, { labels: ['PDF'] }] },
     ]);
+  });
+
+  it('is read in the person’s language and answered in its own words where the daemon asks', async () => {
+    const { shell } = await open([exchanges('e')]);
+    expect(
+      screen.getByRole('heading', { name: /^Claude 和 Codex 在「Login」裡已經來回 10 次/ }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('article', { name: /有問題問你：Claude 和 Codex/ }),
+    ).toBeInTheDocument();
+    expect(onCards().getByText('再讓它們來回 10 次')).toBeInTheDocument();
+    await press(/^停在這裡/);
+    expect(button(/^停在這裡/)).toHaveAttribute('aria-pressed', 'true');
+    await press(/^繼續/);
+    await pass(3000);
+    expect(answersIn(shell)).toEqual([{ kind: 'question', answers: [{ labels: ['继续'] }] }]);
   });
 
   it('says that words typed beside an option stay behind', async () => {

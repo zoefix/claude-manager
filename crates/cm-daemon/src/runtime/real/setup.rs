@@ -11,13 +11,14 @@ use cm_proto::SetupState;
 use tokio::time::Instant;
 
 use super::mapping;
+use crate::runtime::CommandName;
 
 /// The least time between two reports that differ only in progress.
 const PROGRESS_INTERVAL: Duration = Duration::from_secs(1);
 
 pub(super) struct SetupReport {
-    /// `claudeN`, which names the account in errors.
-    account: String,
+    /// Names the account in errors.
+    account: CommandName,
     /// `None` while Linux is not ready.
     provisioning: Option<Provisioning>,
     progress: Option<InstallProgress>,
@@ -28,7 +29,7 @@ pub(super) struct SetupReport {
 }
 
 impl SetupReport {
-    pub(super) fn new(account: String) -> Self {
+    pub(super) fn new(account: CommandName) -> Self {
         Self {
             account,
             provisioning: None,
@@ -105,7 +106,7 @@ impl SetupReport {
             .progress
             .as_ref()
             .map(|progress| mapping::install_progress(progress, retry_left));
-        Some(mapping::setup(provisioning, progress, &self.account))
+        Some(mapping::setup(provisioning, progress, &self.account.get()))
     }
 }
 

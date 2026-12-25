@@ -6,7 +6,9 @@ import { forgetKeptDraft } from '@/features/claudeChat/draft/keptDrafts';
 import { engineOption } from '@/features/claudeChat/engine/engineControl';
 import { useHistoryStore } from '@/features/claudeChat/history/historyStore';
 import { closeWalk } from '@/features/claudeChat/promptHistory/promptWalk';
+import { saidProvider } from '@/features/claudeChat/provider';
 import { forgetSessionLinks } from '@/features/claudeChat/subSession/subSessionStore';
+import { tabProvider } from '@/features/claudeChat/tabProvider';
 import type { ClaudeEngine } from '@/ipc/types';
 import { forgetClosed } from './closedConversations';
 import { descendantsOf } from './conversationTree';
@@ -84,6 +86,7 @@ export function duplicateConversation(
     resume: session,
     fork: true,
     after: span.end,
+    ...saidProvider(tabProvider(tabId)),
     ...(tab.mode ? { mode: tab.mode } : {}),
     ...(engine ? { engine } : {}),
   });

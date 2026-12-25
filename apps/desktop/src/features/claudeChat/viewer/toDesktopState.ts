@@ -16,10 +16,11 @@ import {
 import { readLimit } from '../limit/limitModel';
 import type { McpServerState, McpSource, McpStatus } from '../mcp/mcpProtocol';
 import { EMPTY_ORG_STATUS, type OrgStatus } from '../org/orgStatus';
+import { type CardLine, readCardLines } from '../permission/cardLines';
 import type { ChatUsage, PlanItem, SlashCommand } from '../protocol';
 import type { BackgroundTask, TaskKind, TaskState } from '../tasks/taskModel';
 import { isRecord } from '../wireValues';
-import { bool, count, list, millis, num, type Raw, str, strings } from './decode';
+import { bool, count, list, millis, num, type Raw, readTiers, str, strings } from './decode';
 
 export type DesktopFields = Pick<
   ChatState,
@@ -44,6 +45,7 @@ export type DesktopFields = Pick<
   | 'compactingSince'
   | 'usageLimit'
   | 'engine'
+  | 'lacksTools'
 >;
 
 function oneOf<T extends string>(value: unknown, allowed: readonly T[]): T | null {
@@ -146,7 +148,11 @@ function commandsOf(value: unknown): SlashCommand[] {
   return (
     list(value, (command) =>
       isRecord(command) && typeof command.name === 'string'
-        ? { name: command.name, description: str(command.description) ?? '' }
+        ? {
+            name: command.name,
+            description: str(command.description) ?? '',
+            ...(command.isSkill === true ? { isSkill: true as const } : {}),
+          }
         : null,
     ) ?? []
   );
@@ -163,6 +169,9 @@ function modesOf(value: unknown): SessionModes {
     isStyleListComplete: value.isStyleListComplete === true && styles.length > 0,
     isStyleLocked: value.isStyleLocked === true,
     isSwitchingStyle: value.isSwitchingStyle === true,
+    tiers: readTiers(value.tiers),
+    tier: str(value.tier) ?? null,
+    isSwitchingTier: value.isSwitchingTier === true,
   };
 }
 
@@ -245,6 +254,7 @@ export function toDesktopFields(desktop: unknown): DesktopFields {
     compactingSince: millis(frame.compactingSince),
     usageLimit: readLimit(frame.usageLimit),
     engine: engineOf(frame.engine),
+    lacksTools: frame.lacksTools === true,
   };
 }
 
@@ -272,6 +282,7 @@ function stepOf(value: unknown): ToolChild | null {
     ...(startedAt === null ? {} : { startedAt }),
     ...(endedAt === null ? {} : { endedAt }),
     ...(value.isBlocked === true ? { blocked: 'worktree' as const } : {}),
+    ...(value.isRefused === true ? { isRefused: true as const } : {}),
   };
 }
 
@@ -303,13 +314,28 @@ export function toTask(task: DesktopTask, cleared: readonly string[]): Backgroun
   };
 }
 
-/** What a waiting permission card was given, from the frame's `cards`, by the card's id. */
+/** What a waiting card was given, from the frame's `cards`, by the card's id. */
 export interface CardInput {
   input?: unknown;
   canRemember: boolean;
+  /** What the daemon itself says on it, by codes. */
+  words?: readonly CardLine[];
 }
 
 const NO_CARDS: ReadonlyMap<string, CardInput> = new Map();
+/** After a card's id, in an entry of its own: what the daemon says on it. */
+const WORDS = '/words';
+
+/** Each card with the words of the entry that is only about them. */
+function withWords(cards: readonly (readonly [string, CardInput])[]): Map<string, CardInput> {
+  const all = new Map(cards);
+  for (const [id, { input }] of cards) {
+    const card = id.endsWith(WORDS) ? id.slice(0, -WORDS.length) : null;
+    const words = card === null ? null : readCardLines(input);
+    if (card !== null && words) all.set(card, { canRemember: false, ...all.get(card), words });
+  }
+  return all;
+}
 
 /** The frame's `cards`: what each waiting permission card's tool was given. */
 export function cardInputsOf(desktop: unknown): ReadonlyMap<string, CardInput> {
@@ -324,7 +350,7 @@ export function cardInputsOf(desktop: unknown): ReadonlyMap<string, CardInput> {
         ] as const)
       : null,
   );
-  return cards && cards.length > 0 ? new Map(cards) : NO_CARDS;
+  return cards && cards.length > 0 ? withWords(cards) : NO_CARDS;
 }
 
 /** `ChatDesktop.cli`: the version of Claude Code the conversation runs, which going back needs. */

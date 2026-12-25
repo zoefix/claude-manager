@@ -69,6 +69,15 @@ impl Line {
         self.try_look(false).await.unwrap()
     }
 
+    async fn try_look_without_claude(&self) -> Result<Exits, ExitIpError> {
+        let proxy = self.socks.proxy();
+        self.watch.look_without_claude(&proxy, &service()).await
+    }
+
+    async fn look_without_claude(&self) -> Exits {
+        self.try_look_without_claude().await.unwrap()
+    }
+
     /// How often Claude's site was asked, whether it answered or not.
     fn asks(&self) -> usize {
         let site = SITE.to_string();
@@ -311,6 +320,59 @@ async fn a_country_told_once_stands_for_its_address() {
     let exits = line.look().await;
     assert_eq!(exits.others.unwrap().country.as_deref(), Some("HK"));
     assert!(exits.is_split);
+}
+
+#[tokio::test]
+async fn for_those_without_claude_its_site_is_never_asked() {
+    let line = Line::new().await;
+    line.claude(trace("198.51.100.9", "US"));
+    for (address, country) in [("203.0.113.7", "HK"), ("203.0.113.90", "JP")] {
+        line.others(trace(address, country));
+        for _ in 0..2 {
+            let exits = line.look_without_claude().await;
+            assert_eq!(ip(&exits), address);
+            assert_eq!(exits.counts.country.as_deref(), Some(country));
+            assert_eq!(exits.others, Some(exits.counts));
+            assert!(!exits.is_split && !exits.awaits_claude);
+        }
+        an_hour_later().await;
+    }
+    // Not even its name is looked up.
+    let connects = line.socks.connects();
+    assert!(connects.iter().all(|to| to.host == TRACE), "{connects:?}");
+
+    // Somebody has it now, and then nobody again.
+    assert_eq!(ip(&line.look().await), "198.51.100.9");
+    assert_eq!(ip(&line.look_without_claude().await), "203.0.113.90");
+    assert_eq!(line.asks(), 1);
+    assert_eq!(ip(&line.look().await), "198.51.100.9");
+    assert_eq!(line.asks(), 1, "what it told still holds");
+}
+
+#[tokio::test]
+async fn what_happens_without_claude_counts_once_it_is_there_again() {
+    let line = Line::new().await;
+    line.claude(trace("203.0.113.7", "HK"));
+    line.look().await;
+    // The same address, by a service that tells no country.
+    line.others(SocksReply::Http("fl=1\n".into()));
+    let address = SocksReply::Http("203.0.113.7".into());
+    line.socks.reply("ip.cm-test.invalid", 80, address);
+    let exits = line.look_without_claude().await;
+    assert_eq!(exits.counts.country.as_deref(), Some("HK"));
+
+    // Another way out, and then none at all.
+    line.others(trace("203.0.113.90", "JP"));
+    line.look_without_claude().await;
+    line.claude(trace("203.0.113.90", "JP"));
+    assert_eq!(ip(&line.look().await), "203.0.113.90");
+    assert_eq!(line.asks(), 2);
+    line.others(REFUSED);
+    line.socks.reply("ip.cm-test.invalid", 80, REFUSED);
+    line.try_look_without_claude().await.unwrap_err();
+    line.others(trace("203.0.113.90", "JP"));
+    line.look().await;
+    assert_eq!(line.asks(), 3);
 }
 
 #[tokio::test]

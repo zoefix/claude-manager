@@ -4,6 +4,7 @@
 //! as long as it runs (`follow`).
 
 mod apply;
+mod claude;
 mod countries;
 mod decide;
 mod follow;
@@ -27,11 +28,12 @@ use self::decide::Exit;
 use self::follow::Ask;
 use crate::daemon::Daemon;
 use crate::errors::api;
-use crate::handlers::proxies::AskedBy;
+use crate::handlers::proxies::{self, AskedBy};
 use crate::options::RegionTiming;
 use crate::proxy_check::Checked;
 use crate::views::instance_view;
 
+pub(crate) use self::claude::{go_by_claude, is_for_claude};
 pub(crate) use self::follow::follow;
 #[cfg(test)]
 pub(crate) use self::zone_names::LISTED_BY_OLD_NAMES;
@@ -56,6 +58,8 @@ struct Way {
     version: u64,
     /// Tells which of the exits through these settings counts.
     exits: Arc<ExitWatch>,
+    /// Whether it was Claude's sight of the exit that counted when it was last asked for.
+    is_for_claude: bool,
     asking: Option<Asking>,
     found: Option<(Instant, Found)>,
 }
@@ -67,6 +71,7 @@ type Asking = Shared<BoxFuture<'static, Result<Found, ApiError>>>;
 pub(crate) struct Found {
     proxy: ProxyId,
     version: u64,
+    is_for_claude: bool,
     exit: Arc<Exit>,
 }
 
@@ -75,9 +80,23 @@ impl Way {
         Self {
             version,
             exits: Arc::new(ExitWatch::new(timing.claude_interval)),
+            is_for_claude: true,
             asking: None,
             found: None,
         }
+    }
+
+    /// From now on this sight of the exit counts. What was found by the other one no longer does.
+    fn ask_for(&mut self, is_for_claude: bool) {
+        if self.is_for_claude != is_for_claude {
+            self.is_for_claude = is_for_claude;
+            self.asking = None;
+            self.found = None;
+        }
+    }
+
+    fn is_way_of(&self, found: &Found) -> bool {
+        self.version == found.version && self.is_for_claude == found.is_for_claude
     }
 }
 
@@ -132,17 +151,29 @@ impl Regions {
     }
 
     /// A test that began at `version` of the proxy's settings found its exit: it counts for
-    /// every account that has the proxy, like an answer the daemon asked for.
-    pub(crate) fn tested(&self, proxy: ProxyId, version: u64, found: &Checked) {
+    /// every account that has the proxy, like an answer the daemon asked for, unless it went by
+    /// another sight than theirs, which `is_for_claude` says.
+    pub(crate) fn tested(
+        &self,
+        proxy: ProxyId,
+        version: u64,
+        is_for_claude: bool,
+        found: &Checked,
+    ) {
+        if found.is_for_claude != is_for_claude {
+            return;
+        }
         {
             let mut ways = self.ways();
             let way = self.way(&mut ways, proxy);
             if way.version != version {
                 return;
             }
+            way.ask_for(is_for_claude);
             let found = Found {
                 proxy,
                 version,
+                is_for_claude,
                 exit: Arc::new(Exit::of(found)),
             };
             way.found = Some((Instant::now(), found));
@@ -185,9 +216,12 @@ impl Regions {
         proxy: ProxyId,
         age: Option<Duration>,
     ) -> Result<Found, ApiError> {
+        let daemon = self.daemon().ok_or_else(stopping)?;
+        let is_for_claude = is_for_claude(&daemon, Some(proxy)).await?;
         let asking = {
             let mut ways = self.ways();
             let way = self.way(&mut ways, proxy);
+            way.ask_for(is_for_claude);
             if let (Some(age), Some((at, found))) = (age, &way.found)
                 && at.elapsed() <= age
             {
@@ -196,7 +230,7 @@ impl Regions {
             match &way.asking {
                 Some(asking) if asking.peek().is_none() => asking.clone(),
                 _ => {
-                    let asking = self.ask(proxy, way.version);
+                    let asking = self.ask(daemon, proxy, way);
                     way.asking = Some(asking.clone());
                     asking
                 }
@@ -206,31 +240,29 @@ impl Regions {
     }
 
     /// Asks in a task of its own: one who stops waiting takes the answer from nobody.
-    fn ask(self: &Arc<Self>, proxy: ProxyId, version: u64) -> Asking {
+    fn ask(self: &Arc<Self>, daemon: Arc<Daemon>, proxy: ProxyId, way: &Way) -> Asking {
         let regions = Arc::clone(self);
+        let (version, is_for_claude) = (way.version, way.is_for_claude);
         let task = tokio::spawn(async move {
-            let answer = regions.exit_of(proxy).await.map(|exit| Found {
+            let asked = proxies::check(&daemon, proxy, AskedBy::Accounts, is_for_claude).await;
+            let answer = asked.map(|found| Found {
                 proxy,
                 version,
-                exit: Arc::new(exit),
+                is_for_claude,
+                exit: Arc::new(Exit::of(&found)),
             });
-            regions.answered(proxy, version, answer.as_ref().ok());
+            regions.answered(proxy, version, is_for_claude, answer.as_ref().ok());
             answer
         });
         async move { task.await.map_err(api)? }.boxed().shared()
     }
 
-    async fn exit_of(&self, proxy: ProxyId) -> Result<Exit, ApiError> {
-        let daemon = self.daemon().ok_or_else(stopping)?;
-        let found = crate::handlers::proxies::check(&daemon, proxy, AskedBy::Accounts).await?;
-        Ok(Exit::of(&found))
-    }
-
     /// Whoever asks next asks anew, unless what was `found` is fresh enough. Says nothing about
-    /// settings the proxy got meanwhile.
-    fn answered(&self, proxy: ProxyId, version: u64, found: Option<&Found>) {
+    /// settings the proxy got meanwhile, nor once the other sight of its exit counts.
+    fn answered(&self, proxy: ProxyId, version: u64, is_for_claude: bool, found: Option<&Found>) {
         if let Some(way) = self.ways().get_mut(&proxy)
             && way.version == version
+            && way.is_for_claude == is_for_claude
         {
             way.asking = None;
             if let Some(found) = found {
@@ -239,9 +271,13 @@ impl Regions {
         }
     }
 
-    /// Whether the proxy still has the settings `found` was found through.
+    /// Whether the proxy still has the settings `found` was found through, and the same sight of
+    /// its exit counts.
     fn is_current(&self, found: &Found) -> bool {
-        self.version(found.proxy) == found.version
+        match self.ways().get(&found.proxy) {
+            Some(way) => way.is_way_of(found),
+            None => found.version == 0,
+        }
     }
 
     fn forget(&self, proxy: ProxyId) {
@@ -312,6 +348,8 @@ fn stopping() -> ApiError {
 
 #[cfg(test)]
 mod tests {
+    use cm_proto::ProxyCheck;
+
     use super::*;
 
     #[test]
@@ -327,5 +365,39 @@ mod tests {
         // A check that began before the change keeps what it learns to itself.
         let late = regions.exits(proxy, 0);
         assert!(!Arc::ptr_eq(&late, &first) && !Arc::ptr_eq(&late, &second));
+    }
+
+    #[test]
+    fn a_test_by_another_sight_than_that_of_the_accounts_counts_for_none_of_them() {
+        let regions = Regions::new(RegionTiming::default());
+        let mut asks = regions.asked.lock().unwrap().take().unwrap();
+        let proxy = ProxyId::generate();
+        let found = |is_for_claude| Checked {
+            check: ProxyCheck {
+                exit_ip: "203.0.113.7".into(),
+                country: Some("JP".into()),
+                latency_ms: 1,
+                location: None,
+                is_split: false,
+                others_ip: None,
+            },
+            is_for_claude,
+            awaits_claude: false,
+        };
+        let known = || {
+            let ways = regions.ways();
+            let (_, found) = ways.get(&proxy)?.found.as_ref()?;
+            Some(found.is_for_claude)
+        };
+        for is_claude_there in [true, false] {
+            let before = known();
+            regions.tested(proxy, 0, is_claude_there, &found(!is_claude_there));
+            assert_eq!(known(), before);
+            assert!(asks.try_recv().is_err());
+
+            regions.tested(proxy, 0, is_claude_there, &found(is_claude_there));
+            assert_eq!(known(), Some(is_claude_there));
+            assert_eq!(asks.try_recv().unwrap().proxy, proxy);
+        }
     }
 }

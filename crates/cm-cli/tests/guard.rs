@@ -52,6 +52,7 @@ fn git_folder(path: &Path) {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[cfg_attr(target_os = "linux", ignore = "macOS only: Linux watches no folder")]
 async fn lists_and_puts_back_what_the_guard_took_out() {
     let (daemon, project) = TestDaemon::with_account(STEP).await;
     let (status, stdout, stderr) = cm(&daemon, &["list"]).await;

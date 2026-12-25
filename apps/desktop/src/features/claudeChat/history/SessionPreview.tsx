@@ -10,6 +10,8 @@ import { ChatButton } from '../kit/ChatButton';
 import { ChatTooltip } from '../kit/ChatTooltip';
 import { ICON_SM } from '../kit/icons';
 import { isShown } from '../kit/isShown';
+import { ReadOnlyContext } from '../stopped/readOnly';
+import { useAgentName, useHasTabTerminal } from '../tabProvider';
 import { closePreview, previewSession, tabHolding } from './historyActions';
 import { NO_SESSIONS, type SessionPreview, useHistoryStore } from './historyStore';
 import { InUseDialog } from './InUseDialog';
@@ -61,32 +63,42 @@ export function SessionPreviewView({ tabId, preview }: { tabId: string; preview:
   const { t } = useTranslation();
   const format = useFormat();
   const rows = useMemo(() => groupRows(preview.items), [preview.items]);
+  const hasTerminal = useHasTabTerminal(tabId);
   if (preview.state === 'loading') return <HistoryLoading />;
   if (preview.state === 'failed') {
+    const { isMissing = false } = preview;
     return (
       <div className={styles.failed}>
         <CircleAlert {...ICON_SM} />
-        <p>{t('chat.history.previewFailed')}</p>
-        <ChatButton variant="secondary" onPress={() => previewSession(tabId, preview.session)}>
-          {t('chat.history.retry')}
-        </ChatButton>
+        <p>{t(isMissing ? 'chat.history.past.missingDetail' : 'chat.history.previewFailed')}</p>
+        {/* Asking again brings back nothing its agent has no more; the bar says that. */}
+        {!isMissing && (
+          <ChatButton variant="secondary" onPress={() => previewSession(tabId, preview.session)}>
+            {t('chat.history.retry')}
+          </ChatButton>
+        )}
       </div>
     );
   }
   return (
-    <TranscriptFrame
-      tabId={tabId}
-      rows={rows}
-      isRunning={false}
-      isLive={false}
-      onShowTerminal={noTerminal}
-      header={
-        <p className={styles.when}>
-          {format.dateTime(preview.session.updatedAt)}
-          {preview.isPartial && <span className={styles.partial}>{t('chat.history.partial')}</span>}
-        </p>
-      }
-    />
+    // What a row would send goes to the tab's own conversation, not to this one.
+    <ReadOnlyContext.Provider value={true}>
+      <TranscriptFrame
+        tabId={tabId}
+        rows={rows}
+        isRunning={false}
+        isLive={false}
+        onShowTerminal={hasTerminal ? noTerminal : undefined}
+        header={
+          <p className={styles.when}>
+            {format.dateTime(preview.session.updatedAt)}
+            {preview.isPartial && (
+              <span className={styles.partial}>{t('chat.history.partial')}</span>
+            )}
+          </p>
+        }
+      />
+    </ReadOnlyContext.Provider>
   );
 }
 
@@ -99,7 +111,10 @@ export function PreviewBar({ tabId, preview }: { tabId: string; preview: Session
   const { place } = useConversationLabel(useTerminalStore((state) => state.tabs[tabId] ?? null));
   const title = session.title || place;
   const holder = tabHolding(tabId, session.id);
-  const canContinue = preview.state !== 'loading';
+  const name = useAgentName(tabId);
+  const { keptUntil, isMissing = false } = preview;
+  const isOver = isMissing && holder === null;
+  const canContinue = preview.state !== 'loading' && !isOver;
   const continuing = useContinueSession(tabId, session);
   const sessions = useHistoryStore((state) => state.tabs[tabId]?.sessions ?? NO_SESSIONS);
   const origin = useOrigins(tabId, sessions).get(session.id);
@@ -144,6 +159,12 @@ export function PreviewBar({ tabId, preview }: { tabId: string; preview: Session
             </>
           )}
         </span>
+        {(isMissing || keptUntil) && (
+          <div className={styles.notes} role="status">
+            {isMissing && <span>{t('chat.stopped.missing', { name })}</span>}
+            {keptUntil && <span>{t('chat.stopped.kept', { time: format.clock(keptUntil) })}</span>}
+          </div>
+        )}
       </div>
       <div className={styles.actions}>
         <ChatTooltip content={t('chat.history.back')} keys="Esc">
@@ -151,20 +172,22 @@ export function PreviewBar({ tabId, preview }: { tabId: string; preview: Session
             {t('chat.history.back')}
           </ChatButton>
         </ChatTooltip>
-        <ChatTooltip
-          content={holder ? t('chat.history.goToTab') : t('chat.history.continue')}
-          keys={shortcutLabel('⌘↩')}
-        >
-          <ChatButton
-            variant="primary"
-            isDisabled={!canContinue}
-            isPending={continuing.isChecking}
-            onPress={request}
+        {!isOver && (
+          <ChatTooltip
+            content={holder ? t('chat.history.goToTab') : t('chat.history.continue')}
+            keys={shortcutLabel('⌘↩')}
           >
-            {holder ? <ArrowUpRight {...ICON_SM} /> : <CornerDownLeft {...ICON_SM} />}
-            {holder ? t('chat.history.goToTab') : t('chat.history.continue')}
-          </ChatButton>
-        </ChatTooltip>
+            <ChatButton
+              variant="primary"
+              isDisabled={!canContinue}
+              isPending={continuing.isChecking}
+              onPress={request}
+            >
+              {holder ? <ArrowUpRight {...ICON_SM} /> : <CornerDownLeft {...ICON_SM} />}
+              {holder ? t('chat.history.goToTab') : t('chat.history.continue')}
+            </ChatButton>
+          </ChatTooltip>
+        )}
       </div>
       <InUseDialog
         places={continuing.places}

@@ -157,7 +157,7 @@ describe('the SSH server editor', () => {
     await user.click(screen.getByRole('switch', { name: '讓 Work 使用' }));
     expect(all).not.toBeChecked();
     expect(
-      screen.getByText('開啟的帳號裡，Claude 可以在這台伺服器執行任何指令與傳檔，不需再經你確認。'),
+      screen.getByText('開啟的帳號可以在這台伺服器執行任何指令與傳檔，不需再經你確認。'),
     ).toBeVisible();
 
     await user.click(screen.getByRole('button', { name: '新增' }));

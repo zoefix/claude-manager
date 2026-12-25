@@ -6,8 +6,8 @@
 
 use std::sync::Arc;
 
-use cm_chat_proto::ChatRef;
 use cm_chat_proto::desktop::{ChatDesktop, DesktopAction, DesktopTaskState};
+use cm_chat_proto::{ChatRef, STANDARD_TIER};
 use cm_proto::ErrorCode;
 use cm_remote::api::{
     ApiError, ApiResponse, ChangeChatSetting, ChatFiles, ChatFilesQuery, ChatSettingAction, Done,
@@ -33,6 +33,7 @@ pub(super) fn open_or_phone(
                 Some("thisComputer" | "app") => OpenPlace::ThisComputer,
                 Some("account") => OpenPlace::Account,
                 Some("linux") => OpenPlace::Linux,
+                Some("terminal") => OpenPlace::Terminal,
                 _ => OpenPlace::Unknown,
             },
             account: None,
@@ -83,6 +84,20 @@ fn setting_action(
                 Ok(DesktopAction::ReconnectMcp { server })
             } else {
                 Err(unsupported("server"))
+            }
+        }
+        ChatSettingAction::Tier { tier } => {
+            let tiers = &desktop.modes.tiers;
+            let is_listed = match &tier {
+                Some(tier) => tiers.iter().any(|listed| listed.id == *tier),
+                None => !tiers.is_empty(),
+            };
+            if is_listed {
+                Ok(DesktopAction::SetTier {
+                    tier: tier.unwrap_or_else(|| STANDARD_TIER.to_owned()),
+                })
+            } else {
+                Err(unsupported("tier"))
             }
         }
     }
@@ -263,6 +278,7 @@ impl Session {
 
 #[cfg(test)]
 mod tests {
+    use cm_chat_proto::ModelTier;
     use cm_chat_proto::desktop::{DesktopMcpServer, DesktopMcpStatus};
 
     use super::*;
@@ -306,6 +322,31 @@ mod tests {
             setting_action(&shown, reconnect("other")),
             Err(unsupported("server"))
         );
+    }
+
+    #[test]
+    fn a_speed_goes_only_where_the_model_lists_any() {
+        let pick = |shown: &ChatDesktop, tier: Option<&str>| {
+            let tier = tier.map(str::to_owned);
+            setting_action(shown, ChatSettingAction::Tier { tier })
+        };
+        let goes_at = |tier: &str| {
+            Ok(DesktopAction::SetTier {
+                tier: tier.to_owned(),
+            })
+        };
+        let mut shown = desktop();
+        for tier in [None, Some("priority")] {
+            assert_eq!(pick(&shown, tier), Err(unsupported("tier")), "Claude's");
+        }
+        shown.modes.tiers = vec![ModelTier {
+            id: "priority".to_owned(),
+            label: "Fast".to_owned(),
+            description: None,
+        }];
+        assert_eq!(pick(&shown, Some("priority")), goes_at("priority"));
+        assert_eq!(pick(&shown, None), goes_at("default"), "the standard one");
+        assert_eq!(pick(&shown, Some("flex")), Err(unsupported("tier")));
     }
 
     #[test]

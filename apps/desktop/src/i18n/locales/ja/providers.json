@@ -1,0 +1,55 @@
+{
+  "providers": {
+    "choose": {
+      "signIn": {
+        "claude": "Claude のアカウントでサインイン",
+        "codex": "ChatGPT のアカウントでサインイン"
+      },
+      "several": "サインインは別々、サンドボックスは共用",
+      "none": "1 つ以上選んでください"
+    },
+    "remove": {
+      "button": "{provider} を削除…",
+      "onlyOne": "このアカウントは {provider} だけです",
+      "title": "{name} から {provider} を削除しますか？",
+      "endsOpen": "開いている {provider} の会話は先に終了します。",
+      "stays": {
+        "claude": "Claude Code とデスクトップ版をまとめて削除します。会話、サインイン情報、設定、スキルはアカウントに残り、もう一度追加すると元どおり使えます。",
+        "codex": "会話、サインイン情報、設定、スキルはアカウントに残り、もう一度追加すると元どおり使えます。"
+      },
+      "gone": {
+        "claude": "<code>~/.claude</code> とデスクトップ版にある会話、サインイン情報、自分で書いた設定、CLAUDE.md、スキル、プラグインをすべて削除します。元には戻せません。共有フォルダの会話は、ほかのアカウントも使うため残ります。",
+        "codex": "<code>~/.codex</code> にある会話、サインイン情報、自分で書いた設定、AGENTS.md、スキルをすべて削除します。元には戻せません。<code>codex --worktree</code> で開いた worktree は、中にファイルがあれば残ります。"
+      },
+      "alsoDelete": "{provider} の会話、サインイン情報、設定、スキルも削除する",
+      "reported": "会社からこのアカウントの利用状況は見えなくなります。",
+      "startsFirst": "先にアカウントを起動してから、削除します。",
+      "mayClose": "このウインドウは閉じてもかまいません。終わったらお知らせします。",
+      "confirm": "削除",
+      "confirmDelete": "情報ごと削除",
+      "done": "{name} から {provider} を削除しました",
+      "failed": "{name} から {provider} を削除できませんでした",
+      "refused": {
+        "conversations_running": {
+          "title": "{provider} の会話がまだ実行中です",
+          "hint": {
+            "claude": "このアカウントの Claude の会話を、ターミナルやデスクトップ版のものも含めて終了してから、削除してください。",
+            "codex": "このアカウントの Codex の会話を終了してから、削除してください。"
+          }
+        },
+        "crew_member": {
+          "title": "{provider} のコラボのタスクが残っています",
+          "hint": "終わるのを待つか、先にコラボからそのカードを外してください。"
+        },
+        "crew_lead": {
+          "title": "{provider} がパイロットとして作業中です",
+          "hint": "「{goal}」を進めています。今の作業が終わるのを待つか、先にコラボで止めてから、削除してください。"
+        },
+        "only_provider": {
+          "title": "このアカウントは {provider} だけです",
+          "hint": "不要になった場合は、アカウントごと削除してください。"
+        }
+      }
+    }
+  }
+}

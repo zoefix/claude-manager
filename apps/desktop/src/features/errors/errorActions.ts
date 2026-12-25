@@ -1,4 +1,5 @@
-import type { ErrorCode } from '@/ipc/types';
+import { isProxyNotStored } from '@/i18n/errorText';
+import type { ApiError, ErrorCode } from '@/ipc/types';
 
 /** Buttons that fix a problem. Labels live under `errorAction.<id>`. */
 export const ERROR_ACTION_IDS = [
@@ -34,6 +35,13 @@ export const ERROR_ACTION_IDS = [
   'revealApp',
   /** 「設定 › 開發者」, where developer mode is turned on. */
   'openDeveloperSettings',
+  /** The account's settings, at how its Codex is installed. */
+  'showCodexSetup',
+  /** The same place, for who is signed in there. */
+  'openCodexSettings',
+  'signInToCodex',
+  /** A shell in the account, for a file only the person changes. */
+  'openShell',
 ] as const;
 
 export type ErrorActionId = (typeof ERROR_ACTION_IDS)[number];
@@ -140,6 +148,9 @@ export const ERROR_ACTIONS: Record<ErrorCode, readonly ErrorActionId[]> = {
   account_archive_source_changed: [],
   // Only the company can change it; the text says to ask them.
   account_copy_restricted: [],
+  // The sheet that exports asks whether to go on without them.
+  codex_worktrees_left_out: [],
+  codex_sign_in_in_keyring: ['openCodexSettings'],
   file_in_use: [],
   file_name_invalid: [],
   file_too_large: [],
@@ -252,8 +263,31 @@ export const ERROR_ACTIONS: Record<ErrorCode, readonly ErrorActionId[]> = {
   chat_limit_reached: [],
   // It mostly connects by itself a moment later.
   conversations_not_mounted: ['retry'],
+  // The account's settings give it the one it lacks.
+  provider_missing: [],
+  // It mostly gets installed a moment later. Restarting would end the account's other work.
+  codex_not_installed: ['showCodexSetup', 'retry'],
+  codex_server_failed: ['retry', 'showLogs'],
+  codex_signed_out: ['signInToCodex', 'retry'],
+  // Tried again once the person has mended their own file.
+  codex_settings_broken: ['openShell', 'retry'],
+  // The card of the sign-in offers both ways again.
+  codex_sign_in_timed_out: [],
+  codex_device_code_off: [],
+  codex_not_removed: ['retry'],
+  claude_not_removed: ['retry'],
+  // The conversation itself offers to bring it back.
+  codex_conversation_archived: [],
+  codex_conversation_missing: [],
+  worktree_failed: ['retry'],
 };
 
 export function actionsFor(code: ErrorCode): readonly ErrorActionId[] {
   return ERROR_ACTIONS[code];
+}
+
+/** `actionsFor`, for an error whose parameters may put another fix first. */
+export function actionsForError(error: ApiError): readonly ErrorActionId[] {
+  // Until the proxy is entered again, trying again only says the same.
+  return isProxyNotStored(error) ? ['editProxy', 'retry'] : actionsFor(error.code);
 }

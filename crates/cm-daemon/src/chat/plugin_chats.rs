@@ -273,6 +273,7 @@ fn cut_item(item: &ChatItem) -> ChatItem {
             target: None,
             state: call.state,
             is_blocked: call.is_blocked,
+            is_refused: call.is_refused,
             file_change: None,
             input: None,
             output: None,

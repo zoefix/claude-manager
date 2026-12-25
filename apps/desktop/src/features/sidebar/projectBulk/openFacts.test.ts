@@ -58,6 +58,13 @@ describe('what is in the way of opening them', () => {
     expect(vi.mocked(openPlacesFor).mock.calls.map(([, , session]) => session)).toEqual(['tabbed']);
   });
 
+  it('does not look where one with Codex is open, which more than one program may have', async () => {
+    const codex = { ...candidate('codex'), node: conversation('codex', { provider: 'codex' }) };
+    const plan = await planOpening(clientWith([]), 'work', [candidate('claude'), codex]);
+    expect(sessions(plan.free)).toEqual(['claude', 'codex']);
+    expect(vi.mocked(openPlacesFor).mock.calls.map(([, , session]) => session)).toEqual(['claude']);
+  });
+
   it('asks about six at a time, and holds nothing up for one nobody answers for', async () => {
     vi.useFakeTimers();
     vi.mocked(openPlacesFor).mockImplementation(() => new Promise(() => {}));

@@ -170,6 +170,28 @@ describe('the bridge’s answers about worktrees', () => {
     expect(row({ isBusy: true, isLocked: true })).toMatchObject({ isBusy: true, isLocked: true });
   });
 
+  it('say whom a worktree’s last conversation is with, unless that is Claude', () => {
+    const row = (provider: unknown) => {
+      const answer = parse({ ...LIST, worktrees: [{ ...ROW, provider }] });
+      return answer?.type === 'worktree_list' ? answer.worktrees[0] : undefined;
+    };
+    expect(row('codex')).toEqual({ ...ROW, provider: 'codex' });
+    for (const said of [undefined, null, 'claude', 'later', 7]) {
+      expect(row(said), String(said)).toEqual(ROW);
+      expect(row(said)).not.toHaveProperty('provider');
+    }
+  });
+
+  it('say which agent keeps a worktree for itself, and drop one kept by nobody known', () => {
+    const rows = (keeper: unknown) => {
+      const answer = parse({ ...LIST, worktrees: [{ ...ROW, keeper }] });
+      return answer?.type === 'worktree_list' ? answer.worktrees : undefined;
+    };
+    expect(rows('codex')).toEqual([{ ...ROW, keeper: 'codex' }]);
+    for (const said of [undefined, null]) expect(rows(said)).toEqual([ROW]);
+    for (const said of ['later', '', 7, ['codex']]) expect(rows(said), String(said)).toEqual([]);
+  });
+
   it('list at most 50 worktrees and say when there were more', () => {
     const many = Array.from({ length: 60 }, (_, index) => ({
       ...ROW,

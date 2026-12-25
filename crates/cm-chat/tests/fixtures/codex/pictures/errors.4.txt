@@ -1,0 +1,5 @@
+failed · mode bypass · model gpt-5.5 · effort unknown
+user "go"
+notice turn_error · detail "API Error: 429 · exceeded retry limit, last status: 429 Too Many Requests. Try again later" … "ning, check your provider's rate limits." (151 characters)
+end error
+usage ? of ? tokens · five_hour 64% · seven_day 41%

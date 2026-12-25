@@ -14,6 +14,8 @@
 
 /* As many columns as fit, each wide enough for a name, a bar and a reset. */
 .list {
+  --_name: 7em;
+
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
   gap: 6px 28px;
@@ -22,9 +24,14 @@
   list-style: none;
 }
 
+/* Names that tell whose agent it is take what a wide card has to spare. */
+.list[data-told] {
+  --_name: clamp(7em, 26%, 10em);
+}
+
 .row {
   display: grid;
-  grid-template-columns: minmax(0, 7em) minmax(48px, 1fr) 3.4em minmax(0, max-content);
+  grid-template-columns: minmax(0, var(--_name)) minmax(48px, 1fr) 3.4em minmax(0, max-content);
   align-items: center;
   column-gap: 10px;
   min-width: 0;

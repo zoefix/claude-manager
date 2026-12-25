@@ -84,6 +84,49 @@ fn known_hosts_names_each_host_key_by_its_alias_without_the_comment() {
 }
 
 #[test]
+fn every_name_of_an_account_leads_to_the_same_linux_with_the_same_key() {
+    let mut account = host("claude2", PROGRAM);
+    account.names = ["codex2", "claude2"].map(str::to_owned).into();
+    let hosts = [host("claude1", PROGRAM), account];
+    let entries = check(&hosts, Platform::Unix).unwrap();
+    let text = config(&entries, "claude-manager.d");
+    let sections: Vec<&str> = text.split("\nHost ").skip(1).collect();
+    let [_, codex, claude] = sections[..] else {
+        panic!("one section for each name:\n{text}");
+    };
+    let settings = claude.trim_end().strip_prefix("claude2\n").unwrap();
+    assert_eq!(codex.trim_end().strip_prefix("codex2\n").unwrap(), settings);
+    assert!(settings.contains("\n  HostKeyAlias claude2\n"));
+    assert!(settings.contains("/keys/claude2\"\n"));
+    assert_eq!(known_hosts(&entries).lines().count(), 2);
+}
+
+#[test]
+fn every_name_names_one_account() {
+    let with_names = |alias: &str, names: &[&str]| {
+        let mut host = host(alias, PROGRAM);
+        host.names = names.iter().map(|&name| name.to_owned()).collect();
+        host
+    };
+    assert_eq!(rejected(&with_names("claude1", &[])), "name");
+    for name in ["", "codex 1", "codex*", "codex1\nHost *", "Codex1"] {
+        assert_eq!(
+            rejected(&with_names("claude1", &["claude1", name])),
+            "name",
+            "{name:?}"
+        );
+    }
+    let hosts = [
+        with_names("claude1", &["claude1", "codex1"]),
+        with_names("claude2", &["claude2", "codex1"]),
+    ];
+    assert!(matches!(
+        check(&hosts, Platform::Unix),
+        Err(SshConfigError::InvalidHost { alias, what: "name (used twice)" }) if alias == "claude2"
+    ));
+}
+
+#[test]
 fn quotes_the_program_for_ssh_and_for_the_shell() {
     for (program, expected) in [
         ("/usr/local/bin/cm", r#""/usr/local/bin/cm""#),

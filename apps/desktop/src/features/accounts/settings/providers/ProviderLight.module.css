@@ -1,0 +1,28 @@
+.light {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(
+    to bottom,
+    color-mix(in srgb, currentColor 17%, transparent),
+    color-mix(in srgb, currentColor 5%, transparent) 70%,
+    transparent
+  );
+  transition: opacity var(--duration-short) var(--ease);
+}
+
+.light[data-off] {
+  opacity: 0;
+}
+
+@media (prefers-contrast: more) {
+  .light {
+    border-top: 3px solid;
+  }
+}
+
+@media (forced-colors: active) {
+  .light {
+    border-top: 3px solid Highlight;
+  }
+}

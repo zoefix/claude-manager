@@ -22,6 +22,7 @@ fn each_item_keeps_only_what_a_phone_may_see() {
         ChatItemsPage {
             items: leaky::items(),
             earlier: Some("o3".to_owned()),
+            kept: None,
         },
         true,
         Sight::Lines,
@@ -56,6 +57,48 @@ fn a_permission_card_goes_whole_and_a_sub_session_card_without_its_prompt() {
         ItemBody::Card(card) if matches!(&card.ask, CardAsk::SubSession { title, prompt, .. }
             if title == "Review" && prompt.is_empty())
     ));
+}
+
+/// Phones leave a question without options to the computer: only one that hides a secret as it is
+/// typed is offered them, and is told by code what the computer says on a card.
+#[test]
+fn a_question_for_a_secret_comes_without_its_options_but_to_a_phone_that_hides_it() {
+    let options = serde_json::json!([{"label": "None"}, {"label": "Later"}]);
+    let body = serde_json::json!({
+        "kind": "card",
+        "ask": {"kind": "question", "questions": [
+            {"text": "Which color?", "options": options},
+            {"text": "Which token?", "options": options, "isSecret": true},
+        ]},
+        "state": {"state": "pending"},
+        "words": [{"code": "codex_card_asks", "text": "子代理问："}],
+    });
+    let asked = ChatItem {
+        id: "c1".to_owned(),
+        order: 1,
+        at: cm_chat_proto::Timestamp::UNIX_EPOCH,
+        fallback: None,
+        body: serde_json::from_value(body).unwrap(),
+    };
+    let older = [Capability::V1, Capability::PHONE].concat();
+    let newer = [&older[..], &[Capability::Codex]].concat();
+    for (granted, options, words) in [(older, 0, 0), (newer, 2, 1)] {
+        for sight in [Sight::Lines, Sight::Full] {
+            let mut sent = asked.clone();
+            sent.redact_for(&granted);
+            let ItemBody::Card(card) = item(sent, sight).body else {
+                panic!("a card")
+            };
+            let CardAsk::Question { questions, .. } = &card.ask else {
+                panic!("{card:?}")
+            };
+            let offered = |at: usize| (questions[at].text.as_str(), questions[at].options.len());
+            assert_eq!(offered(0), ("Which color?", 2));
+            assert_eq!(offered(1), ("Which token?", options));
+            assert!(questions[1].is_secret);
+            assert_eq!(card.words.len(), words);
+        }
+    }
 }
 
 #[test]
@@ -167,6 +210,7 @@ fn waiting_messages_come_without_the_attachment_note() {
     };
     let opened = Streaming::default().opened(ChatOpened::Snapshot(Box::new(ChatSnapshot {
         chat: crate::remote::testing::chats::chat(),
+        provider: cm_chat_proto::Provider::Claude,
         epoch: "e1".to_owned(),
         next: 1,
         title: String::new(),
@@ -177,6 +221,7 @@ fn waiting_messages_come_without_the_attachment_note() {
         queue: vec![cut, typed.clone()],
         items: Vec::new(),
         earlier: None,
+        kept: None,
     })));
     let ChatOpened::Snapshot(snapshot) = opened else {
         panic!("a snapshot")
@@ -204,6 +249,7 @@ fn a_streamed_piece_is_kept_only_for_claudes_words_it_was_shown_streaming() {
     // A snapshot starts it over: what was streaming before is only what it shows now.
     let reopened = streaming.opened(ChatOpened::Snapshot(Box::new(ChatSnapshot {
         chat: crate::remote::testing::chats::chat(),
+        provider: cm_chat_proto::Provider::Claude,
         epoch: "e2".to_owned(),
         next: 1,
         title: String::new(),
@@ -214,6 +260,7 @@ fn a_streamed_piece_is_kept_only_for_claudes_words_it_was_shown_streaming() {
         queue: Vec::new(),
         items: Vec::new(),
         earlier: None,
+        kept: None,
     })));
     assert!(matches!(reopened, ChatOpened::Snapshot(_)));
     let later = streaming.event(ChatEvent {
@@ -243,6 +290,7 @@ fn the_desktop_sees_that_claude_does_not_ask_and_a_phone_the_default() {
     };
     let opened = ChatOpened::Snapshot(Box::new(ChatSnapshot {
         chat: crate::remote::testing::chats::chat(),
+        provider: cm_chat_proto::Provider::Claude,
         epoch: "e1".to_owned(),
         next: 1,
         title: String::new(),
@@ -252,6 +300,7 @@ fn the_desktop_sees_that_claude_does_not_ask_and_a_phone_the_default() {
         queue: Vec::new(),
         items: Vec::new(),
         earlier: None,
+        kept: None,
     }));
 
     let mut desktop = StreamRedaction::new(&[Capability::V1, Capability::DESKTOP].concat());
@@ -328,6 +377,7 @@ fn a_crews_conversation_is_named_after_its_repository_not_where_it_works() {
     let opened = |streaming: &mut Streaming, cwd: &str| {
         let opened = streaming.opened(ChatOpened::Snapshot(Box::new(ChatSnapshot {
             chat: crate::remote::testing::chats::chat(),
+            provider: cm_chat_proto::Provider::Claude,
             epoch: "e1".to_owned(),
             next: 1,
             title: String::new(),
@@ -338,6 +388,7 @@ fn a_crews_conversation_is_named_after_its_repository_not_where_it_works() {
             queue: Vec::new(),
             items: Vec::new(),
             earlier: None,
+            kept: None,
         })));
         match opened {
             ChatOpened::Snapshot(snapshot) => snapshot.cwd,
@@ -378,8 +429,12 @@ fn a_call_of_a_server_called_as_the_crews_says_nothing_in_another_conversation()
                 _ => None,
             })
             .collect();
-        let earlier = None;
-        shown.extend(page(ChatItemsPage { items, earlier }, is_crews, Sight::Lines).items);
+        let before = ChatItemsPage {
+            items,
+            earlier: None,
+            kept: None,
+        };
+        shown.extend(page(before, is_crews, Sight::Lines).items);
         shown
             .iter()
             .filter(|item| matches!(&item.body, ItemBody::Tool(call) if call.crew.is_some()))

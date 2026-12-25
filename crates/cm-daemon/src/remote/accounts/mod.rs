@@ -6,6 +6,7 @@
 //! (`remote/api/accounts.rs`).
 
 mod alerts;
+mod codex;
 mod daemon;
 #[cfg(all(feature = "fake", unix))]
 pub(crate) mod fake;
@@ -20,7 +21,8 @@ use cm_proto::ApiError;
 use cm_remote::api::{AccountDetail, AccountStop, AccountsOverview, StopSeen};
 use tokio::sync::broadcast;
 
-pub(crate) use alerts::{AlertEvent, QuotaAlert};
+pub(crate) use alerts::{AlertEvent, QuotaAlert, WORKSPACE, whose};
+pub(crate) use codex::standing_of as codex_standing;
 pub(crate) use daemon::{DaemonAccounts, follow};
 
 #[async_trait]

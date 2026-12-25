@@ -122,11 +122,11 @@ pub(crate) async fn run(inner: Arc<Inner>, token: CancellationToken) {
                 );
                 upkeep::spawn(&inner, &machine);
                 crate::guest_browser::spawn(&inner, &machine);
+                crate::codex::spawn(&inner, &machine);
                 crate::desktop::spawn_update(&inner, &machine);
                 late_folders::spawn(&inner, &machine);
-                if needs_provisioning {
-                    provision::spawn(&inner, &machine);
-                } else {
+                provision::spawn(&inner, &machine, needs_provisioning);
+                if !needs_provisioning {
                     crate::claude_code::spawn_report(&inner, &machine);
                 }
             }
@@ -200,10 +200,7 @@ struct LaunchInputs {
 async fn launch_inputs(inner: &Arc<Inner>) -> Result<LaunchInputs> {
     let dir = inner.dir();
     let mut share_inputs = inner.share_inputs();
-    let (resources, hardware) = {
-        let settings = inner.settings.lock();
-        (settings.resources, settings.hardware.clone())
-    };
+    let (resources, hardware) = inner.take_machine();
     let files = dir.clone();
     let (record, auth, store_free) = tokio::task::spawn_blocking(move || {
         files.check_location()?;

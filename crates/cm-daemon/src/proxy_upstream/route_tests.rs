@@ -10,7 +10,7 @@ use jiff::Timestamp;
 use tokio::runtime::Handle;
 use zeroize::Zeroizing;
 
-use super::tests::{CHAIN, TROJAN, core_of, record};
+use super::tests::{CHAIN, TROJAN, assert_not_stored, core_of, record};
 use super::*;
 
 const EXIT: &str = "socks5://exit-user:exit-pass@203.0.113.10:1080";
@@ -158,6 +158,51 @@ impl SecretStore for EditedMeanwhile {
     }
 }
 
+/// Finds what `0` keeps, and can't read any of it: a Keychain that is locked, or refuses.
+struct Unreadable(Arc<dyn SecretStore>);
+
+impl SecretStore for Unreadable {
+    fn proxy_core(&self, proxy: ProxyId) -> Result<Option<Zeroizing<Vec<u8>>>, SecretError> {
+        match self.0.proxy_core(proxy)? {
+            Some(_) => Err(SecretError::Damaged),
+            None => Ok(None),
+        }
+    }
+    fn proxy_credentials(&self, proxy: ProxyId) -> Result<Option<ProxyCredentials>, SecretError> {
+        match self.0.proxy_credentials(proxy)? {
+            Some(_) => Err(SecretError::Damaged),
+            None => Ok(None),
+        }
+    }
+    fn set_proxy_credentials(&self, _: ProxyId, _: &ProxyCredentials) -> Result<(), SecretError> {
+        Err(SecretError::Damaged)
+    }
+    fn delete_proxy_credentials(&self, _: ProxyId) -> Result<(), SecretError> {
+        Err(SecretError::Damaged)
+    }
+    fn check_access(&self) -> Result<(), SecretError> {
+        Err(SecretError::Damaged)
+    }
+    fn mcp_secrets(&self, _: &str) -> Result<Option<Zeroizing<Vec<u8>>>, SecretError> {
+        Err(SecretError::Damaged)
+    }
+    fn set_mcp_secrets(&self, _: &str, _: &[u8]) -> Result<(), SecretError> {
+        Err(SecretError::Damaged)
+    }
+    fn delete_mcp_secrets(&self, _: &str) -> Result<(), SecretError> {
+        Err(SecretError::Damaged)
+    }
+    fn session_secret(&self) -> Result<Option<Zeroizing<Vec<u8>>>, SecretError> {
+        Err(SecretError::Damaged)
+    }
+    fn set_session_secret(&self, _: &[u8]) -> Result<(), SecretError> {
+        Err(SecretError::Damaged)
+    }
+    fn delete_session_secret(&self) -> Result<(), SecretError> {
+        Err(SecretError::Damaged)
+    }
+}
+
 fn node_of(upstream: Upstream) -> CoreUpstream {
     match upstream {
         Upstream::Core(core) => core,
@@ -177,6 +222,7 @@ fn untyped() -> DraftProxy {
         link: None,
         saved: None,
         front: None,
+        providers: None,
     }
 }
 
@@ -274,18 +320,14 @@ async fn a_route_needs_what_is_stored_for_every_proxy_on_it() {
 
     let password = saved.secrets.proxy_credentials(osaka).unwrap().unwrap();
     saved.secrets.delete_proxy_credentials(osaka).unwrap();
-    let error = saved.refused(exit).await;
-    assert_eq!(error.code, ErrorCode::KeychainFailed);
-    assert_eq!(error.param("proxy"), Some("Osaka"), "the one to mend");
+    assert_not_stored(&saved.refused(exit).await, "Osaka");
     saved
         .secrets
         .set_proxy_credentials(osaka, &password)
         .unwrap();
 
     saved.secrets.delete_proxy_core(tokyo).unwrap();
-    let error = saved.refused(exit).await;
-    assert_eq!(error.code, ErrorCode::KeychainFailed);
-    assert_eq!(error.param("proxy"), Some("Tokyo"));
+    assert_not_stored(&saved.refused(exit).await, "Tokyo");
     saved.set_node(tokyo, &core_of(TROJAN));
 
     // Its record says it has a front node of its own, and none is stored.
@@ -299,12 +341,50 @@ async fn a_route_needs_what_is_stored_for_every_proxy_on_it() {
     saved.route(exit).await;
 
     saved.secrets.delete_proxy_credentials(exit).unwrap();
-    let error = saved.refused(exit).await;
-    assert_eq!(error.code, ErrorCode::KeychainFailed);
-    assert_eq!(error.param("proxy"), Some("Static"));
-    // Dialed directly it is still tried: there its own server says what is wrong.
-    saved.change(exit, |proxy| proxy.front_id = None).await;
-    assert!(load(&saved.store, &saved.secrets, exit).await.is_ok());
+    assert_not_stored(&saved.refused(exit).await, "Static");
+}
+
+#[tokio::test]
+async fn a_proxy_that_is_not_stored_is_told_from_one_that_cannot_be_read() {
+    let saved = Saved::new();
+    let node = saved.add("Tokyo", TROJAN, None).await;
+    let socks = saved.add("Static", EXIT, None).await;
+    let unreadable: Arc<dyn SecretStore> = Arc::new(Unreadable(Arc::clone(&saved.secrets)));
+    for id in [node, socks] {
+        let error = load(&saved.store, &unreadable, id).await.err().unwrap();
+        assert_eq!(error.code, ErrorCode::KeychainFailed);
+        assert_eq!(error.param("reason"), None, "{error:?}");
+    }
+
+    saved.secrets.delete_proxy_core(node).unwrap();
+    saved.secrets.delete_proxy_credentials(socks).unwrap();
+    assert_not_stored(&saved.refused(node).await, "Tokyo");
+    // Its server would only say that the password is wrong.
+    assert_not_stored(&saved.refused(socks).await, "Static");
+}
+
+#[tokio::test]
+async fn a_socks5_server_without_a_password_is_dialed_as_ever() {
+    let saved = Saved::new();
+    let auth = async |id| match load(&saved.store, &saved.secrets, id).await.unwrap() {
+        (_, Upstream::Socks(config)) => config.auth,
+        (_, Upstream::Core(_)) => panic!("a SOCKS5 server on its own is dialed directly"),
+    };
+    let open = saved.add("Open", "socks5://203.0.113.11:1080", None).await;
+    assert!(auth(open).await.is_none(), "it asks for nothing");
+
+    let empty = saved.add("Empty", EXIT, None).await;
+    let credentials = ProxyCredentials {
+        username: "exit-user".into(),
+        password: "".into(),
+    };
+    saved
+        .secrets
+        .set_proxy_credentials(empty, &credentials)
+        .unwrap();
+    let sent = auth(empty).await.unwrap();
+    assert_eq!(sent.username, "exit-user");
+    assert_eq!(sent.password.as_str(), "");
 }
 
 #[tokio::test]

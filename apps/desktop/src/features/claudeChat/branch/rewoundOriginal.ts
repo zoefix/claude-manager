@@ -2,7 +2,7 @@
 // took its place under the same name. It is marked as the one from before, the person's own title
 // and the pin go on with the copy, and a toast says where the old one is.
 import { chatHostOf, type HostClient, hostClientOf } from '@/features/terminal/chatHosts';
-import { chooseTitle } from '@/features/terminal/conversationLabel';
+import { chooseTitle, type TitleFacts, titleSources } from '@/features/terminal/conversationLabel';
 import { useTerminalStore } from '@/features/terminal/terminalStore';
 import { currentLanguage, i18n, LANGUAGES } from '@/i18n';
 import type { InstanceId, Language } from '@/ipc/types';
@@ -18,9 +18,14 @@ export interface LeftConversation {
   client: HostClient;
   instance: InstanceId;
   session: string;
-  /** What the list calls it without a title of the person's own. */
-  automatic: string;
+  /** What its tab knew that may name it, without a title of the person's own. */
+  facts: Omit<TitleFacts, 'custom' | 'indexed'>;
+  /** What it goes by when nothing names it: where it works. */
+  place: string;
 }
+
+/** The conversation that goes on from it: its session, or one its agent has yet to name. */
+export type GoesOn = string | Promise<string | null>;
 
 function withMark(title: string, number: number, language: Language = currentLanguage()): string {
   return i18n.t('chat.rewind.originalTitle', { title, number, lng: language });
@@ -67,23 +72,39 @@ export function leftConversation(tabId: string, session: string): LeftConversati
   const instance = chatHostOf(tabId)?.instance;
   if (!tab || !chat || !client || !instance) return null;
   const { titles, links } = useSubSessionStore.getState();
-  const named = chooseTitle(
-    {
-      custom: null,
+  const facts = {
+    chat: {
       cli: chat.cliTitle?.session === session ? chat.cliTitle : null,
-      given: titles[tabId] ?? links[session]?.title ?? null,
       said: chat.title,
       wasPasted: chat.isTitlePasted,
     },
-    i18n.t('tabs.pastedContent'),
-  );
-  return { client, instance, session, automatic: named ?? tab.title };
+    tabTitle: titles[tabId],
+    linkTitle: links[session]?.title,
+  };
+  return { client, instance, session, facts, place: tab.title };
+}
+
+/**
+ * What the list calls it without a title of the person's own. The list knows names its tab never
+ * hears of, such as one given in a terminal; without the list, the tab's words do.
+ */
+async function automaticTitle(left: LeftConversation): Promise<string> {
+  const { client, instance, session, facts, place } = left;
+  const indexed = await client
+    .call('conversations.index', { instance })
+    .then(({ conversations }) => conversations.find((entry) => entry.session === session) ?? null)
+    .catch(() => null);
+  const sources = titleSources({ ...facts, custom: null, indexed });
+  return chooseTitle(sources, i18n.t('tabs.pastedContent')) ?? place;
 }
 
 /** Whether the old conversation carries the mark in the end. */
-async function handOn(left: LeftConversation, copy: string | undefined): Promise<boolean> {
-  const { client, instance, session, automatic } = left;
-  const { labels } = await client.call('conversations.labels', { instance });
+async function handOn(left: LeftConversation, goesOn: GoesOn): Promise<boolean> {
+  const { client, instance, session } = left;
+  const [{ labels }, automatic] = await Promise.all([
+    client.call('conversations.labels', { instance }),
+    automaticTitle(left),
+  ]);
   const isDone = (call: Promise<unknown>) =>
     call.then(
       () => true,
@@ -97,23 +118,32 @@ async function handOn(left: LeftConversation, copy: string | undefined): Promise
   const label = labels.find((entry) => entry.session === session);
   const own = label?.title ? unmarked(label.title) : null;
   // One at a time: each answer tells every window the whole list.
-  if (copy && own && own !== automatic) await rename(copy, own);
-  if (copy && label?.pinned && (await pin(copy, true))) await pin(session, false);
-  // Marked by an earlier rewind: once is enough.
-  if (label?.title && own !== label.title) return true;
-  const taken = new Set(labels.flatMap((entry) => entry.title ?? []));
-  return rename(session, marked(own ?? automatic, taken));
+  const give = async (copy: string) => {
+    if (own && own !== automatic) await rename(copy, own);
+    if (label?.pinned && (await pin(copy, true))) await pin(session, false);
+  };
+  const mark = async () => {
+    // Marked by an earlier rewind: once is enough.
+    if (label?.title && own !== label.title) return true;
+    const taken = new Set(labels.flatMap((entry) => entry.title ?? []));
+    return rename(session, marked(own ?? automatic, taken));
+  };
+  if (typeof goesOn === 'string') {
+    await give(goesOn);
+    return mark();
+  }
+  // Until there is a conversation to give them to, the title and the pin stay with this one.
+  const isMarked = await mark();
+  void goesOn.then((copy) => (copy ? give(copy) : undefined));
+  return isMarked;
 }
 
 /**
  * Tells the two conversations of a rewind apart, and says so. Nothing here can undo the rewind:
  * what the background service refuses stays as it was, and the toast claims no mark.
  */
-export async function settleRewind(
-  left: LeftConversation | null,
-  copy: string | undefined,
-): Promise<void> {
-  const isMarked = left ? await handOn(left, copy).catch(() => false) : false;
+export async function settleRewind(left: LeftConversation | null, goesOn: GoesOn): Promise<void> {
+  const isMarked = left ? await handOn(left, goesOn).catch(() => false) : false;
   showToast({
     title: i18n.t('chat.rewind.done'),
     description: isMarked

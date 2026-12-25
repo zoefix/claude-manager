@@ -223,7 +223,7 @@ pub struct AgentTier {
 }
 
 /// The tier that asks an agent for its standard speed whatever it is set to.
-pub const STANDARD_TIER: &str = "default";
+pub use cm_chat_proto::STANDARD_TIER;
 
 /// Result of `team.agentOptions`: the models an agent offers right now.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

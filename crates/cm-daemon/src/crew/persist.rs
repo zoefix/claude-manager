@@ -5,6 +5,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
+use cm_model::InstanceId;
 use cm_proto::{
     ApiError, CrewClosed, CrewClosedHow, CrewEventKind, CrewSpeaker, CrewTask, CrewTaskState,
     CrewWaitReason, Event,
@@ -168,6 +169,16 @@ impl Crew {
         working
     }
 
+    /// How many tasks are at work in the account, with its Claude and with its Codex: each holds
+    /// a place in the account's limit of work at once (`task_limit`) until it is done.
+    pub(crate) fn working_in(&self, account: InstanceId) -> usize {
+        let state = self.state();
+        let is_there = |task: &&Task| {
+            task.state == CrewTaskState::Working && task.worker.account() == Some(account)
+        };
+        state.tasks.values().filter(is_there).count()
+    }
+
     pub(crate) fn open_view(&self, id: &str) -> Option<CrewTask> {
         let state = self.state();
         let task = state.tasks.get(id)?;
@@ -294,6 +305,7 @@ impl Crew {
         if is_closed && let Some(goal) = self.let_go(id) {
             self.recount_results(&goal).await;
             self.forget_allowed(id).await;
+            self.forget_next_accounts(id).await;
         }
     }
 

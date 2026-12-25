@@ -18,6 +18,7 @@ fn slots(dir: &Path, account: &str, owner: &str) -> BuildSlots {
         connection: None,
         wait: Duration::ZERO,
         poll: Duration::from_millis(20),
+        is_closed: Arc::default(),
     }
 }
 
@@ -112,6 +113,26 @@ fn garbage_in_the_slot_files_is_harmless() {
     assert_eq!(holders(attempt(&third, 2_000))[0], "an unknown account");
 }
 
+/// The daemon keeps the folder when it restarts, and with it what its last run left there.
+#[test]
+fn what_an_earlier_run_left_holds_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    for left in ["slot-1", "slot-2", "ticket-7"] {
+        fs::write(dir.path().join(format!("{left}.lock")), b"").unwrap();
+        let note = br#"{"account":"gone","since":1}"#;
+        fs::write(dir.path().join(format!("{left}.json")), note).unwrap();
+    }
+    fs::write(dir.path().join("next-ticket"), b"7").unwrap();
+    let _first = taken(attempt(&slots(dir.path(), "A", "A#1"), 1_000));
+    let _second = taken(attempt(&slots(dir.path(), "B", "B#2"), 1_000));
+    let mut place = None;
+    let third = slots(dir.path(), "C", "C#3")
+        .try_take(2_000, &BuildRequest::default(), &mut place)
+        .unwrap();
+    assert_eq!(holders(third), ["account A, for 1 s", "account B, for 1 s"]);
+    assert_eq!(place.unwrap().number(), 8);
+}
+
 #[test]
 fn waiters_take_turns_in_the_order_they_asked() {
     let dir = tempfile::tempdir().unwrap();
@@ -159,6 +180,14 @@ fn waiters_take_turns_in_the_order_they_asked() {
     );
 }
 
+/// As if the holder of the first ticket had not been heard from for a minute.
+fn age_the_first_ticket(folder: &Path) {
+    let mut options = OpenOptions::new();
+    let ticket = options.write(true).open(folder.join("ticket-1.lock"));
+    let long_ago = SystemTime::now() - Duration::from_secs(60);
+    ticket.unwrap().set_modified(long_ago).unwrap();
+}
+
 #[test]
 fn a_waiter_not_heard_from_loses_its_place() {
     let dir = tempfile::tempdir().unwrap();
@@ -169,18 +198,65 @@ fn a_waiter_not_heard_from_loses_its_place() {
     waiting
         .try_take(1_000, &BuildRequest::default(), &mut hung)
         .unwrap();
-    let lock = OpenOptions::new()
-        .write(true)
-        .open(dir.path().join("ticket-1.lock"))
-        .unwrap();
-    lock.set_modified(SystemTime::now() - Duration::from_secs(60))
-        .unwrap();
+    age_the_first_ticket(dir.path());
     assert!(queue::waiting(dir.path()).unwrap().is_empty());
     hung.as_ref().unwrap().beat();
     assert_eq!(queue::waiting(dir.path()).unwrap(), [1]);
     drop(hung);
     assert!(queue::waiting(dir.path()).unwrap().is_empty());
     assert!(!dir.path().join("ticket-1.json").exists());
+}
+
+#[test]
+fn a_waiter_keeps_its_place_while_the_line_is_taken() {
+    let dir = tempfile::tempdir().unwrap();
+    let _first = taken(attempt(&slots(dir.path(), "A", "A#1"), 1_000));
+    let _second = taken(attempt(&slots(dir.path(), "B", "B#2"), 1_000));
+    let waiting = slots(dir.path(), "C", "C#3");
+    let mut place = None;
+    let mut ask = || {
+        let attempt = waiting.try_take(1_000, &BuildRequest::default(), &mut place);
+        holders(attempt.unwrap())
+    };
+    assert_eq!(ask().len(), SLOTS);
+    age_the_first_ticket(dir.path());
+    let line = queue::lock_queue(dir.path()).unwrap();
+    assert!(ask().is_empty(), "nobody can be seen now");
+    drop(line);
+    assert_eq!(queue::waiting(dir.path()).unwrap(), [1]);
+}
+
+/// A child that another thread is starting has a copy of every open file for a moment.
+#[test]
+fn the_line_is_let_go_of_whoever_has_a_copy_of_its_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let line = queue::lock_queue(dir.path()).unwrap().unwrap();
+    let _copy = line.0.try_clone().unwrap();
+    drop(line);
+    assert!(queue::lock_queue(dir.path()).unwrap().is_some());
+}
+
+#[tokio::test]
+async fn names_whom_it_saw_last_when_the_line_is_taken_at_the_end() {
+    let dir = tempfile::tempdir().unwrap();
+    let none = BuildRequest::default();
+    let _first = slots(dir.path(), "A", "A#1").take(&none).await.unwrap();
+    let _second = slots(dir.path(), "B", "B#2").take(&none).await.unwrap();
+    let third = slots(dir.path(), "C", "C#3").waiting(Duration::from_secs(3));
+    let waiting = tokio::spawn(async move { third.take(&BuildRequest::default()).await });
+    let line = loop {
+        let line = queue::lock_queue(dir.path()).unwrap();
+        if !queue::waiting(dir.path()).unwrap().is_empty() {
+            break line;
+        }
+        drop(line);
+        assert!(!waiting.is_finished(), "it gave up before it was seen");
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    };
+    let refused = waiting.await.unwrap().unwrap_err().to_string();
+    drop(line);
+    assert!(refused.contains("(account A, for "), "{refused}");
+    assert!(refused.contains("; account B, for "), "{refused}");
 }
 
 #[tokio::test]
@@ -313,6 +389,27 @@ async fn waits_for_a_slot_to_free_and_says_how_long_it_waited() {
         third.waited()
     );
     release.await.unwrap();
+}
+
+#[tokio::test]
+async fn who_waits_when_the_session_ends_gets_no_slot_even_if_one_frees() {
+    let dir = tempfile::tempdir().unwrap();
+    let none = BuildRequest::default();
+    let first = slots(dir.path(), "A", "A#1").take(&none).await.unwrap();
+    let _second = slots(dir.path(), "B", "B#2").take(&none).await.unwrap();
+    let ending = slots(dir.path(), "C", "C#3").waiting(Duration::from_secs(60));
+    let waiting = ending.clone();
+    let waiting = tokio::spawn(async move { waiting.take(&BuildRequest::default()).await });
+    let viewer = slots(dir.path(), "D", "D#4");
+    while viewer.state().await.unwrap().waiting.is_empty() {
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    ending.close();
+    drop(first);
+    let refused = waiting.await.unwrap().unwrap_err();
+    assert!(matches!(refused, SlotError::Closed), "{refused}");
+    let next = slots(dir.path(), "E", "E#5").waiting(Duration::from_secs(60));
+    next.take(&none).await.unwrap();
 }
 
 #[tokio::test]

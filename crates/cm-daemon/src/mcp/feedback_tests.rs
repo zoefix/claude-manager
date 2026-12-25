@@ -12,6 +12,7 @@ use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
 use bytes::Bytes;
+use cm_instance::MCP_BRIDGE;
 use cm_model::Language;
 use cm_model::redact::Known;
 use cm_proto::{Event, FeedbackItem, FeedbackItemKind};
@@ -322,7 +323,7 @@ async fn an_account_reports_through_its_hub_and_screenshots_are_read_safely() {
     let (is_error, answer) = submit(&mut attach, 40, report("One too many", &[])).await;
     assert!(is_error);
     assert!(
-        error_of(&answer).contains("at most 3 reports an hour from this account's Claude"),
+        error_of(&answer).contains("at most 3 reports an hour from this account"),
         "{answer}"
     );
 

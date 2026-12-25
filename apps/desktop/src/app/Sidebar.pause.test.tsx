@@ -37,7 +37,7 @@ describe('the sidebar’s 協作 while all work is paused', () => {
     await user.tab();
     act(() => item.focus());
     const tip = await screen.findByRole('tooltip');
-    expect(tip).toHaveTextContent(`協作已暫停 · ${clock(new Date().toISOString())} 起`);
+    expect(tip).toHaveTextContent(`協作已暫停 · ${clock(crew.pause.since ?? '')} 起`);
     expect(item).toHaveAccessibleDescription(tip.textContent ?? '');
 
     act(() => {
@@ -59,7 +59,7 @@ describe('the sidebar’s 協作 while all work is paused', () => {
     await user.tab();
     act(() => item.focus());
     const tip = await screen.findByRole('tooltip');
-    expect(tip).toHaveTextContent(`插件「Tidy」暫停了協作 · ${clock(new Date().toISOString())} 起`);
+    expect(tip).toHaveTextContent(`插件「Tidy」暫停了協作 · ${clock(crew.pause.since ?? '')} 起`);
     expect(item).toHaveAccessibleDescription(tip.textContent ?? '');
   });
 });

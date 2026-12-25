@@ -45,6 +45,15 @@
   text-overflow: ellipsis;
 }
 
+.note {
+  margin: 8px 0 0;
+  padding: 0 4px;
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  color: var(--color-text-tertiary);
+  text-wrap: pretty;
+}
+
 .hint {
   margin-inline-end: auto;
   font-size: var(--text-secondary);

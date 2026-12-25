@@ -2,21 +2,34 @@
 // stand.
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
+import { programName } from '@/features/claudeChat/provider';
 import { useCrewPause } from '@/ipc/crewQueries';
-import type { CrewGoal, CrewGoalWaiting, PluginActor, TeamHandoverCause } from '@/ipc/types';
+import type {
+  CrewGoal,
+  CrewGoalWaiting,
+  PluginActor,
+  TeamHandoverCause,
+  TeamMemberName,
+} from '@/ipc/types';
 import { triedAgainAt } from '../model/goalWait';
 import { isSetAside } from '../model/landing';
 import { pluginName } from '../model/plugins';
 import {
   type Clock,
+  fullName,
   heldWords,
   problemWords,
   restWords,
   type StateWords,
   shortWords,
 } from '../model/words';
-import { workerKey } from '../model/workers';
+import { plainName, providerOfWorker, workerKey } from '../model/workers';
 import { useWhen } from '../useWhen';
+
+/** What runs a goal's conversation where `lead` leads it: Claude Code unless it is known not to. */
+export function leadProgram(lead: TeamMemberName | undefined): string {
+  return programName(lead && providerOfWorker(lead.worker));
+}
 
 /** Why no lead runs a goal now; `pausedBy` is the plugin that paused all work, if one did. */
 export function goalWaitWords(
@@ -26,6 +39,7 @@ export function goalWaitWords(
   pausedBy?: PluginActor,
 ): string {
   const name = waiting?.worker?.name ?? t('crew.lead.name');
+  const agent = waiting?.worker ? fullName(t, waiting.worker) : name;
   switch (waiting?.reason) {
     case 'no_lead':
       return t('crew.goalWait.no_lead');
@@ -34,18 +48,21 @@ export function goalWaitWords(
     case 'resting':
       return restWords(t, waiting.until, clock, name);
     case 'signed_out':
-      return problemWords(t, 'signed_out', name);
+      return problemWords(t, 'signed_out', agent);
     case 'needs_authorization':
-      return problemWords(t, 'needs_authorization', name);
+      return problemWords(t, 'needs_authorization', agent);
     case 'held':
       return heldWords(t, name);
     case 'unavailable':
-      return problemWords(t, undefined, name);
+      return problemWords(t, undefined, agent);
     case 'folder_not_shared':
       return t('crew.goalWait.folder_not_shared', { name });
     case 'claude_not_ready':
       return triedAgainAt(waiting) === undefined
-        ? t('crew.goalWait.claude_not_ready', { name })
+        ? t('crew.goalWait.claude_not_ready', {
+            name: waiting.worker ? plainName(waiting.worker) : name,
+            program: leadProgram(waiting.worker),
+          })
         : t('crew.goalWait.sandboxBusy', { name });
     case 'paused':
       return pausedBy
@@ -67,10 +84,11 @@ export function goalWaitDetail(
   t: TFunction,
 ): string | undefined {
   const again = triedAgainAt(waiting);
-  if (again !== undefined) return t('crew.goalWait.triedAgainAt', { time: clock(again) });
+  const program = leadProgram(waiting?.worker);
+  if (again !== undefined) return t('crew.goalWait.triedAgainAt', { time: clock(again), program });
   if (!waiting?.why) return waiting?.detail;
   const name = waiting.worker?.name ?? t('crew.lead.name');
-  return t(`crew.goalWait.why.${waiting.why}`, { name });
+  return t(`crew.goalWait.why.${waiting.why}`, { name, program });
 }
 
 /** The same lead goes on, in a new conversation. */
@@ -91,7 +109,7 @@ export function delayWords(
     case 'linux':
       return t('crew.delay.linux', { name: left?.name ?? lead?.name ?? t('crew.lead.name') });
     case 'claude':
-      return t('crew.delay.claude');
+      return t('crew.delay.claude', { program: leadProgram(left ?? lead) });
     case 'compacting':
       return t('crew.delay.compacting');
     case 'handover': {

@@ -200,15 +200,14 @@ check_served() {
         check="$(mktemp -d "$tmp/check.XXXXXX")"
         open_document "$tmp/served.json" "$check" >/dev/null
         read -r archive size <"$tmp/served-$platform"
-        url="$download_base/download/$tag/$archive"
-        [[ $(served_size "$url") == "$size" ]] || die "$url is not served at $size bytes"
+        check_size "$download_base/download/$tag/$archive" "$size"
     done
     say "  the manifests and images are served from $download_base"
 }
 
 say ""
 ((!dry_run)) || say "Dry run: the GitHub steps of a real run"
-previous_latest="$(latest_tag)"
+previous_latest="$(latest_tag)" || unanswered "the latest release"
 state="$(release_state "$tag" "${commit:--}")"
 stage_draft "$state" "$tag" "Linux image $image_version" "$tmp/body.md" "${commit:--}" \
     --prerelease --latest=false
@@ -228,7 +227,10 @@ if ((dry_run)); then
 fi
 check_assets "$tag" published "${commit:--}"
 check_tag "$tag" "${commit:--}"
-if [[ $(latest_tag) == "$tag" ]]; then
+if ! latest="$(latest_tag)"; then
+    die "GitHub did not answer, so it is not known whether $tag became the latest release, which it must not be: check on GitHub${previous_latest:+, and make $previous_latest the latest again if so}"
+fi
+if [[ $latest == "$tag" ]]; then
     if [[ -n $previous_latest ]]; then
         github_write release edit "$previous_latest" --repo "$github_repo" --latest
     fi

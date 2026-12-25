@@ -128,7 +128,7 @@ describe('reminders', () => {
     act(() =>
       crew.changeWorker(`account:${ids.personal}`, { state: 'unavailable', problem: 'signed_out' }),
     );
-    expect(await screen.findByText('Personal 要重新登入')).toBeInTheDocument();
+    expect(await screen.findByText('Personal 的 Claude 要重新登入')).toBeInTheDocument();
   });
 
   it('say quietly that 駕駛員 changed the handbook, and take it back', async () => {

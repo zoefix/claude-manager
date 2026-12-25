@@ -44,11 +44,12 @@ impl SignIn {
             None => (key, false),
         };
         let worker = crate::crew::board::record::worker_of(worker)?;
-        let is_account = matches!(worker, TeamMemberRef::Account(_));
-        let is_right = if is_account {
-            family.is_none()
-        } else {
-            !is_second && family.as_ref().is_none_or(|family| !family.is_empty())
+        let is_right = match worker {
+            TeamMemberRef::Account(_) => family.is_none(),
+            TeamMemberRef::Agent(_) => {
+                !is_second && family.as_ref().is_none_or(|family| !family.is_empty())
+            }
+            TeamMemberRef::Codex(_) | TeamMemberRef::Unknown => !is_second && family.is_none(),
         };
         is_right.then_some(Self {
             worker,
@@ -73,12 +74,25 @@ impl SignIn {
         }
     }
 
+    /// `name`, its worker's or its account's, with which sign-in and model family this is.
+    pub(super) fn named(&self, name: &str) -> String {
+        let second = if self.is_second {
+            " (Claude Desktop)"
+        } else {
+            ""
+        };
+        match &self.family {
+            Some(family) => format!("{name}{second} ({family})"),
+            None => format!("{name}{second}"),
+        }
+    }
+
     /// What its sign-in alone is asked with: the second is the 桌面版 engine's.
     pub(in crate::crew) fn engine(&self) -> Option<ClaudeEngine> {
         match (&self.worker, self.is_second) {
             (TeamMemberRef::Account(_), true) => Some(ClaudeEngine::Desktop),
             (TeamMemberRef::Account(_), false) => Some(ClaudeEngine::Cli),
-            (TeamMemberRef::Agent(_), _) => None,
+            (TeamMemberRef::Codex(_) | TeamMemberRef::Agent(_) | TeamMemberRef::Unknown, _) => None,
         }
     }
 }
@@ -220,5 +234,11 @@ mod tests {
         assert_eq!(family.base(), agent);
         assert_eq!(SignIn::of_key(&format!("{}~Gemini", own.key())), None);
         assert_eq!(SignIn::of_key(&format!("{}~", agent.key())), None);
+        let codex = SignIn::from(TeamMemberRef::Codex(account));
+        assert_ne!(codex, own);
+        assert_eq!(SignIn::of_key(&codex.key()), Some(codex.clone()));
+        assert_eq!(SignIn::of_key(&format!("{}#desktop", codex.key())), None);
+        assert_eq!(SignIn::of_key(&format!("{}~Gemini", codex.key())), None);
+        assert_eq!(codex.engine(), None);
     }
 }

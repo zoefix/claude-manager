@@ -3,7 +3,9 @@
 //! (`crate::claude_models`), and an agent what it said it does.
 
 use cm_proto::chat::ModelChoice;
-use cm_proto::{AgentOptions, ClaudeEngine, ClaudeEngineStanding, HostAgent, HostAgentKind};
+use cm_proto::{
+    AgentOptions, ClaudeEngine, ClaudeEngineStanding, CodexModels, HostAgent, HostAgentKind,
+};
 use cm_proto::{CrewProblem, InstanceView};
 use cm_remote::api::{CrewChoices, CrewEngineChoice, CrewModelChoice, CrewTierChoice};
 
@@ -72,6 +74,21 @@ pub(crate) fn of_account(view: &InstanceView, offered: Vec<ModelChoice>) -> Crew
         choices.engine = Some(words::engine(engines.resolve(None, view.instance.engine)));
     }
     choices
+}
+
+/// What an account's Codex offers, as it was last read.
+pub(crate) fn of_codex(offered: CodexModels) -> CrewChoices {
+    let mut models = offered.models;
+    for model in &mut models {
+        // Claude Code's efforts are none of its.
+        model.efforts.get_or_insert_default();
+    }
+    CrewChoices {
+        is_unreadable: offered.read_at.is_none(),
+        default_model: offered.default_model,
+        models: models_of(models),
+        ..CrewChoices::default()
+    }
 }
 
 /// `options`: what it answered when asked; `None` when it could not be.

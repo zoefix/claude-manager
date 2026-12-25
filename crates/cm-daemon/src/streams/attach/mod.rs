@@ -12,11 +12,11 @@ mod relay;
 
 use std::sync::Arc;
 
-use cm_model::{Instance, Preferences, SessionId};
+use cm_model::{Instance, InstanceId, Preferences, Provider, SessionId};
 use cm_platform::ipc::Stream as IpcStream;
 use cm_proto::{
     ApiError, AttachParams, AttachTerminal, Attached, ClientKind, Frame, FrameCodec, Program,
-    Response, SessionKind, StreamEvent,
+    Response, SessionKind, StreamEvent, provider,
 };
 use futures::StreamExt;
 use futures::stream::{SplitSink, SplitStream};
@@ -25,9 +25,11 @@ use tokio_util::codec::Framed;
 
 use self::checks::validate;
 use self::clipboard::ClipboardGate;
-use self::opening::{EarlyInput, await_ready, bring_up};
+use self::opening::{EarlyInput, await_codex, await_ready, bring_up};
 use self::relay::relay;
 use super::send;
+use crate::chat::guest_folder;
+use crate::codex::CodexAccounts;
 use crate::daemon::Daemon;
 use crate::errors::api;
 use crate::handlers::folders;
@@ -90,7 +92,7 @@ pub(super) async fn serve(
     if send(&mut sink, &Response::new(id, accepted)).await.is_err() {
         return;
     }
-    run(sink, frames, prepared, session_id, client).await;
+    run(&daemon, sink, frames, prepared, session_id, client).await;
 }
 
 async fn prepare(
@@ -100,15 +102,19 @@ async fn prepare(
 ) -> Result<Prepared, ApiError> {
     validate(&params)?;
     let (instance, handle) = resolve::handle(daemon, &params.instance).await?;
+    let kind = match params.program {
+        Program::Claude { .. } => SessionKind::Claude,
+        Program::Shell { .. } => SessionKind::Shell,
+    };
+    if kind == SessionKind::Claude {
+        // Said before the account is started for it.
+        provider::require(&instance, Provider::Claude)?;
+    }
     if handle.status().state != cm_proto::InstanceState::Running {
         // Starting it needs the sign-in; say so before the session is accepted.
         daemon.auth.permit(&instance)?;
     }
     let cwd = folders::require_shared(daemon, &instance, &params.cwd).await?;
-    let kind = match params.program {
-        Program::Claude { .. } => SessionKind::Claude,
-        Program::Shell { .. } => SessionKind::Shell,
-    };
     let sub_session = params
         .sub_session
         .then(|| daemon.team.open_sub_session(instance.id));
@@ -141,7 +147,21 @@ enum Interrupted {
     Failed(ApiError),
 }
 
+/// Has the account's Codex there for its own program, which is about to run in `folder` of this
+/// computer.
+async fn codex_ready(
+    codex: &dyn CodexAccounts,
+    account: InstanceId,
+    folder: &str,
+) -> Result<(), ApiError> {
+    match guest_folder(folder) {
+        Some(folder) => codex.ready_in(account, &folder).await,
+        None => codex.ready(account).await,
+    }
+}
+
 async fn run(
+    daemon: &Daemon,
     mut sink: Sink,
     mut frames: Frames,
     prepared: Prepared,
@@ -149,7 +169,17 @@ async fn run(
     client: ClientKind,
 ) {
     let mut early = EarlyInput::default();
-    match bring_up(&prepared.handle, &mut sink, &mut frames, &mut early).await {
+    let mut waited = bring_up(&prepared.handle, &mut sink, &mut frames, &mut early).await;
+    let SessionRequest { program, cwd, .. } = &prepared.request;
+    if waited.is_ok()
+        && program.provider() == Some(Provider::Codex)
+        // A `codex` that somebody installed there themselves is a command like any other.
+        && prepared.instance.has(Provider::Codex)
+    {
+        let ready = codex_ready(&*daemon.codex, prepared.instance.id, cwd);
+        waited = await_codex(ready, &prepared.handle, &mut sink, &mut frames, &mut early).await;
+    }
+    match waited {
         Ok(()) => {}
         Err(Interrupted::ClientLeft) => return,
         Err(Interrupted::Failed(error)) => {
@@ -209,4 +239,26 @@ async fn run(
     )
     .await;
     tracing::info!(session = %session_id, "session closed");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::codex::NoCodex;
+
+    #[tokio::test]
+    async fn codex_hears_of_a_terminals_folder_as_linux_names_it() {
+        let codex = NoCodex::default();
+        for folder in ["/Users/me/app", r"C:\Users\me\app"] {
+            let ready = codex_ready(&codex, InstanceId::generate(), folder).await;
+            assert_eq!(
+                ready.unwrap_err().code,
+                cm_proto::ErrorCode::CodexNotInstalled
+            );
+        }
+        assert_eq!(
+            *codex.wanted_in.lock().unwrap(),
+            ["/Users/me/app", "/mnt/cm-host/c/Users/me/app"]
+        );
+    }
 }

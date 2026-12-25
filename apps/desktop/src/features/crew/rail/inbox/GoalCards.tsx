@@ -15,6 +15,7 @@ import { useTranslation } from 'react-i18next';
 import type { TeamMemberName } from '@/ipc/types';
 import { spacedName, tightenPunctuation } from '@/lib/quotes';
 import { useStartAnyway } from '../../lineup/useStartAnyway';
+import { fullName } from '../../model/words';
 import { isAccount, workerKey } from '../../model/workers';
 import { MemberAvatar } from '../../people/MemberAvatar';
 import { WorkerFace } from '../../people/WorkerFace';
@@ -202,7 +203,7 @@ export function SignInCard({ item, setting }: CardProps) {
       {t('crewRail.tray.toLineup')}
     </TalkButton>
   );
-  const name = spacedName(worker.name);
+  const name = spacedName(fullName(t, worker));
   return (
     <Notice
       head={<WorkerHead item={item} setting={setting} worker={worker} />}
@@ -212,7 +213,7 @@ export function SignInCard({ item, setting }: CardProps) {
     >
       {isAccount(worker.worker) ? (
         <EngineFixButton
-          account={worker.worker.account}
+          worker={worker.worker}
           engine={isAuthorize ? 'desktop' : engineOf(worker.worker, member?.engine)}
           look="primary"
           fallback={lineup}
@@ -233,7 +234,7 @@ export function OrgSettingsCard({ item, setting }: CardProps) {
   const anyway = useStartAnyway();
   const worker = item.worker;
   if (!worker) return null;
-  const name = spacedName(worker.name);
+  const name = spacedName(fullName(t, worker));
   return (
     <Notice
       head={<WorkerHead item={item} setting={setting} worker={worker} />}

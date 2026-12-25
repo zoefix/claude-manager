@@ -14,6 +14,22 @@
     inset 0 0 0 3.5px color-mix(in srgb, var(--color-accent) 20%, transparent);
 }
 
+/* In a card that holds more, it is one of the card's fields. */
+.inTab .editor {
+  margin: 5px 14px 11px;
+  border-radius: var(--radius-field);
+  background: var(--color-field);
+  box-shadow:
+    inset 0 0 0 1px var(--color-border),
+    0 0.5px 1px rgba(0, 0, 0, 0.04);
+}
+
+.inTab .editor:focus-within {
+  box-shadow:
+    inset 0 0 0 1px var(--color-accent),
+    0 0 0 3px color-mix(in srgb, var(--color-accent) 32%, transparent);
+}
+
 .bar {
   display: flex;
   align-items: center;
@@ -47,7 +63,9 @@
   color: var(--color-text-tertiary);
 }
 
+/* Too long for its place, it keeps its end: the file's name. */
 .path {
+  direction: rtl;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -121,6 +139,16 @@
   scrollbar-gutter: stable;
 }
 
+/* All of the card still fits the sheet, the note under Codex's included. */
+.inTab .text {
+  height: clamp(180px, calc(min(560px, 66vh) - 268px), 330px);
+  padding-inline: 12px;
+}
+
+.inTab .bar {
+  padding-inline: 12px;
+}
+
 .text::placeholder {
   color: var(--color-text-tertiary);
   opacity: 1;
@@ -155,6 +183,10 @@
   border-radius: 2px;
   background: var(--color-fill);
   overflow: hidden;
+}
+
+.inTab .gauge {
+  background: var(--color-control-hover);
 }
 
 .gaugeFill {
@@ -200,6 +232,10 @@
 .placeholder {
   display: grid;
   min-height: clamp(260px, calc(66vh - 160px), 420px);
+}
+
+.inTab .placeholder {
+  min-height: clamp(220px, calc(min(560px, 66vh) - 176px), 384px);
 }
 
 .placeholder > * {

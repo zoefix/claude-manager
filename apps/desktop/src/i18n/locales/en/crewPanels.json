@@ -325,12 +325,22 @@
       "waited": "Waited {time}"
     },
     "notice": {
+      "conversation": {
+        "hour": "{name} has waited an hour for you in the conversation on “{title}”",
+        "minutes": "{name} has waited {minutes} minutes for you in the conversation on “{title}”",
+        "permission": "It waits for your permission in its conversation",
+        "plan": "It waits for you to approve its plan",
+        "question": "It waits for your answer in its conversation"
+      },
       "due": {
         "overdue": "A question on “{title}” is overdue",
         "soon": "A question on “{title}” is due soon"
       },
       "lead": {
-        "alone": "and no other pilot card can take over: add or free another pilot card",
+        "alone": {
+          "claude": "and no other pilot card can take over: add or free another pilot card",
+          "codex": "and once it runs out the goal waits for the reset: add a Claude pilot card to keep going"
+        },
         "fiveHour": "{name} has used {percent}% of its 5-hour usage",
         "title": "The pilot of “{title}” is nearly out of usage",
         "weekly": "{name} has used {percent}% of its weekly usage"

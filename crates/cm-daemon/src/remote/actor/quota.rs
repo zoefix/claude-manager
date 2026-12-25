@@ -1,12 +1,13 @@
 //! Notifications of an account's usage limit, reached and back (remote.md, 額度通知): each one
-//! the accounts' overview decided goes, sealed, to every phone that may view, wants that kind and
-//! has a push token. Whether someone sits at the computer or a phone shows a conversation does
-//! not matter: the limit is about the account. Reached and back share a collapse tag per account
-//! and window, so that the second replaces the first.
+//! the accounts' overview decided goes, sealed, to every phone that may view, wants that kind,
+//! knows whose limit it is and has a push token. Whether someone sits at the computer or a phone
+//! shows a conversation does not matter: the limit is about the account. Reached and back share a
+//! collapse tag per account and window, so that the second replaces the first.
 
 use std::sync::Arc;
 
 use cm_chat_proto::Timestamp;
+use cm_model::Provider;
 use cm_remote::api::{NotificationKind, PhoneCapability};
 use cm_remote::{PushMessage, PushTarget, PushTrigger};
 use sha2::{Digest, Sha256};
@@ -15,7 +16,7 @@ use tokio::sync::broadcast;
 use super::link::short_phone;
 use super::push_prefs::prefs_of;
 use super::{Actor, Internal};
-use crate::remote::accounts::{AlertEvent, QuotaAlert};
+use crate::remote::accounts::{AlertEvent, QuotaAlert, whose};
 use crate::remote::push::send::{OutgoingPush, PushKind, QUOTA_TTL};
 use crate::remote::push::{collapse, quota_words};
 use crate::remote::secrets::PhoneId;
@@ -56,13 +57,21 @@ impl Actor {
             &subject(alert),
         );
         let computer_id = pairings.computer_id;
-        let kind = match alert.event {
-            AlertEvent::Reached { .. } => NotificationKind::QuotaReached,
-            AlertEvent::Restored => NotificationKind::QuotaRestored,
-        };
-        let until = match alert.event {
-            AlertEvent::Reached { until } => Some(until),
-            AlertEvent::Restored => None,
+        let window = alert.kind.as_str();
+        let (provider, _) = whose(window);
+        let until = alert.event.until();
+        let (kind, trigger) = match alert.event {
+            AlertEvent::Reached { .. } | AlertEvent::ReachedUndated => (
+                NotificationKind::QuotaReached,
+                PushTrigger::QuotaReached {
+                    window,
+                    until_millis: until.and_then(|at| u64::try_from(at.as_millisecond()).ok()),
+                },
+            ),
+            AlertEvent::Restored => (
+                NotificationKind::QuotaRestored,
+                PushTrigger::QuotaRestored { window },
+            ),
         };
         let computer = self.shared.machine.name();
         let zone = jiff::tz::TimeZone::system();
@@ -70,7 +79,9 @@ impl Actor {
             .rows
             .iter()
             .filter(|(phone, row)| {
-                row.push_state != UNREGISTERED && pairings.phones.contains_key(phone)
+                row.push_state != UNREGISTERED
+                    && pairings.phones.contains_key(phone)
+                    && knows(&row.features, provider)
             })
             .map(|(phone, _)| *phone)
             .collect();
@@ -96,22 +107,14 @@ impl Actor {
                 computer: computer_id,
                 account: alert.account.as_uuid().into_bytes(),
                 conversation: None,
+                provider: cm_proto::provider::wire(provider),
                 title: &alert.name,
                 collapse_tag: &tag,
                 created_at_millis: u64::try_from(now.as_millisecond()).unwrap_or_default(),
                 capabilities: &capabilities,
             };
-            let trigger = match until {
-                Some(until) => PushTrigger::QuotaReached {
-                    window: &alert.kind,
-                    until_millis: u64::try_from(until.as_millisecond()).ok(),
-                },
-                None => PushTrigger::QuotaRestored {
-                    window: &alert.kind,
-                },
-            };
             let built = PushMessage::build(trigger, &target, &prefs, |_, language| {
-                quota_words::fallback(&alert.kind, until, language, &computer, now, &zone)
+                quota_words::fallback(window, alert.event, language, &computer, now, &zone)
             });
             let message = match built {
                 Ok(Some(message)) => message,
@@ -150,6 +153,12 @@ impl Actor {
     }
 }
 
+/// Whether an app that can do `features` knows `provider`: an older one would take its limits for
+/// Claude's.
+pub(super) fn knows(features: &[String], provider: Provider) -> bool {
+    provider.is_claude() || features.iter().any(|feature| feature == provider.as_str())
+}
+
 /// The UUID-sized subject of an account's window, keyed by the collapse salt like a
 /// conversation's: nobody outside can tell which account or window it is.
 fn subject(alert: &QuotaAlert) -> [u8; 16] {
@@ -165,6 +174,8 @@ fn subject(alert: &QuotaAlert) -> [u8; 16] {
 
 #[cfg(test)]
 mod tests {
+    use cm_remote::api::PhoneFeature;
+
     use super::*;
 
     #[test]
@@ -185,5 +196,17 @@ mod tests {
         assert_eq!(reached, subject(&alert("five_hour", AlertEvent::Restored)));
         assert_ne!(reached, subject(&alert("seven_day", AlertEvent::Restored)));
         assert_ne!(reached, account.as_uuid().into_bytes());
+    }
+
+    #[test]
+    fn an_app_hears_of_the_providers_it_knows() {
+        let word = |feature: PhoneFeature| {
+            let word = serde_json::to_value(feature).unwrap();
+            word.as_str().unwrap().to_owned()
+        };
+        let older = [word(PhoneFeature::Crew4)];
+        assert!(knows(&older, Provider::Claude) && !knows(&older, Provider::Codex));
+        let newer = [word(PhoneFeature::Crew4), word(PhoneFeature::Codex)];
+        assert!(knows(&newer, Provider::Claude) && knows(&newer, Provider::Codex));
     }
 }

@@ -7,6 +7,7 @@ import { releaseChatHost } from '@/features/terminal/chatHosts';
 import { escapeChat } from '../chatActions';
 import { forgetChat } from '../chatTabs';
 import { tabActivityOf } from '../tabActivity';
+import { tabProvider } from '../tabProvider';
 import { skipAsked, startAsked } from './subSessionActions';
 import { forgetStarts } from './subSessionAdopt';
 import { sessionTabOf } from './subSessionIds';
@@ -105,6 +106,22 @@ describe('a sub-session Claude asks for', () => {
     expect(tabActivityOf(chat(parent))).not.toBe('waiting');
     expect(childOf(parent)).toMatchObject({ parent, resume: sessionOf(parent) });
     expect(play.answers(parent)).toEqual([]);
+  });
+
+  it.each([
+    ['claude', 'codex'],
+    ['codex', 'claude'],
+  ] as const)('opens with its own agent under its parent’s: %s to %s', async (own, other) => {
+    const parent = await openParent(undefined, own);
+    await askStart(parent, { ...TASK, provider: other, isAsked: true });
+    const child = childOf(parent);
+    if (!child) throw new Error('no sub-session opened');
+    expect(child).toMatchObject({ parent, cwd: CWD, resume: sessionOf(parent) });
+    expect([tabProvider(parent), tabProvider(child.id)]).toEqual([own, other]);
+    // On the host it runs in, it is still the same.
+    await connect(child.id);
+    expect([tabProvider(parent), tabProvider(child.id)]).toEqual([own, other]);
+    expect(terminal().tabs[child.id]?.parent).toBe(parent);
   });
 
   it('opens nothing when the person skips it, by Skip or Esc', async () => {

@@ -5,18 +5,26 @@ import { useTranslation } from 'react-i18next';
 import { ChatButton } from '../kit/ChatButton';
 import { ChatMenuItem, ChatPopover, menuClass } from '../kit/ChatMenu';
 import { ICON_XS } from '../kit/icons';
+import { modeDetail } from '../modeDetails';
 import styles from '../PermissionCard.module.css';
-import { PLAN_FOLLOW_MODES, type PlanFollowMode } from './planFollowUp';
+import { useTabProvider } from '../tabProvider';
+import type { PlanFollowMode } from './planFollowUp';
 
 /** Which mode the work goes on in once the plan is approved, picked beside the button that does. */
 export function PlanModeSelect({
+  tabId,
+  modes,
   mode,
   onChange,
 }: {
+  tabId: string;
+  /** Those the plan's card offers. */
+  modes: readonly PlanFollowMode[];
   mode: PlanFollowMode;
   onChange: (mode: PlanFollowMode) => void;
 }) {
   const { t } = useTranslation();
+  const provider = useTabProvider(tabId);
   const label = useId();
   const value = useId();
   return (
@@ -37,16 +45,16 @@ export function PlanModeSelect({
           disallowEmptySelection
           selectedKeys={[mode]}
           onAction={(key) => {
-            const picked = PLAN_FOLLOW_MODES.find((entry) => entry === key);
+            const picked = modes.find((entry) => entry === key);
             if (picked) onChange(picked);
           }}
         >
-          {PLAN_FOLLOW_MODES.map((entry) => (
+          {modes.map((entry) => (
             <ChatMenuItem
               key={entry}
               id={entry}
               label={t(`chat.mode.${entry}`)}
-              description={t(`chat.mode.${entry}Detail`)}
+              description={t(modeDetail(provider, entry))}
             />
           ))}
         </Menu>

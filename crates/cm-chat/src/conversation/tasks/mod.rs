@@ -57,6 +57,8 @@ pub struct Step {
     pub started_at: Timestamp,
     pub ended_at: Option<Timestamp>,
     pub is_blocked: bool,
+    /// Turned down, so it never ran.
+    pub is_refused: bool,
     /// What it takes in memory, about, as last counted.
     bytes: usize,
 }
@@ -72,6 +74,7 @@ impl Step {
             started_at,
             ended_at: None,
             is_blocked: false,
+            is_refused: false,
             bytes: 0,
         };
         step.count();
@@ -88,6 +91,12 @@ impl Step {
             + self.tool.len()
             + self.output.len()
             + super::memory::value_bytes(&self.input);
+    }
+
+    /// The same call once it is over.
+    pub(crate) fn ended(mut self, (state, output): (ToolState, &str), at: Timestamp) -> Self {
+        self.end((state, output, false), at);
+        self
     }
 
     fn end(&mut self, (state, output, is_blocked): (ToolState, &str, bool), now: Timestamp) {
@@ -191,8 +200,21 @@ fn title_from(input: &Value) -> String {
 }
 
 impl Task {
+    /// A call it made as that stands now: in its place where it is known, else the newest.
+    pub(crate) fn put_step(&mut self, step: Step) {
+        if let Some(known) = self.steps.iter_mut().find(|known| known.id == step.id) {
+            *known = step;
+            return;
+        }
+        self.steps.push(step);
+        self.step_count = self.step_count.saturating_add(1);
+        if self.steps.len() > MAX_STEPS {
+            self.steps.remove(0);
+        }
+    }
+
     /// Its result, as far as the panel shows it, and the whole one's length.
-    fn set_result(&mut self, text: &str) {
+    pub(crate) fn set_result(&mut self, text: &str) {
         let whole = cut_chars(text, MAX_RESULT_CHARS);
         let kept = cut_bytes(whole, DESKTOP_TASK_RESULT_BYTES);
         self.result_total =
@@ -233,7 +255,7 @@ impl Task {
     }
 }
 
-fn new_task(id: &str, kind: TaskKind, started_at: Option<Timestamp>) -> Task {
+pub(crate) fn new_task(id: &str, kind: TaskKind, started_at: Option<Timestamp>) -> Task {
     Task {
         id: id.to_owned(),
         kind,

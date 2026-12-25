@@ -284,9 +284,7 @@ impl State {
         if let Some(since) = goal.menu_since {
             let key = format!("menu:{}", goal.id);
             of.add(CrewInboxItem {
-                worker: goal
-                    .lead
-                    .map(|account| self.named(&TeamMemberRef::Account(account))),
+                worker: goal.lead.as_ref().map(|lead| self.named(lead)),
                 ..of_goal(goal, key, CrewInboxKind::LeadMenu, since)
             });
         }

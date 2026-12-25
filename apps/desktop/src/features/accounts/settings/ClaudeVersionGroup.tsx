@@ -3,7 +3,8 @@ import { useTranslation } from 'react-i18next';
 import { ErrorNotice } from '@/features/errors/ErrorNotice';
 import type { ClaudeVersionChange, InstanceView } from '@/ipc/types';
 import { type ClaudeVersionProblem, claudeVersionProblem } from '@/lib/claudeVersion';
-import { SettingsGroup, SettingsRow } from '@/ui/SettingsGroup';
+import { SettingsRow } from '@/ui/SettingsGroup';
+import { SettingsPart } from '@/ui/SettingsPart';
 import { type ClaudeVersionChoice, ClaudeVersionRows } from '../claudeVersion/ClaudeVersionRows';
 import styles from '../claudeVersion/claudeVersion.module.css';
 import {
@@ -11,6 +12,7 @@ import {
   claudeVersionServerProblem,
   useClaudeVersionPlaceholder,
 } from '../claudeVersion/claudeVersionText';
+import { useAskedForPart } from './providers/useAskedForPart';
 import { useInstanceUpdate } from './useInstanceUpdate';
 
 /**
@@ -21,6 +23,7 @@ export function ClaudeVersionGroup({ view }: { view: InstanceView }) {
   const { t } = useTranslation();
   const update = useInstanceUpdate(view);
   const placeholder = useClaudeVersionPlaceholder();
+  const part = useAskedForPart('claude', 'version');
   const saved = view.instance.claudeVersion ?? null;
   const [choice, setChoice] = useState<ClaudeVersionChoice>(saved ? 'pinned' : 'latest');
   const [text, setText] = useState(saved ?? '');
@@ -93,39 +96,39 @@ export function ClaudeVersionGroup({ view }: { view: InstanceView }) {
   };
 
   return (
-    <>
-      <SettingsGroup title={t('accountSettings.claudeVersion.title')}>
-        <ClaudeVersionRows
-          label={t('accountSettings.claudeVersion.label')}
-          choice={choice}
-          onChoiceChange={choose}
-          choiceDescription={
-            waitsForStart ? t('accountSettings.claudeVersion.nextStart') : undefined
-          }
-          text={text}
-          onTextChange={(next) => {
-            setText(next);
-            setProblem(null);
-            update.clearError();
-          }}
-          onCommit={commit}
-          onRevert={() => {
-            setText(saved ?? '');
-            setProblem(null);
-            update.clearError();
-          }}
-          errorMessage={errorMessage}
-          placeholder={placeholder}
-        />
-        {claudeCode?.version && (
-          <SettingsRow label={t('accountSettings.claudeVersion.installed')}>
-            <span className={styles.installed}>{claudeCode.version}</span>
-          </SettingsRow>
-        )}
-      </SettingsGroup>
-      {update.error && !serverProblem && (
-        <ErrorNotice error={update.error} instanceId={view.instance.id} />
+    <SettingsPart
+      ref={part}
+      title={t('accountSettings.provider.version')}
+      notice={
+        update.error &&
+        !serverProblem && <ErrorNotice error={update.error} instanceId={view.instance.id} />
+      }
+    >
+      <ClaudeVersionRows
+        label={t('accountSettings.claudeVersion.title')}
+        choice={choice}
+        onChoiceChange={choose}
+        choiceDescription={waitsForStart ? t('accountSettings.claudeVersion.nextStart') : undefined}
+        text={text}
+        onTextChange={(next) => {
+          setText(next);
+          setProblem(null);
+          update.clearError();
+        }}
+        onCommit={commit}
+        onRevert={() => {
+          setText(saved ?? '');
+          setProblem(null);
+          update.clearError();
+        }}
+        errorMessage={errorMessage}
+        placeholder={placeholder}
+      />
+      {claudeCode?.version && (
+        <SettingsRow label={t('accountSettings.claudeVersion.installed')}>
+          <span className={styles.installed}>{claudeCode.version}</span>
+        </SettingsRow>
       )}
-    </>
+    </SettingsPart>
   );
 }

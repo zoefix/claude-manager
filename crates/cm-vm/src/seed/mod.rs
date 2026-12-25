@@ -8,6 +8,7 @@ mod identity;
 #[cfg(not(windows))]
 mod mac_bootstrap;
 #[cfg(not(windows))]
+#[cfg_attr(target_os = "linux", allow(dead_code))]
 pub(crate) mod mac_seed;
 pub mod names;
 mod network;

@@ -1,5 +1,3 @@
-#![cfg(any(target_os = "macos", windows))]
-
 use std::fs;
 
 use cm_platform::MemoryStore;

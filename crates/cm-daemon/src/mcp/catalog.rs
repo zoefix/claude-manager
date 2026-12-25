@@ -174,6 +174,22 @@ impl Catalog {
         choose(self.offered(instance, Some(place), shared))
     }
 
+    /// Those turned off for `instance` that a session at `place` reaches without this computer,
+    /// as long as Linux still has them registered.
+    pub(crate) fn turned_off<'a>(
+        &'a self,
+        instance: InstanceId,
+        place: Place<'_>,
+        shared: &[PathBuf],
+    ) -> impl Iterator<Item = &'a Server> {
+        self.servers.iter().filter(move |server| {
+            server.route == McpRoute::Direct
+                && server.plan.is_some()
+                && !self.is_enabled(&server.id, instance)
+                && applies(&server.scope, Some(place), shared)
+        })
+    }
+
     pub(crate) fn globals(&self, instance: InstanceId) -> Vec<&Server> {
         choose(self.servers.iter().filter(|server| {
             matches!(server.scope, Scope::User | Scope::Manual | Scope::BuiltIn)

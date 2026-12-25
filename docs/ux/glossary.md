@@ -19,7 +19,8 @@
 | 沙箱位置（預設的叫「預設位置」） | Sandbox location；Default location | `diskLocation` |
 | 搬移（沙箱換位置；帶到另一台電腦是匯出、匯入）。簡體寫「移动」，句子裡寫「搬到」 | Move | `moveDisk` |
 | 磁碟未連接 | Disk not connected | `diskMissing` |
-| 對話 | Conversation | `session` (Claude Code transcript) |
+| 程式助手（Claude、Codex 都算，不提是哪一家時用） | Coding agent | `provider`（`claude`、`codex`） |
+| 對話 | Conversation | `session` (Claude Code transcript)、`thread`（Codex） |
 | 工作階段 | Session | `session` (terminal) |
 | 接回（保管中的對話） | Reconnecting / Take back | `chatHost.attach` |
 | 背景服務 | Background service | `daemon` |
@@ -44,7 +45,8 @@
   - 「這裡可以…」「你可以…」「就能…」這類引導句。
 - **短**：提示與列的說明盡量 20 個字以內；只有一個短語時不加句號。對話框與錯誤訊息是完整句子，照常加句號。
 - **台灣用語**：資料夾、設定、伺服器、網路、預設、登入、帳號、檔案、視窗、支援、序號（不用「卡密」）。
-- **帳號只指 Claude 帳號**：登入 Claude Manager 的身分一律叫「會員」或「會員帳戶」。
+- **帳號只指 Claude Manager 裡的帳號**：一個 Linux，裡面有 Claude、Codex 或兩家都有。登入 Claude Manager 的身分一律叫「會員」或「會員帳戶」；拿去登入 Codex 的寫「ChatGPT 帳號」。
+- **哪一家都適用的句子不寫 Claude**：能不提就不提，非提不可時寫「程式助手」。只和一家有關的寫那一家的名字；跟著對話或帳號走的，由程式把名字填進去（`features/claudeChat/provider.ts`）。
 - **標點與排版**：
   - 使用全形標點，引號用「」。
   - 中文與英文或數字之間空一格。

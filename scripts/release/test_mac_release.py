@@ -204,6 +204,18 @@ class MacRelease(unittest.TestCase):
         missing = self.run_script(check, notarize=0, NOTARY_HISTORY_EXIT=1)
         self.assertIn("lacking=1", missing.stdout)
 
+    def test_the_check_of_this_mac_lists_what_every_target_needs_beside_their_own(self):
+        result = self.run_script("""
+openssl=/usr/bin/false release_key=$tmp/none
+macos_prerequisites() { lack "what the Mac app needs"; }
+windows_prerequisites() { lack "what the Windows app needs"; }
+check_only macos-arm64 windows-x64
+""")
+        self.assertEqual(result.returncode, 1, result.stderr)
+        for lacked in ("missing: OpenSSL 3 at /usr/bin/false", "missing: what the Mac app needs",
+                       "missing: what the Windows app needs", "missing: gh ", "4 missing (above)."):
+            self.assertIn(lacked, result.stderr)
+
     def test_built_and_reused_artifacts_take_the_same_checks(self):
         release = (ROOT / "release.sh").read_text()
         checks = release[release.index("check_contents() {"):release.index("# Checks one artifact")]

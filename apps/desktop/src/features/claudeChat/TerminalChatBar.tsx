@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Banner } from '@/ui/Banner';
 import { Button } from '@/ui/Button';
 import { showChatPane } from './chatActions';
+import { isWaitedFor } from './chatModel';
 import { useChatStore } from './chatStore';
 import styles from './TerminalChatBar.module.css';
 import { answerInTerminal } from './viewer/daemonCommands';
@@ -13,7 +14,7 @@ function useWaitingCard(tabId: string): string | null {
   return useChatStore((state) => {
     if (!state.viewers[tabId]) return null;
     const card = state.chats[tabId]?.items.find(
-      (item) => item.kind === 'request' && item.state === 'pending' && item.request !== 'session',
+      (item) => isWaitedFor(item) && item.request !== 'session',
     );
     return card?.id ?? null;
   });

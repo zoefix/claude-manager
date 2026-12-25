@@ -1,14 +1,44 @@
-import { MonitorDown, Play } from 'lucide-react';
+import type { TFunction } from 'i18next';
+import { ArchiveRestore, MonitorDown, Play } from 'lucide-react';
 import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
-import { type TabEndProps, tabEndOf } from '@/features/terminal/tabEnd';
+import { type TabEnd, type TabEndProps, tabEndOf } from '@/features/terminal/tabEnd';
 import type { TerminalTab } from '@/features/terminal/terminalStore';
+import { useFormat } from '@/lib/useFormat';
 import { Spinner } from '@/ui/Spinner';
 import { useChatStore } from '../chatStore';
 import { ChatButton } from '../kit/ChatButton';
 import { ICON_SM } from '../kit/icons';
 import { sendButtonOf } from '../queue/sendButton';
+import { useAgentName } from '../tabProvider';
+import type { PastBlock } from '../viewer/pastBlock';
+import { hasConversation } from './endedChat';
 import styles from './StoppedBar.module.css';
+import { usePastBlock } from './usePastBlock';
+
+/** The way on, as the bar's own button offers it. */
+const WAYS_ON = {
+  continue: { words: 'terminal.held.continue', Icon: Play },
+  takeBack: { words: 'terminal.held.takeBack', Icon: MonitorDown },
+  bringBack: { words: 'chat.stopped.bringBack', Icon: ArchiveRestore },
+} as const;
+
+interface Facts {
+  end: TabEnd;
+  /** What its agent did with it, whose name is `name`. */
+  block: PastBlock | null;
+  name: string;
+  /** It never ran here. */
+  isPast: boolean;
+}
+
+interface Said {
+  title: string;
+  /** Why it stopped, where the title does not say it. */
+  why: string | null;
+  /** Null where there is none. */
+  on: keyof typeof WAYS_ON | null;
+}
 
 function barId(tabId: string): string {
   return `stopped-bar-${tabId}`;
@@ -24,26 +54,47 @@ export function focusStoppedBar(tabId: string): boolean {
   return bar !== null;
 }
 
+/** What its agent did with the conversation comes before how it ended here, if it ran at all. */
+function saidOf(t: TFunction, { end, block, name, isPast }: Facts): Said {
+  if (end.isTakenOver) return { title: end.message, why: null, on: 'takeBack' };
+  switch (block) {
+    case 'missing':
+      return { title: t('chat.stopped.missing', { name }), why: null, on: null };
+    case 'archived':
+      return { title: t('chat.stopped.archived'), why: null, on: 'bringBack' };
+    default:
+      if (isPast) return { title: t('chat.stopped.past'), why: null, on: 'continue' };
+      if (end.isPlain) return { title: end.message, why: null, on: 'continue' };
+      return { title: t('chat.stopped.title'), why: end.message, on: 'continue' };
+  }
+}
+
 /**
  * Stands where the message box was once the tab's conversation is over: why it ended, what waits
- * to be sent, and the way on. Until its session has gone there is nothing to go on from yet.
+ * to be sent, and the way on. Until its session has gone there is nothing to go on from yet. The
+ * same for one that never ran here, and is only shown.
  */
 export function StoppedBar({
   tab,
   chatEnded = null,
   recovery = null,
+  failure = null,
   isChecking = false,
   onReopen,
   onClose,
 }: TabEndProps & { tab: TerminalTab }) {
   const { t } = useTranslation();
-  const { message, isPlain, isTakenOver } = tabEndOf(t, { tab, chatEnded, recovery });
-  const isSaidAlone = isPlain || isTakenOver;
-  const Icon = isTakenOver ? MonitorDown : Play;
-  const title = isSaidAlone ? message : t('chat.stopped.title');
+  const format = useFormat();
+  const end = tabEndOf(t, { tab, chatEnded, recovery, failure });
+  const block = usePastBlock(tab.id);
+  const name = useAgentName(tab.id);
+  const { title, why, on } = saidOf(t, { end, block, name, isPast: tab.isPast === true });
+  // What is read of it stops where the copy on this computer does.
+  const keptUntil = useChatStore((state) => state.viewers[tab.id]?.viewer.kept?.until);
+  const isHeld = useChatStore((state) => hasConversation(state.chats[tab.id]));
   // In another window the conversation goes on, and what waits there with it.
   const waiting = useChatStore((state) =>
-    isTakenOver ? 0 : (state.chats[tab.id]?.waiting.length ?? 0),
+    end.isTakenOver || on === null ? 0 : (state.chats[tab.id]?.waiting.length ?? 0),
   );
   // What was not sent, or a used-up limit keeps, is not sent by going on.
   const button = useChatStore((state) => sendButtonOf(state.chats[tab.id]));
@@ -55,11 +106,18 @@ export function StoppedBar({
     if (active === document.body || active?.closest('[inert]')) focusStoppedBar(tab.id);
   }, []);
 
+  const way = on && WAYS_ON[on];
   return (
     <section id={barId(tab.id)} className={styles.bar} aria-label={title} tabIndex={-1}>
       <div className={styles.info} role="status">
         <span className={styles.title}>{title}</span>
-        {!isSaidAlone && <span className={styles.line}>{message}</span>}
+        {why && <span className={styles.line}>{why}</span>}
+        {on === null && isHeld && <span className={styles.line}>{t('chat.stopped.readOnly')}</span>}
+        {keptUntil && isHeld && (
+          <span className={styles.line}>
+            {t('chat.stopped.kept', { time: format.clock(keptUntil) })}
+          </span>
+        )}
         {waiting > 0 && (
           <span className={styles.line}>
             {button
@@ -72,15 +130,17 @@ export function StoppedBar({
         <ChatButton variant="ghost" onPress={onClose}>
           {t('terminal.closeTab')}
         </ChatButton>
-        <ChatButton
-          variant="primary"
-          isDisabled={tab.phase !== 'exited'}
-          isPending={isChecking}
-          onPress={onReopen}
-        >
-          {isChecking ? <Spinner size="small" /> : <Icon {...ICON_SM} />}
-          {t(isTakenOver ? 'terminal.held.takeBack' : 'terminal.held.continue')}
-        </ChatButton>
+        {way && (
+          <ChatButton
+            variant="primary"
+            isDisabled={tab.phase !== 'exited'}
+            isPending={isChecking}
+            onPress={onReopen}
+          >
+            {isChecking ? <Spinner size="small" /> : <way.Icon {...ICON_SM} />}
+            {t(way.words)}
+          </ChatButton>
+        )}
       </div>
     </section>
   );

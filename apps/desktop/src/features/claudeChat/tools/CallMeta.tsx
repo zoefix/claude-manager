@@ -8,7 +8,7 @@ import { ICON_XS } from '../kit/icons';
 import type { DiffStats } from '../lineDiff';
 import { stageOf } from '../runs/commandWords';
 import { hasSwitchedInPart } from '../subSession/switchCall';
-import { isFailed, isRefused, isStopped } from '../toolActivity';
+import { isFailed, isRefused, isStopped, isTurnedDown } from '../toolActivity';
 import { useNow } from '../useNow';
 import styles from './CallMeta.module.css';
 import { isEndUntold } from './hostCommand';
@@ -48,6 +48,7 @@ export function CallMeta({
   const isRefusal = isRefused(item);
   const hasFailed = isFailed(item);
   const hasStopped = isStopped(item);
+  const isDenied = isTurnedDown(item);
   const isInterrupted = item.detail?.kind === 'bash' && item.detail.isInterrupted;
   const isUntold = isEndUntold(item);
   const hasOnlyBegun = stageOf(item, false) === 'started';
@@ -60,10 +61,11 @@ export function CallMeta({
     !hasSwitchedInPart(item);
   const changed = shownStats(item, stats);
   // A crew call's own time says nothing: its tasks' rows keep time. Nor does how long it was until a
-  // command went on in the background.
+  // command went on in the background, or until somebody turned it down.
   const isTimed =
     elapsed !== null &&
     !isCrewCall(item.tool) &&
+    !isDenied &&
     (item.state === 'running' || (elapsed >= MIN_SHOWN_MS && !isRefusal && !hasOnlyBegun));
   return (
     <>
@@ -85,6 +87,7 @@ export function CallMeta({
         </span>
       )}
       {hasStopped && <span className={styles.word}>{t('chat.toolStopped')}</span>}
+      {isDenied && <span className={styles.word}>{t('codex.chat.turnedDown.mark')}</span>}
       {isUntold && <span className={styles.word}>{t('chat.toolView.ended')}</span>}
       {isRefusal && !isReasonShown && <RefusedMark />}
     </>

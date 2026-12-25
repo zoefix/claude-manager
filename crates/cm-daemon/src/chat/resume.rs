@@ -3,9 +3,9 @@
 //! (`conversation.json`): its id chain, how it started, its queue and whether its end was seen.
 //! Only an ended host is looked at (only the daemon's runner keeps such a file), or the one whose
 //! conversation just ended and gives way, its bridge still ending: the newest that kept the
-//! session. Its queue, a switch of the model that waits and a turn cut off move to the new host
-//! once, images and all; the old host keeps none of them after. A rebuild (`chat/supervisor.rs`)
-//! starts the same way from what its own host kept.
+//! session. Its queue, a switch of the model that waits, a turn cut off and the turn Codex ran
+//! move to the new host once, images and all; the old host keeps none of them after. A rebuild
+//! (`chat/supervisor.rs`) starts the same way from what its own host kept.
 
 use std::sync::Arc;
 
@@ -144,15 +144,20 @@ impl Kept {
         moved
     }
 
-    /// The old host keeps no queue and no switch once another took them, nor that its last turn
-    /// did not finish: what came of the conversation since is the other's to know.
+    /// The old host keeps no queue, no switch and no running turn once another took them, nor that
+    /// its last turn did not finish: what came of the conversation since is the other's to know.
     pub(super) async fn forget_queue(self) {
         let Self { host, mut saved } = self;
-        if saved.queue.is_empty() && saved.switch.is_none() && !saved.is_turn_unfinished {
+        if saved.queue.is_empty()
+            && saved.switch.is_none()
+            && saved.running_turn.is_none()
+            && !saved.is_turn_unfinished
+        {
             return;
         }
         saved.queue.clear();
         saved.limit = None;
+        saved.running_turn = None;
         saved.switch = None;
         saved.is_turn_unfinished = false;
         let _saving = host.saving.lock().await;

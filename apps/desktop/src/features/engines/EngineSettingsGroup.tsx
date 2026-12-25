@@ -1,16 +1,17 @@
-import { useEffect, useId, useRef } from 'react';
+import { type ReactNode, useEffect, useId, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAccountDesktop } from '@/features/accounts/desktop/useAccountDesktop';
 import { useBothSides } from '@/features/accounts/startChoice/useBothSides';
 import { ErrorNotice } from '@/features/errors/ErrorNotice';
-import { useDaemon } from '@/ipc/DaemonProvider';
 import type { ClaudeEngine, ClaudeEngineSetting, ClaudeEngines, InstanceView } from '@/ipc/types';
 import { Collapse } from '@/lib/motion/Collapse';
 import { Button } from '@/ui/Button';
 import { InfoTip } from '@/ui/InfoTip';
 import { SegmentedControl } from '@/ui/SegmentedControl';
-import { SettingsGroup, SettingsRow } from '@/ui/SettingsGroup';
-import { StatusDot } from '@/ui/StatusDot';
+import { SettingsRow } from '@/ui/SettingsGroup';
+import { SettingsPart } from '@/ui/SettingsPart';
+import { SignInFlow, SignInRow } from '../accounts/settings/providers/SignInRow';
+import { useAskedForPart } from '../accounts/settings/providers/useAskedForPart';
 import { useInstanceUpdate } from '../accounts/settings/useInstanceUpdate';
 import { useEngineSignIn } from './authorizations';
 import { EngineMore } from './EngineMore';
@@ -29,66 +30,65 @@ import { engineStateText, engineWho, openDesktopText } from './engineText';
 import { useSignInPlace } from './offers/inPlace';
 
 /**
- * 「對話引擎」 in an account's settings: which sign-in conversations and 協作 work with, how each
- * of the two stands, and signing in or authorizing right there.
+ * Claude's 「登入」 in an account's settings: which sign-in conversations and 協作 work with, how
+ * each of the two stands, and signing in or authorizing right there.
  */
-export function EngineSettingsGroup({ view }: { view: InstanceView }) {
+export function EngineSettingsGroup({
+  view,
+  action,
+}: {
+  view: InstanceView;
+  /** For the end of its heading. */
+  action?: ReactNode;
+}) {
   const { t } = useTranslation();
-  const client = useDaemon();
   const update = useInstanceUpdate(view);
   const labelId = useId();
   const { id, engine: saved } = view.instance;
   const engines = enginesOf(view.status);
   const setting = update.isPending ? (update.pendingPatch?.engine ?? saved) : saved;
   const inUse = resolveEngine(engines, undefined, setting);
-  const isRunning = view.status.state.kind === 'running';
-
-  // What is shown may be from before someone signed in inside Linux.
-  useEffect(() => {
-    if (isRunning) void client.call('engine.refresh', { instance: id }).catch(() => {});
-  }, [client, id, isRunning]);
+  const part = useAskedForPart('claude', 'signIn');
 
   return (
-    <>
-      <SettingsGroup
-        title={
-          <span className={styles.title}>
-            {t('engine.title')}
-            <InfoTip label={t('engine.aboutLabel')}>
-              <p>{t('engine.about.what')}</p>
-              <p>{t('engine.about.auto')}</p>
-              <p>{t('engine.about.desktop')}</p>
-            </InfoTip>
-          </span>
-        }
+    <SettingsPart
+      ref={part}
+      title={t('accountSettings.provider.signIn')}
+      info={
+        <InfoTip label={t('engine.aboutLabel')}>
+          <p>{t('engine.about.what')}</p>
+          <p>{t('engine.about.auto')}</p>
+          <p>{t('engine.about.desktop')}</p>
+        </InfoTip>
+      }
+      action={action}
+      notice={update.error && <ErrorNotice error={update.error} instanceId={id} />}
+    >
+      <SettingsRow
+        label={t('engine.use')}
+        labelId={labelId}
+        description={setting === 'auto' ? t(`engine.now.${engines.auto ?? 'nobody'}`) : undefined}
       >
-        <SettingsRow
-          label={t('engine.use')}
-          labelId={labelId}
-          description={setting === 'auto' ? t(`engine.now.${engines.auto ?? 'nobody'}`) : undefined}
-        >
-          <SegmentedControl<ClaudeEngineSetting>
-            aria-labelledby={labelId}
-            value={setting}
-            onChange={(engine) => update.apply({ engine })}
-            segments={ENGINE_SETTINGS.map((each) => ({
-              id: each,
-              label: t(`engine.name.${each}`),
-            }))}
-          />
-        </SettingsRow>
-        {CLAUDE_ENGINES.map((engine) => (
-          <EngineRow
-            key={engine}
-            view={view}
-            engines={engines}
-            engine={engine}
-            isInUse={engine === inUse && engines[engine].state !== 'signed_out'}
-          />
-        ))}
-      </SettingsGroup>
-      {update.error && <ErrorNotice error={update.error} instanceId={id} />}
-    </>
+        <SegmentedControl<ClaudeEngineSetting>
+          aria-labelledby={labelId}
+          value={setting}
+          onChange={(engine) => update.apply({ engine })}
+          segments={ENGINE_SETTINGS.map((each) => ({
+            id: each,
+            label: t(`engine.name.${each}`),
+          }))}
+        />
+      </SettingsRow>
+      {CLAUDE_ENGINES.map((engine) => (
+        <EngineRow
+          key={engine}
+          view={view}
+          engines={engines}
+          engine={engine}
+          isInUse={engine === inUse && engines[engine].state !== 'signed_out'}
+        />
+      ))}
+    </SettingsPart>
   );
 }
 
@@ -108,7 +108,6 @@ function EngineRow({
   const signIn = useEngineSignIn(view.instance.id, engine);
   const desktop = useAccountDesktop(view.instance.id);
   const sides = useBothSides(view);
-  const Glyph = ENGINE_GLYPHS[engine];
   const state = engines[engine];
   const name = t(`engine.name.${engine}`);
   const who = engineWho(t, state);
@@ -156,54 +155,42 @@ function EngineRow({
     );
 
   return (
-    <SettingsRow className={styles.engine} data-engine={engine}>
-      <div className={styles.row}>
-        <span className={styles.tile} aria-hidden="true">
-          <Glyph />
-        </span>
-        <div className={styles.words}>
-          <p className={styles.name}>
-            {name}
-            {isInUse && <span className={styles.inUse}>{t('engine.inUse')}</span>}
-          </p>
-          {who && (
-            <p className={styles.who} title={who}>
-              {who}
-            </p>
-          )}
-          {state.authorizedAs && (
-            <p className={styles.who} title={state.authorizedAs}>
-              {t('engine.authorizedAs', { email: state.authorizedAs })}
-            </p>
-          )}
-        </div>
-        <span className={styles.state} data-tone={standing.tone}>
-          <StatusDot tone={standing.tone} size="small" />
-          {standing.text}
-        </span>
-        {action}
-        {state.state === 'ready' && !isOneSignIn && !signIn.isRunning && (
-          <EngineMore view={view} engines={engines} engine={engine} onAgain={signIn.start} />
-        )}
-      </div>
-      {known && <p className={styles.note}>{t(`engine.known.${known}`)}</p>}
-      <Collapse isOpen={signIn.isRunning}>
-        <div className={styles.flow}>
-          <EngineSteps engine={engine} signIn={signIn} onCancel={signIn.cancel} />
-        </div>
-      </Collapse>
-      <Collapse isOpen={hasFailed}>
-        <div ref={outcome} className={styles.flow}>
-          <EngineOutcome
-            instance={view.instance.id}
-            engine={engine}
-            signIn={signIn}
-            onOpenDesktop={openDesktop}
-            onCancel={signIn.forget}
-          />
-        </div>
-      </Collapse>
-    </SettingsRow>
+    <SignInRow
+      data-engine={engine}
+      icon={ENGINE_GLYPHS[engine]}
+      name={name}
+      tag={isInUse && t('engine.inUse')}
+      lines={[who, state.authorizedAs && t('engine.authorizedAs', { email: state.authorizedAs })]}
+      state={standing}
+      below={
+        <>
+          {known && <p className={styles.note}>{t(`engine.known.${known}`)}</p>}
+          <Collapse isOpen={signIn.isRunning}>
+            <SignInFlow>
+              <EngineSteps engine={engine} signIn={signIn} onCancel={signIn.cancel} />
+            </SignInFlow>
+          </Collapse>
+          <Collapse isOpen={hasFailed}>
+            <div ref={outcome}>
+              <SignInFlow>
+                <EngineOutcome
+                  instance={view.instance.id}
+                  engine={engine}
+                  signIn={signIn}
+                  onOpenDesktop={openDesktop}
+                  onCancel={signIn.forget}
+                />
+              </SignInFlow>
+            </div>
+          </Collapse>
+        </>
+      }
+    >
+      {action}
+      {state.state === 'ready' && !isOneSignIn && !signIn.isRunning && (
+        <EngineMore view={view} engine={engine} onAgain={signIn.start} />
+      )}
+    </SignInRow>
   );
 }
 

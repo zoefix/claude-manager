@@ -6,6 +6,9 @@
 mod fake;
 #[cfg(all(feature = "fake", unix))]
 pub(crate) use self::fake::FakeAccount;
+#[cfg(all(feature = "fake", unix))]
+pub use self::fake::{CodexPerson, CodexTroubles, ToolsStanding};
+mod command_name;
 pub(crate) mod image;
 pub(crate) mod real;
 
@@ -14,15 +17,16 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use bytes::Bytes;
-use cm_model::{Instance, SessionId};
+use cm_model::{Instance, Provider, SessionId};
 use cm_platform::{Paths, SecretStore};
 use cm_proto::{
     ApiError, BootPhase, ErrorCode, ExitStatus, Program, RuntimeKind, Signal, TerminalEnv,
     TtyRequest, TtySize,
 };
-use tokio::sync::{mpsc, oneshot};
+use tokio::sync::{mpsc, oneshot, watch};
 use tokio_util::sync::CancellationToken;
 
+pub(crate) use self::command_name::CommandName;
 pub(crate) use self::real::{
     RealRuntime, RuntimeUpdate, SharingHandle, SharingTarget, TargetFolder,
 };
@@ -68,6 +72,7 @@ pub(crate) struct Services {
     pub(crate) mcp: Arc<crate::mcp::McpHost>,
     /// Google Chrome in the accounts' Linux, where their programs' pages go.
     pub(crate) guest_browser: Arc<crate::guest_browser::GuestBrowser>,
+    pub(crate) preferences: tokio::sync::watch::Receiver<cm_model::Preferences>,
 }
 
 /// Receives what a runtime does on its own; the actor wraps it in a command.
@@ -512,21 +517,23 @@ impl Account {
         }
     }
 
-    /// Settings that apply at the next start, such as CPUs and memory.
-    pub(crate) fn config_changed(&self, instance: &Instance) {
+    /// What the account goes by from now on, and settings that apply at the next start, such as
+    /// CPUs and memory.
+    pub(crate) async fn config_changed(&self, instance: &Instance) {
         match self {
             #[cfg(all(feature = "fake", unix))]
-            Self::Fake(_) => {}
+            Self::Fake(account) => account.config_changed(instance).await,
             Self::Real(account) => account.config_changed(instance),
         }
     }
 
-    /// A new Claude Code release has to wait for the next start: the running Linux took another.
-    pub(crate) fn claude_version_waits(&self, instance: &Instance) -> bool {
+    /// Whether its Linux goes by other settings than it was last told, which only a start takes;
+    /// one that has yet to take them takes the newest.
+    pub(crate) fn needs_restart(&self) -> bool {
         match self {
             #[cfg(all(feature = "fake", unix))]
-            Self::Fake(_) => false,
-            Self::Real(account) => account.claude_version_waits(instance),
+            Self::Fake(account) => account.needs_restart(),
+            Self::Real(account) => account.needs_restart(),
         }
     }
 
@@ -577,6 +584,107 @@ impl Account {
             #[cfg(all(feature = "fake", unix))]
             Self::Fake(account) => account.ask_claude(question).await,
             Self::Real(account) => account.ask_claude(question).await,
+        }
+    }
+
+    /// Its [`Instance::command`], which names it in errors.
+    pub(crate) fn command(&self) -> String {
+        match self {
+            #[cfg(all(feature = "fake", unix))]
+            Self::Fake(account) => account.command(),
+            Self::Real(account) => account.command(),
+        }
+    }
+
+    /// The account got Claude: a running Linux installs Claude Code at once, a stopped one when
+    /// it starts.
+    pub(crate) fn want_claude(&self) {
+        match self {
+            #[cfg(all(feature = "fake", unix))]
+            Self::Fake(account) => account.want_claude(),
+            Self::Real(account) => account.want_claude(),
+        }
+    }
+
+    /// Ends what runs of Claude Code and Claude Desktop in the running Linux and takes both out;
+    /// with `deletes_records` what they keep in the home folder as well. The account is to lose
+    /// Claude once this is done. After a failure some of it may be gone:
+    /// [`Self::want_claude`] puts it back.
+    pub(crate) async fn remove_claude(&self, deletes_records: bool) -> Result<(), ApiError> {
+        match self {
+            #[cfg(all(feature = "fake", unix))]
+            Self::Fake(account) => account.remove_claude(deletes_records).await,
+            Self::Real(account) => account.remove_claude(deletes_records).await,
+        }
+    }
+
+    /// How far the installation of the account's Codex is.
+    pub(crate) fn codex_install(&self) -> watch::Receiver<cm_instance::CodexInstall> {
+        match self {
+            #[cfg(all(feature = "fake", unix))]
+            Self::Fake(account) => account.codex_install(),
+            Self::Real(account) => account.codex_install(),
+        }
+    }
+
+    /// Waits until the account's Codex is installed and its service listens, which this starts;
+    /// `instance_not_running` once Linux stops. Never starts Linux.
+    pub(crate) async fn codex_ready(&self) -> Result<(), ApiError> {
+        match self {
+            #[cfg(all(feature = "fake", unix))]
+            Self::Fake(account) => account.codex_ready().await,
+            Self::Real(account) => account.codex_ready().await,
+        }
+    }
+
+    /// The same for a conversation that is about to open in `folder`, as Linux names it.
+    pub(crate) async fn codex_ready_in(&self, folder: &str) -> Result<(), ApiError> {
+        match self {
+            #[cfg(all(feature = "fake", unix))]
+            Self::Fake(account) => account.codex_ready_in(folder).await,
+            Self::Real(account) => account.codex_ready_in(folder).await,
+        }
+    }
+
+    /// A relay of the account's own to its Codex's service, which must listen: one line of JSON
+    /// each way for each message of the official server, and a few words of its own
+    /// (`docs/codex.md`). It ends with the pipe. An error unless Linux runs; never counts as its
+    /// being used.
+    pub(crate) async fn codex_relay(&self) -> Result<crate::mcp::GuestPipe, ApiError> {
+        match self {
+            #[cfg(all(feature = "fake", unix))]
+            Self::Fake(account) => account.codex_relay(),
+            Self::Real(account) => account.codex_relay().await,
+        }
+    }
+
+    /// Ends the service of the account's Codex, which holds memory for as long as it runs, unless
+    /// somebody uses it, as `false` says. [`Self::codex_ready`] starts it again.
+    pub(crate) async fn rest_codex(&self) -> bool {
+        match self {
+            #[cfg(all(feature = "fake", unix))]
+            Self::Fake(account) => account.rest_codex(),
+            Self::Real(account) => account.rest_codex().await,
+        }
+    }
+
+    /// The account got Codex while its Linux runs, or its installation is to be tried again.
+    pub(crate) fn want_codex(&self) {
+        match self {
+            #[cfg(all(feature = "fake", unix))]
+            Self::Fake(account) => account.want_codex(),
+            Self::Real(account) => account.want_codex(),
+        }
+    }
+
+    /// Ends the service of the account's Codex and takes the program out of the running Linux;
+    /// with `deletes_records` the person's `~/.codex` as well, but for work trees that still have
+    /// files in them.
+    pub(crate) async fn remove_codex(&self, deletes_records: bool) -> Result<(), ApiError> {
+        match self {
+            #[cfg(all(feature = "fake", unix))]
+            Self::Fake(account) => account.remove_codex(deletes_records).await,
+            Self::Real(account) => account.remove_codex(deletes_records).await,
         }
     }
 
@@ -721,21 +829,23 @@ impl Account {
         }
     }
 
-    /// `~/.claude/CLAUDE.md` inside Linux; `instance_not_running` unless Linux runs.
-    pub(crate) async fn claude_instructions(
+    /// `~/.claude/CLAUDE.md` inside Linux, or Codex's `~/.codex/AGENTS.md`;
+    /// `instance_not_running` unless Linux runs.
+    pub(crate) async fn instructions(
         &self,
+        of: Provider,
     ) -> Result<cm_proto::ClaudeInstructions, ApiError> {
         match self {
             #[cfg(all(feature = "fake", unix))]
             Self::Fake(_) => Err(no_simulated_files()),
-            Self::Real(account) => account.claude_instructions().await,
+            Self::Real(account) => account.instructions(of).await,
         }
     }
 
-    /// Saves `~/.claude/CLAUDE.md` if it still holds `revision`; `instructions_changed`
-    /// otherwise.
-    pub(crate) async fn save_claude_instructions(
+    /// Saves that file if it still holds `revision`; `instructions_changed` otherwise.
+    pub(crate) async fn save_instructions(
         &self,
+        of: Provider,
         content: String,
         revision: Option<String>,
     ) -> Result<cm_proto::ClaudeInstructions, ApiError> {
@@ -745,7 +855,7 @@ impl Account {
                 let _ = (content, revision);
                 Err(no_simulated_files())
             }
-            Self::Real(account) => account.save_claude_instructions(content, revision).await,
+            Self::Real(account) => account.save_instructions(of, content, revision).await,
         }
     }
 
@@ -943,6 +1053,15 @@ impl Account {
             #[cfg(all(feature = "fake", unix))]
             Self::Fake(_) => 0,
             Self::Real(account) => account.mcp_connections(),
+        }
+    }
+
+    /// The account's way to the MCP servers of this computer; a simulated account has none.
+    pub(crate) fn mcp_bridge(&self) -> Option<Arc<crate::mcp::AccountBridge>> {
+        match self {
+            #[cfg(all(feature = "fake", unix))]
+            Self::Fake(_) => None,
+            Self::Real(account) => Some(account.mcp_bridge()),
         }
     }
 

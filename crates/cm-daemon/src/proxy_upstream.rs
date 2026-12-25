@@ -6,7 +6,7 @@
 use std::sync::Arc;
 
 use cm_instance::ProxyConfig;
-use cm_model::{Proxy, ProxyId, authority};
+use cm_model::{Proxy, ProxyCredentials, ProxyId, authority};
 use cm_platform::SecretStore;
 use cm_proto::{ApiError, DraftProxy, ErrorCode};
 use cm_proxy_link::CoreSpec;
@@ -195,18 +195,24 @@ fn saved_upstream(secrets: &dyn SecretStore, proxy: &Proxy) -> Result<Upstream, 
             proxy.name.as_str(),
         )));
     }
-    let credentials = if proxy.has_credentials {
-        let stored = secrets.proxy_credentials(proxy.id).map_err(api)?;
-        if stored.is_none() {
-            // The proxy then refuses the connection, which reports proxy_auth_failed.
-            tracing::warn!(proxy = %proxy.id, "the proxy's saved password is missing; trying without it");
-        }
-        stored
-    } else {
-        None
-    };
+    let credentials = saved_credentials(secrets, proxy)?;
     let config = crate::proxy_check::config(proxy, credentials.as_ref());
     Ok(Upstream::Socks(config))
+}
+
+/// What a SOCKS5 server signs in with, or `None` when it asks for nothing. One whose sign-in is
+/// not stored is never tried without it: the server's refusal would blame the password.
+/// Blocking.
+pub(crate) fn saved_credentials(
+    secrets: &dyn SecretStore,
+    proxy: &Proxy,
+) -> Result<Option<ProxyCredentials>, ApiError> {
+    if !proxy.has_credentials {
+        return Ok(None);
+    }
+    let stored = secrets.proxy_credentials(proxy.id).map_err(api)?;
+    let missing = || not_stored().with_param("proxy", proxy.name.as_str());
+    stored.map(Some).ok_or_else(missing)
 }
 
 /// The node a proxy runs in Xray, or `None` for a SOCKS5 server the gateway dials itself.
@@ -222,10 +228,7 @@ pub(crate) fn saved_core(
     match (stored, is_socks, proxy.detail.is_some()) {
         (None, true, false) => Ok(None),
         (None, true, true) => Err(front_unclear(proxy.name.as_str())),
-        (None, false, _) => Err(ApiError::new(
-            ErrorCode::KeychainFailed,
-            "the proxy's settings are missing",
-        )),
+        (None, false, _) => Err(not_stored().with_param("proxy", proxy.name.as_str())),
         (Some(stored), true, false) => match checked_core(&stored, proxy) {
             // A server behind a front node is stored as a SOCKS5 node, so one of another
             // protocol is left over from what the proxy was before.
@@ -243,6 +246,17 @@ pub(crate) fn saved_core(
         },
         (Some(stored), false, _) => checked_core(&stored, proxy).map(Some),
     }
+}
+
+/// The Keychain answers, and keeps nothing for the proxy: its settings came from another
+/// computer, or the item was deleted. Reading again does not help, entering the proxy again
+/// does. Says no name, for a hidden proxy has none to say.
+pub(crate) fn not_stored() -> ApiError {
+    ApiError::new(
+        ErrorCode::KeychainFailed,
+        "nothing is stored for the proxy on this computer",
+    )
+    .with_param("reason", "not_stored")
 }
 
 /// A SOCKS5 server's record and stored node disagree about a front node, or the saved proxy it
@@ -377,6 +391,13 @@ mod tests {
         }
     }
 
+    /// `error` says that nothing is stored for `proxy`, not that the Keychain can't be read.
+    pub(super) fn assert_not_stored(error: &ApiError, proxy: &str) {
+        assert_eq!(error.code, ErrorCode::KeychainFailed, "{error:?}");
+        assert_eq!(error.param("reason"), Some("not_stored"), "{error:?}");
+        assert_eq!(error.param("proxy"), Some(proxy), "{error:?}");
+    }
+
     fn saved(store: &mut cm_store::Store) -> Proxy {
         let proxy = record(ProxyProtocol::Trojan, None);
         store.create_proxy(&proxy).unwrap();
@@ -458,11 +479,7 @@ mod tests {
         let secrets: Arc<dyn SecretStore> = Arc::new(MemoryStore::new());
 
         let error = load(&store, &secrets, proxy.id).await.err().unwrap();
-        assert_eq!(
-            error.code,
-            ErrorCode::KeychainFailed,
-            "a missing node is no SOCKS5 proxy"
-        );
+        assert_not_stored(&error, "Tokyo");
 
         secrets
             .set_proxy_core(proxy.id, node().as_json().as_bytes())
@@ -573,6 +590,7 @@ mod tests {
                 link: Some(link.to_owned()),
                 saved: None,
                 front: None,
+                providers: None,
             };
             draft(&store, &secrets, &params).await.unwrap()
         };

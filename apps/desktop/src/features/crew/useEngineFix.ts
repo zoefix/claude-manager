@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { useDialogs } from '@/app/dialogs';
 import { useAccountDesktop } from '@/features/accounts/desktop/useAccountDesktop';
 import { useBothSides } from '@/features/accounts/startChoice/useBothSides';
+import { awaitsCodexSignIn } from '@/features/codexAccount/codexModel';
 import { enginesOf, needOf } from '@/features/engines/engineModel';
 import type { ClaudeEngine, InstanceView } from '@/ipc/types';
 
@@ -40,4 +41,17 @@ export function useEngineFix(
   }
   const label = t('engine.action.signInCli');
   return { label, name: label, run: () => signIn('cli') };
+}
+
+/** As `useEngineFix`, for the account's Codex, which has one sign-in for all it does there. */
+export function useCodexFix(view: InstanceView, onDone?: () => void): EngineFix | null {
+  const { t } = useTranslation();
+  const dialogs = useDialogs();
+  if (!awaitsCodexSignIn(view)) return null;
+  const label = t('codex.account.signIn.button');
+  return {
+    label,
+    name: label,
+    run: () => dialogs.open({ kind: 'codexSignIn', instanceId: view.instance.id, onDone }),
+  };
 }

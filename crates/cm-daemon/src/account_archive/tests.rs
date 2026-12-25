@@ -34,6 +34,8 @@ fn instance() -> Instance {
         task_limit: None,
         build_place: Default::default(),
         engine: Default::default(),
+        has_claude: true,
+        has_codex: false,
         claude_version: None,
         avatar: None,
         disk_location: None,
@@ -297,6 +299,23 @@ fn new_archive_refuses_unverified_disk_and_never_publishes_changed_original_or_r
 }
 
 #[test]
+fn a_copy_is_not_written_into_the_account_it_is_made_of() {
+    let (source, manifest) = fixture();
+    let inside = source.path().join("copy.cmaccount");
+    let refused = codec::write(
+        source.path(),
+        &inside,
+        &manifest,
+        &password(),
+        false,
+        4,
+        &CancellationToken::new(),
+    );
+    assert!(matches!(refused, Err(ArchiveError::AmongDisks)));
+    assert!(!inside.exists());
+}
+
+#[test]
 fn disk_exclusion_requires_the_known_single_disk_layout() {
     let (source, mut manifest) = fixture();
     let token = CancellationToken::new();
@@ -460,6 +479,49 @@ fn cancellation_and_source_changes_never_publish_an_archive() {
         .is_err()
     );
     assert!(!path.exists());
+}
+
+#[test]
+fn a_copy_is_noted_before_it_is_begun_and_the_note_goes_with_it() {
+    let (source, manifest) = fixture();
+    let output = tempfile::tempdir().unwrap();
+    let data = tempfile::tempdir().unwrap();
+    let write = |notes: &std::path::Path, token: &CancellationToken| {
+        codec::write_with_progress(
+            &source.path().into(),
+            &output.path().join("account.cmaccount"),
+            &manifest,
+            &password(),
+            false,
+            4,
+            token,
+            &super::progress::Progress::silent(),
+            notes,
+        )
+    };
+    let names = |folder: &std::path::Path| -> Vec<_> {
+        fs::read_dir(folder)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name())
+            .collect()
+    };
+    let no_folder = data.path().join("no folder");
+    fs::write(&no_folder, b"").unwrap();
+    let notes = data.path().join("notes");
+    let cancelled = CancellationToken::new();
+    cancelled.cancel();
+
+    assert!(write(&no_folder, &CancellationToken::new()).is_err());
+    assert!(names(output.path()).is_empty());
+
+    let stopped = write(&notes, &cancelled);
+    assert!(matches!(stopped, Err(ArchiveError::Cancelled)));
+    assert!(names(output.path()).is_empty());
+    assert!(names(&notes).is_empty());
+
+    write(&notes, &CancellationToken::new()).unwrap();
+    assert_eq!(names(output.path()), ["account.cmaccount"]);
+    assert!(names(&notes).is_empty());
 }
 
 #[cfg(unix)]

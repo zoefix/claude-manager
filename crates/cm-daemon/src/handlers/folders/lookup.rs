@@ -50,7 +50,7 @@ pub(crate) async fn require_shared(
             "the folder is not shared with this account",
         )
         .with_param("path", &info.path)
-        .with_param("account", instance.slot.command());
+        .with_param("account", instance.command());
         if let Some(suggestion) = suggestion(daemon, &info.path, &records).await? {
             error = error.with_param("suggestion", suggestion);
         }

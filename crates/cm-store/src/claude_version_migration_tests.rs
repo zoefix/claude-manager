@@ -23,6 +23,8 @@ fn record(claude_version: Option<ClaudeVersion>) -> NewInstanceRecord {
         sync_host_sessions: false,
         claude_version,
         disk_location: None,
+        has_claude: true,
+        has_codex: false,
         created_at: jiff::Timestamp::UNIX_EPOCH,
     }
 }

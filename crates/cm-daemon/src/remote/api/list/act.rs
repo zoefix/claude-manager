@@ -4,7 +4,7 @@
 
 use std::sync::Arc;
 
-use cm_chat_proto::ChatRef;
+use cm_chat_proto::{ChatRef, InstanceId};
 use cm_proto::ErrorCode;
 use cm_remote::api::{
     ApiError, ApiRequest, ApiResponse, ChatDeleted, DeleteChat, Done, Missing, MoveProject,
@@ -29,11 +29,21 @@ pub(super) fn to_phone(error: &cm_proto::ApiError) -> ApiError {
                 Some("thisComputer") => OpenPlace::ThisComputer,
                 Some("account") => OpenPlace::Account,
                 Some("linux") => OpenPlace::Linux,
+                Some("terminal") => OpenPlace::Terminal,
                 _ => OpenPlace::Unknown,
             },
             account: None,
         },
         _ => errors::to_phone(error),
+    }
+}
+
+/// [`to_phone`] for what was asked of a conversation of `account`'s, which its Codex may have to
+/// carry out.
+fn to_phone_of(error: &cm_proto::ApiError, account: InstanceId) -> ApiError {
+    match errors::codex_block(error, account) {
+        Some(block) => ApiError::CodexBlocked { block },
+        None => to_phone(error),
     }
 }
 
@@ -127,7 +137,10 @@ async fn delete(lists: &Arc<dyn Lists>, request: &DeleteChat) -> Result<ChatDele
         .delete(account, &request.chat.session, request.stop)
         .await
     {
-        Ok(removed) => Ok(ChatDeleted { removed }),
+        Ok(deleted) => Ok(ChatDeleted {
+            removed: deleted.removed,
+            is_kept_for_forks: deleted.is_kept_for_forks,
+        }),
         Err(error) => {
             // A place that could not say whether it has it open counts as having it open.
             let is_unsure =
@@ -138,7 +151,7 @@ async fn delete(lists: &Arc<dyn Lists>, request: &DeleteChat) -> Result<ChatDele
                     account: None,
                 }
             } else {
-                to_phone(&error)
+                to_phone_of(&error, account)
             };
             if let (ApiError::ChatOpen { account, .. }, Some(name)) =
                 (&mut refused, error.param("name"))
@@ -161,6 +174,7 @@ fn as_start(request: StartInProject) -> StartConversation {
         confirm_dangerous: request.confirm_dangerous,
         model: request.model,
         worktree: request.worktree,
+        provider: request.provider,
     }
 }
 
@@ -290,7 +304,7 @@ async fn act(
             lists
                 .rename(account, &rename.chat.session, title)
                 .await
-                .map_err(|error| to_phone(&error))?;
+                .map_err(|error| to_phone_of(&error, account))?;
             Ok(ApiResponse::RenameChat(Done {}))
         }
         ApiRequest::PinChat(pin) => {

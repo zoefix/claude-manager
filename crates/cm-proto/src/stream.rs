@@ -2,7 +2,7 @@
 //! plus DATA and STDERR frames. `chat.watch` is the exception: it carries
 //! [`crate::ChatWatchEvent`]s and no DATA, and takes only `close` from the client.
 
-use cm_model::SessionId;
+use cm_model::{Provider, SessionId};
 use serde::{Deserialize, Serialize};
 
 use crate::chat_host::{ChatHostDetachReason, ChatHostReplay};
@@ -63,6 +63,29 @@ pub enum Program {
         #[serde(default)]
         argv: Option<Vec<String>>,
     },
+}
+
+/// The command by which Codex's own program goes in an account's Linux.
+const CODEX: &str = "codex";
+
+impl Program {
+    /// Codex's own program with `args`. It is a command like any other here: a client or a daemon
+    /// from before it would not read a kind of its own.
+    pub fn codex(args: Vec<String>) -> Self {
+        let argv = std::iter::once(CODEX.to_owned()).chain(args).collect();
+        Self::Shell { argv: Some(argv) }
+    }
+
+    /// Whose own program it is; none of a shell and of any other command.
+    pub fn provider(&self) -> Option<Provider> {
+        match self {
+            Self::Claude { .. } => Some(Provider::Claude),
+            Self::Shell { argv } => {
+                let command = argv.as_ref()?.first()?;
+                (command == CODEX).then_some(Provider::Codex)
+            }
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -386,6 +409,29 @@ mod tests {
             serde_json::from_str::<StreamCommand>(r#"{"pasteImage":{"id":-1,"pngBase64":"x"}}"#)
                 .is_err()
         );
+    }
+
+    #[test]
+    fn codexs_own_program_is_a_command_that_says_whose_it_is() {
+        let resumed = Program::codex(vec!["resume".into(), "a b".into()]);
+        assert_eq!(
+            serde_json::to_value(&resumed).unwrap(),
+            json!({"shell": {"argv": ["codex", "resume", "a b"]}})
+        );
+        let command = |argv: &[&str]| Program::Shell {
+            argv: Some(argv.iter().map(|word| (*word).to_owned()).collect()),
+        };
+        for (program, provider) in [
+            (Program::Claude { args: Vec::new() }, Some(Provider::Claude)),
+            (resumed, Some(Provider::Codex)),
+            (Program::codex(Vec::new()), Some(Provider::Codex)),
+            (Program::Shell { argv: None }, None),
+            (command(&[]), None),
+            (command(&["claude"]), None),
+            (command(&["sh", "-c", "codex"]), None),
+        ] {
+            assert_eq!(program.provider(), provider, "{program:?}");
+        }
     }
 
     #[test]

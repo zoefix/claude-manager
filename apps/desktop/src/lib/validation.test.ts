@@ -19,6 +19,7 @@ describe('validation mirrors cm-model', () => {
     expect(instanceNameProblem('a\u0007b')).toBe('control_character');
     expect(instanceNameProblem('0042')).toBe('only_digits');
     expect(instanceNameProblem('CLAUDE07')).toBe('looks_like_command');
+    expect(instanceNameProblem('codex2')).toBe('looks_like_command');
     expect(instanceNameProblem('0192f7a0-0000-7000-8000-000000000000')).toBe('looks_like_id');
   });
 

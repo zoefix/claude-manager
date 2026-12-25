@@ -1,0 +1,3 @@
+failed [not live] · mode default · model unknown · effort unknown
+refused SettingsBroken("failed to load configuration: approval_policy = \"untrusted\" is no longer supported; remove this setting")
+ended failed

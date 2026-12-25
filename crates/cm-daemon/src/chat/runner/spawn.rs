@@ -28,9 +28,9 @@ use crate::chat::worktree::WorktreeFollow;
 use crate::chat_host::HostHold;
 
 /// Messages the mailbox holds before a caller waits for room.
-const INBOX_DEPTH: usize = 64;
+pub(crate) const INBOX_DEPTH: usize = 64;
 /// Batches of events a subscriber may fall behind by before it lags.
-const EVENT_DEPTH: usize = 1024;
+pub(crate) const EVENT_DEPTH: usize = 1024;
 
 /// One runner of a conversation, as its supervisor follows it.
 pub(crate) struct Generation {
@@ -124,6 +124,7 @@ pub(crate) fn spawn(
         chain: Vec::new(),
         epoch: conversation.log().epoch().to_owned(),
         status: conversation.snapshot().status,
+        but_for_own_card: None,
         title: config.title.clone(),
         cwd: host.cwd.clone(),
         worktree: None,
@@ -176,7 +177,7 @@ pub(crate) fn spawn(
             .owned
             .as_ref()
             .map(|lead| super::lead_start::LeadStart::new(lead.ready_within)),
-        plugin_look_at: None,
+        start_prompt: Default::default(),
         ready: None,
         own_session: match &config.start {
             LaunchStart::Resume { session } => Some(session.clone()),

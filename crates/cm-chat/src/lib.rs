@@ -2,6 +2,7 @@
 //! says into the chat contract of `cm-chat-proto`, the conversation that keeps it all
 //! (`docs/daemon-chat/protocol.md`), and the watch of its terminal's screen.
 
+pub mod codex;
 pub mod conversation;
 pub mod translate;
 pub mod watch;

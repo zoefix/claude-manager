@@ -12,6 +12,7 @@ import {
   formatLatencyCompact,
   formatList,
   formatMeterSize,
+  formatNames,
   formatNumber,
   formatPercent,
   formatRate,
@@ -48,6 +49,10 @@ export function useFormat() {
       clock: (timestamp: string | number | Date, now = Date.now()) =>
         formatClockTime(timestamp, now, locale),
       list: (items: readonly string[]) => formatList(items, locale),
+      /** 「Claude 和 Codex」 */
+      allOf: (names: readonly string[]) => formatNames(names, locale, 'conjunction'),
+      /** 「claude1 或 codex1」 */
+      oneOf: (names: readonly string[]) => formatNames(names, locale, 'disjunction'),
       number: (value: number) => formatNumber(value, locale),
     }),
     [t, locale],

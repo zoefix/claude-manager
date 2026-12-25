@@ -1,6 +1,8 @@
 //! How the computer reads each of a phone's requests about 協作: strictly, and only as far as a
 //! phone may go. What only the computer knows it checks itself.
 
+use std::iter::once;
+
 use cm_chat_proto::limits::{MAX_IMAGES, is_valid_key};
 use cm_chat_proto::{ImageType, is_slash_command};
 
@@ -8,15 +10,18 @@ use super::{
     AddCrewMember, AnswerCrewTask, ApplyCrewLineup, BeginCrewImage, CloseCrewTask,
     CreateCrewProject, CrewAvatar, CrewChoicesQuery, CrewClosedHow, CrewGoalsQuery, CrewImageFor,
     CrewLineupsQuery, CrewMemberImageQuery, CrewTaskTextQuery, CrewTasksQuery, CrewTranscriptQuery,
-    DeleteCrewProject, DismissCrewLineup, EndCrewRest, FinishCrewImage, FollowCrewTask,
-    GetCrewGoal, GetCrewHandbook, GetCrewHostUsage, GetCrewOverview, GetCrewTask, GiveCrewFolder,
-    HoldCrewMember, LandCrewGoal, ListCrewFolders, MergeCrewTasks, MoveCrewMember, MoveCrewTask,
-    NewCrewMember, OpenCrewGoal, PauseCrew, RemoveCrewMember, ResumeCrew, SendCrewGoal,
-    SendCrewTask, SetCrewHandbook, SetCrewMemberImage, StartCrewGoal, StopCrewGoal, StopCrewTask,
-    UnfollowCrewTask, UnwatchCrew, UpdateCrewGoal, UpdateCrewMember, UpdateCrewProject, WatchCrew,
+    CrewWorkerRef, DeleteCrewProject, DismissCrewLineup, EndCrewRest, FinishCrewImage,
+    FollowCrewTask, GetCrewGoal, GetCrewHandbook, GetCrewHostUsage, GetCrewOverview, GetCrewTask,
+    GiveCrewFolder, HoldCrewMember, LandCrewGoal, ListCrewFolders, MergeCrewTasks, MoveCrewMember,
+    MoveCrewTask, NewCrewMember, OpenCrewGoal, PauseCrew, RemoveCrewMember, ResumeCrew,
+    SendCrewGoal, SendCrewTask, SetCrewHandbook, SetCrewMemberImage, StartCrewGoal, StopCrewGoal,
+    StopCrewTask, UnfollowCrewTask, UnwatchCrew, UpdateCrewGoal, UpdateCrewMember,
+    UpdateCrewProject, WatchCrew,
 };
 use crate::api::codec::{DecodeError, PhoneRequest, parse};
+use crate::api::codex::{check_provider, require_codex};
 use crate::api::error::ApiError;
+use crate::api::granted::Granted;
 use crate::api::limits::{
     CREW_GOALS_PAGE, CREW_TASKS_PAGE, CREW_TRANSCRIPT_PAGE, MAX_AVATAR_VERSION_LEN,
     MAX_CREW_CAPACITIES, MAX_CREW_FOLDERS, MAX_CREW_GOAL_TEXT_BYTES, MAX_CREW_HANDBOOK_BYTES,
@@ -191,8 +196,6 @@ reads! {
     ResumeCrew { resume => Ok(()) }
     GetCrewHostUsage { get => Ok(()) }
     ListCrewFolders { list => Ok(()) }
-    CrewChoicesQuery { query => Ok(()) }
-    EndCrewRest { end => Ok(()) }
     CrewGoalsQuery { query => {
         project(&query.project)?;
         cursor(query.after.as_deref())?;
@@ -266,23 +269,7 @@ reads! {
         // Merging is `crew.mergeTasks`.
         check(close.how != CrewClosedHow::Merged, "how")
     } }
-    CreateCrewProject { create => {
-        key("key", &create.key)?;
-        line("name", create.name.as_deref())?;
-        check(!create.folders.is_empty(), "folders")?;
-        folders(&create.folders)
-    } }
     DeleteCrewProject { delete => project(&delete.project) }
-    AddCrewMember { add => {
-        key("key", &add.key)?;
-        project(&add.project)?;
-        card(&add.member)
-    } }
-    UpdateCrewMember { update => {
-        project(&update.project)?;
-        member("id", &update.id)?;
-        card(&update.member)
-    } }
     RemoveCrewMember { remove => {
         project(&remove.project)?;
         member("member", &remove.member)
@@ -318,16 +305,6 @@ reads! {
         key("folder", &give.folder)
     } }
     CrewLineupsQuery { query => project(&query.project) }
-    ApplyCrewLineup { apply => {
-        lineup(&apply.lineup)?;
-        if let Some(members) = &apply.members {
-            if members.len() > MAX_CREW_LINEUP_CARDS {
-                return Err(ApiError::too_large("members", MAX_CREW_LINEUP_CARDS).into());
-            }
-            members.iter().try_for_each(card)?;
-        }
-        Ok(())
-    } }
     DismissCrewLineup { dismiss => lineup(&dismiss.lineup) }
     BeginCrewImage { begin => {
         match &begin.owner {
@@ -349,4 +326,69 @@ reads! {
         check(size > 0, "bytes")
     } }
     FinishCrewImage { finish => key("upload", &finish.upload) }
+}
+
+impl PhoneRequest for CreateCrewProject {
+    fn parse(body: &[u8]) -> Result<Self, DecodeError> {
+        Self::parse_granted(body, &Granted::none())
+    }
+
+    fn parse_granted(body: &[u8], granted: &Granted) -> Result<Self, DecodeError> {
+        let create: Self = parse(body)?;
+        key("key", &create.key)?;
+        line("name", create.name.as_deref())?;
+        check(!create.folders.is_empty(), "folders")?;
+        folders(&create.folders)?;
+        check_provider(create.lead_provider, granted)?;
+        let names_a_lead = create.lead.is_some() || create.lead_provider.is_none();
+        check(names_a_lead, "leadProvider")?;
+        Ok(create)
+    }
+}
+
+/// As [`reads`], for what names workers: an account's Codex is one only for a session given
+/// [`PhoneFeature::Codex`](crate::api::PhoneFeature::Codex).
+macro_rules! reads_workers {
+    ($($request:ty { $name:ident: $workers:expr => $check:expr })*) => {$(
+        impl PhoneRequest for $request {
+            fn parse(body: &[u8]) -> Result<Self, DecodeError> {
+                Self::parse_granted(body, &Granted::none())
+            }
+
+            fn parse_granted(body: &[u8], granted: &Granted) -> Result<Self, DecodeError> {
+                let $name: Self = parse(body)?;
+                let checked: Result<(), ApiError> = $check;
+                checked?;
+                if $workers.any(|worker| matches!(worker, CrewWorkerRef::Codex(_))) {
+                    require_codex(granted)?;
+                }
+                Ok($name)
+            }
+        }
+    )*};
+}
+
+reads_workers! {
+    CrewChoicesQuery { query: once(&query.worker) => Ok(()) }
+    EndCrewRest { end: once(&end.worker) => Ok(()) }
+    AddCrewMember { add: once(&add.member.worker) => {
+        key("key", &add.key)?;
+        project(&add.project)?;
+        card(&add.member)
+    } }
+    UpdateCrewMember { update: once(&update.member.worker) => {
+        project(&update.project)?;
+        member("id", &update.id)?;
+        card(&update.member)
+    } }
+    ApplyCrewLineup { apply: apply.members.iter().flatten().map(|card| &card.worker) => {
+        lineup(&apply.lineup)?;
+        if let Some(members) = &apply.members {
+            if members.len() > MAX_CREW_LINEUP_CARDS {
+                return Err(ApiError::too_large("members", MAX_CREW_LINEUP_CARDS).into());
+            }
+            members.iter().try_for_each(card)?;
+        }
+        Ok(())
+    } }
 }

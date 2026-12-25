@@ -4,11 +4,15 @@ import { showChat } from '../chatTestKit';
 import type { HistoryItem, SessionSummary } from './historyProtocol';
 import {
   abandonHistoryRequests,
+  answerPreview,
   beginHistoryRequest,
   beginImageRequest,
+  dropRequest,
   forgetHistory,
   NO_HISTORY,
+  type PreviewAnswer,
   receiveHistory,
+  stopWith,
   useHistoryStore,
 } from './historyStore';
 
@@ -120,6 +124,51 @@ describe('a preview', () => {
     startPreview();
     abandonHistoryRequests(TAB);
     expect(history().preview?.state).toBe('failed');
+  });
+});
+
+describe('a preview that no bridge reads', () => {
+  const READ: PreviewAnswer = {
+    state: 'ready',
+    items: [{ kind: 'user', id: 'u1', text: 'hi', images: [] }],
+    isPartial: false,
+  };
+
+  it('is as it came, and only where it is still waited for', () => {
+    const stale = startPreview();
+    const current = startPreview();
+    answerPreview(stale, READ);
+    expect(history().preview).toMatchObject({ requestId: current, state: 'loading', items: [] });
+    answerPreview(current, READ);
+    expect(history().preview).toEqual({ session: SESSION, requestId: current, ...READ });
+    answerPreview(current, { state: 'failed', items: [], isPartial: false });
+    expect(history().preview?.state).toBe('ready');
+  });
+
+  it.each<[string, (requestId: string) => void]>([
+    ['it came', (requestId) => answerPreview(requestId, READ)],
+    ['nobody waits for it any more', (requestId) => dropRequest(requestId)],
+    ['it took too long', () => vi.advanceTimersByTime(30_000)],
+    ['the conversation of the tab ended', () => abandonHistoryRequests(TAB)],
+  ])('ends what is under way for it once %s, and once only', (_why, end) => {
+    const stop = vi.fn();
+    const requestId = startPreview();
+    stopWith(requestId, stop);
+    expect(stop).not.toHaveBeenCalled();
+    end(requestId);
+    expect(stop).toHaveBeenCalledTimes(1);
+    dropRequest(requestId);
+    vi.advanceTimersByTime(30_000);
+    expect(stop).toHaveBeenCalledTimes(1);
+  });
+
+  it('ends at once what is begun for one that nobody waits for', () => {
+    const requestId = startPreview();
+    dropRequest(requestId);
+    expect(history().preview?.state).toBe('loading');
+    const stop = vi.fn();
+    stopWith(requestId, stop);
+    expect(stop).toHaveBeenCalledTimes(1);
   });
 });
 

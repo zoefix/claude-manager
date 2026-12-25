@@ -150,7 +150,20 @@
   box-shadow: 0 0 0 1px var(--mark);
 }
 
-/* Ran with `claude -p` only (a script, a task handed out): a quiet tag after the title. */
+/* Whose agent it is with, in a list that has those of more than one: before every title, so they
+   line up and none takes room by the length of its name. */
+.agent {
+  display: inline-flex;
+  flex: none;
+  margin-right: 5px;
+}
+
+.agent svg:global(.lucide) {
+  width: 13px;
+  height: 13px;
+}
+
+/* A quiet tag after the title: ran with `claude -p` only (a script, a task handed out). */
 .headless {
   flex: none;
   margin-left: 6px;

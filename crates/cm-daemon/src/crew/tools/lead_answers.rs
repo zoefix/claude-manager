@@ -3,17 +3,19 @@
 
 use std::collections::{HashMap, HashSet};
 
+use cm_model::Provider;
 use cm_proto::{
     AgentTier, CrewAskKind, CrewDecision, CrewDelivery, CrewGoal, CrewJob, CrewLandingProblem,
-    CrewLandingState, CrewMerge, CrewMergeResult, CrewProject, CrewQuestion, CrewReportCard,
-    CrewSent, CrewShortage, CrewStopCause, CrewTask, CrewTaskDetail, CrewTaskState, CrewWaitReason,
-    CrewWorker, CrewWorkerState, TeamQuotaReading, TeamQuotaWindow,
+    CrewLandingState, CrewMerge, CrewMergeResult, CrewQuestion, CrewReportCard, CrewSent,
+    CrewShortage, CrewStopCause, CrewTask, CrewTaskDetail, CrewTaskState, CrewWaitReason,
+    CrewWorker, CrewWorkerState, TeamMemberRef, TeamQuotaReading, TeamQuotaWindow,
 };
 use jiff::tz::TimeZone;
 use jiff::{SignedDuration, Timestamp};
 use serde_json::{Map, Value, json};
 
-use crate::crew::news::text::boundary;
+use crate::crew::directory::Project;
+use crate::crew::news::text::{boundary, only_as_user_says};
 use crate::crew::run::held::is_menu;
 use crate::crew::waits::condition_words;
 
@@ -22,6 +24,8 @@ pub(super) const WAIT: &str =
 /// While Claude Code's terminal holds a task's conversation, for a menu of its own.
 const HELD_BY_MENU: &str = "Answer \"close the menu\" to close it with Esc, which picks nothing; or ask the person with ask_user.";
 const HELD_FOR_PERSON: &str = "Only the person can answer it, in its terminal: tell them with ask_user, or wait; you hear when it goes on.";
+/// The same of one whose conversation has no terminal.
+const HELD_ON_CARD: &str = "Only the person can answer it, on the card in its conversation: tell them with ask_user, or wait; you hear when it goes on.";
 
 /// A usage reading older than this may be used up by now: the app marks it so too.
 const STALE_AFTER: SignedDuration = SignedDuration::from_hours(1);
@@ -247,7 +251,7 @@ fn worker(worker: &CrewWorker) -> Map<String, Value> {
 /// may run at; `family_rests`: until when the cards whose model family is at a limit rest;
 /// `held`: what more is said of what holds a card's worker.
 pub(super) fn members(
-    project: &CrewProject,
+    project: &Project,
     workers: &[CrewWorker],
     seconds: &HashSet<String>,
     running: &HashMap<String, u32>,
@@ -255,8 +259,8 @@ pub(super) fn members(
     family_rests: &HashMap<String, Option<Timestamp>>,
     held: &HashMap<String, Map<String, Value>>,
 ) -> Value {
-    let members: Vec<Value> = project
-        .members
+    let cards = &project.view.members;
+    let members: Vec<Value> = cards
         .iter()
         .map(|member| {
             let busy = running.get(&member.id).copied().unwrap_or(0);
@@ -330,12 +334,7 @@ pub(super) fn members(
         .collect();
     let others: Vec<Value> = workers
         .iter()
-        .filter(|worker| {
-            !project
-                .members
-                .iter()
-                .any(|member| member.worker == worker.worker)
-        })
+        .filter(|worker| !cards.iter().any(|member| member.worker == worker.worker))
         // Only who they are: what is left of their usage is theirs until the person adds them.
         .map(|other| {
             json!({
@@ -346,6 +345,7 @@ pub(super) fn members(
         })
         .collect();
     let capacities: Vec<Value> = project
+        .view
         .capacities
         .iter()
         .map(|capacity| {
@@ -356,11 +356,27 @@ pub(super) fn members(
             })
         })
         .collect();
-    let has_doers = project.members.iter().any(|member| !member.is_lead);
+    let has_doers = cards.iter().any(|member| !member.is_lead);
     let next = if has_doers {
-        "Hand out work with start, naming a member. A resting member's tasks wait for it: name another for what cannot wait."
+        // Said once the usage of one keeps its tasks waiting: sooner there is no limit to get
+        // around, and work is handed out as ever.
+        let used_up = workers
+            .iter()
+            .filter(|worker| worker.state == CrewWorkerState::Resting || worker.holds_new_starts)
+            .map(|worker| &worker.worker)
+            .filter(|worker| {
+                cards
+                    .iter()
+                    .any(|card| !card.is_lead && card.worker == **worker)
+            });
+        let ask = agents(used_up, |worker| project.left_to_user(worker));
+        format!(
+            "Hand out work with start, naming a member. A resting member's tasks wait for it: name another for what cannot wait.{}",
+            only_as_user_says(ask)
+        )
     } else {
         "The project has no member that does tasks: propose_lineup, or do small work yourself."
+            .to_owned()
     };
     json!({"members": members, "capacities": capacities, "others": others, "next": next})
 }
@@ -373,8 +389,19 @@ pub(super) fn scope_warning(task: &CrewTask) -> Option<&'static str> {
     )
 }
 
-/// `tasks`: those that were handed out.
-pub(super) fn after_start(tasks: &[CrewTask], failed: usize) -> String {
+/// The agents `of` tells of any of `workers`, each once.
+fn agents<'a>(
+    workers: impl Iterator<Item = &'a TeamMemberRef>,
+    of: impl Fn(&TeamMemberRef) -> Option<Provider>,
+) -> impl Iterator<Item = Provider> {
+    let found: HashSet<Provider> = workers.filter_map(of).collect();
+    Provider::ALL
+        .into_iter()
+        .filter(move |own| found.contains(own))
+}
+
+/// `tasks`: those that were handed out in `project`.
+pub(super) fn after_start(tasks: &[CrewTask], failed: usize, project: Option<&Project>) -> String {
     let resting = resting(tasks);
     let mut next = Vec::new();
     if failed > 0 {
@@ -389,13 +416,31 @@ pub(super) fn after_start(tasks: &[CrewTask], failed: usize) -> String {
         }
     } else {
         next.extend(resting);
-        next.push(
+        let workers = tasks
+            .iter()
+            .filter(|task| rests(task))
+            .map(|task| &task.worker);
+        let gone = agents(workers.clone(), |worker| project?.goes_on_by_itself(worker));
+        next.extend(gone.map(|own| {
+            let own = own.name();
+            format!(
+                "Those of a {own} go to another account's {own} by themselves once one has a free \
+                 seat."
+            )
+        }));
+        let ask = agents(workers, |worker| project?.left_to_user(worker));
+        next.push(format!(
             "Nobody else takes them meanwhile, and they go on by themselves then: move what \
-             cannot wait. For the others, end your turn."
-                .to_owned(),
-        );
+             cannot wait.{} For the others, end your turn.",
+            only_as_user_says(ask)
+        ));
     }
     next.join(" ")
+}
+
+fn rests(task: &CrewTask) -> bool {
+    let wait = task.wait.as_ref();
+    wait.is_some_and(|wait| wait.reason == CrewWaitReason::Resting)
 }
 
 /// Which of the tasks wait for a worker that takes nothing now, and until when: one sentence
@@ -554,12 +599,14 @@ pub(super) fn whole(detail: &CrewTaskDetail, words: &[String], done: Option<Stri
     })
 }
 
-/// What 駕駛員 can do while Claude Code's terminal holds `task`'s conversation.
+/// What 駕駛員 can do while `task`'s conversation waits for what its program asks itself.
 fn held_next(task: &CrewTask) -> &'static str {
     if task.question.as_ref().is_some_and(is_menu) {
-        HELD_BY_MENU
-    } else {
-        HELD_FOR_PERSON
+        return HELD_BY_MENU;
+    }
+    match task.worker.provider() {
+        Some(Provider::Codex) => HELD_ON_CARD,
+        Some(Provider::Claude) | None => HELD_FOR_PERSON,
     }
 }
 

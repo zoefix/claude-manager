@@ -50,7 +50,7 @@ pub(crate) struct Ranked {
     pub(crate) since: u64,
 }
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub(crate) struct Stretch {
     first_seen: HashMap<ItemKey, u64>,
     need_since: HashMap<ItemKey, Instant>,

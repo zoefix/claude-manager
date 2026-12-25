@@ -158,6 +158,33 @@ describe('a background command asked after later on', () => {
   });
 });
 
+describe('the yes to a plan', () => {
+  type Card = Extract<ChatItem, { kind: 'request' }>;
+  const plan = (state: Card['state']): ChatItem => ({
+    kind: 'request',
+    id: 'plan',
+    request: 'plan',
+    tool: 'ExitPlanMode',
+    input: { plan: '1. Do it' },
+    canRemember: false,
+    state,
+    summary: '',
+    suggestions: [],
+  });
+  const yes: ChatItem = { kind: 'notice', id: 'yes', code: 'codex_plan_go_ahead', detail: '' };
+  const drawn = (...items: ChatItem[]) => groupRows(items).map((row) => row.id);
+
+  it('is told by the approved plan just above it', () => {
+    expect(drawn(plan('allowed'), summary('s1'), yes, reply('a'))).toEqual(['plan', 's1', 'a']);
+  });
+
+  it('has a row of its own where no such plan stands there', () => {
+    expect(drawn(reply('a'), summary('s1'), yes)).toEqual(['a', 's1', 'yes']);
+    expect(drawn(plan('allowed'), summary('s1'), prompt('p1'), yes)).toContain('yes');
+    expect(drawn(plan('denied'), yes)).toEqual(['plan', 'yes']);
+  });
+});
+
 describe('the message a conversation opens with', () => {
   const notice = (code: 'history_partial' | 'history_failed'): ChatItem => ({
     kind: 'notice',

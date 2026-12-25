@@ -4,6 +4,8 @@
 
 use std::sync::Arc;
 
+use cm_model::Provider;
+
 use super::super::pending::Anew;
 use super::super::record;
 use super::super::run::Command;
@@ -26,12 +28,16 @@ impl Follow<'_> {
     }
 
     /// Reads how large the record grew without keeping the conversation waiting: the answer
-    /// comes back as a command.
+    /// comes back as a command. Codex tells the parts of one that are asked for, so that its size
+    /// keeps none from being taken up.
     pub(super) fn measure_record(&self) {
+        let account = match self.started.lead.provider {
+            Provider::Claude => self.started.lead.account,
+            Provider::Codex => return,
+        };
         let Some(daemon) = self.daemon() else {
             return;
         };
-        let account = self.started.lead.account;
         let session = self.chat.session.clone();
         let slot = Arc::clone(&self.slot);
         tokio::spawn(async move {

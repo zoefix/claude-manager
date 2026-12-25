@@ -10,8 +10,9 @@ use cm_daemon::{Timing, acquire_lock};
 use cm_model::{Preferences, Profile, Slot};
 use cm_proto::method;
 use cm_proto::{
-    BootPhase, DeleteInstance, ErrorCode, Event, InstanceState, InstanceTarget, NoticeCode,
-    PROTOCOL_VERSION, PreferencesPatch, ProxyTarget, StartInstance, StopAll, StopInstance,
+    BootPhase, DeleteInstance, ErrorCode, Event, InstancePatch, InstanceState, InstanceTarget,
+    NoticeCode, PROTOCOL_VERSION, PreferencesPatch, ProxyTarget, ResourcesPatch, StartInstance,
+    StopAll, StopInstance, UpdateInstance,
 };
 use common::{
     TestDaemon, create_instance, create_proxy, eventually, fast_timing, is_state, next_event,
@@ -206,6 +207,104 @@ async fn stopping_during_a_start_cancels_it() {
 }
 
 #[tokio::test]
+async fn a_change_that_waits_for_a_restart_says_so_even_when_the_account_is_slow() {
+    let daemon = TestDaemon::start().await;
+    let client = daemon.client().await;
+    let id = ready_instance(&client, "Work").await.instance.id;
+    client
+        .call::<method::InstanceStart>(start("Work", true))
+        .await
+        .unwrap();
+    let slow = Duration::from_millis(300);
+    cm_daemon::testing::slow_changes(daemon.paths.data_dir(), id, slow).unwrap();
+    let mut events = client.subscribe(None).await.unwrap();
+
+    let view = client
+        .call::<method::InstanceUpdate>(UpdateInstance {
+            id,
+            patch: InstancePatch {
+                resources: ResourcesPatch {
+                    memory_mib: Some(2048),
+                    ..ResourcesPatch::default()
+                },
+                ..InstancePatch::default()
+            },
+        })
+        .await
+        .unwrap();
+    assert!(view.status.pending_restart);
+    let told = next_event(&mut events, |event| {
+        matches!(event, Event::InstanceChanged(_))
+    })
+    .await;
+    assert_eq!(told, Event::InstanceChanged(Box::new(view)));
+}
+
+#[tokio::test]
+async fn two_changes_at_once_are_both_right_in_the_end_however_slow_the_account() {
+    let daemon = TestDaemon::start().await;
+    let client = daemon.client().await;
+    let id = ready_instance(&client, "Work").await.instance.id;
+    client
+        .call::<method::InstanceStart>(start("Work", true))
+        .await
+        .unwrap();
+    // Longer than an answer waits for the account.
+    let slow = Duration::from_millis(1200);
+    cm_daemon::testing::slow_changes(daemon.paths.data_dir(), id, slow).unwrap();
+    let mut events = client.subscribe(None).await.unwrap();
+
+    let change = |resources| {
+        let patch = InstancePatch {
+            resources,
+            ..InstancePatch::default()
+        };
+        client.call::<method::InstanceUpdate>(UpdateInstance { id, patch })
+    };
+    let (memory, cpus) = tokio::join!(
+        change(ResourcesPatch {
+            memory_mib: Some(2048),
+            ..ResourcesPatch::default()
+        }),
+        change(ResourcesPatch {
+            cpus: Some(2),
+            ..ResourcesPatch::default()
+        }),
+    );
+    memory.unwrap();
+    cpus.unwrap();
+
+    let account = async || {
+        let instance = "Work".into();
+        let answer = client.call::<method::InstanceGet>(InstanceTarget { instance });
+        answer.await.unwrap()
+    };
+    eventually(|| async { account().await.status.pending_restart }).await;
+    let now = account().await;
+    let resources = now.instance.resources;
+    assert_eq!((resources.memory_mib, resources.cpus), (2048, 2));
+    // The app goes by the events, one after the other.
+    let mut shown = None;
+    let follow = async {
+        while shown.as_ref() != Some(&now) {
+            match next_event(&mut events, |event| event.instance() == Some(id)).await {
+                Event::InstanceChanged(view) => shown = Some(*view),
+                Event::InstanceStatus(changed) => {
+                    if let Some(view) = &mut shown {
+                        view.status = changed.status;
+                    }
+                }
+                _ => {}
+            }
+        }
+    };
+    // One limit for all of it: the account's traffic is told every second.
+    let caught_up = tokio::time::timeout(common::patience(), follow).await;
+    assert!(caught_up.is_ok(), "the app still shows {shown:?}");
+    daemon.stop().await;
+}
+
+#[tokio::test]
 async fn deleting_needs_the_command_as_confirmation_and_stops_first() {
     let daemon = TestDaemon::start().await;
     let client = daemon.client().await;
@@ -333,6 +432,8 @@ async fn validation_errors_carry_specific_codes() {
         share_sessions: true,
         sync_host_sessions: false,
         claude_version: None,
+        has_claude: true,
+        has_codex: false,
     };
     let cases = [
         (attempt("claude7", "UTC"), ErrorCode::InvalidName),

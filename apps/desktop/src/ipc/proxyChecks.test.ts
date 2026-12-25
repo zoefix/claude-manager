@@ -4,12 +4,15 @@ import { sampleInstance } from '@/test/fixtures';
 import type { DaemonClient } from './client';
 import { DaemonError } from './errors';
 import {
+  adoptReport,
   checkProxy,
   forgetProxyReport,
   liveHealthOf,
   type ProxyReport,
   type ProxyReports,
   proxyStatusOf,
+  rememberReport,
+  reportKey,
   runCheck,
 } from './proxyChecks';
 import { queryKeys } from './queryKeys';
@@ -118,6 +121,37 @@ describe('proxy tests', () => {
       checkProxy(client, queries, 'p1'),
     ]);
     expect(call.mock.calls.map(([method]) => method)).toEqual(['proxy.recheck', 'proxy.test']);
+  });
+
+  it('keeps a test for picked agents apart, until an account that has them is there', async () => {
+    const queries = new QueryClient();
+    const call = vi.fn().mockResolvedValue(FOUND);
+    const client = { call } as unknown as DaemonClient;
+    await Promise.all([
+      checkProxy(client, queries, 'p1', 'proxy.recheck', ['codex']),
+      checkProxy(client, queries, 'p1', 'proxy.recheck', ['claude', 'codex']),
+    ]);
+    expect(call.mock.calls).toEqual([
+      ['proxy.recheck', { id: 'p1', providers: ['codex'] }],
+      ['proxy.recheck', { id: 'p1', providers: ['claude', 'codex'] }],
+    ]);
+    expect(reports(queries).p1).toBeUndefined();
+
+    rememberReport(queries, 'p1', { ...healthyTest, latencyMs: 7 }, ['codex']);
+    adoptReport(queries, 'p1', ['claude']);
+    expect(reports(queries).p1).toBeUndefined();
+    adoptReport(queries, 'p1', ['codex']);
+    expect(reports(queries).p1?.latencyMs).toBe(7);
+  });
+
+  it('forgets what was found for picked agents too, and nothing of another proxy', () => {
+    const queries = new QueryClient();
+    rememberReport(queries, 'p1', healthyTest);
+    rememberReport(queries, 'p1', healthyTest, ['codex']);
+    rememberReport(queries, 'p10', healthyTest);
+    rememberReport(queries, 'p10', healthyTest, ['codex']);
+    forgetProxyReport(queries, 'p1');
+    expect(Object.keys(reports(queries))).toEqual(['p10', reportKey('p10', ['codex'])]);
   });
 
   it('keeps nothing for a proxy that changed while it was tested', async () => {

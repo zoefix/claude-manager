@@ -6,8 +6,10 @@ import { vi } from 'vitest';
 import { useTerminalStore } from '@/features/terminal/terminalStore';
 import type { CardAsk, ChatHost, ChatRef, ItemBody } from '@/gen/proto';
 import { DaemonError } from '@/ipc/errors';
+import type { Provider } from '@/ipc/types';
 import type { ChatItem } from '../chatModel';
 import { useChatStore } from '../chatStore';
+import { type SaidProvider, saidProvider } from '../provider';
 import { type FakeChatClient, freshHost } from '../viewer/daemonTestKit';
 import { INSTANCE, iso, START_MS } from '../viewer/fixtures/daemonLog';
 
@@ -65,6 +67,8 @@ export interface StartInput {
   worktree?: boolean;
   /** The person's own message asked for it: the daemon starts it with no card waiting. */
   isAsked?: boolean;
+  /** Another agent than the conversation's own. */
+  provider?: Provider;
 }
 
 /** What the daemon's card asks, for what Claude asked. */
@@ -75,6 +79,7 @@ export function askOf(input: StartInput): SubSessionAsk {
     prompt: input.prompt,
     ...(input.folder ? { folder: input.folder } : {}),
     ...(input.worktree ? { isWorktree: true } : {}),
+    ...(input.provider ? { provider: input.provider } : {}),
   };
 }
 
@@ -99,10 +104,11 @@ export function standInHosts() {
 
   return {
     /** A host of the daemon's own now runs `chat` in `cwd`, with no tab of the app in it. */
-    make(chat: ChatRef, cwd: string): void {
+    make(chat: ChatRef, cwd: string, provider?: SaidProvider): void {
       count += 1;
       hosts.push({
         ...freshHost(`sub-host-${count}`, INSTANCE, cwd),
+        ...saidProvider(provider),
         record: { madeFor: 'subSession' },
         engine: 'daemon',
         terminal: RUNNING,

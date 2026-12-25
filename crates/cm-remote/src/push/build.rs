@@ -5,7 +5,7 @@
 
 use std::fmt;
 
-use cm_chat_proto::{Card, CardAsk, CardState};
+use cm_chat_proto::{Card, CardAsk, CardState, CardWords, Provider};
 
 use super::crew::{PushCrew, PushCrewNeed};
 use super::envelope::push_collapse_id;
@@ -17,6 +17,7 @@ use super::limits::{
 use super::message::{
     PushActions, PushMessage, PushMessageDetail, PushMessageKind, PushQuota, PushText,
 };
+use super::words;
 use crate::api::{NotificationPrefs, PhoneCapabilities, PhoneCapability, is_quota_kind};
 use crate::error::FormatError;
 use crate::pairing::ComputerId;
@@ -28,7 +29,8 @@ use crate::text::{Text, check_text, cut_text, fit_text};
 pub enum PushTrigger<'a> {
     /// A card began to wait, with its item's id. A permission becomes an approval, questions a
     /// question and a plan a plan review; any other card, and one whose id the format cannot
-    /// carry, a plain `NeedsYou`. Nothing comes of a card no longer pending.
+    /// carry, a plain `NeedsYou`. Nothing comes of a card no longer pending. Its `words` are
+    /// for a phone given `codex`: take them off for any other.
     Card { id: &'a str, card: &'a Card },
     /// Claude waits for the person for anything else, such as a dialog in the terminal.
     NeedsYou,
@@ -86,6 +88,8 @@ pub struct PushTarget<'a> {
     pub account: [u8; 16],
     /// The conversation's: Claude Code's session id as a UUID. A card's notification needs it.
     pub conversation: Option<[u8; 16]>,
+    /// Whose agent it is about; for the phone, which words it so.
+    pub provider: Provider,
     /// The conversation's title.
     pub title: &'a str,
     /// Names this conversation's (or this account's) notifications among the computer's, keyed
@@ -109,6 +113,10 @@ impl PushMessage {
     /// kind itself, in `prefs.language`, from the message as built (detail only if allowed); its
     /// line is cleaned and cut here. It is not called for a withdrawal.
     ///
+    /// What the card says of its detail by codes comes along where there is room for it
+    /// ([`words`](Self::words)), and 允許 with it: nobody is to allow what their phone could not
+    /// say in their language.
+    ///
     /// Fails only when the collapse tag is not one the format takes.
     pub fn build(
         trigger: PushTrigger<'_>,
@@ -121,9 +129,11 @@ impl PushMessage {
             computer: target.computer,
             account: target.account,
             conversation: target.conversation,
+            provider: target.provider,
             card: None,
             title: PushText::default(),
             detail: None,
+            words: Vec::new(),
             quota: None,
             crew: None,
             actions: PushActions::NONE,
@@ -155,26 +165,35 @@ impl PushMessage {
         if prefs.is_detailed {
             message.detail = about.detail;
         }
+        let words = words::of_card(about.words, message.detail.as_ref());
+        let is_said_by_codes = words.is_some();
+        message.words = words.unwrap_or_default();
         if about.is_answerable && target.capabilities.contains(PhoneCapability::Answer) {
             message.actions = message.ceiling();
+            message.actions.allow &= is_said_by_codes;
         }
         message.fallback = fit_text(&fallback(&message, &prefs.language), MAX_FALLBACK_LEN);
+        if !message.has_room() {
+            message.words.clear();
+            message.actions.allow = false;
+        }
         Ok(Some(message))
     }
 }
 
 /// What a trigger amounts to, before the preferences and the switches have their say.
-struct About {
+struct About<'a> {
     kind: PushMessageKind,
     card: Option<String>,
     detail: Option<PushMessageDetail>,
+    words: &'a [CardWords],
     quota: Option<PushQuota>,
     crew: Option<PushCrew>,
     is_answerable: bool,
 }
 
-impl About {
-    fn of(trigger: PushTrigger<'_>, has_conversation: bool) -> Option<Self> {
+impl<'a> About<'a> {
+    fn of(trigger: PushTrigger<'a>, has_conversation: bool) -> Option<Self> {
         match trigger {
             PushTrigger::Card { id, card } => Self::of_card(id, card, has_conversation),
             PushTrigger::NeedsYou => Some(Self::plain(PushMessageKind::NeedsYou, None)),
@@ -253,7 +272,7 @@ impl About {
         })
     }
 
-    fn of_card(id: &str, card: &Card, has_conversation: bool) -> Option<Self> {
+    fn of_card(id: &str, card: &'a Card, has_conversation: bool) -> Option<Self> {
         if !matches!(card.state, CardState::Pending) {
             return None;
         }
@@ -263,6 +282,7 @@ impl About {
             kind,
             card: Some(id.to_owned()),
             detail,
+            words: &card.words,
             quota: None,
             crew: None,
             is_answerable,
@@ -290,7 +310,7 @@ impl About {
                 }),
                 card.ask.is_answerable_away(),
             ),
-            CardAsk::Question { questions } => with_card(
+            CardAsk::Question { questions, .. } => with_card(
                 PushMessageKind::Question,
                 questions.first().and_then(|first| {
                     said(Some(&first.text), MAX_QUESTION_LEN).map(|first| {
@@ -315,6 +335,7 @@ impl About {
             kind,
             card: None,
             detail,
+            words: &[],
             quota: None,
             crew: None,
             is_answerable: false,

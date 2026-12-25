@@ -1,0 +1,38 @@
+idle · mode default · model gpt-5.5 · effort unknown
+user "go"
+tool Bash done "mkdir /home/lab/t1" · given "{\"command\":\"mkdir /home/lab/t1\"}" · gave "" · a command's
+says "went on"
+end done · tokens 22 in 14 out 0/0 cache
+user "go"
+tool Bash done "mkdir /home/lab/t2" · given "{\"command\":\"mkdir /home/lab/t2\"}" · gave "" · a command's
+says "went on"
+end done · tokens 22 in 14 out 0/0 cache
+user "go"
+tool Bash done "mkdir t3" · given "{\"command\":\"mkdir t3\"}" · gave "" · a command's
+card Bash "mkdir t3" · because "如果选「始终允许」：以后开头是「mkdir t3」的命令都不再问，也不受 Codex 自己的限制（能改这个账号能改的任何文件，也能联网），对这个账号的所有 Codex 对话都有效。" · or always rule user "mkdir t3" · in full "mkdir t3\n\ncwd: /home/lab/work" → allow by desktop
+says "went on"
+end done · tokens 22 in 14 out 0/0 cache
+user "go"
+tool Bash done "sleep 1.2; echo slept" · given "{\"command\":\"sleep 1.2; echo slept\"}" · gave "slept\n" · a command's
+tool+ Bash error "mkdir /home/lab/t5-wider" · given "{\"command\":\"mkdir /home/lab/t5-wider\"}" · gave "Exit code 1\nCommand denied by sandbox"
+says "went on"
+end done · tokens 33 in 21 out 0/0 cache
+user "go"
+tool Bash done "mkdir /home/lab/t6-wider" · given "{\"command\":\"mkdir /home/lab/t6-wider\"}" · gave "" · a command's
+says "went on"
+end done · tokens 22 in 14 out 0/0 cache
+user "go"
+tool Bash done "sleep 1.2; echo slept" · given "{\"command\":\"sleep 1.2; echo slept\"}" · gave "slept\n" · a command's
+tool+ Bash done "mkdir /home/lab/t5-narrower" · given "{\"command\":\"mkdir /home/lab/t5-narrower\"}" · gave "" · a command's
+says "went on"
+end done · tokens 33 in 21 out 0/0 cache
+user "go"
+tool Bash error "mkdir /home/lab/t6-narrower" · given "{\"command\":\"mkdir /home/lab/t6-narrower\"}" · gave "Exit code 1\nCommand denied by sandbox"
+says "went on"
+end done · tokens 22 in 14 out 0/0 cache
+user "go"
+tool Bash done "mkdir t7" · given "{\"command\":\"mkdir t7\"}" · gave "" · a command's
+card Bash "mkdir t7" · because "如果选「始终允许」：以后开头是「mkdir t7」的命令都不再问，也不受 Codex 自己的限制（能改这个账号能改的任何文件，也能联网），对这个账号的所有 Codex 对话都有效。" · or always rule user "mkdir t7" · in full "mkdir t7\n\ncwd: /home/lab/work" → allow by desktop
+says "went on"
+end done · tokens 22 in 14 out 0/0 cache
+usage 18 of 258400 tokens

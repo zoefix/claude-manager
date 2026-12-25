@@ -1,0 +1,25 @@
+idle · mode bypass · model gpt-5.5 · effort unknown
+user "what is this" [1 images]
+says "I see it"
+end done · tokens 11 in 7 out 0/0 cache
+user "and this" [1 images]
+says "I see it"
+end done · tokens 11 in 7 out 0/0 cache
+user "relative" [1 images]
+says "I see it"
+end done · tokens 11 in 7 out 0/0 cache
+user "missing" [1 images]
+says "I see it"
+end done · tokens 11 in 7 out 0/0 cache
+user "broken" [1 images]
+says "I see it"
+end done · tokens 11 in 7 out 0/0 cache
+user "" [1 images]
+says "I see it"
+end done · tokens 11 in 7 out 0/0 cache
+user "start"
+says "slow "
+user "look here" [1 images] [from queue]
+says "I see it too"
+end done · tokens 11 in 7 out 0/0 cache
+usage 18 of 258400 tokens

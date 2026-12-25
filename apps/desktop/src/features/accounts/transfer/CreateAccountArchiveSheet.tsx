@@ -1,6 +1,10 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { hasCodex } from '@/features/codexAccount/codexModel';
 import { ErrorNotice } from '@/features/errors/ErrorNotice';
+import { actionsFor } from '@/features/errors/errorActions';
+import { currentLanguage } from '@/i18n';
+import { describeError } from '@/i18n/errorText';
 import { useHost } from '@/ipc/DaemonProvider';
 import { toApiError } from '@/ipc/errors';
 import { useDaemonMutation } from '@/ipc/mutations';
@@ -9,6 +13,7 @@ import type { ApiError, ArchiveStage, InstanceId } from '@/ipc/types';
 import { baseName } from '@/lib/paths';
 import { isWindows } from '@/lib/platform';
 import { Button } from '@/ui/Button';
+import { InlineError } from '@/ui/InlineError';
 import { SecureField } from '@/ui/SecureField';
 import { type ModalProps, Sheet } from '@/ui/Sheet';
 import { showToast } from '@/ui/Toast';
@@ -42,17 +47,22 @@ interface Destination {
   replaces: boolean;
 }
 
-/** The sandbox disk has errors that only starting the account can repair. */
-function isLinuxDiskDamaged(error: ApiError | null): error is ApiError {
-  return (
-    error?.code === 'account_archive_unsupported' && error.params?.reason === 'linux_disk_damaged'
-  );
+/**
+ * What is seen to somewhere else first: errors on the sandbox's disk, which only starting the
+ * account can repair, and a Codex sign-in where no copy can leave it out.
+ */
+function isSeenToElsewhere(error: ApiError | null): error is ApiError {
+  if (error?.code === 'account_archive_unsupported') {
+    return error.params?.reason === 'linux_disk_damaged';
+  }
+  return error?.code === 'codex_sign_in_in_keyring';
 }
 
 /**
  * Packs one stopped account into a password-protected file for another computer. A company seat
- * this person may not copy, known before or found while packing, and a damaged sandbox disk end
- * in the reason and a way to close, never in a retry that would fail the same way.
+ * this person may not copy, known before or found while packing, and what is seen to somewhere
+ * else first end in the reason and a way to close, never in a retry that would fail the same way.
+ * Worktrees of Codex that would stay behind are asked about, before anything is packed.
  */
 export function CreateAccountArchiveSheet({ instanceId, ...props }: Props) {
   const { t } = useTranslation();
@@ -80,7 +90,7 @@ export function CreateAccountArchiveSheet({ instanceId, ...props }: Props) {
         showToast({ title: t('accountTransfer.exportCancelled') });
         return;
       }
-      if (isCopyRestrictedError(reason) || isLinuxDiskDamaged(reason)) {
+      if (isCopyRestrictedError(reason) || isSeenToElsewhere(reason)) {
         setPassword('');
         setAgain('');
       }
@@ -94,8 +104,10 @@ export function CreateAccountArchiveSheet({ instanceId, ...props }: Props) {
   const restricted =
     !running &&
     ((view !== undefined && isExportRestricted(view.status)) || isCopyRestrictedError(error));
-  const damaged = !running && !restricted && isLinuxDiskDamaged(error);
-  const start = (chosen: Destination) => {
+  const isStuck = !running && !restricted && isSeenToElsewhere(error);
+  const isAsking = !running && !restricted && error?.code === 'codex_worktrees_left_out';
+  const withCodex = view !== undefined && hasCodex(view);
+  const start = (chosen: Destination, withoutCodexWorktrees = false) => {
     setError(null);
     setDestination(chosen);
     create.mutate({
@@ -105,6 +117,7 @@ export function CreateAccountArchiveSheet({ instanceId, ...props }: Props) {
       overwrite: chosen.replaces,
       // Chrome's data is on the sandbox's disk; there is no other browser profile to leave out.
       withoutBrowser: false,
+      withoutCodexWorktrees,
       operation: progress.begin(),
     });
   };
@@ -144,10 +157,26 @@ export function CreateAccountArchiveSheet({ instanceId, ...props }: Props) {
           <Button isPending={progress.cancelling} onPress={() => void progress.cancel()}>
             {t(progress.cancelling ? 'accountTransfer.cancelling' : 'accountTransfer.cancelExport')}
           </Button>
-        ) : restricted || damaged ? (
-          <Button key="close" variant="primary" autoFocus isDisabled={choosing} onPress={close}>
+        ) : restricted || isStuck ? (
+          <Button
+            key="close"
+            // Where the notice has what helps, that is the one to press.
+            variant={isStuck && actionsFor(error.code).length > 0 ? 'secondary' : 'primary'}
+            autoFocus
+            isDisabled={choosing}
+            onPress={close}
+          >
             {t('common.close')}
           </Button>
+        ) : isAsking && destination ? (
+          <>
+            <Button key="keep" autoFocus onPress={close}>
+              {t('common.cancel')}
+            </Button>
+            <Button key="anyway" variant="primary" onPress={() => start(destination, true)}>
+              {t('accountTransfer.codex.exportAnyway')}
+            </Button>
+          </>
         ) : (
           <>
             <Button isDisabled={pending} onPress={close}>
@@ -169,8 +198,12 @@ export function CreateAccountArchiveSheet({ instanceId, ...props }: Props) {
         />
       ) : restricted ? (
         <CopyRestrictedNotice />
-      ) : damaged ? (
-        <ErrorNotice error={error} />
+      ) : isStuck ? (
+        <ErrorNotice error={error} instanceId={instanceId} />
+      ) : isAsking ? (
+        <div role="alert">
+          <InlineError tone="warn" {...describeError(error, currentLanguage())} />
+        </div>
       ) : (
         <form
           className={styles.form}
@@ -214,11 +247,19 @@ export function CreateAccountArchiveSheet({ instanceId, ...props }: Props) {
             <dt>{t('accountTransfer.excludes')}</dt>
             <dd>
               {t(
-                isWindows()
-                  ? 'accountTransfer.windows.excludesList'
-                  : 'accountTransfer.excludesList',
+                withCodex
+                  ? 'accountTransfer.codex.excludesList'
+                  : isWindows()
+                    ? 'accountTransfer.windows.excludesList'
+                    : 'accountTransfer.excludesList',
               )}
             </dd>
+            {withCodex && (
+              <>
+                <dt>Codex</dt>
+                <dd>{t('accountTransfer.codex.goes')}</dd>
+              </>
+            )}
           </dl>
           <FrontPasswordsNote proxyId={view?.instance.proxyId} />
           <p className={styles.note}>{t('accountTransfer.sourcePreserved')}</p>

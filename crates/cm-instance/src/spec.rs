@@ -31,9 +31,12 @@ pub struct InstanceSpec {
     /// Whether Linux may reach private (LAN) addresses directly from this computer; it can
     /// change while Linux runs (`InstanceRuntime::set_lan_access`).
     pub lan_access: bool,
-    /// Where Claude's builds run; it can change while Linux runs
+    /// Where its builds run; it can change while Linux runs
     /// (`InstanceRuntime::set_build_place`).
     pub build_place: cm_model::BuildPlace,
+    /// Whether the account has Claude, and whether it has Codex; one of the two at least.
+    pub has_claude: bool,
+    pub has_codex: bool,
     /// The Claude Code release Linux is held to, with Claude Code's own updates off; `None`
     /// follows the latest. A change applies at the next boot
     /// (`InstanceRuntime::set_claude_version`).

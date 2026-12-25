@@ -42,6 +42,7 @@ async fn project(client: &Client, folder: &str, lead: cm_model::InstanceId) -> C
             name: Some("Editor".into()),
             folders: vec![folder.into()],
             lead: Some(lead),
+            lead_provider: None,
         })
         .await
         .unwrap()

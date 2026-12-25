@@ -1,8 +1,10 @@
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
+use crate::event::KeptCopy;
 use crate::id::{ChatRef, InstanceId};
 use crate::item::{ChatItem, ImageType};
+use crate::provider::Provider;
 use crate::status::{ChatNeed, ConversationState};
 
 /// `chat.list`: every open conversation, and a page of the recent ones.
@@ -44,6 +46,10 @@ pub struct ChatListPage {
 #[serde(rename_all = "camelCase")]
 pub struct ChatListEntry {
     pub chat: ChatRef,
+    /// Whose agent it is with; absent for Claude.
+    #[serde(default, skip_serializing_if = "Provider::is_claude")]
+    #[cfg_attr(feature = "ts", ts(as = "Option<Provider>", optional))]
+    pub provider: Provider,
     pub title: String,
     pub project: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -116,6 +122,10 @@ pub struct ChatItemsPage {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub earlier: Option<String>,
+    /// It comes from what the computer kept, as a snapshot says of itself.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub kept: Option<KeptCopy>,
 }
 
 /// `chat.itemText`: more of an item's text than the item holds, from `offset` (a page's `next`,

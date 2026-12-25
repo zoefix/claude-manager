@@ -6,6 +6,7 @@ mod executor;
 mod keys;
 #[cfg(not(windows))]
 mod stub;
+#[cfg_attr(not(any(target_os = "macos", windows)), allow(dead_code))]
 mod types;
 
 #[cfg(target_os = "macos")]

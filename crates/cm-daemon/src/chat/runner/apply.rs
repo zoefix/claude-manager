@@ -181,8 +181,9 @@ impl Runner {
 
     fn refresh_desktop(&mut self) {
         let revision = self.conversation.desktop_revision();
-        if self.desktop_shown != Some(revision) {
-            self.desktop_shown = Some(revision);
+        let shown = (revision, self.engine_use.is_without_tools());
+        if self.desktop_shown != Some(shown) {
+            self.desktop_shown = Some(shown);
             let _ = self.events.send(RunnerEvent::DesktopChanged);
         }
     }
@@ -207,6 +208,7 @@ impl Runner {
             chain: self.chain.clone(),
             epoch: self.conversation.log().epoch().to_owned(),
             status: self.shown_status.clone(),
+            but_for_own_card: self.conversation.state_but_for_own_card(),
             title: self.conversation.title().to_owned(),
             cwd: self.host.cwd.clone(),
             worktree: self.worktree.name(),
@@ -218,9 +220,11 @@ impl Runner {
             is_unseen: self.conversation.has_unseen_end() || self.config.is_unseen,
             ended,
             running: super::config::LaunchChoice {
+                provider: self.config.launch.provider,
                 mode: self.mode,
                 model: self.picked_model.clone(),
                 effort: self.effort.clone(),
+                tier: None,
                 worktree: None,
                 engine: self.config.launch.engine,
                 last_engine: self.config.launch.last_engine,
@@ -268,6 +272,7 @@ impl Runner {
                 text: waiting.text,
                 images: self.images.saved(&waiting.images),
                 is_held: waiting.is_held,
+                is_handed: false,
             });
         saved.queue.splice(..0, waiting);
         if let Some(limit) = self.conversation.usage_limit() {
@@ -281,9 +286,11 @@ impl Runner {
         saved.withdrawn.extend(withdrawn);
         saved.resume.clone_from(&self.own_session);
         let last = LaunchChoice {
+            provider: self.config.launch.provider,
             mode: self.mode,
             model: self.picked_model.clone(),
             effort: self.effort.clone(),
+            tier: None,
             worktree: None,
             engine: None,
             last_engine: None,

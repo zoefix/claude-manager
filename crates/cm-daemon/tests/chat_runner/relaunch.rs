@@ -294,7 +294,9 @@ async fn a_relaunch_takes_the_old_exit_as_its_own_and_goes_on_at_the_new_hello()
         args.iter()
             .any(|arg| arg == "--dangerously-skip-permissions")
     );
-    assert_eq!(probe.status().ended, None);
+    let now = probe.status();
+    assert_eq!(now.ended, None);
+    assert!(now.is_linked, "a crew's lead did not break off");
     run.say(&host.id, &[hello(SESSION)]);
     viewer
         .until(&mut probe, |viewer| {

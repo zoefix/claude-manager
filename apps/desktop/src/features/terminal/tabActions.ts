@@ -2,12 +2,12 @@ import { keepDraft } from '@/features/claudeChat/draft/keptDrafts';
 import { CHAT_BY_DEFAULT } from '@/features/claudeChat/featureFlag';
 import { closeWalk } from '@/features/claudeChat/promptHistory/promptWalk';
 import type { WorktreeLaunch } from '@/features/claudeChat/worktree/worktreeModel';
-import type { SessionKind } from '@/ipc/types';
+import type { Provider, SessionKind } from '@/ipc/types';
 import { forgetAllClosed, noteClosed } from './closedConversations';
 import { endChatHost } from './hostEnd';
 import { tabToGoBackTo } from './tabRecency';
 import { requestTerminalFocus } from './terminalFocus';
-import { useTerminalStore } from './terminalStore';
+import { type ContinuedConversation, useTerminalStore } from './terminalStore';
 
 /**
  * Opens a new tab and hands it the keyboard. Whether a Claude tab shows the chat view is
@@ -17,7 +17,14 @@ export function openTerminalTab(
   slot: number,
   kind: SessionKind,
   cwd: string,
-  options?: { worktree?: WorktreeLaunch; chat?: boolean; resume?: string },
+  options?: {
+    provider?: Provider;
+    worktree?: WorktreeLaunch;
+    chat?: boolean;
+    resume?: string;
+    continues?: ContinuedConversation;
+    after?: string;
+  },
 ): string {
   const origin = document.activeElement;
   const isClaude = kind === 'claude';
@@ -26,8 +33,11 @@ export function openTerminalTab(
   const id = useTerminalStore.getState().openTab(slot, kind, cwd, {
     // A worktree is started and followed through the chat view's bridge.
     chat: isClaude && (options?.chat === true || CHAT_BY_DEFAULT || worktree !== undefined),
+    ...(isClaude && options?.provider ? { provider: options.provider } : {}),
     ...(worktree ? { worktree } : {}),
     ...(resume ? { resume } : {}),
+    ...(options?.continues ? { continues: options.continues } : {}),
+    ...(options?.after ? { after: options.after } : {}),
   });
   requestTerminalFocus(id, origin);
   return id;

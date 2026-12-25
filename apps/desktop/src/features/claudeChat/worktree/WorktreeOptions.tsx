@@ -23,9 +23,11 @@ import { ICON_XS } from '../kit/icons';
 import { isComposing } from '../kit/isComposing';
 import { focusMessageBox } from '../kit/messageBox';
 import row from '../PromptFooter.module.css';
+import { makesWorktrees } from '../provider';
+import { useTabProvider } from '../tabProvider';
 import styles from './WorktreeOptions.module.css';
 import { addToIgnore, setWorktreeBase, setWorktreeName, skipIgnore } from './worktreeActions';
-import type { RepoInfo, WorktreeBase } from './worktreeModel';
+import { opensListed, type RepoInfo, type WorktreeBase } from './worktreeModel';
 import { type NameProblem, nameProblem } from './worktreeName';
 import { useTabWorktrees } from './worktreeStore';
 
@@ -51,6 +53,7 @@ function BasePicker({
   labelId: string;
 }) {
   const { t } = useTranslation();
+  const isItsDefault = makesWorktrees(useTabProvider(tabId));
   const fresh = repo?.defaultBranch
     ? t('chat.worktree.start.baseFresh', { branch: repo.defaultBranch })
     : t('chat.worktree.start.baseFreshUnknown');
@@ -74,9 +77,11 @@ function BasePicker({
             id="fresh"
             label={fresh}
             description={t(
-              repo?.defaultBranch
-                ? 'chat.worktree.start.baseFreshDetail'
-                : 'chat.worktree.start.baseFreshUnknownDetail',
+              !repo?.defaultBranch
+                ? 'chat.worktree.start.baseFreshUnknownDetail'
+                : isItsDefault
+                  ? 'chat.worktree.start.baseFreshDetail'
+                  : 'chat.worktree.start.baseFreshPlainDetail',
             )}
           />
           <ChatMenuItem
@@ -160,8 +165,7 @@ export function WorktreeOptions({
 
   const trimmed = name.trim();
   const problem = isTouched ? nameProblem(trimmed) : null;
-  const isExisting =
-    nameProblem(trimmed) === null && trimmed !== '' && rows.some((item) => item.name === trimmed);
+  const isExisting = nameProblem(trimmed) === null && opensListed(rows, trimmed);
   const preview = problem
     ? t(NAME_PROBLEMS[problem])
     : isExisting

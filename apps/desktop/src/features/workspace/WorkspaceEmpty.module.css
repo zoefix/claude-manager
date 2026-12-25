@@ -25,14 +25,43 @@
   height: 13px;
 }
 
-.path {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .line > * + .note::before {
   content: "·";
   padding: 0 6px;
+}
+
+/* As wide as an empty state gets, whatever it says: it is looked at again once there is room. */
+.start {
+  display: inline-grid;
+  grid-template-columns: minmax(0, 420px);
+}
+
+.start > .line {
+  max-width: none;
+}
+
+/* Too long for one line (`useFolded`): each has its own, and no dot leads the second. */
+.line[data-folded] {
+  flex-direction: column;
+}
+
+.line[data-folded] > .note::before {
+  content: none;
+}
+
+/*
+ * Longer than a line by itself: said whole over more, never cut short, its mark with the first.
+ * Chinese and Japanese break at their punctuation, not inside a phrase.
+ */
+.line[data-folded~="place"] > .folder {
+  display: block;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+  word-break: keep-all;
+}
+
+.line[data-folded~="place"] > .folder > svg:global(.lucide) {
+  display: inline-block;
+  margin-inline-end: 5px;
+  vertical-align: -2px;
 }

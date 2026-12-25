@@ -1,12 +1,15 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { TerminalTab } from '@/features/terminal/terminalStore';
+import { type TerminalTab, useTerminalStore } from '@/features/terminal/terminalStore';
+import { i18n } from '@/i18n';
 import { renderWithProviders } from '@/test/renderWithProviders';
+import { toastQueue } from '@/ui/Toast';
 import { leaveHandover, peekHandover } from './branch/handover';
 import { ChatView } from './ChatView';
 import { type ChatPhase, INITIAL_CHAT } from './chatModel';
 import { useChatStore } from './chatStore';
 import { showChat } from './chatTestKit';
+import { savedImage } from './history/useSavedImages';
 import { StoppedBar } from './stopped/StoppedBar';
 import type { BackgroundTask } from './tasks/taskModel';
 import { updateTasksPanel, useTasksPanelStore } from './tasks/tasksPanelStore';
@@ -31,7 +34,24 @@ vi.mock('./Composer', async () => {
   };
 });
 
+vi.mock('./history/useSavedImages', async (original) => ({
+  ...(await original<typeof import('./history/useSavedImages')>()),
+  savedImage: vi.fn(async () => null),
+}));
+
 const TAB = 'tab';
+const OPEN: TerminalTab = {
+  id: TAB,
+  slot: 1,
+  kind: 'claude',
+  cwd: '/work',
+  chat: true,
+  title: 'app',
+  phase: 'ready',
+  exitCode: null,
+  endedByStop: false,
+  error: null,
+};
 const image = new Blob(['png'], { type: 'image/png' });
 const file = { id: 'f-1', name: 'notes.pdf', file: new Blob(['pdf']) };
 
@@ -44,11 +64,16 @@ async function view(phase: ChatPhase = 'active') {
 
 beforeEach(() => {
   for (const call of Object.values(box)) call.mockClear();
+  vi.mocked(savedImage).mockReset();
 });
 afterEach(() => {
   useChatStore.setState({ chats: {} });
   useTasksPanelStore.setState({ tabs: {} });
+  useTerminalStore.setState({ tabs: {} });
+  toastQueue.clear();
 });
+
+const toasts = () => toastQueue.visibleToasts.map(({ content }) => content);
 
 describe('what a tab was opened with', () => {
   it('is sent by the message box when it came from a tab that started this one in a worktree', async () => {
@@ -82,6 +107,58 @@ describe('what a tab was opened with', () => {
     expect(box.sendDraft).not.toHaveBeenCalled();
   });
 
+  it('has the saved pictures of its message, each in its place, before what was waiting', async () => {
+    const pictures = ['one', 'two'].map((name) => new Blob([name], { type: 'image/png' }));
+    vi.mocked(savedImage).mockImplementation(
+      async (_tab, _saved, index) => pictures[index] ?? null,
+    );
+    useTerminalStore.setState({ tabs: { [TAB]: OPEN } });
+    const saved = { session: 'before', ref: 'turn-1', count: 2 };
+    leaveHandover(TAB, { text: '看這兩張', saved, waiting: [image], files: [] });
+    await view();
+    await waitFor(() => expect(box.attach).toHaveBeenCalledWith([...pictures, image]));
+    expect(vi.mocked(savedImage).mock.calls).toEqual([
+      [TAB, saved, 0],
+      [TAB, saved, 1],
+    ]);
+    expect(toasts()).toEqual([]);
+  });
+
+  it('says how many of them could not be had', async () => {
+    const last = new Blob(['last'], { type: 'image/png' });
+    vi.mocked(savedImage).mockImplementation(async (_tab, _saved, index) =>
+      index === 2 ? last : null,
+    );
+    useTerminalStore.setState({ tabs: { [TAB]: OPEN } });
+    const saved = { session: 'before', ref: 'turn-1', count: 3 };
+    leaveHandover(TAB, { text: '看這三張', saved, waiting: [], files: [] });
+    await view();
+    await waitFor(() => expect(box.attach).toHaveBeenCalledWith([last]));
+    expect(toasts()).toEqual([
+      expect.objectContaining({ title: i18n.t('chat.queue.imagesLost', { count: 2 }) }),
+    ]);
+  });
+
+  it('says nothing of them once it is closed', async () => {
+    let answer: (picture: Blob | null) => void = () => {};
+    vi.mocked(savedImage).mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          answer = resolve;
+        }),
+    );
+    useTerminalStore.setState({ tabs: { [TAB]: OPEN } });
+    const saved = { session: 'before', ref: 'turn-1', count: 1 };
+    leaveHandover(TAB, { text: '看這張', saved, waiting: [], files: [] });
+    await view();
+    await waitFor(() => expect(savedImage).toHaveBeenCalled());
+    useTerminalStore.setState({ tabs: {} });
+    answer(null);
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(toasts()).toEqual([]);
+    expect(box.attach).not.toHaveBeenCalled();
+  });
+
   it('waits for the tab’s chat to be up, and is handed over once', async () => {
     leaveHandover(TAB, { text: '修正登入逾時', saved: null, waiting: [], files: [], send: true });
     const { unmount } = await view('waiting');
@@ -98,19 +175,7 @@ describe('what a tab was opened with', () => {
 });
 
 describe('the tasks panel of a conversation another window took over', () => {
-  const TAKEN_OVER: TerminalTab = {
-    id: TAB,
-    slot: 1,
-    kind: 'claude',
-    cwd: '/work',
-    chat: true,
-    title: 'app',
-    phase: 'exited',
-    exitCode: null,
-    endedByStop: false,
-    error: null,
-    held: { kind: 'takenOver' },
-  };
+  const TAKEN_OVER: TerminalTab = { ...OPEN, phase: 'exited', held: { kind: 'takenOver' } };
   /** Goes on in the other window, which this one still hears of. */
   const TESTS: BackgroundTask = {
     id: 'call-1',

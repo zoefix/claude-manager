@@ -4,6 +4,8 @@
 use std::time::{Duration, Instant};
 
 use cm_platform::ProcessIdentity;
+#[cfg(unix)]
+use cm_platform::group_exists;
 
 use super::record::{ProcessMark, Record};
 
@@ -252,12 +254,6 @@ fn is_ours_to_signal(pid: u32) -> bool {
         return false;
     }
     pid > 1 && pid != std::process::id()
-}
-
-#[cfg(unix)]
-fn group_exists(pid: u32) -> bool {
-    i32::try_from(pid)
-        .is_ok_and(|raw| nix::sys::signal::killpg(nix::unistd::Pid::from_raw(raw), None).is_ok())
 }
 
 #[cfg(windows)]

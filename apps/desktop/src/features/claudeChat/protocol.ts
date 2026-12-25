@@ -83,6 +83,8 @@ export interface ContextCategory {
 export interface SlashCommand {
   name: string;
   description: string;
+  /** A skill of the person's or the project's, where the agent tells those from its commands. */
+  isSkill?: true;
 }
 
 export type ChatEvent =
@@ -131,7 +133,8 @@ export type ChatEvent =
       summary: string;
       result: string;
     }
-  | { kind: 'task_output'; task: string; text: string }
+  /** `isUnreadable`: nothing is left to read, and the empty text says nothing of the task. */
+  | { kind: 'task_output'; task: string; text: string; isUnreadable?: true }
   /** A person's prompt is now in the session file, under this id. */
   | { kind: 'user_ref'; ref: string; text: string }
   | { kind: 'tasks_inflight'; tasks: InFlightTask[] }
@@ -765,7 +768,12 @@ function parseEvent(raw: unknown): ChatEvent | null {
       const task = name(raw.task);
       return task === null
         ? null
-        : { kind: 'task_output', task, text: text(raw.text, MAX_TASK_TEXT_CHARS) ?? '' };
+        : {
+            kind: 'task_output',
+            task,
+            text: text(raw.text, MAX_TASK_TEXT_CHARS) ?? '',
+            ...(raw.isUnreadable === true ? { isUnreadable: true as const } : {}),
+          };
     }
     case 'user_ref': {
       const ref = parseSessionId(raw.ref);

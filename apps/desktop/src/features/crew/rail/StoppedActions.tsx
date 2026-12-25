@@ -13,12 +13,13 @@ import { Menu, MenuItem, MenuSeparator } from '@/ui/Menu';
 import { Spinner } from '@/ui/Spinner';
 import { showToast } from '@/ui/Toast';
 import { putTask } from '../crewMutations';
+import { isAccount } from '../model/workers';
 import { movesFirst, offersOf } from '../task/taskModel';
 import { useTaskActions } from '../task/useTaskActions';
 import { EngineFixButton } from '../ui/EngineFixButton';
 import { useRefusal } from '../useRefusal';
 import { useEngineOf } from '../useWorkers';
-import { MoveMenu, movableTo } from './MoveMenu';
+import { MoveMenu, movableTo, useMovableTo } from './MoveMenu';
 import styles from './StoppedActions.module.css';
 
 /**
@@ -52,10 +53,10 @@ export function StoppedActions({ project, task }: { project: CrewProject; task: 
   const offers = offersOf(task);
   const [isDiscarding, setIsDiscarding] = useState(false);
   const others = movableTo(project, task.member);
+  const standIns = useMovableTo(project, task.member, task.worker);
   const cause = task.stop?.cause;
-  const isMoveFirst = movesFirst(cause) && others.length > 0;
-  const account = 'account' in task.worker ? task.worker.account : null;
-  const needsSignIn = cause === 'signed_out' && account !== null;
+  const isMoveFirst = movesFirst(cause) && standIns.length > 0;
+  const needsSignIn = cause === 'signed_out' && isAccount(task.worker);
   const engine = project.members.find((each) => each.id === task.member)?.engine;
 
   const goOn = offers.canGoOn && (
@@ -98,7 +99,9 @@ export function StoppedActions({ project, task }: { project: CrewProject; task: 
       role="group"
       aria-label={t('crewRail.actions.label', { title: task.title })}
     >
-      {needsSignIn && <EngineFixButton account={account} engine={engineOf(task.worker, engine)} />}
+      {needsSignIn && (
+        <EngineFixButton worker={task.worker} engine={engineOf(task.worker, engine)} />
+      )}
       {isMoveFirst ? [move, goOn] : [goOn, move]}
       {offers.canClose && (
         <MenuTrigger>

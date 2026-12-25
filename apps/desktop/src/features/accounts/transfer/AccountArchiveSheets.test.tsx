@@ -204,6 +204,44 @@ describe('account environment archive sheets', () => {
     unmount();
   });
 
+  describe('when the proxy cannot be taken along', () => {
+    async function refuse(params: Record<string, string>) {
+      const connection = createMockConnection({ live: false, latency: 0 });
+      const original = connection.client.call.bind(connection.client);
+      connection.client.call = ((method: string, sent: unknown) =>
+        method === 'account.archive.create'
+          ? Promise.reject(
+              new DaemonError({ code: 'keychain_failed', message: 'private details', params }),
+            )
+          : original(method as never, sent as never)) as DaemonClient['call'];
+      const view = renderWithProviders(
+        <CreateAccountArchiveSheet instanceId={ids.work} isOpen onOpenChange={vi.fn()} />,
+        { connection },
+      );
+      await view.user.type(await screen.findByLabelText('密碼'), PASSWORD);
+      await view.user.type(screen.getByLabelText('再輸入一次'), PASSWORD);
+      await view.user.click(screen.getByRole('button', { name: '匯出帳號…' }));
+      return view;
+    }
+
+    it('asks for it again and leads to what is missing', async () => {
+      const { user, unmount } = await refuse({ reason: 'not_stored', proxy: 'Taipei' });
+      expect(await screen.findByText('「Taipei」這個代理要重新填一次')).toBeVisible();
+      await user.click(screen.getByRole('button', { name: '編輯代理伺服器' }));
+      const editor = within(await screen.findByRole('dialog', { name: '編輯「Taipei」' }));
+      await waitFor(() => expect(editor.getByLabelText('使用者名稱')).toHaveFocus());
+      unmount();
+    });
+
+    it('sends to the administrator for one the company manages', async () => {
+      const { unmount } = await refuse({ reason: 'not_stored' });
+      expect(await screen.findByText('代理要重新填一次')).toBeVisible();
+      expect(screen.getByText(/管理員/)).toBeVisible();
+      expect(screen.queryByRole('button', { name: '編輯代理伺服器' })).toBeNull();
+      unmount();
+    });
+  });
+
   it('names the proxies on the way whose passwords the file takes along', async () => {
     const connection = createMockConnection({ live: false, latency: 0 });
     const { unmount } = renderWithProviders(

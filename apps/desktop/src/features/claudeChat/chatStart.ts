@@ -3,13 +3,9 @@
 // daemon's runner runs in another host is joined there (`viewer/daemonJoin.ts`): one conversation
 // never gets a second `claude`. What the daemon will not start leaves the tab saying why, to be
 // tried again.
-import {
-  chatHostOf,
-  isHostOver,
-  isRoleRunning,
-  releaseChatHost,
-} from '@/features/terminal/chatHosts';
+import { chatHostOf, isHostOver, releaseChatHost } from '@/features/terminal/chatHosts';
 import { closingOf } from '@/features/terminal/hostEnd';
+import { isConversationRunning } from '@/features/terminal/hostRuns';
 import { hostErrorOf, prepareChatHost } from '@/features/terminal/hostStart';
 import { chatLeftBy, releaseLeftHosts } from '@/features/terminal/leftHosts';
 import {
@@ -21,10 +17,13 @@ import {
 import { type TerminalTab, useTerminalStore } from '@/features/terminal/terminalStore';
 import { apiError } from '@/ipc/errors';
 import type { ApiError, ChatHost } from '@/ipc/types';
+import { useChatStore } from './chatStore';
+import { endAsPast } from './stopped/refusedPast';
 import { joinRunningHost, runningHostOf } from './viewer/daemonJoin';
 import { forgetDaemonChat } from './viewer/daemonLeave';
 import { type DaemonLaunch, startDaemonTab, watchDaemonHost } from './viewer/daemonStart';
 import { isDaemonTab } from './viewer/daemonTabs';
+import { pastBlockOf } from './viewer/pastBlock';
 import type { WorktreeLaunch } from './worktree/worktreeModel';
 
 /** What a chat tab takes up, read as it starts: filled in later, they must not start it over. */
@@ -33,6 +32,8 @@ export interface ChatTabLaunch {
   fork?: boolean;
   /** The person chose to go on in `resume` though it is open elsewhere. */
   takesOver?: boolean;
+  /** They chose to have it back, which its agent had put away. */
+  unarchive?: boolean;
   worktree?: WorktreeLaunch;
 }
 
@@ -95,7 +96,7 @@ async function onDaemon(
     fail(tabId, started.inUse);
     return false;
   }
-  fail(tabId, started.error);
+  if (!endAsPast(tabId, target.instance, started.error)) fail(tabId, started.error);
   return false;
 }
 
@@ -165,7 +166,7 @@ type ReopenedTab = Pick<TerminalTab, 'id' | 'kind' | 'cwd' | 'resume' | 'fork' |
  * An ended or failed chat tab starts again in its host, taking its conversation up where it was
  * (`--resume` of the session the tab holds): one from before this version, which the app's own
  * engine ran, goes on here the same way. `takesOver`: the person chose to, though it is open
- * elsewhere.
+ * elsewhere. One that says it was put away is brought back: it offers no other way on.
  */
 export async function restartTab(
   tab: ReopenedTab,
@@ -173,7 +174,9 @@ export async function restartTab(
   program: Extract<TerminalProgram, { kind: 'claude' | 'shell' }>,
   takesOver = false,
 ): Promise<void> {
-  const launch = { resume: tab.resume, fork: tab.fork, takesOver, worktree: tab.worktree };
+  const { resume, fork, worktree } = tab;
+  const unarchive = pastBlockOf(useChatStore.getState().viewers[tab.id]?.viewer) === 'archived';
+  const launch = { resume, fork, takesOver, unarchive, worktree };
   const isShown = await goOn(tab.id, target, launch);
   if (isShown && isDaemonTab(tab.id)) reconnectTerminal(tab.id, target, program);
 }
@@ -181,7 +184,7 @@ export async function restartTab(
 /** Whether the tab's own `claude` still runs in its host for the daemon's engine. */
 export function isDaemonRunning(tabId: string): boolean {
   const host = chatHostOf(tabId);
-  return isDaemonHost(host) && isRoleRunning(host.terminal);
+  return isDaemonHost(host) && isConversationRunning(host);
 }
 
 /**

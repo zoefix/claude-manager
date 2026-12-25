@@ -94,6 +94,46 @@ describe('a change of leads in the conversation', () => {
   });
 
   it.each([
+    ['zh-TW', /^之前的對話不能用現在的 Codex 登入接著做，Work · Codex 從摘要開了新對話接手 · /],
+    ['zh-CN', /^之前的对话不能用现在的 Codex 登录接着做，Work · Codex 从摘要开了新对话接手 · /],
+    [
+      'en',
+      /^The current Codex sign-in can’t continue the earlier conversation; Work · Codex went on in a new one from a brief · /,
+    ],
+    [
+      'ja',
+      /^いまの Codex のサインインでは以前の会話を続けられないため、Work · Codex が要約をもとに新しい会話で引き継ぎました · /,
+    ],
+  ] as const)('names Codex’s sign-in in %s where that leads', async (language, said) => {
+    const at = '2026-12-05T10:00:00Z';
+    const codex = { worker: { codex: 'a1' }, name: 'Work · Codex' };
+    const change: TeamLeadChange = { from: codex, to: codex, contextLost: true, at };
+    const view = renderWithProviders(
+      <EventLine event={{ id: 'e1', at: Date.parse(at), change }} />,
+      { language },
+    );
+    expect(await screen.findByRole('note')).toHaveTextContent(said);
+    view.unmount();
+  });
+
+  it('is another’s turn where one account’s Claude hands over to its Codex', async () => {
+    const at = '2026-12-05T10:00:00Z';
+    const change: TeamLeadChange = {
+      from: { worker: { account: 'a1' }, name: 'Work · Claude' },
+      to: { worker: { codex: 'a1' }, name: 'Work · Codex' },
+      cause: 'usage_limit',
+      at,
+    };
+    const view = renderWithProviders(
+      <EventLine event={{ id: 'e1', at: Date.parse(at), change }} />,
+    );
+    expect(await screen.findByRole('note')).toHaveTextContent(
+      /^Work · Claude 額度用完，改由 Work · Codex 擔任駕駛員，對話接續 · /,
+    );
+    view.unmount();
+  });
+
+  it.each([
     ['sign_in_ended', /^Work 登入失效，從摘要開了新對話接手 · /],
     ['five_hour_limit', /^Work 5 小時額度用完，從摘要開了新對話接手 · /],
   ] as const)('names no change of leads when one goes on anew after %s', async (cause, said) => {

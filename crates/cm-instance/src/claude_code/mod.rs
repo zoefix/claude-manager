@@ -7,7 +7,14 @@
 //! `DISABLE_AUTOUPDATER=1`, Claude Code's documented switch for its own updates. Removing the pin
 //! removes that file, so Claude Code updates itself again. A change of setting applies at the
 //! next start: each boot takes the setting once and keeps to it.
+//!
+//! An account without Claude has none of this. It can get Claude, or lose it, while its Linux
+//! runs (`change`).
 
+mod change;
+mod removal;
+#[cfg(all(test, unix))]
+mod removal_tests;
 mod scripts;
 
 use std::sync::Arc;
@@ -15,11 +22,13 @@ use std::time::Duration;
 
 use cm_guest::{GuestClient, RunOpts};
 use cm_model::ClaudeVersion;
+use tokio::sync::watch;
 
 use crate::error::{InstanceError, Result, excerpt};
 use crate::machine::Machine;
 use crate::runtime::Inner;
 
+pub(crate) use change::{remove, want};
 pub(crate) use scripts::{UNRELEASED_EXIT, install_script};
 
 const PIN_TIMEOUT: Duration = Duration::from_secs(30);
@@ -58,13 +67,22 @@ pub(crate) fn begin_boot(inner: &Inner) -> Option<ClaudeVersion> {
     pinned
 }
 
-/// The release this boot holds Claude Code to, as [`begin_boot`] took it.
+/// The release this boot holds Claude Code to, as [`begin_boot`] took it: only now for an
+/// account that got Claude since.
 pub(crate) fn pinned(inner: &Inner) -> Option<ClaudeVersion> {
-    inner
-        .claude_code
-        .borrow()
-        .as_ref()
-        .and_then(|state| state.pinned)
+    let taken = inner.claude_code.borrow().as_ref().map(|it| it.pinned);
+    taken.unwrap_or_else(|| begin_boot(inner))
+}
+
+/// The account has Claude, and nobody saw to its Claude Code in this boot yet.
+pub(crate) fn is_missing(inner: &Inner) -> bool {
+    inner.has_claude() && inner.claude_code.borrow().is_none()
+}
+
+/// Resolves once the account has no Claude.
+pub(crate) async fn taken_away(mut has_claude: watch::Receiver<bool>) {
+    // Whoever waits keeps the runtime, and the sender with it.
+    let _ = has_claude.wait_for(|has| !has).await;
 }
 
 /// The release an attempt that just failed was switching to: the account is held to one and
@@ -146,6 +164,9 @@ pub(crate) async fn installed_version(client: &GuestClient) -> Result<Option<Str
 /// Reads the installed version for the app once Linux is ready, when nothing else did.
 /// Following the latest, also clears what an install held to a release left behind.
 pub(crate) fn spawn_report(inner: &Arc<Inner>, machine: &Arc<Machine>) {
+    if !inner.has_claude() {
+        return;
+    }
     let (is_known, is_pinned) = inner
         .claude_code
         .borrow()

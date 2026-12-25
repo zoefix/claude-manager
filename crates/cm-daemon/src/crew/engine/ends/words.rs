@@ -109,6 +109,7 @@ pub(super) const REFUSED: &[&str] = &[
     "prohibited_content",
     "blocked by safety",
     "blocked due to safety",
+    "misalignment policy violation",
     // The model itself: the same request is refused again.
     "model_not_found",
     "is not supported when using codex",

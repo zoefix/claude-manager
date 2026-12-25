@@ -3,7 +3,7 @@
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
-use cm_model::Language;
+use cm_model::{Language, Provider};
 use cm_proto::{
     ApiError, CrewClosed, CrewClosedHow, CrewGoalState, CrewLanding, CrewLandingState, CrewOutcome,
     CrewSpeaker, CrewStop, CrewStopReason, CrewTaskState, CrewWorkspace, MAX_CREW_NAME_CHARS,
@@ -203,6 +203,7 @@ fn goal_record(old: &Old, goal: &cm_store::TeamGoalRecord) -> CrewGoalRecord {
         folder: goal.folder.clone(),
         session: goal.session.clone(),
         lead: goal.lead,
+        lead_provider: Provider::Claude,
         state: word(&CrewGoalState::Idle),
         lead_changes: goal.lead_changes.clone(),
         repository: integration.map(|integration| integration.repository.clone()),
@@ -287,6 +288,7 @@ fn records_goal_of(team: &TeamRecord, id: String, title: &str, now: Timestamp) -
         folder: team.folders.first().cloned().unwrap_or_default(),
         session: None,
         lead: None,
+        lead_provider: Provider::Claude,
         state: word(&CrewGoalState::Idle),
         lead_changes: "[]".into(),
         repository: None,

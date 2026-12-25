@@ -1,17 +1,19 @@
 import { useId, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { CrewProject, CrewWorker } from '@/ipc/types';
+import { meterSentence, resetShort, valueWords } from '@/features/quota/barWords';
+import { barsOf, cardWindows, type QuotaBar } from '@/features/quota/quotaBars';
+import type { CrewProject, CrewWorker, TeamMemberRef } from '@/ipc/types';
 import { useFormat } from '@/lib/useFormat';
-import { meterSentence, resetShort, valueWords } from '../../lineup/quota/barWords';
 import { QuotaTrack } from '../../lineup/quota/QuotaTrack';
-import { barsOf, cardWindows, type QuotaBar } from '../../lineup/quota/quotaBars';
-import { isAccount, workerKey } from '../../model/workers';
+import { isAccount, plainName, workerKey } from '../../model/workers';
+import { WorkerName } from '../../people/WorkerName';
 import { useWhen } from '../../useWhen';
 import { useEngineOf, useWorkers } from '../../useWorkers';
 import styles from './FlowQuota.module.css';
 
 interface Row {
   key: string;
+  worker: TeamMemberRef;
   name: string;
   /** Its week, or null while nothing was read of it. */
   bar: QuotaBar | null;
@@ -38,6 +40,7 @@ function useRows(project: CrewProject, now: number): Row[] {
       const worker = workerFor(member);
       rows.push({
         key,
+        worker: member.worker,
         name: worker?.name ?? member.workerName,
         bar: worker ? weekOf(worker, now) : null,
       });
@@ -62,12 +65,13 @@ export function FlowQuota({ project, now }: { project: CrewProject; now: number 
       <h4 id={titleId} className={styles.title}>
         {t('crewPanels.flow.quota')}
       </h4>
-      <ul className={styles.list}>
-        {rows.map(({ key, name, bar }) => (
+      <ul
+        className={styles.list}
+        data-told={rows.some((row) => plainName(row) !== row.name) || undefined}
+      >
+        {rows.map(({ key, worker, name, bar }) => (
           <li key={key} className={styles.row} data-tone={bar?.tone}>
-            <span className={styles.name} title={name}>
-              {name}
-            </span>
+            <WorkerName worker={worker} name={name} className={styles.name} title={name} />
             {bar ? (
               <>
                 <QuotaTrack bar={bar} className={styles.track} />

@@ -9,7 +9,7 @@ use std::process::Child;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
-use cm_platform::ProcessTree;
+use cm_platform::{ProcessTree, group_exists};
 
 use super::HostJobs;
 use super::alive::is_same;
@@ -121,7 +121,7 @@ fn run(mut following: Following) {
         let has_shell_ended = !leader.is_some_and(cm_platform::ProcessMark::is_running);
         // Once left empty, its group's number may be taken again: what is in it is no longer told.
         let is_group_gone =
-            following.child.is_none() && leader.is_some_and(|leader| !has_group(leader.pid));
+            following.child.is_none() && leader.is_some_and(|leader| !group_exists(leader.pid));
         let lost_group = following.knows_group && is_group_gone;
         following.knows_group &= !is_group_gone;
         if following.knows_group {
@@ -179,9 +179,4 @@ fn note(path: &Path, seen: &[ProcessMark], is_group_gone: bool) {
     if let Err(error) = noted {
         tracing::warn!(%error, "could not note what a member's job started");
     }
-}
-
-fn has_group(group: u32) -> bool {
-    i32::try_from(group)
-        .is_ok_and(|raw| nix::sys::signal::killpg(nix::unistd::Pid::from_raw(raw), None).is_ok())
 }

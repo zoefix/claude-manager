@@ -6,15 +6,22 @@ import { useChatStore } from '../chatStore';
 import type { PendingFile } from '../composerFiles';
 import { engineOption } from '../engine/engineControl';
 import { beginCopyRequest, type CopiedSession } from '../history/historyStore';
+import { forksWhileBusy } from '../provider';
 import { logChatTab } from '../sessionLog';
 import { carrySubSession } from '../subSession/subSessionIds';
+import { tabProvider } from '../tabProvider';
 import { modeAhead } from '../viewer/daemonControls';
 import { launchForSession } from '../worktree/worktreeLaunch';
+import { comingSession } from './comingSession';
 import { joinDraft, leaveHandover } from './handover';
+import { nextTurnAfter } from './nextTurn';
 import { leftConversation, settleRewind } from './rewoundOriginal';
 
-/** Where a new session starts: before a prompt, or after everything so far. */
-export type BranchPoint = { at: string; mode: 'before' } | { at: null; mode: 'all' };
+/**
+ * Where a new session starts: before a prompt, or after everything so far. `isPlan`: that prompt
+ * is the yes to a plan, which waits for an answer again in the new session.
+ */
+export type BranchPoint = { at: string; mode: 'before'; isPlan?: true } | { at: null; mode: 'all' };
 
 export interface Draft {
   text: string;
@@ -41,22 +48,28 @@ function copySession(
 }
 
 /**
- * Where forking from a reply starts: before the next prompt, or after everything when it was the
- * last. Null while that prompt has no place in the file yet.
+ * Where forking from a reply starts: before the next turn, or after everything when it was the
+ * last. Null while that turn has no place in the record yet.
  */
 export function pointAfter(items: readonly ChatItem[], itemId: string): BranchPoint | null {
-  const index = items.findIndex((item) => item.id === itemId);
-  const next = items.slice(index + 1).find((item) => item.kind === 'user');
-  if (index < 0) return null;
+  if (!items.some((item) => item.id === itemId)) return null;
+  const next = nextTurnAfter(items, itemId);
   if (!next) return { at: null, mode: 'all' };
-  return next.kind === 'user' && next.ref ? { at: next.ref, mode: 'before' } : null;
+  if (!next.ref) return null;
+  return { at: next.ref, mode: 'before', ...(next.opening === 'plan' ? { isPlan: true } : {}) };
 }
 
 /**
  * The mode the new tab starts in: the conversation's own. A fork is a conversation of its own, so
  * full access, which is given to one tab at a time, stays behind: its folder's mode goes for it.
+ * One that ends at a plan nobody said yes to is still planning, whatever the work went on in.
  */
-function modeOption(mode: ChatMode | undefined, kind: 'rewind' | 'fork'): { mode?: ChatMode } {
+function modeOption(
+  mode: ChatMode | undefined,
+  kind: 'rewind' | 'fork',
+  point: BranchPoint,
+): { mode?: ChatMode } {
+  if (point.mode === 'before' && point.isPlan) return { mode: 'plan' };
   return !mode || (kind === 'fork' && mode === 'bypass') ? {} : { mode };
 }
 
@@ -65,7 +78,8 @@ function modeOption(mode: ChatMode | undefined, kind: 'rewind' | 'fork'): { mode
  * Rewinding takes this tab's place, and the CLI here ends; forking opens beside it. Going back to a
  * prompt (`from` it) puts it in the new tab's box, with whatever was waiting in this one after it;
  * forking from a reply starts with an empty box, though the copy ends where the next prompt was.
- * A rewind leaves the old session in the list, marked and announced once the copy is up.
+ * A rewind leaves the old session in the list, marked and announced once the copy is up. While a
+ * turn runs only a fork can be made, and only with an agent that makes copies then.
  */
 export async function branch(
   tabId: string,
@@ -77,7 +91,8 @@ export async function branch(
 ): Promise<BranchResult> {
   const chat = useChatStore.getState().chats[tabId];
   const tab = useTerminalStore.getState().tabs[tabId];
-  if (!chat?.sessionId || !tab || isBusy(chat)) return 'failed';
+  const isInTheWay = isBusy(chat) && !(kind === 'fork' && forksWhileBusy(tabProvider(tabId)));
+  if (!chat?.sessionId || !tab || isInTheWay) return 'failed';
   if (working.has(tabId)) return 'busy';
   working.add(tabId);
   try {
@@ -98,12 +113,13 @@ export async function branch(
       ...engineOption(tabId),
       // One being switched to counts already: a switch out of full access takes a while. Until the
       // conversation's own is known, the tab's goes.
-      ...modeOption(chat.isModeKnown ? modeAhead(tabId) : tab.mode, kind),
+      ...modeOption(chat.isModeKnown ? modeAhead(tabId) : tab.mode, kind, point),
       // Rewound, a sub-session stays where it was, under the id its parent knows it by.
       ...(kind === 'rewind' && tab.parent ? { parent: tab.parent } : {}),
     });
+    // None yet for a new conversation its agent names itself.
     const goesOn = copied.id ?? useTerminalStore.getState().tabs[opened]?.newSession;
-    if (kind === 'rewind' && goesOn) carrySubSession(tabId, goesOn);
+    if (kind === 'rewind') carrySubSession(tabId, opened, goesOn);
     if (from === 'prompt' && point.mode === 'before') {
       leaveHandover(opened, {
         text: joinDraft(copied.prompt, draft?.text ?? ''),
@@ -115,7 +131,7 @@ export async function branch(
     if (kind === 'rewind') {
       const left = leftConversation(tabId, session);
       closeTab(tabId);
-      void settleRewind(left, goesOn);
+      void settleRewind(left, goesOn ?? comingSession(opened));
     }
     return 'done';
   } finally {

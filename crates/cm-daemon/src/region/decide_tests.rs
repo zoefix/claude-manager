@@ -337,6 +337,7 @@ fn check(country: Option<&str>, location: Option<ProxyLocation>) -> Checked {
             is_split: false,
             others_ip: None,
         },
+        is_for_claude: true,
         awaits_claude: false,
     }
 }

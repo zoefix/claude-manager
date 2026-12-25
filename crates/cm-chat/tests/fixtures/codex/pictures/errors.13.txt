@@ -1,0 +1,6 @@
+failed · mode bypass · model gpt-5.5 · effort unknown
+user "go"
+says "half an ans"
+notice turn_error · detail "Incomplete response returned, reason: max_output_tokens"
+end error
+usage ? of ? tokens · five_hour 64% · seven_day 41%

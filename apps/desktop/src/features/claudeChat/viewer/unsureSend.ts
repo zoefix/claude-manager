@@ -16,7 +16,8 @@ import {
   unsureSendOf,
   type Went,
 } from '../draft/draftStore';
-import { isCommand } from '../slash/commandWord';
+import { isAgentCommand } from '../slash/agentCommand';
+import { tabProvider } from '../tabProvider';
 import { putBack } from './backInBox';
 import { changeDaemonChat, daemonChatOf } from './daemonStore';
 import type { NotSent } from './notSent';
@@ -51,7 +52,8 @@ function leaveBox(tabId: string, found: Found): void {
 }
 
 /** Where the daemon cannot tell, words that show nowhere did not go; a command may never show. */
-const isUnclear = (fate: Fate, { sent }: Went) => fate === 'unknown' && isCommand(sent);
+const isUnclear = (tabId: string, fate: Fate, { sent }: Went) =>
+  fate === 'unknown' && isAgentCommand(tabProvider(tabId), sent);
 
 async function askOfBox(tabId: string, unsure: UnsureSend): Promise<void> {
   const fate = await fateOf(tabId, unsure);
@@ -64,13 +66,13 @@ async function askOfBox(tabId: string, unsure: UnsureSend): Promise<void> {
   if (fate === 'withdrawn') markUnsure(tabId, null);
   if (fate === 'missing') markUnsure(tabId, { ...unsure, isMissing: true });
   const why = fate === 'withdrawn' ? fate : 'disconnected';
-  settleBox(tabId, isUnclear(fate, unsure) ? 'unsureStill' : why);
+  settleBox(tabId, isUnclear(tabId, fate, unsure) ? 'unsureStill' : why);
 }
 
 async function askOfPress(tabId: string, went: Went): Promise<void> {
   const fate = await fateOf(tabId, went);
   if (fate === 'pending') return;
-  const why = isUnclear(fate, went) ? 'unsureStill' : 'pressAgain';
+  const why = isUnclear(tabId, fate, went) ? 'unsureStill' : 'pressAgain';
   const didNotGo = fate === 'missing' || fate === 'unknown';
   changeDaemonChat(tabId, (state) => settlePress(state, went, didNotGo ? why : null));
 }

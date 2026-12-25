@@ -40,7 +40,7 @@ async fn claude_md_needs_a_running_linux_and_never_starts_it() {
         assert_eq!(error.code, ErrorCode::InstanceNotRunning);
         assert_eq!(
             error.param("account"),
-            Some(view.instance.slot.command().as_str())
+            Some(view.instance.command().as_str())
         );
     }
     let status = client

@@ -189,6 +189,41 @@ fn the_saved_list_is_served_until_linux_answers() {
 }
 
 #[test]
+fn all_of_them_deleted_none_is_known_or_saved_and_one_listed_meanwhile_stays_out() {
+    let folder = tempfile::tempdir().unwrap();
+    let folder = folder.path();
+    let state = GuestState::default();
+    assert!(state.forget_all(folder).unwrap().is_empty(), "never listed");
+    let both = || {
+        listing(
+            vec![
+                read(FIRST, "-a", 2000, Some("/a")),
+                read(SECOND, "-a", 1000, None),
+            ],
+            false,
+        )
+    };
+    state.start();
+    state.answered(both(), Timestamp::from_second(9).unwrap(), folder);
+    assert!(state.keep(folder).unwrap());
+
+    // After a restart they are known from the saved list alone.
+    let restarted = GuestState::default();
+    let gone = restarted.forget_all(folder).unwrap();
+    assert_eq!(gone, HashSet::from([FIRST, SECOND].map(str::to_owned)));
+    assert!(!saved_path(folder).exists());
+    assert!(restarted.answer(folder, false).is_none());
+
+    // Linux began to list them before they went.
+    state.start();
+    let gone = state.forget_all(folder).unwrap();
+    assert_eq!(gone, HashSet::from([FIRST, SECOND].map(str::to_owned)));
+    state.answered(both(), Timestamp::from_second(19).unwrap(), folder);
+    let (answer, _) = state.answer(folder, true).unwrap();
+    assert!(sessions(&answer).is_empty(), "{answer:?}");
+}
+
+#[test]
 fn a_saved_list_that_left_out_a_conversation_of_commands_gets_it_back() {
     let folder = tempfile::tempdir().unwrap();
     let folder = folder.path();

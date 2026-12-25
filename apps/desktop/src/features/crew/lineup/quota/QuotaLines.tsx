@@ -1,10 +1,5 @@
 import { Meter } from 'react-aria-components';
 import { useTranslation } from 'react-i18next';
-import type { CrewWorker, HostAgent } from '@/ipc/types';
-import { isWindows } from '@/lib/platform';
-import { useFormat, useNow } from '@/lib/useFormat';
-import { InfoTip } from '../../ui/InfoTip';
-import { agentReadingOf, readsBrowserCookies } from './agentReading';
 import {
   meterSentence,
   noteShort,
@@ -12,10 +7,15 @@ import {
   sourceWords,
   valueWords,
   windowLabel,
-} from './barWords';
+} from '@/features/quota/barWords';
+import { barsOf, type QuotaBar, runsOutSoon } from '@/features/quota/quotaBars';
+import type { CrewWorker, HostAgent } from '@/ipc/types';
+import { isWindows } from '@/lib/platform';
+import { useFormat, useNow } from '@/lib/useFormat';
+import { InfoTip } from '../../ui/InfoTip';
+import { agentReadingOf, readsBrowserCookies } from './agentReading';
 import styles from './QuotaLines.module.css';
 import { QuotaTrack } from './QuotaTrack';
-import { barsOf, type QuotaBar, runsOutSoon } from './quotaBars';
 
 function Line({ bar, now }: { bar: QuotaBar; now: number }) {
   const { t } = useTranslation();
@@ -78,7 +78,7 @@ export function QuotaLines({
     ...(sources.length > 0 ? [format.list(sources.map((source) => sourceWords(t, source)))] : []),
     ...(bars.length > 0
       ? [
-          t('crewLineup.quota.read', {
+          t('quota.read', {
             time: format.relative(Math.min(...bars.map((bar) => bar.observedAt)), now),
           }),
         ]

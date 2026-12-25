@@ -1,11 +1,14 @@
 import { closeTab } from '@/features/terminal/tabActions';
 import { requestTerminalFocus } from '@/features/terminal/terminalFocus';
 import { useTerminalStore } from '@/features/terminal/terminalStore';
+import type { Provider } from '@/ipc/types';
 import { showChatPane } from '../chatActions';
 import { ask } from '../chatRoute';
 import { useChatStore } from '../chatStore';
 import { type TakeUpChoice, tabHolding } from '../history/historyActions';
 import { parseSessionId } from '../history/historyProtocol';
+import { canDo, saidProvider } from '../provider';
+import { tabProvider } from '../tabProvider';
 import { isUnusedTab } from '../unusedTab';
 import type {
   RemoveResult,
@@ -181,9 +184,9 @@ export function skipIgnore(tabId: string): void {
 }
 
 /**
- * Takes up the worktree's latest conversation: in the tab that has it, else in a new tab of this
- * folder, where `claude --resume` returns the session to its worktree by itself. A fork starts a
- * new conversation from its past instead.
+ * Takes up the worktree's latest conversation, with whomever it was: in the tab that has it, else
+ * in a new tab of this folder, where taking it up returns the session to its worktree by itself. A
+ * fork starts a new conversation from its past instead.
  */
 export function resumeWorktree(
   tabId: string,
@@ -203,6 +206,7 @@ export function resumeWorktree(
   terminal.openTab(tab.slot, 'claude', tab.cwd, {
     chat: true,
     resume: session,
+    ...saidProvider(row.provider),
     ...(fork ? { fork: true } : {}),
     ...(takesOver ? { takesOver: true } : {}),
   });
@@ -221,7 +225,11 @@ export function openWorktreeChat(tabId: string, row: WorktreeRow): void {
     isExisting: true,
   };
   const replaces = isUnusedTab(tabId);
-  terminal.openTab(tab.slot, 'claude', tab.cwd, { chat: true, worktree });
+  terminal.openTab(tab.slot, 'claude', tab.cwd, {
+    chat: true,
+    worktree,
+    ...saidProvider(tabProvider(tabId)),
+  });
   if (replaces) closeTab(tabId);
 }
 
@@ -268,30 +276,37 @@ export async function refreshSessionWorktree(tabId: string): Promise<void> {
   );
 }
 
-/** Opens a Claude tab whose first message starts a worktree: the switch is on for it alone. */
-export function openWorktreeTab(slot: number, cwd: string): string {
+/** Opens a chat tab whose first message starts a worktree: the switch is on for it alone. */
+export function openWorktreeTab(slot: number, cwd: string, provider?: Provider): string {
   const origin = document.activeElement;
-  const id = useTerminalStore.getState().openTab(slot, 'claude', cwd, { chat: true });
+  const id = useTerminalStore
+    .getState()
+    .openTab(slot, 'claude', cwd, { chat: true, ...saidProvider(provider) });
   useWorktreeStore.getState().begin(id, cwd, { isOn: true });
   requestTerminalFocus(id, origin);
   return id;
 }
 
-/** Shows the folder's worktrees: in the account's active tab when it is unused, else in a new one. */
-export function showWorktreeList(slot: number, cwd: string): void {
+/**
+ * Shows the folder's worktrees: in the account's active tab when it is unused, else in a new one,
+ * with `provider`.
+ */
+export function showWorktreeList(slot: number, cwd: string, provider?: Provider): void {
   const terminal = useTerminalStore.getState();
   const active = terminal.tabs[terminal.active[slot] ?? ''];
   const isLive = active !== undefined && active.phase !== 'exited' && active.phase !== 'failed';
   // A tab whose session has not started yet is as unused as one can be.
   const isFree =
-    isLive && (useChatStore.getState().chats[active.id] === undefined || isUnusedTab(active.id));
+    isLive &&
+    canDo(tabProvider(active.id), 'worktree') &&
+    (useChatStore.getState().chats[active.id] === undefined || isUnusedTab(active.id));
   if (isFree && active.kind === 'claude' && active.chat && active.cwd === cwd) {
     setEmptySegment(active.id, 'worktrees');
     showChatPane(active.id, 'chat');
     return;
   }
   const origin = document.activeElement;
-  const id = terminal.openTab(slot, 'claude', cwd, { chat: true });
+  const id = terminal.openTab(slot, 'claude', cwd, { chat: true, ...saidProvider(provider) });
   useWorktreeStore.getState().begin(id, cwd, { segment: 'worktrees' });
   requestTerminalFocus(id, origin);
 }

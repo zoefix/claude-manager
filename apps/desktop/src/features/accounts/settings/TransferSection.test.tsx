@@ -37,6 +37,19 @@ describe('account environment transfer', () => {
     unmount();
   });
 
+  it('names Codex’s sign-in among what stays behind, where the account has Codex', async () => {
+    const view = stoppedAccount();
+    const claudes = renderWithProviders(<TransferSection view={view} />);
+    expect(await screen.findByText('保留來源帳號，不含 /resume 對話歷史')).toBeVisible();
+    expect(screen.queryByText(/Codex/)).toBeNull();
+    claudes.unmount();
+
+    view.instance.hasCodex = true;
+    const { unmount } = renderWithProviders(<TransferSection view={view} />);
+    expect(await screen.findByText('保留來源帳號，不含對話歷史和 Codex 的登入')).toBeVisible();
+    unmount();
+  });
+
   it.each<InstanceState>([
     { kind: 'starting', phase: 'startingLinux' },
     { kind: 'running' },

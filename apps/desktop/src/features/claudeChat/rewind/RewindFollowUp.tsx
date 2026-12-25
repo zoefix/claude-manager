@@ -8,7 +8,8 @@ import { ChatButton } from '../kit/ChatButton';
 import { ConfirmDialog } from '../kit/ConfirmDialog';
 import { ICON } from '../kit/icons';
 import styles from './RewindFollowUp.module.css';
-import { promptExcerpt, useRunningTasks } from './RewindMenu';
+import { promptExcerpt } from './RewindMenu';
+import { useRunningTasks } from './RewindQuestion';
 import { cancelRewind, finishRewind } from './rewindActions';
 
 /**

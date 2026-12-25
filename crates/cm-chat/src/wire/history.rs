@@ -1,6 +1,7 @@
 //! What the bridge answers about past sessions (`history/historyProtocol.ts`, from
 //! `guest/claude-gui/history.py`).
 
+use cm_chat_proto::Provider;
 use serde::Serialize;
 use serde_json::Value;
 
@@ -76,6 +77,7 @@ pub enum HistoryMessage {
 #[serde(rename_all = "camelCase")]
 pub struct SessionSummary {
     pub id: String,
+    /// Empty while nothing names it, as after a first message of only a picture.
     pub title: String,
     /// The first thing the person wrote.
     pub prompt: String,
@@ -83,6 +85,8 @@ pub struct SessionSummary {
     /// It only ever ran headless.
     #[serde(skip_serializing_if = "is_false")]
     pub is_headless: bool,
+    #[serde(skip_serializing_if = "Provider::is_claude")]
+    pub provider: Provider,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -152,13 +156,13 @@ fn sizes(value: Option<&Value>) -> Option<Vec<Option<[u32; 2]>>> {
 
 fn parse_session(raw: &Value) -> Option<SessionSummary> {
     let raw = raw.as_object()?;
-    let title = text(raw.get("title"), MAX_TITLE_UNITS).filter(|title| !title.is_empty())?;
     Some(SessionSummary {
         id: session_id(raw.get("id"))?,
-        title,
+        title: text(raw.get("title"), MAX_TITLE_UNITS)?,
         prompt: text_or_empty(raw.get("prompt"), MAX_TITLE_UNITS),
         updated_at: number(raw.get("updatedAt"))?,
         is_headless: is_true(raw.get("headless")),
+        provider: Provider::Claude,
     })
 }
 

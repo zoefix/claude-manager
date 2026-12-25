@@ -17,6 +17,10 @@ mod answers;
 mod claude_desktop;
 #[path = "remote_chats/closing.rs"]
 mod closing;
+#[path = "remote_chats/codex_beside.rs"]
+mod codex_beside;
+#[path = "remote_chats/codex_branches.rs"]
+mod codex_branches;
 #[path = "remote_chats/computer.rs"]
 mod computer;
 #[path = "remote_chats/disks.rs"]

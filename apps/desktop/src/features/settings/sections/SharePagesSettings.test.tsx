@@ -198,6 +198,21 @@ describe('SharePagesSettings', () => {
     unmount();
   });
 
+  it('gives the same menu at the pointer, with when it expires behind a row of it', async () => {
+    const { byTitle, calls, user, unmount } = await setup();
+    await user.pointer({ keys: '[MouseRight]', target: await row('第三季營收報告') });
+    await user.click(await screen.findByRole('menuitem', { name: /到期時間/ }));
+    await user.click(await screen.findByRole('menuitemradio', { name: /7 天後/ }));
+    const expiresAt = new Date(NOW.getTime() + 7 * DAY).toISOString();
+    await waitFor(() =>
+      expect(sent(calls, 'sharePage.setExpiry')).toEqual([
+        { id: byTitle('第三季營收報告').id, expiresAt },
+      ]),
+    );
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
+    unmount();
+  });
+
   it('asks before deleting, naming the page, and deletes only once confirmed', async () => {
     const { byTitle, calls, user, unmount } = await setup();
     const report = await row('第三季營收報告');

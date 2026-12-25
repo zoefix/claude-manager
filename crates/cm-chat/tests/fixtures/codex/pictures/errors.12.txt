@@ -1,0 +1,5 @@
+failed · mode bypass · model gpt-5.5 · effort unknown
+user "go"
+notice turn_error · detail "Invalid prompt: we've limited access to this content"
+end error
+usage ? of ? tokens · five_hour 64% · seven_day 41%

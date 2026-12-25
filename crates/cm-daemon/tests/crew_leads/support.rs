@@ -6,11 +6,11 @@ use std::time::Duration;
 
 use cm_client::Client;
 use cm_daemon::testing::{
-    CrewLeads, FakeCore, FakeGoal, ScriptedConversation, ScriptedRunners, script_chats,
-    start_crew_leads,
+    CodexPerson, CrewLeads, FakeCore, FakeGoal, ScriptedConversation, ScriptedRunners, guest_codex,
+    script_chats, start_crew_leads,
 };
 use cm_daemon::{Endpoints, Options, RuntimeChoice};
-use cm_model::InstanceId;
+use cm_model::{InstanceId, Provider};
 use cm_proto::chat::{ChatCommand, ChatRef};
 use cm_proto::{
     CrewGoalState, CrewMember, NewInstance, ResourcesPatch, StartInstance, TeamMemberRef,
@@ -21,7 +21,9 @@ use tempfile::TempDir;
 
 pub use crate::crew_chat::*;
 
-use crate::common::{TestDaemon, WAIT, canonical, create_proxy, fast_timing, project_dir, share};
+use crate::common::{
+    TestDaemon, WAIT, canonical, codex as accounts, create_proxy, fast_timing, project_dir, share,
+};
 
 /// How long a goal may go without a turn here before it is idle, and how often it is looked at.
 pub const IDLE: Duration = Duration::from_millis(1500);
@@ -44,6 +46,8 @@ pub struct Crew {
 }
 
 pub struct Setup {
+    /// Whose agent in Work the first lead is.
+    pub provider: Provider,
     pub is_personal_synced: bool,
     /// Whether the project folder is shared with Personal from the start.
     pub is_personal_shared: bool,
@@ -54,6 +58,7 @@ pub struct Setup {
 impl Default for Setup {
     fn default() -> Self {
         Self {
+            provider: Provider::Claude,
             is_personal_synced: true,
             is_personal_shared: true,
             has_personal: true,
@@ -79,7 +84,8 @@ async fn launch(dir: TempDir) -> TestDaemon {
     .await
 }
 
-pub async fn account(client: &Client, name: &str, is_synced: bool) -> InstanceId {
+/// One with Claude and, as `has_codex` says, Codex.
+async fn account(client: &Client, name: &str, is_synced: bool, has_codex: bool) -> InstanceId {
     let proxy = create_proxy(client, &format!("{name} proxy")).await;
     client
         .call::<method::InstanceCreate>(NewInstance {
@@ -93,11 +99,24 @@ pub async fn account(client: &Client, name: &str, is_synced: bool) -> InstanceId
             share_sessions: true,
             sync_host_sessions: is_synced,
             claude_version: None,
+            has_claude: true,
+            has_codex,
         })
         .await
         .unwrap()
         .instance
         .id
+}
+
+/// Somebody signs in to the Codex of `account`, whose Linux runs from now on.
+async fn sign_in_to_codex(daemon: &TestDaemon, account: InstanceId) {
+    let email = "me@example.com";
+    let guest = guest_codex(daemon.paths.data_dir(), account).unwrap();
+    guest.set_person(CodexPerson::SignedIn(email.into()));
+    let window = accounts::window(daemon).await;
+    accounts::start(&window, account).await;
+    let expected = accounts::signed_in(email);
+    accounts::until(&window, account, |codex| codex.sign_in == expected).await;
 }
 
 pub fn card(
@@ -137,8 +156,13 @@ impl Crew {
         let dir = TempDir::new().unwrap();
         let daemon = launch(dir).await;
         let cli = daemon.client().await;
-        let work = account(&cli, "Work", true).await;
-        let personal = account(&cli, "Personal", setup.is_personal_synced).await;
+        let has_codex = setup.provider == Provider::Codex;
+        let work = account(&cli, "Work", true, has_codex).await;
+        let personal = account(&cli, "Personal", setup.is_personal_synced, false).await;
+        match setup.provider {
+            Provider::Claude => {}
+            Provider::Codex => sign_in_to_codex(&daemon, work).await,
+        }
         let project = project_dir();
         share(&cli, project.path(), work).await;
         if setup.is_personal_shared {
@@ -146,7 +170,10 @@ impl Crew {
         }
         let runners = script(&daemon);
         let core = FakeCore::default();
-        let mut cards = vec![card(WORK_CARD, "駕駛員", work, "Work", setup.seats)];
+        let mut cards = vec![CrewMember {
+            worker: TeamMemberRef::of(work, setup.provider),
+            ..card(WORK_CARD, "駕駛員", work, "Work", setup.seats)
+        }];
         if setup.has_personal {
             cards.push(card(
                 PERSONAL_CARD,

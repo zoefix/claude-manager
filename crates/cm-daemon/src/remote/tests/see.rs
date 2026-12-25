@@ -205,6 +205,7 @@ fn shot() -> ChatItem {
             target: Some("shot.png".to_owned()),
             state: ToolState::Done,
             is_blocked: false,
+            is_refused: false,
             file_change: None,
             input: Some(json!({"file_path": "/work/shot.png"})),
             output: Some(String::new()),

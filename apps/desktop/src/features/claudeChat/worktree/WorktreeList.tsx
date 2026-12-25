@@ -2,10 +2,13 @@ import { useNavigate } from '@tanstack/react-router';
 import { type KeyboardEvent, useEffect, useId, useMemo, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useTerminalStore } from '@/features/terminal/terminalStore';
+import { useInstanceBySlot } from '@/ipc/queries';
 import { useNow } from '@/lib/useFormat';
 import { RecentSessions, ViewAllSessions } from '../history/RecentSessions';
 import { ChatButton } from '../kit/ChatButton';
 import { isShown } from '../kit/isShown';
+import { canDo, namedInList } from '../provider';
+import { useTabProvider } from '../tabProvider';
 import { useWorktreePlaces } from './useWorktreePlaces';
 import styles from './WorktreeList.module.css';
 import { WorktreeListRow } from './WorktreeListRow';
@@ -117,6 +120,8 @@ export function WorktreeList({ tabId, isNarrow = false }: { tabId: string; isNar
   const { rows, listState, isListPartial, hasDetail, removing } = useTabWorktrees(tabId);
   const users = useWorktreeUsers();
   const places = useWorktreePlaces(tabId);
+  const slot = useTerminalStore((state) => state.tabs[tabId]?.slot);
+  const account = useInstanceBySlot(slot ?? -1)?.instance;
   const root = useRef<HTMLDivElement>(null);
   const sorted = useMemo(() => [...rows].sort(byActivity), [rows]);
 
@@ -175,6 +180,7 @@ export function WorktreeList({ tabId, isNarrow = false }: { tabId: string; isNar
                 key={row.path}
                 tabId={tabId}
                 row={row}
+                agent={row.session === null ? null : namedInList(account ?? {}, row.provider)}
                 userTab={users.get(row.path) ?? null}
                 hasDetail={hasDetail}
                 isRemoving={removing.includes(row.path)}
@@ -200,12 +206,15 @@ export function WorktreeList({ tabId, isNarrow = false }: { tabId: string; isNar
 
 /**
  * What a new tab lists under its greeting: the folder's recent conversations and, once its
- * repository has worktrees (or the person asked for them), those beside them on a second tab.
+ * repository has worktrees (or the person asked for them), those beside them on a second tab. An
+ * agent that works in none yet has the conversations alone.
  */
 export function ChatLists({ tabId, isNarrow = false }: { tabId: string; isNarrow?: boolean }) {
   const { repo, rows, segment } = useTabWorktrees(tabId);
+  const canUseThem = canDo(useTabProvider(tabId), 'worktree');
   const baseId = useId();
-  const hasTabs = repo?.state === 'ready' && (rows.length > 0 || segment === 'worktrees');
+  const isAsked = rows.length > 0 || segment === 'worktrees';
+  const hasTabs = canUseThem && repo?.state === 'ready' && isAsked;
   const showsWorktrees = hasTabs && segment === 'worktrees';
   const panel = hasTabs
     ? { role: 'tabpanel', id: `${baseId}-panel`, 'aria-labelledby': `${baseId}-${segment}` }

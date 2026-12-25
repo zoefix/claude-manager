@@ -1,0 +1,9 @@
+idle · mode bypass · model gpt-5.5 · effort unknown
+user "go"
+tool Bash done "echo here; sleep 600.3" · given "{\"command\":\"echo here; sleep 600.3\"}"
+tool+ Bash done "echo up; touch c2.begun; until [ -e c2.go ]; do sleep 0.1; done; echo down" · given "{\"command\":\"echo up; touch c2.begun; until [ -e c2.go ]; do sleep 0.1; done; echo down\"}"
+says "both run"
+end done · tokens 22 in 14 out 0/0 cache
+task shell running "echo here; sleep 600.3" [in the background]
+task shell running "echo up; touch c2.begun; until [ -e c2.go ]; do sleep 0.1; done; echo down" [in the background]
+usage 18 of 258400 tokens

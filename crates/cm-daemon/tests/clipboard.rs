@@ -151,6 +151,7 @@ async fn answers_let_no_copy_through_in_a_held_terminal_either() {
             instance: "Work".into(),
             cwd: project.path().to_str().unwrap().into(),
             record: ChatRecord(json!({"v": 1})),
+            provider: None,
         })
         .await
         .unwrap();

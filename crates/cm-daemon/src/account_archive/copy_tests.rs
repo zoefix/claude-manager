@@ -150,6 +150,27 @@ fn a_refusal_by_the_export_worker_reads_as_restricted_even_with_little_space_lef
 }
 
 #[test]
+fn what_of_codex_stops_a_copy_is_named_and_never_blamed_on_space() {
+    use crate::runtime::real::mapping::export_error;
+    use cm_instance::InstanceError;
+    use cm_proto::ErrorCode;
+
+    let worktrees = InstanceError::CodexWorktreesLeftOut(3);
+    let keyring = InstanceError::CodexSignInInKeyring;
+    for available in [None, Some(0), Some(u64::MAX)] {
+        let error = export_error(&worktrees, false, available);
+        assert_eq!(error.code, ErrorCode::CodexWorktreesLeftOut);
+        assert_eq!(error.param("count"), Some("3"));
+        let error = export_error(&keyring, false, available);
+        assert_eq!(error.code, ErrorCode::CodexSignInInKeyring);
+    }
+    for error in [worktrees, keyring] {
+        let cancelled = export_error(&error, true, None).code;
+        assert_eq!(cancelled, ErrorCode::Cancelled);
+    }
+}
+
+#[test]
 fn a_damaged_linux_file_system_is_named_as_such_and_never_blamed_on_space() {
     use crate::runtime::real::mapping::export_error;
     use cm_instance::InstanceError;

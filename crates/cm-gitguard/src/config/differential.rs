@@ -52,6 +52,24 @@ fn git_reads(file: &Path, home: &Path) -> Option<Pairs> {
     )
 }
 
+/// Before 2.45, git made a space of every blank inside a value.
+fn keeps_blanks(file: &Path, home: &Path) -> bool {
+    std::fs::write(file, b"[a]a=-\t-").unwrap();
+    git_reads(file, home) == Some(vec![(b"a.a".to_vec(), Some(b"-\t-".to_vec()))])
+}
+
+fn with_spaces(pairs: Pairs) -> Pairs {
+    let spaced = |byte: u8| match byte {
+        b'\t' | b'\r' => b' ',
+        byte => byte,
+    };
+    let of = |value: Vec<u8>| value.into_iter().map(spaced).collect();
+    pairs
+        .into_iter()
+        .map(|(name, value)| (name, value.map(of)))
+        .collect()
+}
+
 #[test]
 fn agrees_with_git_on_generated_files() {
     if !Path::new(GIT).exists() {
@@ -65,18 +83,22 @@ fn agrees_with_git_on_generated_files() {
         ..Config::default()
     });
     let accepted = std::cell::Cell::new(0);
+    let is_exact = keeps_blanks(&file, dir.path());
     runner
         .run(&config_text(), |source| {
             std::fs::write(&file, &source).unwrap();
-            let ours = parse(&source).ok().map(|entries| {
+            let mut ours = parse(&source).ok().map(|entries| {
                 entries
                     .into_iter()
                     .map(|entry| (entry.name, entry.value))
                     .collect::<Pairs>()
             });
-            let theirs = git_reads(&file, dir.path());
+            let mut theirs = git_reads(&file, dir.path());
             if theirs.is_some() {
                 accepted.set(accepted.get() + 1);
+            }
+            if !is_exact {
+                (ours, theirs) = (ours.map(with_spaces), theirs.map(with_spaces));
             }
             prop_assert_eq!(ours, theirs, "file: {:?}", String::from_utf8_lossy(&source));
             Ok(())

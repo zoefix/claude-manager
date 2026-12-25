@@ -7,6 +7,7 @@
 
 mod chromium;
 mod copy;
+#[cfg_attr(target_os = "linux", allow(dead_code))]
 mod crypto;
 #[cfg(all(windows, not(test)))]
 mod dpapi;
@@ -17,6 +18,7 @@ pub(super) mod fixtures;
 mod keychain;
 #[cfg(test)]
 mod tests;
+#[cfg_attr(target_os = "linux", allow(dead_code))]
 mod unlock;
 
 use std::cmp::Reverse;

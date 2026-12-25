@@ -39,6 +39,15 @@ interface View {
   files?: Record<string, string>;
   /** The Claude Code version the session runs, when not 2.1.325. */
   cli?: string;
+  /** What the bridge says of the account's agents with its answer to hello, when there are more. */
+  sessionAgents?: unknown;
+}
+
+/** A tool as the plugin registered it. */
+interface Registered {
+  name: string;
+  description: string;
+  inputSchema: { properties?: Record<string, Record<string, unknown>> };
 }
 
 function reply(status: number, body: unknown) {
@@ -63,7 +72,7 @@ export function bridge(on: On, view: View = {}) {
   let cwd = view.cwd ?? '/';
   let polls = 0;
   let refusedPolls = 0;
-  const registered: string[] = [];
+  const registered: Registered[] = [];
   on('fs.read', (_, e) => ({
     value:
       view.files?.[e.path] ?? view.rendezvous ?? JSON.stringify({ socket: SOCKET, token: 'test' }),
@@ -77,7 +86,7 @@ export function bridge(on: On, view: View = {}) {
   }));
   on('tool.register', (_, e) => {
     if (view.toolsRefused) return { deny: view.toolsRefused };
-    registered.push(e.name);
+    registered.push(e as unknown as Registered);
     return { value: { tool: `mcp__cm__${e.name}` } };
   });
   // An ended bridge leaves no socket: the call fails before it reaches anything.
@@ -90,7 +99,11 @@ export function bridge(on: On, view: View = {}) {
     const [path = '', query = ''] = e.url.replace('http://bridge', '').split('?');
     const body = typeof e.init?.body === 'string' ? JSON.parse(e.init.body) : undefined;
     calls += 1;
-    if (path === '/hello') hello = body;
+    if (path === '/hello') {
+      hello = body;
+      const { sessionAgents } = view;
+      return { value: reply(200, { ok: true, ...(sessionAgents ? { sessionAgents } : {}) }) };
+    }
     if (path === '/events' && refusedEvents > 0) {
       refusedEvents -= 1;
       return { value: reply(500, { error: 'busy' }) };
@@ -148,7 +161,9 @@ export function bridge(on: On, view: View = {}) {
     /** How many times the plugin asked the bridge whether a prompt was answered. */
     polled: () => polls,
     /** The tools the plugin registered, by the names it gave. */
-    registered: () => registered,
+    registered: () => registered.map((tool) => tool.name),
+    /** Each registration of the tool `name`, the newest last. */
+    offered: (name: string) => registered.filter((tool) => tool.name === name),
     /** What the plugin put to the view, request by request. */
     requested: () => requests,
     /** The requests the plugin took back, with why (`reason`), in order. */

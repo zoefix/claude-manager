@@ -72,6 +72,14 @@ fn writes_every_command_in_the_shape_the_bridge_reads() {
     let answers = Map::from_iter([("Which database?".to_owned(), json!("Postgres, Redis"))]);
     let cases = [
         (
+            BridgeCommand::SessionAgents {
+                agents: vec!["claude".to_owned(), "codex".to_owned()],
+                about: "This account has Claude and Codex.".to_owned(),
+            },
+            json!({ "type": "session_agents", "agents": ["claude", "codex"],
+                "about": "This account has Claude and Codex." }),
+        ),
+        (
             BridgeCommand::View {
                 view: View::Terminal,
             },

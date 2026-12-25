@@ -1,0 +1,7 @@
+idle · mode bypass · model gpt-5.5 · effort unknown
+user "go"
+tool Bash stopped "sleep 31.1" · given "{\"command\":\"sleep 31.1\"}" · gave ""
+thinks "still at it"
+notice turn_stopped
+end stopped · tokens 22 in 14 out 0/0 cache
+usage 18 of 258400 tokens

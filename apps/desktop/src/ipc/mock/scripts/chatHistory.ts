@@ -1,4 +1,5 @@
-// Past sessions for the browser mock: the answers `guest/claude-gui/history.py` gives in Linux.
+// Past sessions for the browser mock: the answers `guest/claude-gui/history.py` gives in Linux, as
+// the daemon passes them on.
 import { readWorktreeSession } from './chatWorktreeHistory';
 
 const IMAGE_MESSAGE = '00000000-0000-4000-8000-00000000abcd';
@@ -14,7 +15,7 @@ interface MockSession {
   ago: number;
   items: () => unknown[];
   /** It only ever ran with `claude -p`, as a script or a task another account handed out. */
-  headless?: boolean;
+  isHeadless?: boolean;
 }
 
 export function mockSessionId(index: number): string {
@@ -48,8 +49,7 @@ const LOGIN_FIX = () => [
     input: { description: '找出所有呼叫 refresh 的地方', subagent_type: 'Explore' },
     isError: false,
     output: '共 3 處：`auth.rs`、`session.rs`、`client.rs`。',
-    agentModel: 'claude-haiku-5-5',
-    agentEffort: 'medium',
+    agentRun: { model: 'claude-haiku-5-5', effort: 'medium' },
   },
   {
     k: 'text',
@@ -183,7 +183,7 @@ const SESSIONS: readonly MockSession[] = [
     prompt: 'Call the tool mcp__team__delegate exactly once with exactly these arguments (JSON)',
     ago: 0.2 * HOUR,
     items: SCREENSHOT,
-    headless: true,
+    isHeadless: true,
   },
   {
     id: mockSessionId(9),
@@ -195,12 +195,12 @@ const SESSIONS: readonly MockSession[] = [
 ];
 
 export function listMockSessions(now: number) {
-  return SESSIONS.map(({ id, title, prompt, ago, headless }) => ({
+  return SESSIONS.map(({ id, title, prompt, ago, isHeadless }) => ({
     id,
     title,
     prompt,
     updatedAt: now - ago,
-    ...(headless ? { headless: true } : {}),
+    ...(isHeadless ? { isHeadless } : {}),
   }));
 }
 

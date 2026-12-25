@@ -13,6 +13,16 @@ use crate::without_verbatim_prefix;
 const ROOMY: u64 = 1 << 40;
 
 /// Stands in for the disk under a test's folder, whatever that really is.
+#[cfg(target_os = "linux")]
+pub(super) fn disk(available_bytes: u64) -> impl Fn(&fs::File) -> io::Result<system::Disk> {
+    move |folder| {
+        Ok(system::Disk {
+            available_bytes,
+            ..system::volume(folder)?
+        })
+    }
+}
+
 #[cfg(target_os = "macos")]
 pub(super) fn disk(available_bytes: u64) -> impl Fn(&fs::File) -> io::Result<crate::MountedVolume> {
     move |folder| {
@@ -364,6 +374,8 @@ fn a_real_folder_is_checked_with_the_facts_of_its_disk() {
     let checked = check_disk_folder(&folder, &rules()).unwrap();
     assert_eq!(checked.root, folder.join("Claude Manager Linux"));
     assert_eq!(checked.existing, None);
+    #[cfg(target_os = "linux")]
+    let mount_point = crate::volume_info(&folder).unwrap().mount_point;
     #[cfg(target_os = "macos")]
     let mount_point = crate::volume_space(&folder).unwrap().mount_point;
     #[cfg(windows)]

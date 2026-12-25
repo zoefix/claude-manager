@@ -52,6 +52,7 @@ export function stretchIcon(stretch: Stretch): LucideIcon {
   if (stretch.tools.length > 1) {
     if (kind?.family === 'edit') return FilePenLine;
     if (kind?.family === 'look') return lookIcon(stretch);
+    if (kind?.family === 'turnedDown' && kind.would === 'edit') return FilePenLine;
   }
   return toolIcon(tool?.tool ?? '');
 }

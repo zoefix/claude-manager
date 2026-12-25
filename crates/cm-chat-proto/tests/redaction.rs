@@ -6,8 +6,8 @@ mod common;
 
 use cm_chat_proto::{
     Capability, Card, CardAsk, CardState, ChatEvent, ChatEventBody, ChatItem, ChatOpened,
-    ChatSnapshot, ItemBody, StreamRedaction, TaskEnd, ToolCall, ToolCategory, ToolDetail,
-    ToolState,
+    ChatSnapshot, ItemBody, Provider, StreamRedaction, SubSessionRefusal, TaskEnd, ToolCall,
+    ToolCategory, ToolDetail, ToolState, notice,
 };
 use common::{at, chat_json};
 use serde_json::json;
@@ -31,6 +31,7 @@ fn tool() -> ItemBody {
         target: Some("cat secrets.txt".to_owned()),
         state: ToolState::Done,
         is_blocked: false,
+        is_refused: false,
         file_change: None,
         input: Some(json!({ "command": "cat secrets.txt" })),
         output: Some("the file".to_owned()),
@@ -68,6 +69,7 @@ fn card(ask: CardAsk) -> ItemBody {
     ItemBody::Card(Box::new(Card {
         ask,
         state: CardState::Pending,
+        words: Vec::new(),
     }))
 }
 
@@ -164,6 +166,8 @@ fn a_phone_gets_no_command_output_task_summary_or_sub_session_prompt() {
             session: None,
             refusal: None,
             limit: None,
+            provider: None,
+            resets_at: None,
         }),
     );
     sub.redact_for(phone());
@@ -180,6 +184,8 @@ fn a_phone_gets_no_command_output_task_summary_or_sub_session_prompt() {
             session: None,
             refusal: None,
             limit: None,
+            provider: None,
+            resets_at: None,
         }
     );
 }
@@ -347,6 +353,8 @@ fn a_phone_given_full_items_keeps_all_but_a_messages_ref() {
             session: None,
             refusal: None,
             limit: None,
+            provider: None,
+            resets_at: None,
         }),
         card(permission()),
     ] {
@@ -387,6 +395,29 @@ fn a_phone_given_full_items_keeps_all_but_a_messages_ref() {
 }
 
 #[test]
+fn only_the_desktop_is_told_which_message_a_notice_stands_for() {
+    let yes: ItemBody = serde_json::from_value(json!({
+        "kind": "notice",
+        "code": notice::PLAN_GO_AHEAD,
+        "params": { "ref": "00000000-0000-4000-8000-000000000042", "detail": "kept" },
+    }))
+    .expect("a notice");
+    let told = |granted: &[Capability]| {
+        let mut given = item("n", yes.clone());
+        given.redact_for(granted);
+        assert_eq!(given.fallback.as_deref(), Some("plain"));
+        let ItemBody::Notice { params, .. } = given.body else {
+            panic!("still a notice");
+        };
+        params.into_keys().collect::<Vec<_>>()
+    };
+    assert_eq!(told(&desktop()), ["detail", "ref"]);
+    for phone in [phone().to_vec(), full_phone()] {
+        assert_eq!(told(&phone), ["detail"]);
+    }
+}
+
+#[test]
 fn a_call_of_the_crews_tools_says_what_it_came_to_whatever_the_phone_was_given() {
     let call = ItemBody::Tool(Box::new(ToolCall {
         call: "toolu_9".to_owned(),
@@ -396,6 +427,7 @@ fn a_call_of_the_crews_tools_says_what_it_came_to_whatever_the_phone_was_given()
         target: None,
         state: ToolState::Done,
         is_blocked: false,
+        is_refused: false,
         file_change: None,
         input: Some(json!({ "tasks": ["t1"] })),
         output: Some("{}".to_owned()),
@@ -430,6 +462,7 @@ fn only_a_viewer_given_crew3_reads_what_a_call_of_the_pilot_decided_as_the_third
         target: None,
         state: ToolState::Done,
         is_blocked: false,
+        is_refused: false,
         file_change: None,
         input: Some(json!({"task": "t00001", "approve": true, "always": true})),
         output: Some("{}".to_owned()),
@@ -498,6 +531,8 @@ fn only_a_viewer_given_sub_sessions_hears_what_a_start_came_to_and_which_message
             session: Some("0b0e4d7c-5c55-4e07-9a43-8d2c0f1e2b3a".to_owned()),
             refusal: None,
             limit: None,
+            provider: None,
+            resets_at: None,
         })
     };
     let report = || ItemBody::User {
@@ -524,6 +559,8 @@ fn only_a_viewer_given_sub_sessions_hears_what_a_start_came_to_and_which_message
                     session: None,
                     refusal: None,
                     limit: None,
+                    provider: None,
+                    resets_at: None,
                 }
             ),
             ItemBody::User { is_report, .. } => assert!(!is_report),
@@ -544,4 +581,47 @@ fn only_a_viewer_given_sub_sessions_hears_what_a_start_came_to_and_which_message
         whole.redact_for(&desktop());
         assert_eq!(whole.body, body, "the desktop gets everything");
     }
+}
+
+#[test]
+fn only_the_desktop_and_a_phone_given_codex_hear_whose_agent_a_start_is_with() {
+    let asked = card(CardAsk::SubSession {
+        title: "Fix CI".to_owned(),
+        prompt: "Make it green".to_owned(),
+        folder: None,
+        is_worktree: false,
+        session: None,
+        refusal: Some(SubSessionRefusal::NearLimit),
+        limit: None,
+        provider: Some(Provider::Codex),
+        resets_at: Some("2026-12-26T00:00:00Z".parse().expect("a time")),
+    });
+    let told = |granted: &[Capability]| {
+        let mut item = item("c", asked.clone());
+        item.redact_for(granted);
+        let ItemBody::Card(card) = item.body else {
+            panic!("a card stays one");
+        };
+        let CardAsk::SubSession {
+            provider,
+            refusal,
+            resets_at,
+            ..
+        } = card.ask
+        else {
+            panic!("a start stays one");
+        };
+        (provider, refusal, resets_at.is_some())
+    };
+    let refusal = Some(SubSessionRefusal::NearLimit);
+    let with = |more: &[Capability]| [Capability::V1, more].concat();
+    let subs = Capability::SubSessions;
+    assert_eq!(told(&desktop()), (Some(Provider::Codex), refusal, true));
+    assert_eq!(
+        told(&with(&[subs, Capability::Codex])),
+        (Some(Provider::Codex), refusal, true)
+    );
+    // It still reads as refused: only whose agent, and until when, goes unsaid.
+    assert_eq!(told(&with(&[subs])), (None, refusal, false));
+    assert_eq!(told(&with(&[Capability::Codex])), (None, None, false));
 }

@@ -3,8 +3,8 @@
     "accessibleName": "{name}，{command}，{status}",
     "command": "終端機指令 {command}",
     "copyCommand": "複製指令",
+    "copyNamedCommand": "複製 {command}",
     "commandCopied": "已複製 {command}",
-    "newClaudeTab": "新增 Claude 對話",
     "settings": "設定…",
     "delete": "刪除…"
   },

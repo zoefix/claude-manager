@@ -4,6 +4,7 @@ use std::time::Duration;
 
 use uuid::Uuid;
 
+use super::fake_codex::variables;
 use super::fake_guest::GuestOs;
 use crate::{InstalledPlugin, PluginState};
 
@@ -21,6 +22,8 @@ pub(super) struct Reply {
     pub powers_off: bool,
     /// Long steps take a moment, so their state is observable.
     pub delay: Duration,
+    /// After `delay` the connection goes, before the exit status.
+    pub loses_connection: bool,
 }
 
 impl Reply {
@@ -31,6 +34,7 @@ impl Reply {
             code: 0,
             powers_off: false,
             delay: Duration::ZERO,
+            loses_connection: false,
         }
     }
 
@@ -51,6 +55,7 @@ enum Script {
     MountPlan,
     Clock,
     MarkerCheck,
+    MarkerCheckWithoutClaude,
     CloudInitFollow,
     CloudInitStatus,
     SystemRepair,
@@ -65,8 +70,10 @@ enum Script {
     SharedGit,
     ClaudePin,
     ClaudeDownloads,
+    ClaudeRemove,
     Verify,
     Marker,
+    MarkerWithoutClaude,
     Poweroff,
     SignedIn,
     LocalSshKeys,
@@ -103,6 +110,8 @@ enum Script {
     DesktopStatus,
     DesktopInstall,
     DesktopUpdate,
+    DesktopRemove,
+    DesktopPurge,
     AptStop,
     DiskIdentity,
 }
@@ -113,6 +122,7 @@ const DISK_IDENTITY_SCRIPT: &str = "cm_disk_boot = types.ModuleType(";
 const CONVERSATION_SCRIPT: &str = "def show_open():";
 const LIST_SCRIPT: &str = "def known_transcripts():";
 const SCRATCH_SCRIPT: &str = "def folders_in(base, uid):";
+const CLAUDE_REMOVE: &str = "# cm-claude-code: remove\n";
 
 impl Script {
     fn recognise(script: &str) -> Option<Self> {
@@ -145,6 +155,8 @@ impl Script {
             (Self::DesktopStatus, "# cm-desktop: status\n"),
             (Self::DesktopInstall, "# cm-desktop: install\n"),
             (Self::DesktopUpdate, "# cm-desktop: update\n"),
+            (Self::DesktopRemove, "# cm-desktop: remove\n"),
+            (Self::DesktopPurge, "# cm-desktop: purge\n"),
             (Self::AptStop, "# cm-desktop: stop\n"),
             (Self::PluginStatus, "# cm-plugins: status\n"),
             (Self::PluginInstall, "# cm-plugins: install\n"),
@@ -162,6 +174,7 @@ impl Script {
             (Self::SharedGit, "# cm-shared-git: install\n"),
             (Self::ClaudePin, "# cm-claude-code: pin\n"),
             (Self::ClaudeDownloads, "# cm-claude-code: downloads\n"),
+            (Self::ClaudeRemove, CLAUDE_REMOVE),
             (Self::AptSources, "# cm-packages: sources\n"),
             (Self::MissingPackages, "# cm-packages: missing\n"),
             (Self::BundledPackages, "# cm-packages: offline\n"),
@@ -177,6 +190,12 @@ impl Script {
                 cm_guest::mounts::CONVERSATIONS_MIGRATION_REPORT,
             ),
             (Self::Clock, "date -u -s @"),
+            // Before `MarkerCheck`, and `MarkerWithoutClaude` before `Marker`: these name a
+            // file whose name begins as theirs.
+            (
+                Self::MarkerCheckWithoutClaude,
+                "test -f /var/lib/cm/provisioned-without-claude",
+            ),
             (Self::MarkerCheck, "test -f /var/lib/cm/provisioned"),
             (Self::CloudInitFollow, "cloud-init status --wait"),
             (Self::CloudInitStatus, "cloud-init status --format=json"),
@@ -187,6 +206,10 @@ impl Script {
             // Before `Verify`: reading the sign-in also asks `claude --version`.
             (Self::SignedIn, "oauthAccount"),
             (Self::Verify, "claude\" --version"),
+            (
+                Self::MarkerWithoutClaude,
+                "> /var/lib/cm/provisioned-without-claude",
+            ),
             (Self::Marker, "> /var/lib/cm/provisioned"),
             (Self::Poweroff, "systemctl --no-block poweroff"),
             (Self::LocalSshKeys, "cm-local-access"),
@@ -212,6 +235,7 @@ impl Script {
                 | Self::Usage
                 | Self::Mountinfo
                 | Self::MarkerCheck
+                | Self::MarkerCheckWithoutClaude
                 | Self::MissingPackages
                 | Self::Verify
                 | Self::ClaudeDownloads
@@ -260,6 +284,9 @@ pub(super) fn answer(
     is_root: bool,
     is_stuck: bool,
 ) -> Reply {
+    if let Some(reply) = super::fake_codex::answer(os, script, is_root) {
+        return reply;
+    }
     let Some(kind) = Script::recognise(script) else {
         return Reply {
             stderr: "fake guest: unknown script\n".into(),
@@ -287,6 +314,9 @@ pub(super) fn answer(
         }
         Script::Mountinfo => Reply::ok(MOUNTINFO),
         Script::MarkerCheck => Reply::code(if os.provisioned { 0 } else { 1 }),
+        Script::MarkerCheckWithoutClaude => {
+            Reply::code(if os.provisioned_without_claude { 0 } else { 1 })
+        }
         Script::CloudInitFollow => {
             Reply::ok("Cloud-init v. 25.1.4 running 'init'\nCloud-init v. 25.1.4 finished\n")
         }
@@ -408,6 +438,7 @@ pub(super) fn answer(
             os.claude_pin = (!wanted.is_empty()).then(|| wanted.to_owned());
             Reply::ok("")
         }
+        Script::ClaudeRemove => claude_remove(os, script),
         Script::SignedIn => Reply::ok(signed_in(os)),
         Script::LocalSshKeys => match serde_json::from_slice::<LocalSshKeysRequest>(input) {
             Ok(request) => {
@@ -485,6 +516,10 @@ pub(super) fn answer(
         Script::PluginRemove => plugin_remove(os, script),
         Script::Marker => {
             os.provisioned = true;
+            Reply::ok("")
+        }
+        Script::MarkerWithoutClaude => {
+            os.provisioned_without_claude = true;
             Reply::ok("")
         }
         Script::Poweroff => {
@@ -569,6 +604,10 @@ pub(super) fn answer(
         }
         Script::DesktopStatus if os.is_claude_desktop_installed => {
             let files = os.claude_desktop_files.as_deref().unwrap_or("");
+            let unlisted = match os.is_claude_desktop_unlisted {
+                true => "missing /etc/apt/sources.list.d/claude-desktop.list\n",
+                false => "",
+            };
             let now = if os.is_claude_desktop_update_due {
                 86_500
             } else {
@@ -576,17 +615,20 @@ pub(super) fn answer(
             };
             Reply {
                 delay: os.claude_desktop_status_delay,
-                ..Reply::ok(format!("arch arm64\n{files}stamp checked=100\nnow {now}\n"))
+                ..Reply::ok(format!(
+                    "arch arm64\n{unlisted}{files}stamp checked=100\nnow {now}\n"
+                ))
             }
         }
         Script::DesktopStatus => Reply::ok("arch arm64\nmissing claude-desktop\nnow 200\n"),
         Script::DesktopInstall => {
             os.is_claude_desktop_installed = true;
+            os.is_claude_desktop_unlisted = false;
             if let Some(files) = stamped_files(script) {
                 os.claude_desktop_files = Some(files);
             }
             Reply {
-                delay: STEP_DELAY,
+                delay: STEP_DELAY.max(os.claude_desktop_install_time),
                 ..Reply::ok("cm-desktop-phase network\ncm-desktop-phase files\n")
             }
         }
@@ -608,6 +650,26 @@ pub(super) fn answer(
             Reply {
                 delay: STEP_DELAY.max(os.claude_desktop_update_time),
                 ..Reply::ok("cm-desktop-phase network\ncm-desktop-phase files\n")
+            }
+        }
+        Script::DesktopRemove => {
+            os.claude_desktop_files = None;
+            os.is_claude_desktop_unlisted = true;
+            let is_installed = os.is_claude_desktop_installed;
+            Reply::ok(if is_installed { "installed\n" } else { "" })
+        }
+        Script::DesktopPurge if os.claude_desktop_removal_failures > 0 => {
+            os.claude_desktop_removal_failures -= 1;
+            Reply {
+                stderr: "another apt or dpkg still holds the dpkg lock\n".into(),
+                ..Reply::code(crate::packages::scripts::EXIT_LOCKED)
+            }
+        }
+        Script::DesktopPurge => {
+            os.is_claude_desktop_installed = false;
+            Reply {
+                delay: STEP_DELAY,
+                ..Reply::ok("Removing claude-desktop (1.2.3) ...\n")
             }
         }
         // Installs with Chrome open as well.
@@ -648,6 +710,43 @@ pub(super) fn answer(
             )
         }
     }
+}
+
+/// Takes Claude Code out, or only ends what runs of it, which nothing here does by itself.
+fn claude_remove(os: &mut GuestOs, script: &str) -> Reply {
+    let told = script
+        .split_once(CLAUDE_REMOVE)
+        .map_or("", |(_, told)| told);
+    let told = variables(told);
+    let is_told = |name: &str| told.get(name).is_some_and(|it| it == "yes");
+    let (only_ends, deletes_records) = (is_told("only_ends"), is_told("deletes_records"));
+    os.claude_removals.push(told);
+    if deletes_records && os.is_claude_folder_linked {
+        return Reply {
+            stderr: "will not delete ~/.claude: it is a link to another folder\n".into(),
+            ..Reply::code(3)
+        };
+    }
+    if only_ends {
+        return Reply::ok("");
+    }
+    // The first thing the real one does.
+    if std::mem::take(&mut os.provisioned) {
+        os.provisioned_without_claude = true;
+    }
+    if os.claude_removal_failures > 0 {
+        os.claude_removal_failures -= 1;
+        return Reply {
+            stderr: "rm: cannot remove '2.1.325': Input/output error\n".into(),
+            ..Reply::code(1)
+        };
+    }
+    if deletes_records {
+        os.signed_in_email = None;
+        os.second_email = None;
+        os.desktop_account = None;
+    }
+    Reply::ok("")
 }
 
 /// Like the disk initializer on a copy of the base image, whose identities are the same for
@@ -704,8 +803,8 @@ pub(super) fn archive_copier_mode(script: &str) -> Option<bool> {
     }
 }
 
-/// Like the copier: identifying answers with the address `~/.claude.json` holds; a copy
-/// fails, as the fake guest has no disks to copy.
+/// Like the copier: identifying answers with the address `~/.claude.json` holds and how many
+/// worktrees Codex has; a copy fails, as the fake guest has no disks to copy.
 fn archive_copier(os: &GuestOs, script: &str) -> Reply {
     let failed = |error: &str| Reply {
         stdout: format!(
@@ -722,7 +821,8 @@ fn archive_copier(os: &GuestOs, script: &str) -> Reply {
             }
             Reply::ok(format!(
                 "{}\n",
-                serde_json::json!({"schema": 1, "complete": true, "account": account})
+                serde_json::json!({"schema": 1, "complete": true, "account": account,
+                    "codexWorktrees": os.codex_worktrees})
             ))
         }
         Some(false) => failed("archive_copy_failed"),

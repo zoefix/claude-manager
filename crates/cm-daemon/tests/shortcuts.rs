@@ -12,12 +12,13 @@ use std::path::{Path, PathBuf};
 
 use cm_client::Client;
 use cm_daemon::ShortcutOptions;
-use cm_model::ManagerName;
+use cm_model::{ManagerName, Provider};
 use cm_proto::method;
 use cm_proto::{
-    ApiError, CommandStatus, DeleteInstance, ErrorCode, InstallShortcuts, LinkState, Resolution,
-    ShortcutStatus,
+    AddProvider, ApiError, CommandStatus, DeleteInstance, ErrorCode, InstallShortcuts, LinkState,
+    RemoveProvider, Resolution, ShortcutStatus,
 };
+use common::codex::{create_with, window};
 use common::{TestDaemon, create_instance, fast_timing, install_fake_program};
 
 const DEV_BIN: &str = ".local/share/dev.zoe.claude-manager.dev/bin";
@@ -153,6 +154,78 @@ async fn accounts_get_and_lose_their_command_automatically() {
         .unwrap();
     assert!(fs::symlink_metadata(bin.join("claude1")).is_err());
     assert!(fs::symlink_metadata(bin.join("cm")).is_ok());
+    daemon.stop().await;
+}
+
+/// `claudeN` opens Claude Code: it is there while the account has it.
+#[tokio::test]
+async fn an_accounts_claude_command_comes_and_goes_with_its_claude() {
+    let daemon = TestDaemon::start().await;
+    write(&daemon.home().join(".zshrc"), "");
+    let window = window(&daemon).await;
+    install(&window, false).await.unwrap();
+    let bin = daemon.home().join(DEV_BIN);
+    let has_command = || fs::symlink_metadata(bin.join("claude1")).is_ok();
+    let alone = create_with(&window, "Alone", &[Provider::Codex]).await;
+    assert!(!has_command());
+    let add = AddProvider {
+        instance: alone.to_string(),
+        provider: Provider::Claude,
+    };
+    let added = window.call::<method::InstanceAddProvider>(add).await;
+    added.unwrap();
+    assert!(has_command());
+    let remove = RemoveProvider {
+        instance: alone.to_string(),
+        provider: Provider::Claude,
+        deletes_records: false,
+    };
+    let removed = window.call::<method::InstanceRemoveProvider>(remove).await;
+    removed.unwrap();
+    assert!(!has_command());
+    daemon.stop().await;
+}
+
+#[tokio::test]
+async fn an_account_has_a_command_for_each_of_claude_and_codex() {
+    let daemon = TestDaemon::start().await;
+    write(&daemon.home().join(".zshrc"), "");
+    let window = window(&daemon).await;
+    let both = create_with(&window, "Both", &Provider::ALL).await;
+    let status = install(&window, false).await.unwrap();
+    let names = status.commands.iter().map(|each| each.name.as_str());
+    assert!(names.eq(["cm", "claude1", "codex1"]), "{status:#?}");
+    assert_eq!(command(&status, "codex1").instance, Some(both));
+    assert_eq!(command(&status, "codex1").link, LinkState::Installed);
+
+    let bin = daemon.home().join(DEV_BIN);
+    let program = fs::read_link(bin.join("claude1")).unwrap();
+    let has = |name: &str| fs::read_link(bin.join(name)).is_ok_and(|to| to == program);
+    assert!(has("codex1"));
+    let remove = RemoveProvider {
+        instance: both.to_string(),
+        provider: Provider::Codex,
+        deletes_records: false,
+    };
+    let removed = window.call::<method::InstanceRemoveProvider>(remove).await;
+    removed.unwrap();
+    assert!(has("claude1") && !has("codex1"));
+    let add = AddProvider {
+        instance: both.to_string(),
+        provider: Provider::Codex,
+    };
+    let added = window.call::<method::InstanceAddProvider>(add).await;
+    added.unwrap();
+    assert!(has("claude1") && has("codex1"));
+
+    let delete = DeleteInstance {
+        id: both,
+        confirm: "claude1".into(),
+        delete_proxy: false,
+    };
+    let deleted = window.call::<method::InstanceDelete>(delete).await;
+    deleted.unwrap();
+    assert!(!has("claude1") && !has("codex1"));
     daemon.stop().await;
 }
 

@@ -1,0 +1,47 @@
+.part {
+  display: grid;
+  min-width: 0;
+  padding: 9px 0 3px;
+}
+
+/* From edge to edge, where the lines between the rows of one part are inset. */
+.part + .part {
+  border-top: 1px solid var(--color-separator);
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 24px;
+  padding: 0 14px;
+}
+
+.title {
+  font-size: var(--text-secondary);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-secondary);
+  color: var(--color-text-secondary);
+}
+
+.action {
+  display: flex;
+  margin-inline-start: auto;
+}
+
+.rows {
+  display: grid;
+  min-width: 0;
+}
+
+.footer {
+  padding: 2px 14px 9px;
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  color: var(--color-text-tertiary);
+  text-wrap: pretty;
+}
+
+.notice {
+  padding: 2px 14px 11px;
+}

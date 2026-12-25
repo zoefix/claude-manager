@@ -10,6 +10,27 @@
   --_size: var(--_face);
 }
 
+/* Whose agent it is, on a plate of its own that keeps it clear of the face; the dot has the other
+   corner. */
+.mark {
+  position: absolute;
+  top: -3px;
+  right: -3px;
+  display: grid;
+  place-items: center;
+  width: max(9px, calc(var(--_face) * 0.5));
+  height: max(9px, calc(var(--_face) * 0.5));
+  border-radius: 999px;
+  background: light-dark(#ffffff, #2a2a2e);
+}
+
+/* Lines thick enough to read at 7px, whatever the row does with its own icons. */
+.face .mark svg:global(.lucide) {
+  width: 80%;
+  height: 80%;
+  stroke-width: 3;
+}
+
 .dot {
   position: absolute;
   right: -2px;

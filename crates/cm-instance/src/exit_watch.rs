@@ -1,9 +1,10 @@
-//! Which exit of a proxy counts: the one Claude sees.
+//! Which exit of a proxy counts: the one Claude sees, where somebody uses Claude through it.
 //!
 //! Some proxies send every site its own way, so other sites may see another country than Claude
 //! does. Claude's own site tells, and is asked as seldom as possible: when something says that
 //! the way may have changed, when a person tests the proxy, and otherwise once in a while. In
-//! between, the usual services tell whether the proxy still exits where it did.
+//! between, the usual services tell whether the proxy still exits where it did. For those who
+//! have no Claude they tell all there is to know, and Claude's site is never asked.
 
 use std::fmt;
 use std::net::IpAddr;
@@ -31,7 +32,8 @@ const PATIENCE: Duration = Duration::from_secs(15);
 /// Where a proxy exits, as far as one look at it tells.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Exits {
-    /// The exit that counts: where Claude sees the proxy, or other sites while that is unknown.
+    /// The exit that counts: where Claude sees the proxy, or other sites while that is unknown
+    /// and for those who have no Claude.
     pub counts: ExitIp,
     /// What other sites see, or saw last while they tell nothing; `None` when they never told.
     pub others: Option<ExitIp>,
@@ -109,9 +111,27 @@ impl ExitWatch {
         }
     }
 
-    /// The proxy failed, so the next look asks Claude's site too.
+    /// The proxy failed, so the next look for Claude asks its site too.
     pub fn doubt(&self) {
         self.is_doubted.store(true, Ordering::Relaxed);
+    }
+
+    /// Where the proxy exits for those who have no Claude: what other sites see counts.
+    pub async fn look_without_claude(
+        &self,
+        proxy: &ProxyConfig,
+        service: &ExitIpService,
+    ) -> Result<Exits, ExitIpError> {
+        let others = check_exit_ip_with(proxy, service)
+            .await
+            .inspect_err(|_| self.doubt())?;
+        let others = self.known.lock().await.seen(others);
+        Ok(Exits {
+            counts: others.clone(),
+            others: Some(others),
+            is_split: false,
+            awaits_claude: false,
+        })
     }
 
     /// Where the proxy exits now. The usual services are always asked, Claude's site only when it
@@ -268,9 +288,9 @@ impl Known {
         }
     }
 
-    /// What counts now that other sites see `others`, after `asked` in the same look.
-    fn exits(&mut self, mut others: ExitIp, asked: Asked) -> Exits {
-        // Only one of the usual services tells the country, and not every look gets that far.
+    /// Notes what other sites see now. Only one of the usual services tells the country, and not
+    /// every look gets that far: what it told of the same address still holds.
+    fn seen(&mut self, mut others: ExitIp) -> ExitIp {
         if let Some(usual) = self.usual.take()
             && usual.ip == others.ip
             && others.country.is_none()
@@ -278,6 +298,12 @@ impl Known {
             others.country = usual.country;
         }
         self.usual = Some(others.clone());
+        others
+    }
+
+    /// What counts now that other sites see `others`, after `asked` in the same look.
+    fn exits(&mut self, others: ExitIp, asked: Asked) -> Exits {
+        let others = self.seen(others);
         self.others.get_or_insert(others.ip);
         if let Some(told) = &mut self.claude {
             told.others.get_or_insert_with(|| others.clone());

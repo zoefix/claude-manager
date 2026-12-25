@@ -94,6 +94,7 @@ async fn going_back_is_refused_where_the_conversation_is_open_on_the_computer() 
     for (place, expected) in [
         ("thisComputer", OpenPlace::ThisComputer),
         ("linux", OpenPlace::Linux),
+        ("terminal", OpenPlace::Terminal),
     ] {
         api.chats
             .doing
@@ -150,6 +151,8 @@ fn row(name: &str, last_active_at: u64, is_busy: bool) -> WorktreeRow {
         ahead: None,
         last_active_at: Some(last_active_at),
         session: None,
+        provider: cm_chat_proto::Provider::Claude,
+        keeper: None,
         is_busy,
         is_locked: false,
     }
@@ -254,6 +257,36 @@ async fn a_projects_worktrees_are_listed_by_ids_that_say_no_path() {
     assert_eq!(looked["ahead"], 1);
     assert_eq!(looked["merge"], "unmerged");
     assert!(!looked.to_string().contains("/Users"), "{looked}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_worktree_an_agent_keeps_for_itself_is_none_of_a_phones() {
+    let mut api = doing_more().await;
+    fill(&api);
+    let project = project_id(&mut api).await;
+    api.chats.doing.run_in(&[WORK_APP]);
+    let codexs = WorktreeRow {
+        path: "/home/me/.codex/worktrees/8f5e/app".to_owned(),
+        name: "8f5e".to_owned(),
+        keeper: Some(cm_chat_proto::Provider::Codex),
+        ..row("8f5e", 2_000, false)
+    };
+    let rows = || listed(vec![row("old", 1_000, false), codexs.clone()]);
+    api.chats.doing.bridge_says(rows());
+    let list = json!({"account": account(), "project": project});
+    let answer = api.call("worktree.list", list).await.unwrap();
+    let worktrees = answer["worktrees"].as_array().unwrap();
+    let names: Vec<_> = worktrees.iter().map(|row| &row["name"]).collect();
+    assert_eq!(names, ["old"]);
+
+    api.chats.doing.bridge_says(rows());
+    let looked = json!({"account": account(), "worktree": "8f5e"});
+    assert_eq!(
+        api.call("worktree.status", looked).await,
+        Err(ApiError::NotFound {
+            what: Missing::Worktree
+        }),
+    );
 }
 
 #[tokio::test(start_paused = true)]

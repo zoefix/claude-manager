@@ -24,6 +24,7 @@ pub async fn tab(computer: &Computer, instance: &str) -> (String, String) {
             instance: instance.into(),
             cwd: run.project.path().to_str().unwrap().into(),
             record: ChatRecord(json!({"v": 2})),
+            provider: None,
         })
         .await
         .unwrap();

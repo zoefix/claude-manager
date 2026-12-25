@@ -106,6 +106,18 @@ describe('an account the background service moves to where its proxy comes out',
     unmount();
   });
 
+  it('says nothing of a time zone where there is no Claude to reopen', async () => {
+    const connection = createMockConnection({ live: false, latency: 0 });
+    connection.scenarios.codex.takeClaudeOut(2);
+    const { unmount } = await watching(connection);
+    const { status } = await connection.client.call('instance.get', { instance: ids.personal });
+    expect(status.sessions).toBeGreaterThan(0);
+    await toTaipei(connection);
+    await settle();
+    expect(timezoneNotice()).not.toBeInTheDocument();
+    unmount();
+  });
+
   it('says an open Chrome has to be reopened for a new language', async () => {
     const connection = createMockConnection({ live: false, latency: 0 });
     await desktopAppFor(connection.host).open(ids.work, 'chrome');

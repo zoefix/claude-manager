@@ -1,0 +1,82 @@
+/*
+ * The agents share the top of the card. The chosen one is lit and runs on into its settings
+ * without a line; the others lie a step behind the card.
+ */
+.tabs {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 132px), 1fr));
+}
+
+.tab {
+  container: provider / inline-size;
+  position: relative;
+  display: flex;
+  min-width: 0;
+  padding: 11px 14px;
+  color: var(--color-text-secondary);
+  outline: none;
+  cursor: default;
+  isolation: isolate;
+}
+
+.tab[data-hovered],
+.tab[data-selected] {
+  color: var(--color-text);
+}
+
+/* What lies behind, with an edge that turns into the side of the chosen one. */
+.tab::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border: 0 solid var(--color-separator);
+  border-bottom-width: 1px;
+  background: light-dark(rgba(0, 0, 0, 0.055), rgba(0, 0, 0, 0.2));
+  transition: opacity var(--duration-short) var(--ease);
+}
+
+.tab[data-hovered]::after {
+  opacity: 0.55;
+}
+
+.tab[data-selected]::after {
+  opacity: 0;
+}
+
+.tab + .tab::after {
+  border-inline-start-width: 1px;
+}
+
+.tab[data-selected] + .tab::after {
+  border-end-start-radius: var(--radius-tile);
+}
+
+.tab:has(+ .tab[data-selected])::after {
+  border-inline-end-width: 1px;
+  border-end-end-radius: var(--radius-tile);
+}
+
+.tab[data-focus-visible] {
+  outline: 3px solid var(--color-focus);
+  outline-offset: -5px;
+  border-radius: var(--radius-list);
+}
+
+.panel {
+  position: relative;
+  min-width: 0;
+  outline: none;
+  animation: var(--motion-fade-in);
+}
+
+.panel[data-focus-visible] {
+  outline: 3px solid var(--color-focus);
+  outline-offset: -3px;
+  border-radius: var(--radius-list);
+}
+
+/* The one left gives way at once; the new one settles in alone. */
+.panel[data-exiting] {
+  display: none;
+}

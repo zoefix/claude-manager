@@ -35,6 +35,8 @@ pub(crate) enum Check {
     Accounts,
     /// How an account stands, as `accounts.start` answers.
     AccountStatus,
+    /// An account's usage, without the plan Codex's is on.
+    AccountQuota,
     SystemStatus,
     Doctor,
     DiskUsage,
@@ -93,6 +95,7 @@ pub(crate) async fn answer(
         Check::Account => accounts::account(&call, params).await,
         Check::Accounts => accounts::accounts(&call, params).await,
         Check::AccountStatus => accounts::status(&call, params).await,
+        Check::AccountQuota => accounts::quota(&call, params).await,
         Check::SystemStatus => system::status(&call, params).await,
         Check::Doctor => system::doctor(&call, params).await,
         Check::DiskUsage => system::disk_usage(&call, params).await,

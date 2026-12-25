@@ -22,6 +22,10 @@
   white-space: pre-wrap;
 }
 
+.body[data-compact] > .about {
+  padding: 0;
+}
+
 .command {
   margin: 0;
   padding: 0 10px;

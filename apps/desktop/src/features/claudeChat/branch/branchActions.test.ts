@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { type HostClient, holdChatHost, releaseChatHost } from '@/features/terminal/chatHosts';
 import { withLabel } from '@/features/terminal/conversationLabels';
 import { type TerminalTab, useTerminalStore } from '@/features/terminal/terminalStore';
-import type { ConversationLabel, ConversationLabels } from '@/ipc/types';
+import type { ConversationLabel, ConversationLabels, IndexedConversation } from '@/ipc/types';
 import { toastQueue } from '@/ui/Toast';
 import type { ChatItem } from '../chatModel';
 import { send } from '../chatRoute';
@@ -10,7 +10,11 @@ import { useChatStore } from '../chatStore';
 import { patchChat, setRunning, showChat } from '../chatTestKit';
 import { forgetHistory, receiveHistory } from '../history/historyStore';
 import { chatHostOf } from '../hosting/hostTestKit';
+import { saidProvider } from '../provider';
 import { logChatTab } from '../sessionLog';
+import { sessionTabOf } from '../subSession/subSessionIds';
+import { followSubSessions } from '../subSession/subSessionLinks';
+import { keepLink, useSubSessionStore } from '../subSession/subSessionStore';
 import { branch, pointAfter } from './branchActions';
 import { joinDraft, takeHandover } from './handover';
 
@@ -31,6 +35,8 @@ const SESSION = '11111111-2222-4333-8444-555555555555';
 const COPY = '22222222-2222-4333-8444-555555555555';
 const PROMPT = '33333333-2222-4333-8444-555555555555';
 const OTHER = '44444444-2222-4333-8444-555555555555';
+const STAND_IN = '55555555-2222-4333-8444-555555555555';
+const NAMED = '66666666-2222-4333-8444-555555555555';
 const ACCOUNT = 'account';
 
 const terminal = () => useTerminalStore.getState();
@@ -45,26 +51,42 @@ function openChat(): string {
   return [before, id, after][1] as string;
 }
 
-function answer(tabId: string, id: string | null, images = 0) {
+/** With an agent that copies its conversations, and names them, itself. */
+function openCodex(): string {
+  const id = terminal().openTab(1, 'claude', '/work', { chat: true, provider: 'codex' });
+  showChat(id, { cli: null, model: null, effort: null, sessionId: SESSION });
+  return id;
+}
+
+/** The tab's new conversation runs: it goes by a stand-in until its agent names it. */
+function goesBy(tabId: string, session: string): void {
+  if (session === STAND_IN) terminal().updateTab(tabId, { standIn: session });
+  showChat(tabId, { cli: null, model: null, effort: null, sessionId: session });
+}
+
+function answer(tabId: string, id: string | null, images = 0, prompt = 'fix the login') {
   receiveHistory(tabId, {
     type: 'session_copied',
     requestId: lastCommand().requestId,
     id,
-    prompt: 'fix the login',
+    prompt,
     images,
   });
 }
 
 /**
  * The account's titles and pins, kept as the background service keeps them for the tab's host.
- * `refused` holds what it turns down: a method, or a method and the session it is for.
+ * `indexed` is what its list knows of the conversations; `refused` holds what it turns down: a
+ * method, or a method and the session it is for.
  */
 function keepLabels(tabId: string, ...labels: ConversationLabel[]) {
   let kept: ConversationLabels = { instance: ACCOUNT, labels };
   const refused = new Set<string>();
+  const indexed: Partial<IndexedConversation>[] = [];
   const call = async (method: string, params: Partial<ConversationLabel>) => {
     const { session = '', title, pinned } = params;
     if (refused.has(method) || refused.has(`${method} ${session}`)) throw new Error('refused');
+    if (method === 'conversations.index') return { conversations: indexed };
     if (method === 'conversations.rename') {
       kept = withLabel(kept, session, (label) => ({ ...label, ...(title ? { title } : {}) }));
     } else if (method === 'conversations.pin') {
@@ -73,8 +95,10 @@ function keepLabels(tabId: string, ...labels: ConversationLabel[]) {
     return kept;
   };
   const client = { call } as unknown as HostClient;
-  holdChatHost(tabId, chatHostOf('host', { instance: ACCOUNT }), client);
-  return { all: () => kept.labels, refused };
+  // Whom the host says it is with stands above the tab's own word.
+  const said = saidProvider(terminal().tabs[tabId]?.provider);
+  holdChatHost(tabId, chatHostOf('host', { instance: ACCOUNT, ...said }), client);
+  return { all: () => kept.labels, indexed, refused };
 }
 
 const toasts = () => toastQueue.visibleToasts.map(({ content }) => content);
@@ -99,6 +123,7 @@ afterEach(() => {
     useChatStore.getState().remove(id);
     releaseChatHost(id);
   }
+  useSubSessionStore.setState({ links: {}, titles: {}, adopting: {} });
   toastQueue.clear();
 });
 
@@ -288,6 +313,87 @@ describe('branch', () => {
   });
 });
 
+describe('with an agent that copies conversations itself', () => {
+  const opened = () => terminal().tabs[terminal().active[1] as string];
+
+  it('forks while a turn runs, before a message and all of it, and goes on with that agent', async () => {
+    const tabId = openCodex();
+    setRunning(tabId, true);
+    for (const point of [
+      { at: PROMPT, mode: 'before' },
+      { at: null, mode: 'all' },
+    ] as const) {
+      const done = branch(tabId, point, 'fork', 'reply', null);
+      expect(vi.mocked(send).mock.calls.at(-1)?.[1]).toMatchObject({
+        type: 'copy_session',
+        id: SESSION,
+        ...point,
+      });
+      answer(tabId, COPY);
+      expect(await done).toBe('done');
+      expect(opened()).toMatchObject({ resume: COPY, provider: 'codex' });
+    }
+    expect(terminal().tabs[tabId]).toBeDefined();
+  });
+
+  it('does not go back while one runs', async () => {
+    const tabId = openCodex();
+    setRunning(tabId, true);
+    const back = branch(tabId, { at: PROMPT, mode: 'before' }, 'rewind', 'prompt', null);
+    expect(await back).toBe('failed');
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it('goes back in place, afresh with the same agent when nothing came before', async () => {
+    for (const copy of [COPY, null]) {
+      const tabId = openCodex();
+      const done = branch(tabId, { at: PROMPT, mode: 'before' }, 'rewind', 'prompt', null);
+      answer(tabId, copy, 2);
+      expect(await done).toBe('done');
+      expect(opened()?.provider).toBe('codex');
+      expect(opened()?.resume).toBe(copy ?? undefined);
+      // Its pictures are asked for by the turn that the message opened.
+      expect(takeHandover(opened()?.id ?? '')).toMatchObject({
+        text: 'fix the login',
+        saved: { session: SESSION, ref: PROMPT, count: 2 },
+      });
+    }
+  });
+
+  it('is still the sub-session its parent knows, gone back in to its first message', async () => {
+    followSubSessions();
+    const link = { parent: OTHER, title: '修正登入', at: 1 };
+    keepLink(SESSION, link);
+    const tabId = openCodex();
+    await rewindTo(tabId, null);
+    const id = opened()?.id ?? '';
+    expect(terminal().tabs[id]).not.toHaveProperty('newSession');
+    for (const session of [STAND_IN, NAMED]) {
+      goesBy(id, session);
+      expect(sessionTabOf(1, SESSION)).toBe(id);
+    }
+    expect(useSubSessionStore.getState().links).toEqual({
+      [SESSION]: link,
+      [NAMED]: { ...link, at: expect.any(Number), id: SESSION },
+    });
+  });
+
+  it('goes on planning in one that ends at a plan, whatever the work went on in', async () => {
+    const point = { at: PROMPT, mode: 'before', isPlan: true } as const;
+    for (const kind of ['rewind', 'fork'] as const) {
+      const tabId = openCodex();
+      patchChat(tabId, { mode: 'bypass' });
+      const done = branch(tabId, point, kind, 'prompt', null);
+      expect(lastCommand()).toMatchObject({ type: 'copy_session', at: PROMPT, mode: 'before' });
+      expect(lastCommand()).not.toHaveProperty('isPlan');
+      answer(tabId, COPY, 0, '');
+      expect(await done).toBe('done');
+      expect(opened()).toMatchObject({ resume: COPY, provider: 'codex', mode: 'plan' });
+      expect(takeHandover(opened()?.id ?? '')?.text ?? '').toBe('');
+    }
+  });
+});
+
 describe('the conversation a rewind leaves', () => {
   const MARKED = {
     title: '已倒回',
@@ -311,6 +417,30 @@ describe('the conversation a rewind leaves', () => {
     await rewindTo(tabId);
     expect(labels.all()).toEqual([
       { session: SESSION, title: '（倒回前）修好登入逾時', pinned: false },
+    ]);
+    expect(toasts()).toEqual([MARKED]);
+  });
+
+  it('is marked by the name only the list knows, such as one given in a terminal', async () => {
+    const tabId = openNamed();
+    const labels = keepLabels(tabId);
+    labels.indexed.push(
+      { session: OTHER, title: '別的對話', isTitleCustom: true },
+      { session: SESSION, title: '登入重做', isTitleCustom: true, prompt: '修正登入' },
+    );
+    await rewindTo(tabId);
+    expect(labels.all()).toEqual([
+      { session: SESSION, title: '（倒回前）登入重做', pinned: false },
+    ]);
+  });
+
+  it('is marked by its tab’s words while the list cannot be read', async () => {
+    const tabId = openNamed();
+    const labels = keepLabels(tabId);
+    labels.refused.add('conversations.index');
+    await rewindTo(tabId);
+    expect(labels.all()).toEqual([
+      { session: SESSION, title: '（倒回前）修正登入', pinned: false },
     ]);
     expect(toasts()).toEqual([MARKED]);
   });
@@ -385,6 +515,42 @@ describe('the conversation a rewind leaves', () => {
       { session: fresh, title: '我的專案', pinned: true },
       { session: SESSION, title: '（倒回前）我的專案', pinned: false },
     ]);
+  });
+
+  it('hands them on once its agent named the new one, and is marked before that', async () => {
+    const tabId = openCodex();
+    const labels = keepLabels(tabId, { session: SESSION, title: '我的專案', pinned: true });
+    await rewindTo(tabId, null);
+    const fresh = terminal().active[1] as string;
+    const marked = { session: SESSION, title: '（倒回前）我的專案', pinned: true };
+    expect(labels.all()).toEqual([marked]);
+    expect(toasts()).toEqual([MARKED]);
+
+    // It may still fail to start: a stand-in is no conversation yet.
+    goesBy(fresh, STAND_IN);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(labels.all()).toEqual([marked]);
+
+    goesBy(fresh, NAMED);
+    await vi.waitFor(() =>
+      expect(labels.all()).toEqual([
+        { session: NAMED, title: '我的專案', pinned: true },
+        { ...marked, pinned: false },
+      ]),
+    );
+    expect(toasts()).toEqual([MARKED]);
+  });
+
+  it('keeps its title and its pin when the new one never got going', async () => {
+    const tabId = openCodex();
+    const labels = keepLabels(tabId, { session: SESSION, title: '我的專案', pinned: true });
+    await rewindTo(tabId, null);
+    const fresh = terminal().active[1] as string;
+    goesBy(fresh, STAND_IN);
+    terminal().updateTab(fresh, { phase: 'failed' });
+    terminal().closeTab(fresh);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(labels.all()).toEqual([{ session: SESSION, title: '（倒回前）我的專案', pinned: true }]);
   });
 
   it('is rewound all the same when it could not be renamed, and the toast claims no mark', async () => {
@@ -483,6 +649,19 @@ describe('pointAfter', () => {
       at: 'r2',
       mode: 'before',
     });
+  });
+
+  it('forks from a plan up to the yes to it, and says that it was one', () => {
+    const yes: ChatItem = {
+      kind: 'notice',
+      id: 'y',
+      code: 'codex_plan_go_ahead',
+      detail: '',
+      params: { ref: 'r2' },
+    };
+    const items = [user('a', 'r1'), reply('plan'), yes, reply('b'), user('c', 'r3')];
+    expect(pointAfter(items, 'plan')).toEqual({ at: 'r2', mode: 'before', isPlan: true });
+    expect(pointAfter(items, 'b')).toEqual({ at: 'r3', mode: 'before' });
   });
 
   it('takes everything after the last reply', () => {

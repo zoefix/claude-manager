@@ -13,6 +13,7 @@ use tokio::sync::broadcast;
 
 use super::view::AccountModels;
 use super::{Crews, SharedFolder, choices};
+use crate::codex::CodexAccounts;
 use crate::crew::Crew;
 use crate::daemon::Daemon;
 use crate::events::EventBus;
@@ -113,6 +114,8 @@ impl Crews for DaemonCrews {
                 let engines = std::iter::once(None).chain(ClaudeEngine::ALL.map(Some));
                 Ok(choices::of_account(view, engines.flat_map(of).collect()))
             }
+            TeamMemberRef::Codex(id) => Ok(choices::of_codex(daemon.codex.models(*id))),
+            TeamMemberRef::Unknown => Err(ApiError::invalid_request("no such worker")),
             TeamMemberRef::Agent(id) => {
                 let agents = daemon.team.agents().await?;
                 let agent = agents

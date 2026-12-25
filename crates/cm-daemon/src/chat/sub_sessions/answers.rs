@@ -7,6 +7,7 @@ use cm_chat::translate::SubSessionOutcome;
 use cm_chat::wire::{BridgeCommand, Decision};
 use serde_json::{Map, Value};
 
+use super::calls::Answered;
 use super::model::{Report, TurnOutcome};
 use super::refusal::Refused;
 use super::switch_words::said;
@@ -37,6 +38,7 @@ pub(super) async fn answer_card(live: &Live, bridge: &str, came: Came) {
                 session: Some(session),
                 refusal: None,
                 limit: None,
+                resets_at: None,
             },
             answers,
             None,
@@ -48,6 +50,7 @@ pub(super) async fn answer_card(live: &Live, bridge: &str, came: Came) {
                 session: None,
                 refusal: None,
                 limit: None,
+                resets_at: None,
             },
             Map::new(),
             None,
@@ -59,6 +62,7 @@ pub(super) async fn answer_card(live: &Live, bridge: &str, came: Came) {
                 session: None,
                 refusal: Some(refused.refusal),
                 limit: refused.limit,
+                resets_at: refused.resets_at,
             },
             Map::new(),
             Some(words),
@@ -73,7 +77,8 @@ pub(super) async fn answer_card(live: &Live, bridge: &str, came: Came) {
     answer_bridge(live, bridge, decision, answers, message, outcome.label()).await;
 }
 
-/// Writes the bridge's answer to request `bridge`.
+/// Answers request `bridge`: the call of the daemon's own that waits for it, or else over the
+/// bridge.
 pub(super) async fn answer_bridge(
     live: &Live,
     bridge: &str,
@@ -82,6 +87,16 @@ pub(super) async fn answer_bridge(
     message: Option<String>,
     label: Option<String>,
 ) {
+    if let Some(call) = live.calls.take(bridge) {
+        // Given up meanwhile, it needs no answer.
+        let _ = call.send(Answered {
+            decision,
+            answers,
+            message,
+            label,
+        });
+        return;
+    }
     let id = bridge.to_owned();
     let command = move |_| BridgeCommand::Answer {
         id,
@@ -126,6 +141,7 @@ pub(super) async fn report_turn(
         outcome,
         reply,
         switch: failed_switch(live).await,
+        agent: None,
     };
     delivery::post_to_parent(rules, live, &now, report);
 }

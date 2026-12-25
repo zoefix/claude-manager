@@ -1,6 +1,7 @@
 // A usage limit that is used up. The daemon tells of it twice: in the notice of the turn it ended,
 // and in the desktop's frame while messages wait for it, which then go only when the person says so.
 import type { ChatState } from '../chatModel';
+import { limitsAreWindows, type SaidProvider } from '../provider';
 import { millis, str } from '../viewer/decode';
 import { isRecord } from '../wireValues';
 
@@ -27,6 +28,11 @@ export function limitSpan(window: string | null): LimitSpan {
     default:
       return 'other';
   }
+}
+
+/** Whether it is a window of time that ran out: it starts afresh by itself, whenever that is. */
+export function isWindow(limit: UsageLimit, said: SaidProvider): boolean {
+  return limitsAreWindows(said) || limit.window !== null || limit.resetsAt !== null;
 }
 
 /** The limit as the daemon wrote it, in the frame or in a notice's parameters. */

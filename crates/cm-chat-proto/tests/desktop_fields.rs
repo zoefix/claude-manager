@@ -5,15 +5,16 @@
 mod common;
 
 use cm_chat_proto::desktop::{
-    ChatDesktop, DesktopCardInput, DesktopOutcome, DesktopOutcomeAction, DesktopOutcomeResult,
-    DesktopTask, DesktopTaskStep, DesktopUsageLimit, DesktopWorktreeBase,
+    ChatDesktop, DesktopCardInput, DesktopModes, DesktopOutcome, DesktopOutcomeAction,
+    DesktopOutcomeResult, DesktopSlashCommand, DesktopTask, DesktopTaskStep, DesktopUsageLimit,
+    DesktopWorktreeBase,
 };
 use cm_chat_proto::{
     Capability, CardAnswer, CardState, ChatCommand, ChatCommandResult, ChatControls, ChatEvent,
     ChatEventBatch, ChatEventBody, ChatItem, ChatItemsPage, ChatOpened, ChatSnapshot, ChatStatus,
-    ConversationState, ItemBody, ModelChoice, RequestError, ToolCall, ToolCategory, ToolState,
-    TurnEndReason, Usd, ViewerKind, ViewerRequest, WorktreeChange, parse_request,
-    sees_desktop_fields,
+    ConversationState, ItemBody, ModelChoice, ModelTier, RequestError, STANDARD_TIER, ToolCall,
+    ToolCategory, ToolState, TurnEndReason, Usd, ViewerKind, ViewerRequest, WorktreeChange,
+    parse_request, sees_desktop_fields,
 };
 use common::{AT, at, chat, chat_json, pins};
 use serde_json::{Value, json};
@@ -96,6 +97,7 @@ fn pins_the_new_fields_of_items() {
         target: None,
         state: ToolState::Done,
         is_blocked: false,
+        is_refused: false,
         file_change: None,
         input: None,
         output: None,
@@ -217,6 +219,7 @@ fn pins_the_new_fields_of_the_status_and_the_controls() {
         is_unseen: true,
         engine_block: None,
         cannot_start: None,
+        codex_block: None,
     };
     pins(
         &status,
@@ -300,6 +303,7 @@ fn pins_the_new_fields_of_the_desktops_state() {
         can_remember: true,
     }];
     state.is_clearing = true;
+    state.lacks_tools = true;
     state.usage_limit = Some(DesktopUsageLimit {
         window: Some("five_hour".to_owned()),
         resets_at: Some(at()),
@@ -318,6 +322,7 @@ fn pins_the_new_fields_of_the_desktops_state() {
         json!([{ "card": "request-4", "input": { "file_path": "/w/a.rs", "old_string": "a", "new_string": "b" }, "canRemember": true }])
     );
     assert_eq!(wire["isClearing"], true);
+    assert_eq!(wire["lacksTools"], true);
     assert_eq!(
         wire["usageLimit"],
         json!({ "window": "five_hour", "resetsAt": AT })
@@ -327,7 +332,14 @@ fn pins_the_new_fields_of_the_desktops_state() {
         state
     );
     let quiet = serde_json::to_value(desktop()).expect("serializes");
-    for field in ["cli", "outcomes", "cards", "isClearing", "usageLimit"] {
+    for field in [
+        "cli",
+        "outcomes",
+        "cards",
+        "isClearing",
+        "lacksTools",
+        "usageLimit",
+    ] {
         assert!(quiet.get(field).is_none(), "{field}: {quiet}");
     }
     let outcome: DesktopOutcome =
@@ -365,6 +377,83 @@ fn pins_a_stop_on_its_way_and_when_a_subagents_call_ended() {
             .expect("serializes")
             .get("isStopping")
             .is_none()
+    );
+}
+
+fn fast() -> ModelTier {
+    ModelTier {
+        id: "priority".to_owned(),
+        label: "Fast".to_owned(),
+        description: Some("1.5x speed, increased usage".to_owned()),
+    }
+}
+
+#[test]
+fn pins_the_speeds_of_a_model_and_the_effort_it_goes_at() {
+    let tier =
+        json!({ "id": "priority", "label": "Fast", "description": "1.5x speed, increased usage" });
+    let plain = json!({ "id": "o", "label": "O" });
+    pins(
+        &ModelChoice {
+            id: "o".to_owned(),
+            label: "O".to_owned(),
+            default_effort: Some("medium".to_owned()),
+            tiers: vec![fast()],
+            ..ModelChoice::default()
+        },
+        json!({ "id": "o", "label": "O", "defaultEffort": "medium", "tiers": [tier] }),
+    );
+    let older: ModelChoice = serde_json::from_value(plain.clone()).expect("an older daemon's");
+    assert_eq!((&older.default_effort, older.tiers.len()), (&None, 0));
+    pins(&older, plain);
+
+    let modes = DesktopModes {
+        tiers: vec![fast()],
+        tier: Some("priority".to_owned()),
+        is_switching_tier: true,
+        ..DesktopModes::default()
+    };
+    let wire = serde_json::to_value(&modes).expect("serializes");
+    assert_eq!(wire["tiers"], json!([tier]));
+    assert_eq!(
+        (&wire["tier"], &wire["isSwitchingTier"]),
+        (&json!("priority"), &json!(true))
+    );
+    let quiet = serde_json::to_value(DesktopModes::default()).expect("serializes");
+    for field in ["tiers", "tier", "isSwitchingTier"] {
+        assert!(quiet.get(field).is_none(), "{field}: {quiet}");
+    }
+    assert_eq!(STANDARD_TIER, "default");
+    pins(&DesktopOutcomeAction::SetTier, json!("setTier"));
+}
+
+#[test]
+fn pins_what_is_a_skill_and_what_was_turned_down() {
+    pins(
+        &DesktopSlashCommand {
+            name: "deck".to_owned(),
+            description: "Makes slides".to_owned(),
+            is_skill: true,
+        },
+        json!({ "name": "deck", "description": "Makes slides", "isSkill": true }),
+    );
+    let step: DesktopTaskStep = serde_json::from_value(json!({
+        "id": "s", "tool": "Bash", "state": "stopped", "startedAt": AT, "isRefused": true,
+    }))
+    .expect("a step");
+    assert!(step.is_refused);
+    let body: ItemBody = serde_json::from_value(json!({
+        "kind": "tool", "call": "c", "name": "Bash", "category": "command", "group": "c",
+        "state": "stopped", "isBlocked": false, "isRefused": true,
+    }))
+    .expect("a call");
+    let ItemBody::Tool(call) = &body else {
+        panic!("not a call: {body:?}");
+    };
+    assert!(call.is_refused);
+    assert_eq!(
+        serde_json::to_value(&body).expect("serializes")["isRefused"],
+        true
     );
 }
 
@@ -410,6 +499,7 @@ fn takes_a_messages_ref_out_of_everything_sent_to_a_viewer_without_terminal() {
     let mut page = ChatItemsPage {
         items: vec![named.clone()],
         earlier: None,
+        kept: None,
     };
     let mut late = ChatCommandResult::AlreadyAnswered {
         item: named.clone(),

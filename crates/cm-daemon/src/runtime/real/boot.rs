@@ -34,7 +34,7 @@ pub(super) async fn run(
     progress: &ProgressFn,
     cancel: &CancellationToken,
 ) -> Result<(), ApiError> {
-    let command = instance.slot.command();
+    let command = instance.command();
     // Before anything else, even the base image download: nothing starts without a proxy.
     if instance.proxy_id.is_none() {
         return Err(proxy_not_set(&command));
@@ -107,7 +107,7 @@ impl RealAccount {
         self.runtime
             .set_disk_location(locations.of(&instance))
             .await
-            .map_err(|error| mapping::instance_error(error, &self.command))?;
+            .map_err(|error| mapping::instance_error(error, &self.command()))?;
         locations.find(&instance).await
     }
 
@@ -119,14 +119,14 @@ impl RealAccount {
             let instance = instance.clone();
             tokio::spawn(async move { locations.find(&instance).await });
         }
-        mapping::instance_error(error, &self.command)
+        mapping::instance_error(error, &self.command())
     }
 
     pub(crate) async fn keep_stopped(&self) -> Result<cm_instance::KeptStopped, ApiError> {
         self.runtime
             .keep_stopped()
             .await
-            .map_err(|error| mapping::instance_error(error, &self.command))
+            .map_err(|error| mapping::instance_error(error, &self.command()))
     }
 
     async fn note_starting(&self) -> Result<(), ApiError> {

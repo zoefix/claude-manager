@@ -2,11 +2,16 @@
 import type { ChatRef } from "./ChatRef";
 import type { DiskMoveOutcome } from "./DiskMoveOutcome";
 import type { InstanceId } from "./InstanceId";
+import type { Provider } from "./Provider";
 
 /**
  * Where 打開 leads.
  */
-export type DeskNoticePlace = { "kind": "chat", chat: ChatRef, } | { "kind": "goal", project: string, goal: string, task?: string, } | { "kind": "crew", project?: string, } | { "kind": "lineup" } | { "kind": "account", instance: InstanceId, } | { "kind": "diskMove", instance: InstanceId, trouble?: DiskMoveOutcome, } | { "kind": "plugin", plugin: string, 
+export type DeskNoticePlace = { "kind": "chat", chat: ChatRef, } | { "kind": "goal", project: string, goal: string, task?: string, } | { "kind": "crew", project?: string, } | { "kind": "lineup" } | { "kind": "account", instance: InstanceId, 
+/**
+ * To whom; absent for Claude.
+ */
+provider?: Provider, } | { "kind": "diskMove", instance: InstanceId, trouble?: DiskMoveOutcome, } | { "kind": "plugin", plugin: string, 
 /**
  * The page it opens, the first its manifest declares.
  */

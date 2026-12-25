@@ -96,6 +96,14 @@ impl ChainDaemon {
         client
     }
 
+    /// Waits until the daemon ends by itself, as it does when a person quits the app and stops
+    /// everything with it.
+    pub async fn until_ended(&self) {
+        while !self.task.as_ref().is_none_or(JoinHandle::is_finished) {
+            tokio::time::sleep(Duration::from_millis(500)).await;
+        }
+    }
+
     /// Stops the daemon as a signal would, which stops the account's VM first.
     pub async fn stop(mut self) -> Result<(), String> {
         self.shutdown.cancel();

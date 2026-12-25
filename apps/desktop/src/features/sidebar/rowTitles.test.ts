@@ -63,9 +63,23 @@ function titlesOf(
       thisComputer: '這臺電腦',
       newConversation: '新對話',
       shell: 'Shell',
+      terminal: '終端機',
     },
   });
 }
+
+describe('the title of a terminal', () => {
+  const titleOf = (patch: Partial<TerminalTab>) =>
+    titlesOf([], { tab: tab({ kind: 'shell', chat: false, ...patch }), session: null }).get(
+      tabKey('tab'),
+    );
+
+  it('is Shell, or 終端機 for one a conversation goes on in, with its project’s folder', () => {
+    const continues = { provider: 'codex', session: ORIGINAL, folder: `${APP}/tree` } as const;
+    expect(titleOf({})).toMatchObject({ title: 'Shell', place: 'app' });
+    expect(titleOf({ continues })).toMatchObject({ title: '終端機', place: 'app' });
+  });
+});
 
 describe('the title of a copy nothing was said in yet', () => {
   const copy = tab({ resume: ORIGINAL, fork: true });

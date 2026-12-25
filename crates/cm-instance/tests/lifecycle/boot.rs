@@ -1,6 +1,8 @@
 //! Creating, booting, joining a boot, boot limits and cancellation.
 
+use std::future::poll_fn;
 use std::sync::atomic::Ordering;
+use std::task::Poll;
 use std::time::Duration;
 
 use cm_instance::{
@@ -217,6 +219,67 @@ async fn a_new_machine_profile_reaches_the_next_boot_only() {
 }
 
 #[tokio::test]
+async fn only_what_a_boot_took_before_it_changed_needs_a_restart() {
+    let fixture = Fixture::new().created().await;
+    let runtime = &fixture.runtime;
+    let version = |text| cm_model::ClaudeVersion::parse(text).ok();
+    let taken = Resources {
+        cpus: 2,
+        memory_mib: 4096,
+        disk_bytes: 8 << 20,
+    };
+    runtime.set_resources(taken);
+    assert!(!runtime.needs_restart(), "nothing runs");
+
+    fixture.hypervisor.behavior.lock().unwrap().ssh_delay = Duration::from_secs(1);
+    let meanwhile = async {
+        fixture
+            .wait_for(|state| matches!(state, InstanceState::Booting(_)))
+            .await;
+        runtime.set_claude_version(version("2.1.330"));
+        assert!(!runtime.needs_restart(), "that is taken later");
+        for changed in [
+            Resources { cpus: 4, ..taken },
+            Resources {
+                memory_mib: 6144,
+                ..taken
+            },
+            Resources {
+                disk_bytes: 16 << 20,
+                ..taken
+            },
+        ] {
+            runtime.set_resources(changed);
+            assert!(runtime.needs_restart(), "{changed:?}");
+            runtime.set_resources(taken);
+            assert!(!runtime.needs_restart(), "as it was");
+        }
+        let mut hardware = cm_model::HardwareProfile::default();
+        hardware.system.serial = "CM-EDITED-0001".into();
+        runtime.set_hardware(&hardware);
+        assert!(runtime.needs_restart());
+    };
+    let (ready, ()) = tokio::join!(runtime.ensure_ready(), meanwhile);
+    ready.unwrap();
+    assert!(runtime.needs_restart());
+
+    runtime.stop(StopMode::Force).await.unwrap();
+    assert!(!runtime.needs_restart(), "the next boot takes them");
+    // Only until this test yields again has the next boot begun without having taken anything.
+    let mut ready = std::pin::pin!(runtime.ensure_ready());
+    while fixture.state() != InstanceState::Starting {
+        tokio::task::yield_now().await;
+        let poll = poll_fn(|context| Poll::Ready(ready.as_mut().poll(context).is_ready()));
+        assert!(!poll.await);
+    }
+    assert!(!runtime.needs_restart(), "it has yet to");
+    ready.await.unwrap();
+    assert!(!runtime.needs_restart());
+    runtime.set_claude_version(version("2.1.331"));
+    assert!(runtime.needs_restart());
+}
+
+#[tokio::test]
 async fn later_boots_give_up_after_60_seconds() {
     let fixture = Fixture::new().ready().await;
     fixture.wait_for(is_done).await;
@@ -306,15 +369,13 @@ async fn linux_gets_its_shared_folders_once_it_has_shown_its_host_key() {
 
 /// An account of the kind made now, whose new disk gets an identity of its own.
 fn with_disk_identity() -> Fixture {
-    Fixture::with(|spec| {
-        spec.hardware = cm_model::HardwareProfile::generate_new(
-            cm_model::HardwareArch::host(),
-            [7; 32],
-            &[],
-            2048,
-        )
-        .unwrap();
-    })
+    Fixture::with(of_the_kind_made_now)
+}
+
+pub fn of_the_kind_made_now(spec: &mut cm_instance::InstanceSpec) {
+    spec.hardware =
+        cm_model::HardwareProfile::generate_new(cm_model::HardwareArch::host(), [7; 32], &[], 2048)
+            .unwrap();
 }
 
 /// A new disk gets its identity from a Linux of its own, which finds it among its folders.

@@ -191,6 +191,7 @@ fn entry(
             instance: *instance,
             session: session.clone(),
         },
+        provider: cm_chat_proto::Provider::Claude,
         title,
         project,
         worktree,

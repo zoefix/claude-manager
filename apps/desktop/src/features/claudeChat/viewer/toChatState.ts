@@ -133,6 +133,7 @@ function waitingOf(queue: readonly QueuedMessage[], view: ChatViewState): Queued
       };
     }),
     state: entry.isFailed ? 'failed' : 'waiting',
+    ...(entry.stage ? { stage: entry.stage } : {}),
   }));
 }
 
@@ -165,6 +166,7 @@ export function toChatState(
     words,
     tasks: desktop.byId,
     cards: desktop.cards,
+    provider: viewer.provider,
     imageUrl: imageUrlFor(view.sentImages),
   };
   // After `/clear`, until the conversation that goes on is named, the chat starts over at once,
@@ -179,7 +181,11 @@ export function toChatState(
   const compactingSince = isReplying ? fields.compactingSince : null;
   const { need } = status;
   const mode = modeOf(controls.mode);
-  const menu = status.isLive && need?.kind === 'terminal' && need.reason === 'menu' ? need : null;
+  const asked = status.isLive && need?.kind === 'terminal' ? need : null;
+  const menu = asked?.reason === 'menu' ? asked : null;
+  // Of the dialogs that wait there, the daemon tells what is asked only of one before all else.
+  const startPrompt = asked?.reason === 'dialog' ? (asked.prompt ?? null) : null;
+  const pane = startPrompt && view.isAtStart ? 'terminal' : view.pane;
   return {
     ...fields,
     title: isClearing ? null : viewer.said.title,
@@ -187,11 +193,11 @@ export function toChatState(
     cliTitle: isClearing ? null : view.cliTitle,
     phase: view.phase,
     reason: view.reason,
-    pane: view.pane,
+    pane,
     cli: view.cli,
     sessionId: viewer.chat.session,
     // Its past on the way: the view waits for it rather than offering a fresh start.
-    isLoadingHistory: view.isLoadingHistory || viewer.loadingEarlier !== null,
+    isLoadingHistory: view.isLoadingHistory || viewer.loadingEarlier !== null || viewer.isOpening,
     hasDraft: view.hasDraft,
     items,
     isRunning: isRunning && !isClearing,
@@ -212,10 +218,11 @@ export function toChatState(
     ...remember(modelsMade, controls, [], () => modelsOf(controls)),
     sentImages: [],
     // Whatever waited in the terminal is in front of the person there.
-    attention: view.pane === 'terminal' ? null : fields.attention,
+    attention: pane === 'terminal' ? null : fields.attention,
     // The daemon knows when a menu of the CLI's own holds the terminal, and when it went.
     terminalMenu: menu !== null,
     terminalPrompt: menu?.prompt ?? null,
+    startPrompt,
     worktree: view.worktree,
     hasAnnouncedWorktree: viewer.entries.some((entry) => entry.item.id === 'worktree-start'),
     waiting: remember(waitingMade, viewer.queue, [view.sentImages], () =>

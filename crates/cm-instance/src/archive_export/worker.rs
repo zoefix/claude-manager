@@ -9,7 +9,7 @@ use serde::Deserialize;
 use super::diagnostic::at;
 use super::files::Plan;
 use super::refusal::Refusal;
-use super::{ExportGate, ExportPhase, ExportProgress};
+use super::{ExportFound, ExportGate, ExportPhase, ExportProgress};
 use crate::error::{InstanceError, Result};
 use crate::runtime::Inner;
 
@@ -22,6 +22,7 @@ const PROGRAM: &str = include_str!("../../assets/cm-archive-copy.py");
 
 /// The copier's answer when asked only who is signed in.
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct Identified {
     schema: u32,
     complete: bool,
@@ -30,19 +31,29 @@ struct Identified {
     /// Claude Code's second place, where it is signed in.
     #[serde(default)]
     second: serde_json::Map<String, serde_json::Value>,
+    /// Folders of `codex --worktree` with files in them.
+    #[serde(default)]
+    codex_worktrees: u32,
 }
 
-/// The Claude addresses in the copier's identify answer (Claude Code's own place and the second
-/// one), read as the account's own reader reads one; `Err` when the answer is not a complete one.
-fn signed_in_emails(output: &[u8]) -> std::result::Result<[Option<String>; 2], ()> {
+/// The copier's identify answer; `Err` when it is not a complete one.
+fn identified(output: &[u8]) -> std::result::Result<Identified, ()> {
     let identified: Identified = serde_json::from_slice(output).map_err(|_| ())?;
     if identified.schema != 1 || !identified.complete {
         return Err(());
     }
-    Ok([identified.account, identified.second].map(|fields| {
-        let fields = serde_json::Value::Object(fields).to_string();
-        crate::account::parse(&fields).map(|account| account.email)
-    }))
+    Ok(identified)
+}
+
+impl Identified {
+    /// The Claude addresses (Claude Code's own place and the second one), read as the account's
+    /// own reader reads one.
+    fn signed_in_emails(self) -> [Option<String>; 2] {
+        [self.account, self.second].map(|fields| {
+            let fields = serde_json::Value::Object(fields).to_string();
+            crate::account::parse(&fields).map(|account| account.email)
+        })
+    }
 }
 
 /// The copier with its settings on stdin; `identify` only reads who is signed in.
@@ -94,8 +105,8 @@ fn on_line(progress: ExportProgress) -> LineCallback {
     })
 }
 
-/// Reads who is signed in, asks `gate`, and only then copies; the copier's proof and the
-/// address it read.
+/// Reads who is signed in and what a copy leaves out, asks `gate`, and only then copies; the
+/// copier's proof and the address it read.
 pub(super) async fn copy(
     inner: &Inner,
     plan: &Plan,
@@ -156,7 +167,7 @@ pub(super) async fn copy(
             )
             .await,
         )?;
-        let identified = at(
+        let answer = at(
             "identify-sign-in",
             client
                 .run(
@@ -170,18 +181,25 @@ pub(super) async fn copy(
                 )
                 .await,
         )?;
-        if !identified.status.is_success() || identified.truncated {
+        if !answer.status.is_success() || answer.truncated {
             return Err(refused(
                 "identify-sign-in",
-                &identified,
+                &answer,
                 "the isolated worker could not read the sign-in",
             ));
         }
-        let [email, second] = signed_in_emails(&identified.stdout)
-            .map_err(|()| super::failed("invalid sign-in answer"))?;
-        if !gate(email.as_deref()) || second.is_some_and(|second| !gate(Some(&second))) {
+        let identified =
+            identified(&answer.stdout).map_err(|()| super::failed("invalid sign-in answer"))?;
+        let worktrees = identified.codex_worktrees;
+        let [email, second] = identified.signed_in_emails();
+        let may_copy = |email: Option<&str>| gate(ExportFound::ClaudeSignIn(email));
+        if !may_copy(email.as_deref()) || second.is_some_and(|second| !may_copy(Some(&second))) {
             tracing::info!("the account's Claude sign-in may not be copied; nothing was copied");
             return Err(InstanceError::CopyRestricted);
+        }
+        if worktrees > 0 && !gate(ExportFound::CodexWorktrees(worktrees)) {
+            tracing::info!(worktrees, "Codex has worktrees here; nothing was copied");
+            return Err(InstanceError::CodexWorktreesLeftOut(worktrees));
         }
         let output = at(
             "run-copier",
@@ -224,7 +242,9 @@ mod tests {
 
     #[test]
     fn reads_the_address_from_a_complete_identify_answer_only() {
-        let answer = |value: serde_json::Value| signed_in_emails(value.to_string().as_bytes());
+        let answer = |value: serde_json::Value| {
+            identified(value.to_string().as_bytes()).map(Identified::signed_in_emails)
+        };
         assert_eq!(
             answer(serde_json::json!({"schema": 1, "complete": true,
                 "account": {"emailAddress": " Seat@Example.com "}})),
@@ -252,7 +272,23 @@ mod tests {
         ] {
             assert_eq!(answer(broken.clone()), Err(()), "{broken}");
         }
-        assert_eq!(signed_in_emails(b"not json"), Err(()));
+        assert!(identified(b"not json").is_err());
+    }
+
+    #[test]
+    fn reads_how_many_worktrees_a_copy_leaves_out() {
+        let answer = |value: serde_json::Value| {
+            identified(value.to_string().as_bytes()).map(|answer| answer.codex_worktrees)
+        };
+        let of =
+            |count| serde_json::json!({"schema": 1, "complete": true, "codexWorktrees": count});
+        assert_eq!(answer(of(3)), Ok(3));
+        assert_eq!(answer(of(0)), Ok(0));
+        assert_eq!(
+            answer(serde_json::json!({"schema": 1, "complete": true})),
+            Ok(0)
+        );
+        assert_eq!(answer(of(-1)), Err(()));
     }
 
     #[test]

@@ -3,12 +3,13 @@ import { useChatStore } from '@/features/claudeChat/chatStore';
 import { forgetChat } from '@/features/claudeChat/chatTabs';
 import { showChat } from '@/features/claudeChat/chatTestKit';
 import { readDraft, setDraftText, useDraftStore } from '@/features/claudeChat/draft/draftStore';
+import { saidProvider } from '@/features/claudeChat/provider';
 import { holdChatHost, releaseChatHost } from '@/features/terminal/chatHosts';
 import { fakeClient, liveHost } from '@/features/terminal/heldTestKit';
 import { closeTab } from '@/features/terminal/tabActions';
 import { useTerminalStore } from '@/features/terminal/terminalStore';
 import { apiError } from '@/ipc/errors';
-import type { ChatHostRoleState, ChatHostWait, ErrorCode } from '@/ipc/types';
+import type { ChatHostRoleState, ChatHostWait, ErrorCode, Provider } from '@/ipc/types';
 import {
   type OpenEnd,
   type OpenItem,
@@ -38,10 +39,15 @@ const items = (count: number): OpenItem[] =>
     takesOver: false,
   }));
 
+/** One with each of `agents`, in this order. */
+const itemsWith = (...agents: Provider[]): OpenItem[] =>
+  items(agents.length).map((item, index) => ({ ...item, ...saidProvider(agents[index]) }));
+
 const tools = (patch: Partial<OpenTools> = {}): OpenTools => ({
   shortOf: async () => null,
   accountState: () => 'running',
   isSettingUp: () => false,
+  troubleWith: () => null,
   onAccountChange: () => () => {},
   ...patch,
 });
@@ -80,20 +86,30 @@ async function programIs(session: string, state: ChatHostRoleState, waitsFor?: C
   await settle();
 }
 
+/** The same of the link with Codex, which has no terminal. */
+async function linkIs(session: string, state: ChatHostRoleState) {
+  const id = tabFor(session) as string;
+  const bridge = { state, first: 0, next: 0, size: null, hasViewer: false };
+  const said = { engine: 'daemon', provider: 'codex', terminal: null, bridge } as const;
+  holdChatHost(id, liveHost({ id }, said), fakeClient().client);
+  await settle();
+}
+
 /** An account whose every change is heard, as the background service's events are. */
 function accountIn(first: ReturnType<OpenTools['accountState']>) {
   const listeners = new Set<() => void>();
-  const now = { state: first, isSettingUp: false };
+  /** `isSettingUp`: it gets the program of that agent, or of each. */
+  const now = { state: first, isSettingUp: false as boolean | Provider };
   return {
     tools: tools({
       accountState: () => now.state,
-      isSettingUp: () => now.isSettingUp,
+      isSettingUp: (agent) => now.isSettingUp === true || now.isSettingUp === agent,
       onAccountChange: (listener) => {
         listeners.add(listener);
         return () => listeners.delete(listener);
       },
     }),
-    async becomes(state: typeof first, { isSettingUp = false } = {}) {
+    async becomes(state: typeof first, { isSettingUp = false as boolean | Provider } = {}) {
       Object.assign(now, { state, isSettingUp });
       for (const listener of [...listeners]) listener();
       await settle();
@@ -593,5 +609,181 @@ describe('when one does not come up', () => {
     terminal().closeAll();
     await settle();
     expect(vi.getTimerCount()).toBe(0);
+  });
+});
+
+describe('in a folder with conversations with either agent', () => {
+  const refusal = (code: ErrorCode, agent: Provider) => ({
+    error: expect.objectContaining({ code }),
+    agent,
+  });
+
+  it.each<[Provider, Provider, ErrorCode]>([
+    ['codex', 'claude', 'codex_signed_out'],
+    ['codex', 'claude', 'codex_not_installed'],
+    ['codex', 'claude', 'codex_settings_broken'],
+    ['codex', 'claude', 'provider_missing'],
+    ['claude', 'codex', 'engine_signed_out'],
+    ['claude', 'codex', 'engine_sign_in_ended'],
+    ['claude', 'codex', 'engine_not_authorized'],
+    ['claude', 'codex', 'provider_missing'],
+  ])('keeps back those with %s alone, and opens those with %s: %s', async (agent, other, code) => {
+    vi.useFakeTimers();
+    const result = start(itemsWith(agent, other, agent, other, agent));
+    await settle();
+    await fails('s0', code);
+    expect(opened()).toEqual(['s0', 's1', 's3']);
+    expect(run()).toMatchObject({ total: 5, done: 3 });
+    await comesUp('s1');
+    await comesUp('s3');
+    expect(result.end).toEqual({
+      opened: 2,
+      failed: [],
+      left: 3,
+      stop: { kind: 'refused', ...refusal(code, agent) },
+    });
+    // It stays, to say what is the matter.
+    expect(terminal().tabs[tabFor('s0') as string]?.phase).toBe('failed');
+  });
+
+  it('says what is the matter with each where neither starts', async () => {
+    vi.useFakeTimers();
+    const result = start(itemsWith('codex', 'claude', 'codex', 'claude', 'codex', 'claude'));
+    await settle();
+    await fails('s0', 'codex_signed_out');
+    await fails('s1', 'engine_signed_out');
+    await fails('s3', 'engine_signed_out');
+    expect(opened()).toEqual(['s0', 's1', 's3']);
+    expect(result.end).toEqual({
+      opened: 0,
+      failed: [],
+      left: 6,
+      stop: { kind: 'refused', ...refusal('codex_signed_out', 'codex') },
+      also: [refusal('engine_signed_out', 'claude')],
+    });
+  });
+
+  it('still says what was refused when something else stops the rest', async () => {
+    vi.useFakeTimers();
+    const shortOf = async () => (order().length >= 3 ? ('computer' as const) : null);
+    const result = start(itemsWith('codex', 'claude', 'claude', 'claude'), tools({ shortOf }));
+    await settle();
+    await fails('s0', 'codex_signed_out');
+    await comesUp('s1');
+    await comesUp('s2');
+    expect(result.end).toEqual({
+      opened: 2,
+      failed: [],
+      left: 2,
+      stop: { kind: 'memory', of: 'computer' },
+      also: [refusal('codex_signed_out', 'codex')],
+    });
+  });
+
+  it('stops for everybody where no other one would start either', async () => {
+    vi.useFakeTimers();
+    const result = start(itemsWith('codex', 'claude', 'codex', 'claude'));
+    await settle();
+    await fails('s0', 'chat_limit_reached');
+    await comesUp('s1');
+    expect(opened()).toEqual(['s1']);
+    expect(result.end).toMatchObject({ opened: 1, left: 3, stop: { kind: 'refused' } });
+    expect(result.end?.stop).not.toHaveProperty('agent');
+  });
+
+  it('goes on with Codex’s past the one that it alone did not open', async () => {
+    vi.useFakeTimers();
+    const result = start(itemsWith('codex', 'claude', 'codex'));
+    await settle();
+    await fails('s0', 'codex_server_failed');
+    expect(opened()).toEqual(['s0', 's1', 's2']);
+    await comesUp('s1');
+    await comesUp('s2');
+    expect(result.end).toMatchObject({ opened: 2, failed: [{ session: 's0' }], left: 0 });
+    expect(result.end?.stop).toBeNull();
+  });
+
+  it('tries no more of Codex’s once the account says that it does not start at all', async () => {
+    vi.useFakeTimers();
+    const trouble = apiError('codex_server_failed', 'its service did not start');
+    const troubleWith = (agent: Provider) => (agent === 'codex' ? trouble : null);
+    const result = start(itemsWith('codex', 'claude', 'codex'), tools({ troubleWith }));
+    await settle();
+    await exits('s0');
+    expect(opened()).toEqual(['s0', 's1']);
+    await comesUp('s1');
+    expect(result.end).toEqual({
+      opened: 1,
+      failed: [],
+      left: 2,
+      stop: { kind: 'refused', error: trouble, agent: 'codex' },
+    });
+  });
+
+  it('opens those with the other first while the program of one is still being installed', async () => {
+    vi.useFakeTimers();
+    const account = accountIn('running');
+    await account.becomes('running', { isSettingUp: 'codex' });
+    const result = start(itemsWith('codex', 'claude', 'codex', 'claude'), account.tools);
+    await settle();
+    expect(opened()).toEqual(['s1', 's3']);
+    await comesUp('s1');
+    await comesUp('s3');
+    expect(opened()).toEqual(['s1', 's3', 's0', 's2']);
+    await linkIs('s0', { kind: 'starting' });
+    await linkIs('s2', { kind: 'starting' });
+    await pass(3 * UP_WITHIN_MS);
+    expect(result.end).toBeNull();
+    expect(run()).toMatchObject({ total: 4, done: 2 });
+    await account.becomes('running');
+    await comesUp('s0');
+    await comesUp('s2');
+    expect(result.end).toEqual({ opened: 4, failed: [], left: 0, stop: null });
+  });
+
+  it.each<[Provider, Provider]>([
+    ['codex', 'claude'],
+    ['claude', 'codex'],
+  ])('gives one with %s the time its install takes, and none to %s', async (agent, other) => {
+    vi.useFakeTimers();
+    const account = accountIn('running');
+    const result = start(itemsWith(agent, other), account.tools);
+    await settle();
+    await account.becomes('running', { isSettingUp: agent });
+    for (const [session, whose] of [
+      ['s0', agent],
+      ['s1', other],
+    ] as const) {
+      await (whose === 'codex' ? linkIs : programIs)(session, { kind: 'starting' });
+    }
+    await pass(UP_WITHIN_MS);
+    expect(run()?.done).toBe(1);
+    await pass(2 * UP_WITHIN_MS);
+    expect(result.end).toBeNull();
+    await account.becomes('running');
+    await pass(UP_WITHIN_MS - 1);
+    expect(result.end).toBeNull();
+    await pass(1);
+    expect(result.end?.failed).toMatchObject([
+      { session: 's1', isSlow: true },
+      { session: 's0', isSlow: true },
+    ]);
+  });
+});
+
+describe('in a folder whose conversations are all with Codex', () => {
+  it('stops at the first that its sign-in keeps back, as with Claude’s', async () => {
+    vi.useFakeTimers();
+    const result = start(itemsWith('codex', 'codex', 'codex', 'codex'));
+    await settle();
+    await fails('s0', 'codex_signed_out');
+    await fails('s1', 'codex_signed_out');
+    expect(opened()).toEqual(['s0', 's1']);
+    expect(result.end).toMatchObject({ opened: 0, failed: [], left: 4 });
+    expect(result.end?.stop).toEqual({
+      kind: 'refused',
+      error: expect.objectContaining({ code: 'codex_signed_out' }),
+    });
+    expect(result.end).not.toHaveProperty('also');
   });
 });

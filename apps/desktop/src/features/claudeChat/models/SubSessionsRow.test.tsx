@@ -92,8 +92,11 @@ function Picker() {
 
 const show = (language?: Language) => renderWithProviders(<Picker />, { language });
 const button = () => screen.findByRole('button', { name: /Opus 5\.5/ });
-/** Opens the menu as its shortcut does: neither the pointer nor the focus came to the button. */
-const openByKeys = async () => fireEvent.click(await screen.findByText('⇧⌘I'));
+/**
+ * Opens the menu as its shortcut does: neither the pointer nor the focus came to the button. Found
+ * by its role, as the button's tooltip says ⇧⌘I too, which it shows when it gets the focus back.
+ */
+const openByKeys = async () => fireEvent.click(await screen.findByRole('button', { name: '⇧⌘I' }));
 /** A key goes where the focus is, and that comes into the menu a moment after it is drawn. */
 const focusInMenu = () =>
   waitFor(() =>

@@ -511,6 +511,23 @@ describe('opening tabs from the "+" menu', () => {
     expect(worktrees(tabId).segment).toBe('worktrees');
   });
 
+  it('shows it in an unused chat with Codex too', async () => {
+    const { tabId } = await openReadyChat({ provider: 'codex' });
+    showWorktreeList(1, ROOT);
+    expect(tabIds()).toEqual([tabId]);
+    expect(worktrees(tabId).segment).toBe('worktrees');
+  });
+
+  it('opens either with the agent it is told', () => {
+    const started = openWorktreeTab(1, ROOT, 'codex');
+    expect(terminal().tabs[started]).toMatchObject({ provider: 'codex', cwd: ROOT, chat: true });
+    expect(worktrees(started).isOn).toBe(true);
+    showWorktreeList(1, '/work/other', 'codex');
+    const [, listed = ''] = tabIds();
+    expect(terminal().tabs[listed]).toMatchObject({ provider: 'codex', cwd: '/work/other' });
+    expect(worktrees(listed).segment).toBe('worktrees');
+  });
+
   it('opens a new tab for the list otherwise', async () => {
     const { tabId, bridge } = await openReadyChat();
     bridge.event({ kind: 'user', text: 'hello' });

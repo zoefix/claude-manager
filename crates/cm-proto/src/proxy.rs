@@ -1,6 +1,6 @@
 //! Checking proxy servers and following how well they work for each account.
 
-use cm_model::{InstanceId, ProxyCredentials, ProxyId, ProxyProtocol};
+use cm_model::{InstanceId, Provider, ProxyCredentials, ProxyId, ProxyProtocol};
 use serde::{Deserialize, Serialize};
 
 /// Proxy settings to check before they are saved.
@@ -24,6 +24,11 @@ pub struct DraftProxy {
     /// The saved proxy to go through first.
     #[serde(default)]
     pub front: Option<ProxyId>,
+    /// As in [`RecheckProxy`]; absent, those of the accounts that go through `saved`, or of all
+    /// accounts.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub providers: Option<Vec<Provider>>,
 }
 
 impl std::fmt::Debug for DraftProxy {
@@ -35,8 +40,23 @@ impl std::fmt::Debug for DraftProxy {
             .field("link", &self.link.as_ref().map(|_| "<redacted>"))
             .field("saved", &self.saved)
             .field("front", &self.front)
+            .field("providers", &self.providers)
             .finish()
     }
+}
+
+/// Params of `proxy.recheck`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct RecheckProxy {
+    pub id: ProxyId,
+    /// The agents to look for the exit of, such as those picked for an account that is about to be
+    /// made: each has its own say in whom to ask, and nobody else is asked. Absent, those of the
+    /// accounts that go through the proxy.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub providers: Option<Vec<Provider>>,
 }
 
 /// Params of `proxy.parseLink`.
@@ -79,7 +99,7 @@ pub struct ProxyLinkPreview {
 }
 
 /// What a proxy check found: the address Claude sees, asked through the proxy, or the one other
-/// sites see while Claude's own site does not say.
+/// sites see while Claude's own site does not say, and for those who do without Claude.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
@@ -182,6 +202,28 @@ mod tests {
     }
 
     #[test]
+    fn whom_a_check_is_for_goes_unsaid_unless_somebody_picks() {
+        let id = ProxyId::generate();
+        let usual = RecheckProxy {
+            id,
+            providers: None,
+        };
+        assert_eq!(serde_json::to_value(&usual).unwrap(), json!({"id": id}));
+        let picked = json!({"id": id, "providers": ["codex"]});
+        let picked: RecheckProxy = serde_json::from_value(picked).unwrap();
+        assert_eq!(picked.providers, Some(vec![Provider::Codex]));
+
+        let typed = json!({"host": "127.0.0.1", "port": 1080});
+        let draft: DraftProxy = serde_json::from_value(typed.clone()).unwrap();
+        assert_eq!(draft.providers, None);
+        assert!(!serde_json::to_string(&draft).unwrap().contains("providers"));
+        let mut picked = typed;
+        picked["providers"] = json!(["claude", "codex"]);
+        let draft: DraftProxy = serde_json::from_value(picked).unwrap();
+        assert_eq!(draft.providers.as_deref(), Some(&Provider::ALL[..]));
+    }
+
+    #[test]
     fn older_proxy_checks_decode_without_location_metadata() {
         let check: ProxyCheck = serde_json::from_value(
             json!({"exitIp": "203.0.113.7", "country": "US", "latencyMs": 84}),
@@ -223,6 +265,7 @@ mod redaction_tests {
             link: Some(secret.into()),
             saved: None,
             front: None,
+            providers: None,
         };
         let link = ProxyLink {
             link: secret.into(),

@@ -60,6 +60,33 @@ function Going({ first, then }: { first: readonly ToolItem[]; then: readonly Too
 
 afterEach(() => vi.restoreAllMocks());
 
+describe('a command turned away before it ran', () => {
+  const WHY = "Claude Manager runs builds on the user's Mac.";
+  /** As Codex tells of one: only why, and of ours the command comes first. */
+  const heldBack = (id: string, command: string) =>
+    tool(id, 'Bash', undefined, { state: 'stopped', output: `${command}\n${WHY}` });
+
+  it('says so and which one, and why under it', async () => {
+    const { user } = renderWithProviders(run([heldBack('a', 'cargo test --workspace')]));
+    const line = await screen.findByRole('button', { name: '擋下了指令' });
+    expect(line).toHaveAccessibleDescription('cargo test --workspace');
+    expect(screen.queryByText(WHY, { exact: false })).not.toBeInTheDocument();
+    await user.click(line);
+    expect(screen.getByText(WHY, { exact: false })).toBeInTheDocument();
+  });
+
+  it('shares its line with the next one, and none with a command that ran', async () => {
+    const calls = [heldBack('a', 'cargo test'), heldBack('b', 'make -j8'), bash('c', 'date', 0)];
+    const { user } = renderWithProviders(run(calls));
+    const line = await screen.findByRole('button', { name: /^擋下了指令\s*2 次$/ });
+    expect(line).toHaveAccessibleDescription('make -j8');
+    await user.click(line);
+    for (const name of [/cargo test$/, /make -j8$/]) {
+      expect(screen.getByRole('button', { name })).toBeInTheDocument();
+    }
+  });
+});
+
 describe('calls of a kind in one line', () => {
   it('says what was done, what came of it, how often, how long, and that one failed', async () => {
     renderWithProviders(run(TRIES));

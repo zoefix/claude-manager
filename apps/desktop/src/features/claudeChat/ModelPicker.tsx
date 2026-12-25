@@ -2,6 +2,7 @@ import { TriangleAlert, Zap } from 'lucide-react';
 import { type KeyboardEvent, useState } from 'react';
 import { Button, Menu, MenuSection, MenuTrigger, SubmenuTrigger } from 'react-aria-components';
 import { useTranslation } from 'react-i18next';
+import { STANDARD_TIER } from '@/features/crew/lineup/model/tiers';
 import { shortcutLabel } from '@/lib/platform';
 import { classNames } from '@/ui/classNames';
 import { announce } from '@/ui/LiveRegion';
@@ -37,12 +38,15 @@ import { EFFORT_ROW, EffortMenu } from './models/EffortMenu';
 import { ModelIdDialog } from './models/ModelIdDialog';
 import modelMenu from './models/ModelMenu.module.css';
 import { MORE_ROW, MoreModels } from './models/MoreModels';
+import { SPEED_ROW, SpeedMenu } from './models/SpeedMenu';
 import { SUB_SESSIONS_ROW, SubSessionsRow } from './models/SubSessionsRow';
 import { switchSubSessions } from './models/subSessionSwitch';
+import { targetOf } from './models/subSessionWords';
 import { useAsOpened } from './models/useAsOpened';
 import { useTabModels } from './models/useModelRows';
 import { useSubSessionModels } from './models/useSubSessionModels';
 import styles from './PromptFooter.module.css';
+import { canDo, hasTerminal, keepsModel, switchesWithNextMessage } from './provider';
 import {
   isDefaultStyle,
   type ModeSwitchResult,
@@ -50,7 +54,9 @@ import {
   supportsFast,
   switchFast,
   switchOutputStyle,
+  switchTier,
 } from './sessionModes';
+import { useTabProvider } from './tabProvider';
 import { switchUltracode } from './ultracodeControl';
 import { usageAtLimit } from './usageLimits';
 import { useUltracodeFlash } from './useUltracodeFlash';
@@ -60,6 +66,8 @@ const FAST_ROW = ':fast';
 const STYLE_ROW = ':output-style';
 const STYLE_PREFIX = 'style:';
 const STYLE_IN_TERMINAL = 'style-in-terminal';
+/** Rows that open a menu of their own. */
+const SUBMENU_ROWS: ReadonlySet<string> = new Set([MORE_ROW, EFFORT_ROW, SPEED_ROW, STYLE_ROW]);
 /** Models with a number key of their own. */
 const NUMBERED = 9;
 
@@ -80,16 +88,20 @@ const effortsOf = ({ rows, model, efforts }: Offer): readonly string[] =>
 /**
  * The session's model and effort, switched with the CLI's own `/model` and `/effort` (the model is
  * kept for new sessions too; the effort, for new tabs in this folder), and its modes. Which there
- * are is Claude Code's to say, for every kind of conversation.
+ * are is Claude Code's to say, for every kind of conversation; or the other agent's, which has the
+ * first two and a speed, and takes them at any time.
  */
 export function ModelPicker({
   tabId,
   isOpen,
   onOpenChange,
+  isFolded = false,
 }: {
   tabId: string;
   isOpen: boolean;
   onOpenChange: (isOpen: boolean) => void;
+  /** The effort does not show, and the name may be cut short: the tooltip says both. */
+  isFolded?: boolean;
 }) {
   const { t } = useTranslation();
   const model = useChatStore((state) => state.chats[tabId]?.model ?? null);
@@ -104,6 +116,8 @@ export function ModelPicker({
   const modes = useChatStore((state) => state.chats[tabId]?.modes ?? NO_MODES);
   const isFlashing = useUltracodeFlash(tabId);
   const [isNaming, setIsNaming] = useState(false);
+  const provider = useTabProvider(tabId);
+  const isAnytime = switchesWithNextMessage(provider);
 
   // The button follows at once; the menu lists what it opened with.
   const shownModel = switchingModel ?? model;
@@ -128,14 +142,21 @@ export function ModelPicker({
   const shownEffortName = isEffort(shownEffort) ? effortName(shownEffort, t) : null;
   // One that takes none has no such menu; what is on can still be turned off.
   const hasEffortMenu = efforts.length > 0 || isUltracode;
+  /** The speed by its agent's name for it; null for the standard one. */
+  const nameOfSpeed = (tier: string | null) =>
+    modes.tiers.find(({ id }) => id === tier)?.label ?? null;
+  const speed = nameOfSpeed(modes.tier);
 
   const runsOn = { model: shownName, effort: shownEffortName };
+  const isSwitching = switchingModel !== null || switchingEffort !== null;
+  const nextSpeed = modes.isSwitchingTier ? (speed ?? t('codex.chat.speed.standard')) : null;
   const subSessions = useSubSessionModels(
     tabId,
     isOpen,
     shownModel && `${shownModel} ${switchingEffort ?? effort}`,
   );
 
+  const hasFastMode = canDo(provider, 'fast');
   const isFast = modes.isFast === true;
   // An unknown model is the CLI's to refuse; one that is on can always be turned off.
   const canRunFast = currentRow === null || supportsFast(currentRow);
@@ -145,16 +166,25 @@ export function ModelPicker({
       : isWorking
         ? t('chat.model.busy')
         : undefined;
+  /** The CLI switches only between turns, one switch at a time. */
+  const stateDuring = (switching: string | null): RowState =>
+    !isAnytime && (isWorking || switching !== null)
+      ? { isDisabled: true, hint: isWorking ? t('chat.model.busy') : undefined }
+      : {};
   /** Why a model can't be picked now; one given by its id has no row. */
   const stateOf = (row: ModelChoice | null): RowState => {
     if (isFast && row && !supportsFast(row)) {
       return { isDisabled: true, hint: t('chat.model.fastBlocksModel') };
     }
-    // The CLI switches only between turns, one switch at a time.
-    return isWorking || switchingModel !== null
-      ? { isDisabled: true, hint: isWorking ? t('chat.model.busy') : undefined }
-      : {};
+    return stateDuring(switchingModel);
   };
+  // What is picked during a turn is not what that turn goes on with.
+  const isForNext = isAnytime && isWorking;
+  const modelHeader = keepsModel(provider)
+    ? t('chat.model.header')
+    : t(isForNext ? 'codex.chat.next.model' : 'codex.chat.model.header');
+  const effortHeader = t(isForNext ? 'codex.chat.next.effort' : 'chat.effort.header');
+  const speedHeader = t(isForNext ? 'codex.chat.next.speed' : 'codex.chat.speed.header');
 
   const styleName = (name: string | null) =>
     isDefaultStyle(name) ? t('chat.model.styleDefault') : (name ?? '');
@@ -196,7 +226,8 @@ export function ModelPicker({
     if (value === current) return;
     const result = await switchModel(tabId, value);
     // The word asked for may stand for another model: what is in force now has the name.
-    const inForce = useChatStore.getState().chats[tabId]?.model ?? value;
+    const running = isAnytime ? null : useChatStore.getState().chats[tabId]?.model;
+    const inForce = running ?? value;
     report(result, {
       done: t('chat.model.changed', { name: modelLabel(inForce, rows) }),
       failed: t('chat.model.failed', { name: modelLabel(value, rows) }),
@@ -219,10 +250,17 @@ export function ModelPicker({
       unconfirmed: t('chat.effort.unconfirmed'),
     });
   };
-  const effortState: RowState =
-    isWorking || switchingEffort !== null
-      ? { isDisabled: true, hint: isWorking ? t('chat.model.busy') : undefined }
-      : {};
+  const pickSpeed = async (tier: string) => {
+    onOpenChange(false);
+    if (tier === (modes.tier ?? STANDARD_TIER)) return;
+    const name = nameOfSpeed(tier) ?? t('crewLineup.speed.standard');
+    const failed = t('codex.chat.speed.failed', { name });
+    report(await switchTier(tabId, tier), {
+      done: t('codex.chat.speed.changed', { name }),
+      failed,
+      unconfirmed: failed,
+    });
+  };
   const pickByNumber = (event: KeyboardEvent) => {
     // A submenu's keys pass through here too, by way of its portal; its rows have no numbers.
     if (!event.currentTarget.contains(event.target as Node)) return;
@@ -283,11 +321,22 @@ export function ModelPicker({
     showChatPane(tabId, 'terminal');
   };
 
+  const inUse = [shownName, isUltracode ? t('chat.effort.ultracode') : shownEffortName];
+  // With no terminal the chat shows from its first moment on, before there is a model to name.
+  if (shownName === '' && !hasTerminal(provider)) return null;
   return (
     <>
       <MenuTrigger isOpen={isOpen && subSessions.isReady} onOpenChange={onOpenChange}>
         <ChatTooltip
-          content={t('chat.model.label')}
+          content={
+            isAnytime && (isSwitching || nextSpeed !== null)
+              ? t('codex.chat.next.using', {
+                  what: [targetOf(runsOn), ...(nextSpeed ? [nextSpeed] : [])].join(' · '),
+                })
+              : isFolded
+                ? `${t('chat.model.label')} · ${inUse.filter(Boolean).join(' ')}`
+                : t('chat.model.label')
+          }
           keys={shortcutLabel('⇧⌘I')}
           isDisabled={isOpen}
         >
@@ -303,13 +352,15 @@ export function ModelPicker({
                 {t('chat.effort.ultracode')}
               </span>
             )}
-            {isFast && (
+            {(isFast || speed) && (
               <Zap
                 size={12}
                 strokeWidth={1.5}
                 fill="currentColor"
                 role="img"
-                aria-label={t('chat.model.fast')}
+                aria-label={
+                  speed ? t('crewLineup.speed.is', { tier: speed }) : t('chat.model.fast')
+                }
                 className={styles.fast}
               />
             )}
@@ -327,13 +378,11 @@ export function ModelPicker({
               onAction={(key) => {
                 if (key === FAST_ROW) void toggleFast();
                 else if (key === SUB_SESSIONS_ROW) void switchOthers();
-                else if (key !== MORE_ROW && key !== EFFORT_ROW && key !== STYLE_ROW) {
-                  void pick(String(key));
-                }
+                else if (!SUBMENU_ROWS.has(String(key))) void pick(String(key));
               }}
             >
-              <MenuSection aria-label={t('chat.model.header')}>
-                <ChatMenuHeader>{t('chat.model.header')}</ChatMenuHeader>
+              <MenuSection aria-label={modelHeader}>
+                <ChatMenuHeader>{modelHeader}</ChatMenuHeader>
                 {main.map((row, index) => (
                   <ChatMenuItem
                     key={row.value}
@@ -348,87 +397,104 @@ export function ModelPicker({
                   rows={rows.filter(isOlder)}
                   current={main.some((row) => row.value === current) ? null : currentRow}
                   stateOf={stateOf}
+                  canNameId={canDo(provider, 'modelById')}
                   onPick={(value) => void pick(value)}
                   onNameId={nameModel}
                 />
               </MenuSection>
-              <ChatMenuSeparator />
+              {hasEffortMenu && <ChatMenuSeparator />}
               {hasEffortMenu && (
                 <EffortMenu
+                  header={effortHeader}
                   efforts={efforts}
                   current={isEffort(shownEffort) ? shownEffort : null}
-                  state={effortState}
+                  usual={currentRow?.defaultEffort ?? null}
+                  state={stateDuring(switchingEffort)}
+                  hasUltracode={canDo(provider, 'ultracode')}
                   isUltracode={isUltracode}
                   isRunning={isRunning}
                   onPick={(level) => void pickEffort(level)}
                   onToggleUltracode={() => void toggleUltracode()}
                 />
               )}
-              {hasEffortMenu && <ChatMenuSeparator />}
+              {modes.tiers.length > 0 && !hasEffortMenu && <ChatMenuSeparator />}
+              {modes.tiers.length > 0 && (
+                <SpeedMenu
+                  header={speedHeader}
+                  tiers={modes.tiers}
+                  current={modes.tier}
+                  onPick={(tier) => void pickSpeed(tier)}
+                />
+              )}
               {subSessions.others > 0 && (
                 <SubSessionsRow
                   tabId={tabId}
                   count={subSessions.others}
                   runsOn={runsOn}
-                  isSwitchingItself={switchingModel !== null || switchingEffort !== null}
+                  isSwitchingItself={isSwitching}
                 />
               )}
-              <MenuSection
-                aria-label={t('chat.model.fast')}
-                selectionMode="multiple"
-                selectedKeys={isFast ? [FAST_ROW] : []}
-              >
-                <ChatMenuItem
-                  id={FAST_ROW}
-                  label={t('chat.model.fast')}
-                  description={t('chat.model.fastDetail')}
-                  isDisabled={fastHint !== undefined || modes.isSwitchingFast}
-                  hint={fastHint}
-                />
-              </MenuSection>
-              <SubmenuTrigger>
-                <ChatMenuItem
-                  id={STYLE_ROW}
-                  label={t('chat.model.style')}
-                  current={styleName(modes.outputStyle)}
-                  isDisabled={styleHint !== undefined || modes.isSwitchingStyle}
-                  hint={styleHint}
-                />
-                <ChatPopover offset={6} width={220}>
-                  <Menu
-                    aria-label={t('chat.model.style')}
-                    className={menuClass}
-                    onAction={(key) => {
-                      const id = String(key);
-                      if (id === STYLE_IN_TERMINAL) void chooseStyleInTerminal();
-                      else void chooseStyle(id.slice(STYLE_PREFIX.length));
-                    }}
-                  >
-                    <MenuSection
-                      aria-label={t('chat.model.styleHeader')}
-                      selectionMode="single"
-                      disallowEmptySelection
-                      selectedKeys={currentStyle ? [`${STYLE_PREFIX}${currentStyle}`] : []}
+              {hasFastMode && <ChatMenuSeparator />}
+              {hasFastMode && (
+                <MenuSection
+                  aria-label={t('chat.model.fast')}
+                  selectionMode="multiple"
+                  selectedKeys={isFast ? [FAST_ROW] : []}
+                >
+                  <ChatMenuItem
+                    id={FAST_ROW}
+                    label={t('chat.model.fast')}
+                    description={t('chat.model.fastDetail')}
+                    isDisabled={fastHint !== undefined || modes.isSwitchingFast}
+                    hint={fastHint}
+                  />
+                </MenuSection>
+              )}
+              {canDo(provider, 'outputStyle') && (
+                <SubmenuTrigger>
+                  <ChatMenuItem
+                    id={STYLE_ROW}
+                    label={t('chat.model.style')}
+                    current={styleName(modes.outputStyle)}
+                    isDisabled={styleHint !== undefined || modes.isSwitchingStyle}
+                    hint={styleHint}
+                  />
+                  <ChatPopover offset={6} width={220}>
+                    <Menu
+                      aria-label={t('chat.model.style')}
+                      className={menuClass}
+                      onAction={(key) => {
+                        const id = String(key);
+                        if (id === STYLE_IN_TERMINAL) void chooseStyleInTerminal();
+                        else void chooseStyle(id.slice(STYLE_PREFIX.length));
+                      }}
                     >
-                      <ChatMenuHeader>{t('chat.model.styleHeader')}</ChatMenuHeader>
-                      {offered.map((name) => (
+                      <MenuSection
+                        aria-label={t('chat.model.styleHeader')}
+                        selectionMode="single"
+                        disallowEmptySelection
+                        selectedKeys={currentStyle ? [`${STYLE_PREFIX}${currentStyle}`] : []}
+                      >
+                        <ChatMenuHeader>{t('chat.model.styleHeader')}</ChatMenuHeader>
+                        {offered.map((name) => (
+                          <ChatMenuItem
+                            key={name}
+                            id={`${STYLE_PREFIX}${name}`}
+                            label={styleName(name)}
+                          />
+                        ))}
+                      </MenuSection>
+                      {!modes.isStyleListComplete && <ChatMenuSeparator />}
+                      {!modes.isStyleListComplete && (
                         <ChatMenuItem
-                          key={name}
-                          id={`${STYLE_PREFIX}${name}`}
-                          label={styleName(name)}
+                          id={STYLE_IN_TERMINAL}
+                          label={t('chat.model.styleInTerminal')}
                         />
-                      ))}
-                    </MenuSection>
-                    {!modes.isStyleListComplete && <ChatMenuSeparator />}
-                    {!modes.isStyleListComplete && (
-                      <ChatMenuItem
-                        id={STYLE_IN_TERMINAL}
-                        label={t('chat.model.styleInTerminal')}
-                      />
-                    )}
-                  </Menu>
-                </ChatPopover>
-              </SubmenuTrigger>
+                      )}
+                    </Menu>
+                  </ChatPopover>
+                </SubmenuTrigger>
+              )}
             </Menu>
           </div>
         </ChatPopover>

@@ -321,7 +321,7 @@ impl DiskLocations {
         let accounts = self.accounts_at(DiskLocationId::from(location.id)).await?;
         let sight = self.look_with(location, &accounts, START_LIMIT).await;
         match sight.of(instance.id) {
-            Some(away) => Err(away.error(&instance.slot.command(), &root)),
+            Some(away) => Err(away.error(&instance.command(), &root)),
             None => Ok(()),
         }
     }
@@ -338,7 +338,7 @@ impl DiskLocations {
         }
         self.missing_of(instance).map_or(Ok(()), |missing| {
             let root = Path::new(&missing.path);
-            Err(Away::seen(&missing).error(&instance.slot.command(), root))
+            Err(Away::seen(&missing).error(&instance.command(), root))
         })
     }
 

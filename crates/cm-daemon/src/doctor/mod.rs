@@ -88,10 +88,10 @@ fn machine_checks(paths: &Paths, home: &Path) -> Vec<Check> {
         .and_then(|volume| filevault_status(&volume.mount_point, ANSWER_TIMEOUT).ok())
         .flatten();
     let qemu = find_helper()
-        .and_then(|helper| cm_vm::qemu::MacAssets::around_helper(&helper).ok())
-        .map(|assets| {
-            let signature = code_signature(&assets.qemu, CODESIGN_TIMEOUT);
-            (assets.qemu, signature)
+        .and_then(|helper| qemu_beside(&helper))
+        .map(|qemu| {
+            let signature = code_signature(&qemu, CODESIGN_TIMEOUT);
+            (qemu, signature)
         });
     vec![
         checks::data_dir(&private_paths(paths), geteuid().as_raw(), home),
@@ -101,6 +101,18 @@ fn machine_checks(paths: &Paths, home: &Path) -> Vec<Check> {
         helper::vm_helper(qemu, home),
         checks::linux_image(installed_image(&paths.components_dir())),
     ]
+}
+
+#[cfg(target_os = "macos")]
+fn qemu_beside(helper: &Path) -> Option<PathBuf> {
+    let assets = cm_vm::qemu::MacAssets::around_helper(helper).ok()?;
+    Some(assets.qemu)
+}
+
+/// Accounts do not run on Linux.
+#[cfg(target_os = "linux")]
+fn qemu_beside(_helper: &Path) -> Option<PathBuf> {
+    None
 }
 
 #[cfg(unix)]

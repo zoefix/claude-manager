@@ -50,6 +50,17 @@ describe('a lineup’s draft', () => {
     expect(moved.cards[0]?.member).toMatchObject({ worker: { account: 'w' }, model: 'opus' });
   });
 
+  it('keeps no choice of sign-in for one that has none', () => {
+    const [card] = lineup.cards;
+    if (!card) throw new Error('no card');
+    const draft = draftOf({ cards: [{ ...card, member: { ...card.member, engine: 'desktop' } }] });
+    const key = draft.cards[0]?.key ?? '';
+    const toCodex = withWorker(draft, key, { codex: 'p' }, false);
+    expect(toCodex.cards[0]?.member).toEqual({ name: '前端', worker: { codex: 'p' }, seats: 2 });
+    const toClaude = withWorker(draft, key, { account: 'w' }, true);
+    expect(toClaude.cards[0]?.member).toMatchObject({ engine: 'desktop', model: 'opus' });
+  });
+
   it('finds the card a proposed one would change, and what changes', () => {
     const [first, second] = draftOf(lineup).cards;
     if (!first || !second) throw new Error('no cards');

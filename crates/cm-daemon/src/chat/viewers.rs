@@ -156,6 +156,11 @@ impl Viewer {
         self.kind() == ViewerKind::Desktop
     }
 
+    /// A person's phone, which goes on calling a conversation what it opened it by.
+    pub(super) fn is_phone(&self) -> bool {
+        matches!(self.origin, ViewerOrigin::Phone { .. })
+    }
+
     /// The person, in a window or on a phone: not a plugin, nor the daemon itself.
     pub(crate) fn is_person(&self) -> bool {
         self.as_plugin().is_none() && self.id != DAEMON

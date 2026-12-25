@@ -10,12 +10,16 @@
 //!    keeps no time, and goes on once Chrome is installed.
 //!
 //! A request ends when its page was handed over or a client dismisses it, the session that
-//! asked ends, or after a while (`login.finished`). Addresses are logged without their query,
-//! which holds the state.
+//! asked ends, or after a while (`login.finished`). A page still waiting for Google Chrome is
+//! not shown once the session ends. Addresses are logged without their query, which holds the
+//! state.
 
 mod urls;
 
-pub(crate) use urls::{has_listener_redirect, is_authorization, is_manual_sign_in, listener_port};
+pub(crate) use urls::{
+    has_listener_redirect, is_authorization, is_manual_sign_in, is_openai_authorization,
+    listener_port,
+};
 
 use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
@@ -31,6 +35,7 @@ use url::Url;
 
 use crate::errors::Chain;
 use crate::events::EventBus;
+use crate::guest_browser::WaitingPage;
 use crate::options::AppOpener;
 
 /// Sign-in links are short-lived; one left this long is not coming back.
@@ -56,6 +61,8 @@ struct State {
     ended: VecDeque<LoginRequestId>,
     /// Sessions that sign Claude Code in for the app (`crate::engines`).
     expected: HashMap<SessionId, Expected>,
+    /// The last page of each session that had to wait for Google Chrome, which may have it since.
+    waiting: HashMap<SessionId, WaitingPage>,
 }
 
 /// The one page such a session may ask for.
@@ -336,13 +343,44 @@ impl Logins {
             .and_then(|expected| expected.asked.clone())
     }
 
+    /// The page at `url`, shown for the request `login` or because the person asked for it, waits
+    /// for the Google Chrome of `instance`. A sign-in's goes with the session that asked for it,
+    /// which may have ended by now; any other goes on waiting.
+    pub(crate) fn page_waits(
+        &self,
+        instance: InstanceId,
+        url: &str,
+        login: Option<LoginRequestId>,
+        page: WaitingPage,
+    ) {
+        let useless = {
+            let mut state = self.state();
+            let session = state.asker(|request| match login {
+                Some(id) => request.request_id == id,
+                None => request.instance == instance && request.url == url,
+            });
+            match session {
+                // Claude Code asks anew, or the person does for the same page.
+                Some(session) => state.waiting.insert(session, page),
+                None => login.is_some().then_some(page),
+            }
+        };
+        if let Some(page) = useless {
+            page.take_back();
+        }
+    }
+
     /// The session ended, so its sign-in can no longer finish.
     pub(crate) fn session_ended(&self, session: SessionId) {
-        let ended = {
+        let (ended, page) = {
             let mut state = self.state();
             state.expected.remove(&session);
-            state.take(|pending| pending.session == session)
+            let page = state.waiting.remove(&session);
+            (state.take(|pending| pending.session == session), page)
         };
+        if let Some(page) = page {
+            page.take_back();
+        }
         for request in ended {
             self.ended(&request, LoginOutcome::Expired);
         }
@@ -442,6 +480,19 @@ impl Logins {
 }
 
 impl State {
+    /// The session whose sign-in `is` says: one that is pending, or of those that sign Claude Code
+    /// in for the app.
+    fn asker(&self, is: impl Fn(&LoginRequest) -> bool) -> Option<SessionId> {
+        let mut pending = self.pending.iter();
+        if let Some(pending) = pending.find(|pending| is(&pending.request)) {
+            return Some(pending.session);
+        }
+        let mut expected = self.expected.iter();
+        let asked_so = |expected: &Expected| expected.asked.as_ref().is_some_and(&is);
+        let (session, _) = expected.find(|(_, expected)| asked_so(expected))?;
+        Some(*session)
+    }
+
     /// Takes the requests out of the pending ones that `is` says.
     fn take(&mut self, is: impl Fn(&Pending) -> bool) -> Vec<LoginRequest> {
         let (taken, kept): (Vec<_>, Vec<_>) =
@@ -465,6 +516,7 @@ impl Drop for GuiClient {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::streams::desktop::{DesktopSessions, Link};
 
     fn logins() -> (Arc<Logins>, tokio::sync::broadcast::Receiver<Event>) {
         let events = EventBus::new();
@@ -615,6 +667,57 @@ mod tests {
         logins.browser_ready(instance);
         assert!(logins.pending().is_empty());
         assert!(events.try_recv().is_err());
+    }
+
+    #[tokio::test]
+    async fn a_page_that_waits_goes_with_the_session_that_asked_for_it() {
+        let (logins, _events) = logins();
+        let browser = DesktopSessions::default();
+        let instance = InstanceId::generate();
+        let (terminal, apps) = (SessionId::generate(), SessionId::generate());
+        let show = |url: &Url, login: Option<LoginRequestId>| {
+            let link = Link {
+                url: url.to_string(),
+                from_guest: true,
+            };
+            let (_, page) = browser.show(instance, Some(link), false);
+            logins.page_waits(instance, url.as_str(), login, page.unwrap());
+        };
+        let is_wanted = || !browser.wanted().is_empty();
+        let asked = |session: SessionId, state: &str| {
+            assert!(logins.opened(instance, session, &page(state)));
+            logins.pending().pop().unwrap().request_id
+        };
+        // Nothing is pending any more once the page is handed on. Asked anew, both go.
+        for state in ["a", "b"] {
+            let id = asked(terminal, state);
+            show(&page(state), Some(id));
+            logins.finish(id, LoginOutcome::Dismissed);
+        }
+        logins.session_ended(SessionId::generate());
+        assert!(is_wanted(), "somebody else's session");
+        logins.session_ended(terminal);
+        assert!(!is_wanted());
+
+        // The app's own, whose page the person asks for once more.
+        logins.expect(apps, None);
+        let id = asked(apps, "c");
+        logins.finish(id, LoginOutcome::Dismissed);
+        show(&page("c"), None);
+        assert!(is_wanted());
+        logins.session_ended(apps);
+        assert!(!is_wanted());
+
+        // It ended while its page was on the way.
+        let id = asked(terminal, "d");
+        logins.session_ended(terminal);
+        show(&page("d"), Some(id));
+        assert!(!is_wanted());
+
+        // Any other page is nobody's sign-in.
+        show(&Url::parse("https://example.com/").unwrap(), None);
+        logins.session_ended(terminal);
+        assert!(is_wanted());
     }
 
     #[tokio::test]

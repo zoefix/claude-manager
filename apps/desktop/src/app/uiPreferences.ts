@@ -50,6 +50,10 @@ export interface UiPreferences {
   bothSidesReminderOff: Record<string, boolean>;
   /** The person closed the tip on using one side at a time, for good. */
   oneSideTipDismissed: boolean;
+  /** Whose settings the person last looked at, in accounts with several agents. */
+  settingsProvider: Record<string, string>;
+  /** The agents picked for the last account the person made here; none before the first. */
+  newAccountProviders: string[];
 }
 
 const KEY = 'cm:ui-preferences';
@@ -86,6 +90,8 @@ const DEFAULTS: UiPreferences = {
   startWith: {},
   bothSidesReminderOff: {},
   oneSideTipDismissed: false,
+  settingsProvider: {},
+  newAccountProviders: [],
 };
 const listeners = new Set<() => void>();
 
@@ -94,6 +100,15 @@ function booleanMap(value: unknown): Record<string, boolean> {
   return Object.fromEntries(
     Object.entries(value).filter(
       (entry): entry is [string, boolean] => typeof entry[1] === 'boolean',
+    ),
+  );
+}
+
+function wordMap(value: unknown): Record<string, string> {
+  if (typeof value !== 'object' || value === null) return {};
+  return Object.fromEntries(
+    Object.entries(value).filter(
+      (entry): entry is [string, string] => typeof entry[1] === 'string',
     ),
   );
 }
@@ -153,6 +168,8 @@ function read(): UiPreferences {
       startWith: sideMap(stored.startWith),
       bothSidesReminderOff: booleanMap(stored.bothSidesReminderOff),
       oneSideTipDismissed: stored.oneSideTipDismissed === true,
+      settingsProvider: wordMap(stored.settingsProvider),
+      newAccountProviders: idList(stored.newAccountProviders),
     };
   } catch {
     return DEFAULTS;
@@ -223,6 +240,14 @@ export function setBothSidesReminder(account: string, isOn: boolean): void {
       isOn ? undefined : true,
     ),
   });
+}
+
+export function rememberSettingsProvider(account: string, provider: string): void {
+  setUiPreferences({ settingsProvider: withAccount(current.settingsProvider, account, provider) });
+}
+
+export function rememberNewAccountProviders(providers: readonly string[]): void {
+  setUiPreferences({ newAccountProviders: [...providers] });
 }
 
 export function dismissOneSideTip(): void {

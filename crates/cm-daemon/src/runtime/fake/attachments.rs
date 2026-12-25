@@ -23,7 +23,7 @@ impl FakeAccount {
         let needed = attachment_space_needed(content.len());
         if let Some(available) = free.filter(|available| *available < needed) {
             let full = InstanceError::NotEnoughLinuxDisk { available, needed };
-            return Err(mapping::instance_error(full, &self.command));
+            return Err(mapping::instance_error(full, &self.command()));
         }
         let path = format!("{FAKE_HOME}/.cache/cm/attachments/{folder}/{name}");
         let mut attachments = lock(&self.runtime.attachments);

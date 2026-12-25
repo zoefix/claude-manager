@@ -45,8 +45,9 @@ export function nextClaudeVersion(
   return change.kind === 'latest' ? undefined : checkPinned(runtime, change.value);
 }
 
-/** What a start holds Claude Code to, before `claude --version` was read. */
-export function claudeCodeAtStart(entry: MockInstance): ClaudeCodeStatus {
+/** What a start holds Claude Code to, before `claude --version` was read; nothing without it. */
+export function claudeCodeAtStart(entry: MockInstance): ClaudeCodeStatus | undefined {
+  if (entry.instance.hasClaude === false) return undefined;
   const pinned = entry.instance.claudeVersion;
   return pinned ? { pinned } : {};
 }
@@ -58,7 +59,7 @@ export function installedClaudeCode(status: ClaudeCodeStatus | undefined): Claud
 
 /** Why a start can't install the pinned version: no release has that number. */
 export function missingClaudeVersion(entry: MockInstance): ApiError | null {
-  const pinned = entry.instance.claudeVersion;
+  const pinned = entry.instance.hasClaude === false ? undefined : entry.instance.claudeVersion;
   const parts = pinned ? parseClaudeVersion(pinned) : null;
   const latest = parseClaudeVersion(MOCK_LATEST_CLAUDE_VERSION);
   if (!pinned || !parts || !latest || compareClaudeVersions(parts, latest) <= 0) return null;

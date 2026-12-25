@@ -96,6 +96,11 @@ fn every_error() -> Vec<(ApiError, ErrorCode, Value)> {
             json!({ "code": "uploadHash" }),
         ),
         (
+            ApiError::ChatArchived,
+            ErrorCode::NotFound,
+            json!({ "code": "chatArchived" }),
+        ),
+        (
             ApiError::Internal,
             ErrorCode::Internal,
             json!({ "code": "internal" }),

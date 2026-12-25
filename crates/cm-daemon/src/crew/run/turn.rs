@@ -172,7 +172,7 @@ impl Crew {
             }
             Said::Ask(question) => {
                 let _ = self
-                    .take_question(id, &question, Vec::new(), CrewQuestionTo::Lead, None)
+                    .take_question(id, &question, Vec::new(), CrewQuestionTo::Lead, None, None)
                     .await;
             }
             Said::Unread => {}

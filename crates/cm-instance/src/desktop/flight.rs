@@ -13,6 +13,7 @@ use tokio::sync::watch;
 use super::install::{self, Job, Target};
 use super::updates::{self, Opening};
 use super::{DesktopAssets, DesktopError, DesktopProgress, script, status};
+use crate::claude_code;
 use crate::error::{InstanceError, Result};
 use crate::runtime::Inner;
 use crate::state::{InstanceState, Provisioning};
@@ -79,7 +80,15 @@ pub(super) async fn join(
     let work = {
         let inner = Arc::clone(inner);
         let assets = assets.clone();
-        async move { prepare(&inner, &assets).await }
+        async move {
+            tokio::select! {
+                result = prepare(&inner, &assets) => result,
+                // What it leaves running in its scope, whoever takes Claude Desktop out ends.
+                () = claude_code::taken_away(inner.has_claude.subscribe()) => {
+                    Err(InstanceError::NoClaude)
+                }
+            }
+        }
     };
     run_held(inner, &inner.desktop, work, progress).await
 }

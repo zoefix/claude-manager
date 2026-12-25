@@ -180,6 +180,8 @@ fn account(paths: &Paths, socks: &MockSocks, nonce: &str) -> Result<InstanceId> 
             sync_host_sessions: false,
             claude_version: None,
             disk_location: None,
+            has_claude: true,
+            has_codex: false,
             created_at: now,
         })
         .map_err(|_| "private account cannot be created")?;

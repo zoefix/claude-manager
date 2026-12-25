@@ -115,7 +115,8 @@
       "description": "插件只在勾选的账号上运行。",
       "list": "账号",
       "pickOne": "至少选一个账号",
-      "none": "还没有账号。"
+      "none": "还没有账号。",
+      "toolsOnly": "在 Codex 的对话里，插件只有工具能用；技能和斜杠命令只在 Claude 的对话里有。"
     },
     "folders": {
       "title": "“{name}”可以读取的文件夹",

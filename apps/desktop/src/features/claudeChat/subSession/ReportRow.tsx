@@ -8,21 +8,19 @@ import type { FileTarget } from '../fileLinks';
 import { ChatButton } from '../kit/ChatButton';
 import { ICON_SM, ICON_XS } from '../kit/icons';
 import { Markdown } from '../Markdown';
+import { ProviderTag } from '../ProviderTag';
+import { useTabProvider } from '../tabProvider';
+import { type ReportPart, reportBody, reportParts } from './reportParts';
 import styles from './SessionCard.module.css';
-import { openSubSession } from './SessionRecord';
+import { named, openSubSession, SLOT } from './SessionRecord';
 import { useConversationTitle } from './subSessionActions';
 import { ownTabsOf } from './subSessionIds';
-import { REPORT_HEAD } from './subSessionModel';
+import { otherAgent } from './subSessionModel';
 import { useSubSessionStore } from './subSessionStore';
 
 /** Lines past this fold away until the person asks for the rest. */
 const FOLDED_LINES = 6;
 const MAX_LINKS = 4;
-
-/** Whether a message reads as a report passed on from sub-sessions. */
-export function isReport(text: string): boolean {
-  return text.startsWith(REPORT_HEAD);
-}
 
 /**
  * The ids a report names in its own words, not in a reply it quotes (which a sub-session wrote):
@@ -63,6 +61,59 @@ function NamedTab({ id }: { id: string }) {
   );
 }
 
+interface Links {
+  onLink: (url: string) => void;
+  onPath?: (target: FileTarget) => void;
+}
+
+/** One sub-session's turn that ended with something said: the card's head says the rest. */
+const isPlain = ({ said, reply }: ReportPart) => said?.outcome === 'answer' && reply !== '';
+
+/**
+ * What the report says of one sub-session: how its turn ended, in the person's language, and what
+ * it said last. `isAlone`: it is the only one, whose name and agent stand in the card's head.
+ */
+function Part({
+  tabId,
+  part,
+  isAlone,
+  onLink,
+  onPath,
+}: Links & { tabId: string; part: ReportPart; isAlone: boolean }) {
+  const { t } = useTranslation();
+  const own = useTabProvider(tabId);
+  const { sentence, reply, said } = part;
+  const other = isAlone ? null : otherAgent(said?.agent, own);
+  if (!said) return <Markdown text={`${sentence}\n${reply}`} onLink={onLink} onPath={onPath} />;
+  return (
+    <div className={styles.part}>
+      {!(isAlone && isPlain(part)) && (
+        <p className={styles.partSaid}>
+          {named(t(`subSession.report.outcome.${said.outcome}`, { title: SLOT }), said.title)}
+          {other && (
+            <>
+              {' '}
+              <span className={styles.recordWith}>
+                <ProviderTag provider={other} />
+              </span>
+            </>
+          )}
+        </p>
+      )}
+      {/* As the agent was told, out of sight: the card says it in the person's language. */}
+      <p
+        className={`visually-hidden ${styles.asTold}`}
+        aria-hidden="true"
+        lang="en"
+        data-find-skip=""
+      >
+        {sentence}
+      </p>
+      {reply !== '' && <Markdown text={reply} onLink={onLink} onPath={onPath} />}
+    </div>
+  );
+}
+
 /**
  * A report from sub-sessions, as the parent conversation got it: quiet, its quoted replies drawn
  * as the conversation draws text, folded when long.
@@ -73,32 +124,53 @@ export function ReportRow({
   text,
   onLink,
   onPath,
-}: {
+}: Links & {
   /** The conversation the report is in: only its own sub-sessions get a way there. */
   tabId: string;
   itemId: string;
   text: string;
-  onLink: (url: string) => void;
-  onPath?: (target: FileTarget) => void;
 }) {
   const { t } = useTranslation();
-  const body = (text.startsWith(REPORT_HEAD) ? text.slice(REPORT_HEAD.length) : text).trim();
+  const own = useTabProvider(tabId);
+  const body = reportBody(text);
   const isLong = body.split('\n').length > FOLDED_LINES || body.length > 600;
   const [isOpen, setIsOpen] = useState(false);
-  const named = useNamedTabs(tabId, body);
+  const tabs = useNamedTabs(tabId, body);
+  const parts = useMemo(() => reportParts(body), [body]);
+  const alone = parts.length === 1 ? parts[0] : undefined;
+  const only = alone?.said;
+  const isNamedBelow = !alone || !isPlain(alone);
   return (
     <div className={styles.report} data-item-id={itemId}>
       <div className={styles.reportHead}>
         <CornerDownLeft {...ICON_SM} />
-        <span className={styles.reportTitle}>{t('subSession.report.title')}</span>
-        <span className={styles.reportLinks}>
-          {named.map((id) => (
+        <span className={styles.reportTitle} data-find-skip="">
+          {t('subSession.report.title')}
+          {only && <ProviderTag provider={otherAgent(only.agent, own)} />}
+        </span>
+        <span className={styles.reportLinks} data-find-skip={isNamedBelow ? '' : undefined}>
+          {tabs.map((id) => (
             <NamedTab key={id} id={id} />
           ))}
+          {only && tabs.length === 0 && <span className={styles.closedName}>{only.title}</span>}
         </span>
       </div>
       <div className={styles.reportBody} data-folded={(isLong && !isOpen) || undefined}>
-        <Markdown text={body} onLink={onLink} onPath={onPath} />
+        {parts.some(({ said }) => said) ? (
+          parts.map((part, index) => (
+            <Part
+              // biome-ignore lint/suspicious/noArrayIndexKey: what a report says never changes.
+              key={index}
+              tabId={tabId}
+              part={part}
+              isAlone={parts.length === 1}
+              onLink={onLink}
+              onPath={onPath}
+            />
+          ))
+        ) : (
+          <Markdown text={body} onLink={onLink} onPath={onPath} />
+        )}
       </div>
       {isLong && (
         <div className={styles.reportFoot}>

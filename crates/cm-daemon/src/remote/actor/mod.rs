@@ -132,10 +132,9 @@ pub(super) enum Internal {
         device: cm_remote::DeviceId,
         outcome: Outcome,
     },
-    /// Where the conversations a Live Activity summary lists stand.
+    /// What the Live Activity summaries say, with where the listed conversations stand.
     LiveRead {
         inputs: Box<crate::remote::live::inputs::LiveInputs>,
-        states: Vec<Option<super::api::ChatState>>,
         said: crate::remote::live::pace::Said,
         always: bool,
     },
@@ -437,10 +436,9 @@ impl Actor {
             Internal::Removed { device, outcome } => self.on_removed(device, outcome).await,
             Internal::LiveRead {
                 inputs,
-                states,
                 said,
                 always,
-            } => self.on_live_read(*inputs, &states, said, always),
+            } => self.on_live_read(*inputs, said, always),
             Internal::LiveSent(result) => self.on_live_sent(result),
         }
     }

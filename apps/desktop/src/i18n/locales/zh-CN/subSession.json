@@ -2,7 +2,7 @@
   "subSession": {
     "card": {
       "title": "开始子对话？",
-      "lead": "Claude 想把这件事交给一段新的对话。它会出现在列表中这段对话的下方，每完成一轮就回报到这里。",
+      "lead": "{agent} 想把这件事交给一段新的对话。它会出现在列表中这段对话的下方，每完成一轮就回报到这里。",
       "task": "任务",
       "folder": "文件夹",
       "worktree": "在新的 worktree 中",
@@ -10,8 +10,13 @@
       "starting": "正在启动…",
       "skip": "跳过"
     },
+    "with": "交给 {agent}",
     "record": {
+      "starting": "正在开始子对话 {title}…",
       "started": "已开始子对话 {title}",
+      "waiting": "子对话 {title} 在等你",
+      "waitingHow": "打开它，在终端里回答要不要信任这个文件夹，答完它会自己开始。",
+      "stuckHow": "它停在终端里，还没有开始。打开它，看看终端里问了什么。",
       "skipped": "已跳过子对话 {title}",
       "refused": "无法开始子对话 {title}",
       "open": "打开",
@@ -23,22 +28,46 @@
         "limit": "这段对话开着的子对话已达上限。",
         "account": "这个账号开着的子对话已达上限。",
         "busy": "这个账号同时进行的任务已达你设置的上限。",
-        "rate": "Claude 在这几分钟内要求开的子对话太多了。",
+        "rate": "{asker} 在这几分钟内要求开的子对话太多了。",
         "depth": "子对话不能再往下嵌套。",
         "repo": "这个文件夹没有含提交的 git 仓库。",
         "closed": "这段对话已经关闭。",
-        "chatLimit": "同时进行的对话已达上限：最多 {limit} 个，已经结束的不算在内。关掉几个不再需要、还在进行的对话的标签页，就能开新的。"
-      }
+        "chatLimit": "同时进行的对话已达上限：最多 {limit} 个，已经结束的不算在内。关掉几个不再需要、还在进行的对话的标签页，就能开新的。",
+        "providerMissing": "这个账号没有 {agent}。",
+        "notInstalled": "这个账号的 {agent} 还没安装好。",
+        "signedOut": "这个账号的 {agent} 还没登录。",
+        "serverFailed": "这个账号的 {agent} 没能启动。",
+        "noWorktree": "{agent} 还不能在新的 worktree 中开始。",
+        "nearLimit": "{agent} 的用量快到上限了。"
+      },
+      "nearLimitUntil": "{agent} 的用量快到上限了，{time} 恢复。",
+      "signIn": "登录 {agent}"
     },
     "report": {
       "title": "子对话回报",
       "open": "打开 {title}",
       "show": "显示完整回报",
-      "hide": "收起"
+      "hide": "收起",
+      "outcome": {
+        "answer": "{title} 做完了一轮",
+        "aborted": "{title} 还没做完就停下了",
+        "byPerson": "{title} 还没做完，被你停下了",
+        "error": "{title} 出错停下了",
+        "other": "{title} 结束了一轮",
+        "cut": "{title} 还没做完就被关掉了。打开它可以接着做",
+        "closed": "{title} 已经关闭。留着的话没丢，打开它就会送进去",
+        "waiting": "{title} 要等你回答一件事才开始：打开它，在终端里选要不要信任这个文件夹",
+        "stuck": "{title} 停在终端里，还没有开始。打开它，看看终端里问了什么",
+        "unstarted": "{title} 还没拿到任务就关闭了，没有开始做",
+        "plain": "{title} 改在终端里运行了，之后不会再回报到这里。你可以在那里接着用它",
+        "plainUnstarted": "{title} 还没拿到任务就改在终端里运行了。你可以打开它，自己把任务交给它",
+        "gone": "{title} 不能再运行了，之后不会再回报到这里。做过的都还在，你可以重新打开它",
+        "goneUnstarted": "{title} 没能启动，没有开始做。打开它可以看到原因"
+      }
     },
     "closeWith": "连同子对话一起关闭",
     "brief": {
-      "startedFrom": "由 Claude 从“{title}”开启",
+      "startedFrom": "由 {agent} 从“{title}”开启",
       "openParent": "前往 {title}",
       "task": "任务",
       "context": "背景",

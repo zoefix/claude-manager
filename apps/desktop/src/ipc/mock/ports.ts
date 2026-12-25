@@ -1,3 +1,4 @@
+import { commandOf } from '@/features/accounts/accountStatus';
 import { apiError, DaemonError } from '../errors';
 import type { Methods } from '../methods';
 import type { PortForward } from '../types';
@@ -50,7 +51,7 @@ export function portHandlers(runtime: MockRuntime): Handlers {
         id: crypto.randomUUID(),
         instanceId: owner.instance.id,
         accountName: owner.instance.name,
-        accountCommand: `claude${owner.instance.slot}`,
+        accountCommand: commandOf(owner),
         bindAddress: params.bindAddress,
         hostPort: params.hostPort,
         guestPort: params.guestPort,

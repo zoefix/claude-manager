@@ -5,15 +5,8 @@ import { quotableLine } from '@/lib/plainText';
 import { type Card, isWaiting } from '../model/desk';
 import { hasWords } from '../model/entry';
 import type { DeskActs } from '../useDesk';
-import {
-  briefOf,
-  MOST_PLACE,
-  nameOf,
-  namePartsOf,
-  placeOf,
-  spokenNameOf,
-  toneOf,
-} from '../words/who';
+import { type Line, lineOf } from '../words/line';
+import { MOST_PLACE, nameOf, namePartsOf, placeOf, spokenNameOf, toneOf } from '../words/who';
 import type { Speech } from '../words/words';
 import styles from './CardHead.module.css';
 import { SourceMark } from './SourceMark';
@@ -39,7 +32,9 @@ export function CardHead({ card, isOpen, isAllOfIt, guard, acts, speech }: CardH
   const { id, notice, entry } = card;
   const { own, which } = namePartsOf(notice);
   const place = placeOf(notice.source);
-  const what = standingOf(card, t) ?? briefOf(notice);
+  const standing = standingOf(card, t);
+  const line = standing === null ? lineOf(notice, speech) : { words: standing, back: '' };
+  const what = line.words + line.back;
   const when = formatRelativeTime(notice.at, speech.now, speech.locale, t, 'narrow');
   const isDraft = !isOpen && hasWords(entry);
   const isDone = entry.phase.kind === 'sent';
@@ -73,9 +68,7 @@ export function CardHead({ card, isOpen, isAllOfIt, guard, acts, speech }: CardH
           <span className={styles.name}>{own}</span>
           {which && <span className={styles.which}>{which}</span>}
           {notice.source.plugin && <span className={styles.kind}>{t('notices.plugin')}</span>}
-          {isOpen
-            ? place && <span className={styles.place}>{place}</span>
-            : what !== '' && <span className={styles.what}>{what}</span>}
+          {isOpen ? place && <span className={styles.place}>{place}</span> : <About {...line} />}
           {isDraft && (
             <PencilLine
               size={12}
@@ -106,5 +99,15 @@ export function CardHead({ card, isOpen, isAllOfIt, guard, acts, speech }: CardH
         </button>
       )}
     </header>
+  );
+}
+
+/** What a folded card is about. */
+function About({ words, back }: Line) {
+  return (
+    <>
+      {words !== '' && <span className={styles.what}>{words}</span>}
+      {back !== '' && <span className={styles.back}>{back}</span>}
+    </>
   );
 }

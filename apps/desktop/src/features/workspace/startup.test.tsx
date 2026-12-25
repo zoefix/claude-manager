@@ -4,8 +4,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { statusDetail } from '@/features/accounts/accountStatus';
 import { waitingFor } from '@/features/terminal/TabContent';
 import { i18n } from '@/i18n';
-import type { BootPhase, InstanceStatus, InstanceView, SetupState } from '@/ipc/types';
-import { sampleInstance } from '@/test/fixtures';
+import type { BootPhase, CodexSetup, InstanceStatus, InstanceView, SetupState } from '@/ipc/types';
+import { codexAlone, codexBeside, sampleInstance } from '@/test/fixtures';
 import { renderWithProviders } from '@/test/renderWithProviders';
 import { BootChecklist, bootSteps } from './BootChecklist';
 import { SetupChecklist, setupStepIndex } from './SetupChecklist';
@@ -16,6 +16,15 @@ function installing(setup: SetupState, proxyHealth: InstanceStatus['proxyHealth'
     ...view,
     status: { ...view.status, state: { kind: 'running' }, setup, proxyHealth },
   } satisfies InstanceView;
+}
+
+/** The same with Codex alone, whose own install comes after what Linux needs. */
+function installingCodex(setup: SetupState, codex: CodexSetup): InstanceView {
+  const view = codexAlone(installing(setup));
+  return {
+    ...view,
+    status: { ...view.status, codex: { setup: codex, signIn: { kind: 'unread' } } },
+  };
 }
 
 describe('the boot steps', () => {
@@ -144,6 +153,23 @@ describe('a tab waiting for its session', () => {
     expect(waitingFor({ kind: 'claude', phase: 'ready' }, running)).toBeNull();
   });
 
+  it('shows the setup of an account with Codex alone in the same way, until Codex is there', () => {
+    const tab = { kind: 'claude', phase: 'starting', provider: 'codex' } as const;
+    const inside = (setup: SetupState, codex: CodexSetup) => {
+      const { status, instance } = installingCodex(setup, codex);
+      return waitingFor(tab, status, instance);
+    };
+    expect(inside({ kind: 'running', step: 'packages' }, { kind: 'waiting' })).toBe('setup');
+    expect(inside({ kind: 'done' }, { kind: 'installing', percent: 42 })).toBe('setup');
+    expect(inside({ kind: 'done' }, { kind: 'ready' })).toBe('connecting');
+  });
+
+  it('keeps the line for an agent that comes beside another', () => {
+    const { status, instance } = codexBeside(installing({ kind: 'done' }), 'installing');
+    const tab = { kind: 'claude', phase: 'starting', provider: 'codex' } as const;
+    expect(waitingFor(tab, status, instance)).toBe('connecting');
+  });
+
   it('falls back to the spinner once Claude Code is installed', () => {
     const done = { ...running, setup: { kind: 'done' } } as const;
     expect(waitingFor({ kind: 'claude', phase: 'connecting' }, done)).toBe('connecting');
@@ -183,6 +209,32 @@ describe('first-time setup', () => {
 
     await user.click(screen.getByRole('button', { name: '先開 Shell' }));
     expect(onOpenShell).toHaveBeenCalledOnce();
+  });
+
+  it('ends with Codex in an account without Claude', async () => {
+    const steps = () =>
+      screen.getAllByRole('listitem').map((step) => step.getAttribute('aria-label'));
+    const first = installingCodex({ kind: 'running', step: 'packages' }, { kind: 'waiting' });
+    const early = renderWithProviders(<SetupChecklist view={first} />);
+    await screen.findByRole('heading', { name: '正在為 Research 安裝 Codex' });
+    expect(steps()).toEqual([
+      '沙箱已啟動，已完成',
+      '準備系統，已完成',
+      '安裝必要套件，進行中',
+      '下載並安裝 Codex，尚未開始',
+    ]);
+    expect(early.container).not.toHaveTextContent('Claude');
+    early.unmount();
+
+    const then = installingCodex({ kind: 'done' }, { kind: 'installing', percent: 42 });
+    const late = renderWithProviders(<SetupChecklist view={then} />);
+    await screen.findByRole('heading', { name: '正在為 Research 安裝 Codex' });
+    expect(steps().slice(2)).toEqual(['安裝必要套件，已完成', '下載並安裝 Codex，進行中']);
+    expect(screen.getByRole('progressbar', { name: '下載並安裝 Codex' })).toHaveAttribute(
+      'aria-valuenow',
+      '42',
+    );
+    late.unmount();
   });
 
   it('says when the proxy refuses the download, with the way to fix it', async () => {
@@ -243,11 +295,23 @@ describe('first-time setup', () => {
       duration: () => '',
       relative: () => '',
     } as const;
-    const detail = (setup: SetupState) => statusDetail(installing(setup), context)[0];
+    const said = (view: InstanceView) => statusDetail(view, context)[0];
+    const detail = (setup: SetupState) => said(installing(setup));
     expect(detail({ kind: 'running', step: 'system' })).toBe('正在安裝 Claude Code');
     expect(detail({ kind: 'failed', error: { code: 'internal', message: 'x' } })).toBe(
       'Claude Code 安裝失敗，稍後會重試',
     );
     expect(detail({ kind: 'done' })).not.toContain('Claude Code');
+
+    const done = { kind: 'done' } as const;
+    const error = { code: 'codex_not_installed', message: 'x' } as const;
+    expect(said(installingCodex({ kind: 'running', step: 'system' }, { kind: 'waiting' }))).toBe(
+      '正在安裝 Codex',
+    );
+    expect(said(installingCodex(done, { kind: 'installing' }))).toBe('正在安裝 Codex');
+    expect(said(installingCodex(done, { kind: 'failed', error }))).toBe(
+      'Codex 安裝失敗，稍後會重試',
+    );
+    expect(said(installingCodex(done, { kind: 'ready' }))).not.toContain('Codex');
   });
 });

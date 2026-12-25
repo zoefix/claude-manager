@@ -1,15 +1,21 @@
 import { create } from 'zustand';
-import type { ClaudeInstructions, InstanceId } from '@/ipc/types';
+import type { ClaudeInstructions, InstanceId, Provider } from '@/ipc/types';
 
-/** Unsaved edits to an account's CLAUDE.md, and the version of the file they started from. */
+/** Unsaved edits to one of an account's files, and the version of it they started from. */
 export interface InstructionDraft {
   base: ClaudeInstructions;
   text: string;
 }
 
 interface DraftStore {
-  drafts: Partial<Record<InstanceId, InstructionDraft>>;
-  set: (instance: InstanceId, draft: InstructionDraft | null) => void;
+  /** By `draftKey`. */
+  drafts: Partial<Record<string, InstructionDraft>>;
+  set: (key: string, draft: InstructionDraft | null) => void;
+}
+
+/** An account has a file for Claude Code and one for Codex, each with edits of its own. */
+export function draftKey(instance: InstanceId, of: Provider): string {
+  return `${instance}/${of}`;
 }
 
 /**
@@ -18,11 +24,11 @@ interface DraftStore {
  */
 export const useInstructionDrafts = create<DraftStore>((set) => ({
   drafts: {},
-  set: (instance, draft) =>
+  set: (key, draft) =>
     set(({ drafts }) => {
       const next = { ...drafts };
-      if (draft) next[instance] = draft;
-      else delete next[instance];
+      if (draft) next[key] = draft;
+      else delete next[key];
       return { drafts: next };
     }),
 }));

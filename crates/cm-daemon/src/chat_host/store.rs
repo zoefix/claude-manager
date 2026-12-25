@@ -6,7 +6,7 @@ use std::fs;
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 
-use cm_model::{ChatEngine, InstanceId};
+use cm_model::{ChatEngine, InstanceId, Provider};
 use cm_proto::chat::ChatRef;
 use cm_proto::{ChatHostEndedBy, ChatRecord, MAX_CHAT_RECORD_BYTES};
 use jiff::Timestamp;
@@ -44,6 +44,10 @@ pub(crate) struct Saved {
     pub(crate) format: u32,
     pub(crate) id: String,
     pub(crate) instance: InstanceId,
+    /// Whom its conversation is with, from its making on: left out for Claude, so that a record
+    /// from before reads as Claude's.
+    #[serde(default, skip_serializing_if = "Provider::is_claude")]
+    pub(crate) provider: Provider,
     pub(crate) cwd: String,
     pub(crate) app_version: String,
     pub(crate) record: ChatRecord,
@@ -89,6 +93,7 @@ impl Saved {
             format: FORMAT,
             id,
             instance,
+            provider: Provider::Claude,
             cwd,
             app_version,
             record,
@@ -231,9 +236,15 @@ pub(crate) fn remove(folder: &Path) {
 
 #[cfg(test)]
 mod tests {
+    use std::time::Duration;
+
+    use cm_model::Preferences;
     use serde_json::json;
+    use tokio::sync::watch;
 
     use super::*;
+    use crate::chat_host::ChatHosts;
+    use crate::events::EventBus;
 
     fn saved(id: &str) -> Saved {
         Saved::new(
@@ -293,6 +304,80 @@ mod tests {
             found(&odd.id).is_none(),
             "an app's host names no conversation"
         );
+    }
+
+    /// A record of Claude's says nothing of a provider, and one that says nothing is Claude's,
+    /// as before there was another.
+    #[test]
+    fn only_a_record_that_is_not_claudes_names_its_provider() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let root = dir.path().join("chats");
+        let made = saved(&limits::new_id());
+        save(&root, &made).unwrap();
+        let file = folder(&root, &made.id).join(RECORD_FILE);
+        // As an earlier version wrote it.
+        let earlier = json!({
+            "format": 1,
+            "id": made.id,
+            "instance": made.instance,
+            "cwd": "/Users/someone/app",
+            "appVersion": "0.1.41",
+            "record": {"v": 1, "draft": "words"},
+            "revision": 3,
+            "createdAt": "2026-12-01T08:00:00Z",
+            "touchedAt": "2026-12-01T09:00:00Z",
+            "endedAt": "2026-12-01T09:00:00Z",
+        });
+        fs::write(&file, earlier.to_string()).unwrap();
+        let mut host = load_all(&root).remove(0).saved;
+        assert_eq!(host.provider, Provider::Claude);
+        let written = |host: &Saved| -> serde_json::Value {
+            save(&root, host).unwrap();
+            serde_json::from_slice(&fs::read(&file).unwrap()).unwrap()
+        };
+        assert_eq!(written(&host), earlier);
+
+        host.provider = Provider::Codex;
+        let mut codexs = earlier;
+        codexs["provider"] = json!("codex");
+        assert_eq!(written(&host), codexs);
+        assert_eq!(load_all(&root).remove(0).saved, host);
+    }
+
+    #[tokio::test]
+    async fn a_host_that_came_back_says_whom_it_is_with_and_keeps_it_through_every_change() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let (data, run) = (dir.path().join("data"), dir.path().join("run"));
+        let root = data.join("chats");
+        let mut codexs = saved(&limits::new_id());
+        codexs.provider = Provider::Codex;
+        save(&root, &codexs).unwrap();
+        let (_preferences, receiver) = watch::channel(Preferences::default());
+        let hosts = ChatHosts::new(
+            &data,
+            &run,
+            EventBus::new(),
+            receiver,
+            Duration::from_secs(60),
+        );
+
+        let host = hosts.get(&codexs.id, |_| true).await.unwrap();
+        assert_eq!(host.view().provider, Provider::Codex);
+        // Saved again as it came back: its daemon had not said when it ended.
+        let kept = load_all(&root).remove(0).saved;
+        assert!(kept.ended_at.is_some());
+        assert_eq!(kept.provider, Provider::Codex);
+
+        // As `chatHost.update` replaces its tab's record.
+        let mut changed = host.saved(&host.lock());
+        changed.record = ChatRecord(json!({"v": 1, "draft": "more words"}));
+        changed.revision += 1;
+        save(&root, &changed).unwrap();
+        host.lock().take_record(changed);
+        assert_eq!(host.view().provider, Provider::Codex);
+        let kept = load_all(&root).remove(0).saved;
+        assert_eq!((kept.revision, kept.provider), (2, Provider::Codex));
+        assert_eq!(host.saved(&host.lock()), kept);
     }
 
     #[cfg(unix)]

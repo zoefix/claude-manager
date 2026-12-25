@@ -7,7 +7,7 @@
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-use cm_client::{Client, DesktopEvent, DesktopTunnel, open_desktop_app};
+use cm_client::{Client, ConnectOptions, DesktopEvent, DesktopTunnel, open_desktop_app};
 use cm_desktop_wire::ToGuest;
 use cm_model::InstanceId;
 use cm_proto::{
@@ -271,7 +271,7 @@ async fn pages(
         format!("{:?}", snapshot.desktop_wanted),
     );
 
-    let mut tunnel = match open(daemon, report).await {
+    let mut tunnel = match open(&daemon.options(), ACCOUNT_NAME, report).await {
         Ok(tunnel) => tunnel,
         Err(error) => {
             report.check("Chrome's display session opens", false, error);
@@ -445,7 +445,7 @@ async fn reaches(
 
 /// Answers Linux as the app would, passing each page on to Chrome, until `done` (told of each
 /// page) says so or `limit` passes.
-async fn play(
+pub async fn play(
     tunnel: &mut DesktopTunnel,
     screen: &mut Screen,
     limit: Duration,
@@ -492,12 +492,16 @@ async fn play(
     tokio::time::timeout(limit, playing).await.unwrap_or(Ok(()))
 }
 
-/// `desktop.open` for Chrome, as the app does it, up to Ready.
-async fn open(daemon: &ChainDaemon, report: &Report) -> Result<DesktopTunnel, String> {
+/// `desktop.open` for the Chrome of `account`, as the app does it, up to Ready.
+pub async fn open(
+    options: &ConnectOptions,
+    account: &str,
+    report: &Report,
+) -> Result<DesktopTunnel, String> {
     let started = Instant::now();
     let busy_until = started + Duration::from_secs(30);
     let mut tunnel = loop {
-        match open_desktop_app(&daemon.options(), ACCOUNT_NAME, DesktopApp::Chrome).await {
+        match open_desktop_app(options, account, DesktopApp::Chrome).await {
             Ok(tunnel) => break tunnel,
             Err(error) if error.code == ErrorCode::Busy && Instant::now() < busy_until => {
                 tokio::time::sleep(Duration::from_millis(200)).await;
@@ -530,7 +534,7 @@ async fn open(daemon: &ChainDaemon, report: &Report) -> Result<DesktopTunnel, St
 }
 
 /// Closes the window as the app does.
-async fn close(mut tunnel: DesktopTunnel, report: &Report) {
+pub async fn close(mut tunnel: DesktopTunnel, report: &Report) {
     tunnel.control().close().await.ok();
     let ended = tokio::time::timeout(Duration::from_secs(20), async {
         while let Some(event) = tunnel.next_event().await {

@@ -14,6 +14,7 @@ import {
 import { useTranslation } from 'react-i18next';
 import { isBrowsingConversations } from '@/features/terminal/listFocus';
 import { VoiceMic } from '@/features/voice/VoiceMic';
+import type { SendWhen } from '@/gen/proto';
 import { announce } from '@/ui/LiveRegion';
 import { showToast } from '@/ui/Toast';
 import type { Draft } from './branch/branchActions';
@@ -61,16 +62,31 @@ import { PlusMenu } from './PlusMenu';
 import { type FooterPanel, PromptFooter } from './PromptFooter';
 import { useTabPlugin } from './pluginChat';
 import { usePromptHistory } from './promptHistory/usePromptHistory';
+import { type AppCommand, appCommandsOf, takesCommands, triesImages } from './provider';
+import { TellNowButton } from './queue/TellNowButton';
 import { trackTakeBack } from './queue/takenBack';
+import { isHandedOver, isTellable } from './queue/tellNow';
 import { WaitingList } from './queue/WaitingList';
-import { discard, MAX_WAITING, sendNow, takeBack, takeBackAll } from './queue/waitingQueue';
+import {
+  discard,
+  MAX_WAITING,
+  sendNow,
+  takeBack,
+  takeBackAll,
+  tellNow,
+} from './queue/waitingQueue';
 import { SendControls } from './SendControls';
 import { ShellNote } from './ShellNote';
 import { SlashMenu, useSlashMenu } from './SlashMenu';
+import { isAgentCommand, namesSkill } from './slash/agentCommand';
+import { appCommandOf } from './slash/appCommand';
 import { withCommandStart } from './slash/commandWord';
+import { openAnother } from './slash/openAnother';
+import { SKILLS_LISTED } from './slash/typedCommand';
 import { panelFor } from './slashRoutes';
 import { isCut, SuggestionGhost } from './suggestion/SuggestionGhost';
 import { useSuggestion } from './suggestion/useSuggestion';
+import { useTabProvider } from './tabProvider';
 import { useComposition } from './useComposition';
 import { useFieldLayout } from './useFieldLayout';
 import { useSendHold } from './useSendHold';
@@ -83,8 +99,8 @@ import { launchInWorktree, waitForPrompt, worktreeToStart } from './worktree/wor
 export interface ComposerHandle {
   /** Puts text in the box and the cursor after it, for the person to edit or send. */
   fill(text: string): void;
-  /** Adds images, as if pasted. */
-  attach(images: readonly Blob[]): void;
+  /** Adds images, as if pasted. False when the box left some out, having said why. */
+  attach(images: readonly Blob[]): boolean;
   /** Adds files, as if pasted. */
   attachFiles(files: readonly NamedFile[]): void;
   /** What is in the box now, left where it is. */
@@ -97,8 +113,9 @@ export interface ComposerHandle {
   sendDraft(draft: Draft): Promise<void>;
 }
 
-function waitingCount(tabId: string): number {
-  return useChatStore.getState().chats[tabId]?.waiting.length ?? 0;
+/** How many messages wait that are still the person's to change or take back. */
+function waitingIn(chat: ChatState | undefined): number {
+  return chat?.waiting.filter((entry) => !isHandedOver(entry)).length ?? 0;
 }
 
 /**
@@ -126,7 +143,7 @@ export function Composer({ tabId, ref }: { tabId: string; ref?: React.Ref<Compos
   const hasAttachments = images.length > 0 || files.length > 0;
   const isWorking = useChatStore((state) => isBusy(state.chats[tabId]));
   const isActive = useChatStore((state) => state.chats[tabId]?.phase === 'active');
-  const waiting = useChatStore((state) => state.chats[tabId]?.waiting.length ?? 0);
+  const waiting = useChatStore((state) => waitingIn(state.chats[tabId]));
   const goingOn = useChatStore((state) => goingOnAfterStop(state.chats[tabId]));
   const [isSending, setIsSending] = useState(false);
   const sendHold = useSendHold();
@@ -134,7 +151,7 @@ export function Composer({ tabId, ref }: { tabId: string; ref?: React.Ref<Compos
   const isLeaving = useRef(false);
   // Enter pressed meanwhile on what was typed next: that goes once the message has gone, unless
   // the person went on with it since.
-  const followUp = useRef<{ isNow: boolean; draft: ComposerDraft } | null>(null);
+  const followUp = useRef<{ when: SendWhen; draft: ComposerDraft } | null>(null);
   // A draft sent from another tab waits here, shown but not to be changed, for its prompt.
   const [isHeld, setIsHeld] = useState(false);
   const [panel, setPanel] = useState<FooterPanel>(null);
@@ -148,6 +165,12 @@ export function Composer({ tabId, ref }: { tabId: string; ref?: React.Ref<Compos
   // An input method holds the field's text until it is done with it.
   const composition = useComposition(tabId, text);
   const history = usePromptHistory(tabId, field, text);
+  const provider = useTabProvider(tabId);
+  const hasCommands = takesCommands(provider);
+  const hasMenu = hasCommands || appCommandsOf(provider).length > 0;
+  const takesMore = useChatStore((state) => isTellable(state.chats[tabId], provider));
+  const isOfSkill = useChatStore((state) => namesSkill(state.chats[tabId]?.commands ?? [], text));
+  const namesPhotos = triesImages(provider);
   const isFlashing = useUltracodeFlash(tabId);
   // A conversation a plugin opened keeps its mode: Shift+Tab says so rather than trying.
   const isPluginChat = useTabPlugin(tabId) !== null;
@@ -189,9 +212,7 @@ export function Composer({ tabId, ref }: { tabId: string; ref?: React.Ref<Compos
       setText(next);
       focusField();
     },
-    attach(blobs) {
-      addImages(blobs);
-    },
+    attach: (blobs) => attachAll(blobs.map((file) => ({ name: '', file }))),
     attachFiles(added) {
       addFiles(added);
     },
@@ -244,7 +265,9 @@ export function Composer({ tabId, ref }: { tabId: string; ref?: React.Ref<Compos
       const ext = imageExtension(file.type);
       if (!ext) continue;
       if (file.size > MAX_IMAGE_BYTES) {
-        showToast({ title: t('chat.image.tooLarge'), tone: 'warn' });
+        const name = namesPhotos && file instanceof File ? file.name : '';
+        const title = name ? t('codex.chat.image.leftOut', { name }) : t('chat.image.tooLarge');
+        showToast({ title, tone: 'warn' });
         continue;
       }
       accepted.push({ id: crypto.randomUUID(), ext, file, preview: imageUrl(file) });
@@ -330,11 +353,21 @@ export function Composer({ tabId, ref }: { tabId: string; ref?: React.Ref<Compos
     },
   });
 
+  /** What the view answers by itself; null for what is to be sent. */
+  const answerOf = (typed: string, isWithAttachments: boolean): AppCommand | null => {
+    if (hasCommands) return panelFor(typed, isWithAttachments);
+    return isWithAttachments ? null : appCommandOf(provider, typed);
+  };
+
   const trimmed = text.trim();
   const hasContent = trimmed.length > 0 || hasAttachments;
   // A command waits with the messages; only one the view answers itself goes past a full list.
-  const isFull = waiting >= MAX_WAITING && panelFor(trimmed, hasAttachments) === null;
-  const canSend = !isSending && !isHeld && hasContent && !isFull;
+  const isFull = waiting >= MAX_WAITING && answerOf(trimmed, hasAttachments) === null;
+  const canSend = !isSending && !isHeld && hasContent && !isFull && !slash.isUnfinished;
+  // With an attachment a command's name is a word like any other.
+  const isCommand =
+    !hasAttachments && (answerOf(trimmed, false) !== null || isAgentCommand(provider, trimmed));
+  const canTell = takesMore && !isCommand && !isOfSkill;
   const hasDraft = text.length > 0 || hasAttachments;
   useEffect(() => {
     useChatStore.getState().setHasDraft(tabId, hasDraft);
@@ -355,34 +388,49 @@ export function Composer({ tabId, ref }: { tabId: string; ref?: React.Ref<Compos
         return;
       }
       setText(next);
-      void send(now);
+      void send(now ? 'now' : 'queue');
     },
   });
 
+  /** Has the menu go on with the skills alone; where there are none, says so. */
+  const listSkills = () => {
+    const commands = useChatStore.getState().chats[tabId]?.commands ?? [];
+    const hasSkills = commands.some(({ isSkill }) => isSkill);
+    const next = hasSkills ? SKILLS_LISTED : '';
+    typeAtCaret({ text: next, caret: next.length });
+    if (!hasSkills) showToast({ title: t('codex.chat.command.noSkills') });
+  };
+
   /** Commands the view can answer itself never make the person leave it. */
   const answerInView = (typed: string, isWithAttachments: boolean): boolean => {
-    const answer = panelFor(typed, isWithAttachments);
+    const answer = answerOf(typed, isWithAttachments);
     if (answer === null) return false;
-    setPanel(answer);
+    if (answer === 'skills') {
+      listSkills();
+      return true;
+    }
+    if (answer === 'new') openAnother(tabId);
+    else setPanel(answer);
     setText('');
     return true;
   };
 
   /** Sends the tab's draft, or puts it in the waiting list while Claude is busy. */
-  const deliver = async (now = false): Promise<SendOutcome> => {
-    const outcome = await sendTabDraft(tabId, now ? { now } : undefined);
-    const count = waitingCount(tabId);
+  const deliver = async (when: SendWhen = 'queue'): Promise<SendOutcome> => {
+    const how = { now: when === 'now', isTold: when === 'nextStep' };
+    const outcome = await sendTabDraft(tabId, how);
+    const count = waitingIn(useChatStore.getState().chats[tabId]);
     if (outcome === 'queued' && count > 0) announce(t('chat.queue.queued', { count }));
     if (outcome === 'full') sayQueueFull();
     return outcome;
   };
 
-  const send = async (now = false) => {
+  const send = async (when: SendWhen = 'queue') => {
     if (isSending || isHeld) {
-      if (isLeaving.current && hasContent)
-        followUp.current = { isNow: now, draft: readDraft(tabId) };
+      if (isLeaving.current && hasContent) followUp.current = { when, draft: readDraft(tabId) };
       return;
     }
+    if (slash.isUnfinished) return;
     // What was dropped or pasted just before may still be being read: it goes with this message.
     const arriving = arrivingIn(tabId);
     if (arriving) {
@@ -401,7 +449,8 @@ export function Composer({ tabId, ref }: { tabId: string; ref?: React.Ref<Compos
     const isWithAttachments = draft.images.length > 0 || draft.files.length > 0;
     if (typed === '' && !isWithAttachments) {
       // Nothing typed: send now still ends the turn, or hands a failed message over again.
-      if (now && waiting > 0) sendNow(tabId);
+      if (when === 'now' && goingOn + waiting > 0) sendNow(tabId);
+      if (when === 'nextStep' && waiting > 0) tellNow(tabId);
       return;
     }
     // A message that failed to go can come back to files added since: over the limit together.
@@ -429,7 +478,7 @@ export function Composer({ tabId, ref }: { tabId: string; ref?: React.Ref<Compos
     }
     // Stop stays away a moment after the box empties, out of reach of a second click.
     isLeaving.current = true;
-    const outcome = await sendHold.hold(deliver(now));
+    const outcome = await sendHold.hold(deliver(when));
     isLeaving.current = false;
     const next = followUp.current;
     followUp.current = null;
@@ -439,12 +488,12 @@ export function Composer({ tabId, ref }: { tabId: string; ref?: React.Ref<Compos
     focusField();
     // One that could not go is back in the box, ahead of what was typed next: neither goes unseen.
     const isGone = outcome === 'sent' || outcome === 'queued';
-    if (next && isGone && isSameDraft(next.draft, readDraft(tabId))) await send(next.isNow);
+    if (next && isGone && isSameDraft(next.draft, readDraft(tabId))) await send(next.when);
   };
 
   /** The waiting list's own button: what is typed goes along when there is room for it. */
   const sendWaitingNow = () => {
-    if (canSend) void send(true);
+    if (canSend) void send('now');
     else sendNow(tabId);
   };
 
@@ -477,6 +526,12 @@ export function Composer({ tabId, ref }: { tabId: string; ref?: React.Ref<Compos
     mention.track();
   };
 
+  /** When what is sent goes: ⌘↩ at once, ⌥↩ into the turn that runs, where it can. */
+  const whenBy = (event: KeyboardEvent): SendWhen => {
+    if (event.metaKey || event.ctrlKey) return 'now';
+    return event.altKey && canTell ? 'nextStep' : 'queue';
+  };
+
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     // Enter while composing Chinese confirms the candidate; it doesn't send.
     if (isComposing(event)) return;
@@ -484,13 +539,13 @@ export function Composer({ tabId, ref }: { tabId: string; ref?: React.Ref<Compos
     if (mention.onKeyDown(event)) return;
     const run = (command: string) => {
       setText(command);
-      void send(event.metaKey || event.ctrlKey);
+      void send(whenBy(event));
     };
     if (slash.onKeyDown(event, { put: typeAtCaret, run })) return;
     const hasModifier = event.metaKey || event.ctrlKey || event.altKey;
     if (event.key === 'Enter' && !event.shiftKey) {
       event.preventDefault();
-      void send(event.metaKey || event.ctrlKey);
+      void send(whenBy(event));
     } else if (
       event.key === 'ArrowUp' &&
       !event.shiftKey &&
@@ -514,7 +569,7 @@ export function Composer({ tabId, ref }: { tabId: string; ref?: React.Ref<Compos
         });
       }
     } else if (!isHeld && !isSending) {
-      // Then ↑ and ↓ walk Claude Code's own history, shared with the terminal. A walk begins only
+      // Then ↑ and ↓ walk the prompt history (promptHistory/historyPages.ts). A walk begins only
       // once nothing waits and no suggestion shows: those keys are theirs first.
       history.onKeyDown(event, waiting === 0 && suggestion.text === null);
     }
@@ -610,7 +665,7 @@ export function Composer({ tabId, ref }: { tabId: string; ref?: React.Ref<Compos
               onImages={() => picker.current?.click()}
               imagesLabel={t('chat.file.add')}
               onMention={() => typeAtCaret(withMentionStart(text, caretIn(text)))}
-              onSlash={() => typeAtCaret(withCommandStart(text))}
+              onSlash={hasMenu ? () => typeAtCaret(withCommandStart(text)) : undefined}
               onDone={focusField}
             />
             <div className={styles.slot}>
@@ -658,6 +713,9 @@ export function Composer({ tabId, ref }: { tabId: string; ref?: React.Ref<Compos
               )}
             </div>
             <VoiceMic draftKey={tabId} field={field} onPut={insertText} />
+            {canTell && hasDraft && (
+              <TellNowButton isDisabled={!canSend} onPress={() => void send('nextStep')} />
+            )}
             <SendControls
               tabId={tabId}
               isWorking={isWorking}
@@ -666,6 +724,7 @@ export function Composer({ tabId, ref }: { tabId: string; ref?: React.Ref<Compos
               waiting={goingOn}
               isFull={isFull}
               canSend={canSend}
+              canTell={canTell}
               onSend={() => void send()}
             />
             {isDropping && hasDraft && (

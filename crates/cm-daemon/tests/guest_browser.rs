@@ -14,15 +14,19 @@ use cm_client::{Client, DesktopEvent, DesktopTunnel, EventStream, open_desktop_a
 use cm_model::{InstanceId, LoginRequestId};
 use cm_platform::SecretStore;
 use cm_proto::{
-    BrowserState, DesktopApp, DesktopWanted, ErrorCode, Event, InstanceTarget, LoginBrowser,
-    LoginOutcome, LoginRequest, OpenBrowser, OpenBrowserFile, SetupState, StartInstance,
-    StopInstance, method,
+    BrowserState, CodexSignInWay, DesktopApp, DesktopWanted, ErrorCode, Event, InstanceTarget,
+    LoginBrowser, LoginOutcome, LoginRequest, OpenBrowser, OpenBrowserFile, SetupState,
+    StartInstance, StopInstance, method,
 };
+use common::codex::{Work, stop};
 use common::{TestDaemon, WAIT, canonical, eventually, next_event, ready_instance, share};
 use sha2::{Digest, Sha256};
 
 const SIGN_IN: &str = "https://claude.ai/oauth/authorize?code=true&state=STATE\
     &redirect_uri=http%3A%2F%2Flocalhost%3A54545%2Fcallback";
+/// What the person opens the browser for by themselves, and what a program in Linux does.
+const PERSONS: &str = "https://example.com/persons";
+const PROGRAMS: &str = "https://example.com/programs";
 
 async fn account(client: &Client, name: &str) -> InstanceId {
     ready_instance(client, name).await.instance.id
@@ -589,6 +593,33 @@ async fn nothing_opens_for_a_sign_in_that_ended_while_google_chrome_was_installe
     assert!(logins(&client).await.is_empty());
 }
 
+/// Nobody opened Google Chrome before the terminal closed, and Claude Code with it.
+#[tokio::test]
+async fn the_page_of_a_sign_in_goes_with_the_terminal_that_asked_for_it() {
+    let daemon = TestDaemon::start().await;
+    let client = daemon.client().await;
+    let id = account(&client, "Work").await;
+    let data = daemon.paths.data_dir();
+    let mut events = client.subscribe(None).await.unwrap();
+    let held = cm_daemon::testing::sign_in_without_chrome(data, id, SIGN_IN, true).unwrap();
+    // Done with once the browser was asked to show it.
+    let (_, outcome) = finished(&mut events).await;
+    assert_eq!(outcome, LoginOutcome::Dismissed);
+    let another = format!("{SIGN_IN}&n=2");
+    let is_asked = cm_daemon::testing::open_from_terminal(data, id, &another);
+    assert_eq!(is_asked, Some(true));
+    finished(&mut events).await;
+    assert_eq!(wanted(&client).await, [chrome(id)]);
+
+    held.end();
+    assert_eq!(wanted(&client).await, [chrome_for_linux(id)]);
+    open(&client, id, Some(PERSONS)).await;
+    let mut browser = desktop(&daemon, id, DesktopApp::Chrome).await;
+    let shown = links_until(&mut browser, "marker").await;
+    assert_eq!(shown, [another.as_str(), PERSONS]);
+    browser.control().close().await.unwrap();
+}
+
 async fn next_page(tunnel: &mut DesktopTunnel) -> DesktopEvent {
     tokio::time::timeout(WAIT, async {
         loop {
@@ -600,6 +631,104 @@ async fn next_page(tunnel: &mut DesktopTunnel) -> DesktopEvent {
     })
     .await
     .unwrap()
+}
+
+/// How a sign-in of Codex comes to its end.
+#[derive(Debug, Clone, Copy)]
+enum End {
+    /// The account stopped.
+    Stopped,
+    GivenUp,
+    Failed,
+    /// Somebody signed in all the same, elsewhere than on the page.
+    Done,
+    SignedOut,
+    /// The account has no Codex any more.
+    Removed,
+}
+
+/// Nobody can sign in there any more, and whoever opens the browser for something else would
+/// wonder where it came from.
+#[tokio::test]
+async fn however_a_codex_sign_in_ends_its_page_does_not_open_later() {
+    let work = Work::new().await;
+    let (client, id) = (&work.window, work.id);
+    for end in [
+        End::Stopped,
+        End::GivenUp,
+        End::Failed,
+        End::Done,
+        End::SignedOut,
+        End::Removed,
+    ] {
+        work.await_person(CodexSignInWay::Browser).await;
+        assert_eq!(wanted(client).await, [chrome(id)], "{end:?}");
+        match end {
+            End::Stopped => stop(client, id).await,
+            End::GivenUp => work.ask::<method::CodexCancelSignIn>().await.unwrap(),
+            End::Failed => assert!(work.guest().fail_sign_in("access denied")),
+            End::Done => assert!(work.guest().sign_in("zoe@example.com")),
+            End::SignedOut => {
+                work.ask::<method::CodexSignOut>().await.unwrap();
+            }
+            End::Removed => {
+                work.remove_codex(false).await.unwrap();
+            }
+        }
+        if matches!(end, End::Stopped | End::Failed | End::Done) {
+            // The sign-in hears of it a moment later.
+            eventually(|| async { wanted(client).await.is_empty() }).await;
+        }
+        assert!(wanted(client).await.is_empty(), "{end:?}");
+    }
+    open(client, id, Some(PERSONS)).await;
+    let mut browser = desktop(&work.daemon, id, DesktopApp::Chrome).await;
+    assert_eq!(links_until(&mut browser, "marker").await, [PERSONS]);
+    browser.control().close().await.unwrap();
+    work.daemon.stop().await;
+}
+
+#[tokio::test]
+async fn giving_a_codex_sign_in_up_leaves_other_pages_and_an_open_browser_alone() {
+    let work = Work::new().await;
+    let (client, id) = (&work.window, work.id);
+    let data = work.daemon.paths.data_dir();
+    cm_daemon::testing::browse_from_linux(data, id, PROGRAMS).unwrap();
+    work.await_person(CodexSignInWay::Browser).await;
+    work.ask::<method::CodexCancelSignIn>().await.unwrap();
+    assert_eq!(wanted(client).await, [chrome_for_linux(id)]);
+    open(client, id, Some(PERSONS)).await;
+    let mut browser = desktop(&work.daemon, id, DesktopApp::Chrome).await;
+    let shown = links_until(&mut browser, "marker-one").await;
+    assert_eq!(shown, [PROGRAMS, PERSONS]);
+
+    // One it shows by now is the person's to close.
+    work.await_person(CodexSignInWay::Browser).await;
+    let shown = links_until(&mut browser, "marker-two").await;
+    assert_eq!(shown.len(), 1);
+    assert!(shown[0].ends_with("&state=SECRET-STATE-2"));
+    work.ask::<method::CodexCancelSignIn>().await.unwrap();
+    assert!(links_until(&mut browser, "marker-three").await.is_empty());
+    browser.control().close().await.unwrap();
+    work.daemon.stop().await;
+}
+
+#[tokio::test]
+async fn a_codex_sign_in_has_one_page_however_often_it_is_asked_for() {
+    let work = Work::new().await;
+    let (client, id) = (&work.window, work.id);
+    // The second takes the place of the first.
+    for _ in 0..2 {
+        work.await_person(CodexSignInWay::Browser).await;
+        work.ask::<method::CodexOpenSignInPage>().await.unwrap();
+        assert_eq!(wanted(client).await, [chrome(id)]);
+    }
+    let mut browser = desktop(&work.daemon, id, DesktopApp::Chrome).await;
+    let shown = links_until(&mut browser, "marker").await;
+    assert_eq!(shown.len(), 1);
+    assert!(shown[0].ends_with("&state=SECRET-STATE-2"));
+    browser.control().close().await.unwrap();
+    work.daemon.stop().await;
 }
 
 #[tokio::test]

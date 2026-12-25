@@ -1,5 +1,6 @@
 // The `crew_quota_nearly_full` notice as a toast in a linked window.
 import type { TFunction } from 'i18next';
+import { type SaidProvider, saidName } from '@/features/claudeChat/provider';
 import type { Notice } from '@/ipc/types';
 import { spacedName, tightenPunctuation } from '@/lib/quotes';
 import type { ToastMessage } from '@/ui/Toast';
@@ -12,9 +13,11 @@ export function quotaNoticeToast(
   locale: string,
 ): ToastMessage | null {
   if (notice.code !== 'crew_quota_nearly_full') return null;
-  const { name = '', window: span, percent, resetsAt, holds } = notice.params ?? {};
+  const { name = '', provider, window: span, percent, resetsAt, holds } = notice.params ?? {};
+  // As its member is called where the account has more than one.
+  const whose = saidName(provider as SaidProvider);
   const title = t(`crewPanels.notice.quota.${span === 'weekly' ? 'weekly' : 'fiveHour'}`, {
-    name: spacedName(name),
+    name: spacedName(whose ? `${name} · ${whose}` : name),
   });
   const at = resetsAt ? Date.parse(resetsAt) : Number.NaN;
   const used = percent ? t('crewPanels.notice.quota.used', { percent }) : '';

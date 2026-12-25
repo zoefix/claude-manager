@@ -20,6 +20,7 @@ impl Conversation {
         self.desktop_revision += 1;
         if !self.is_named {
             // Nobody has seen this conversation yet: it starts over in place.
+            let own = self.items.own_waiting();
             self.items = Items::default();
             self.log = Log::new(self.log.epoch().to_owned());
             self.tasks.keep_running();
@@ -28,7 +29,13 @@ impl Conversation {
             self.title.clear();
             self.out.events.clear();
             self.announce();
+            for card in own {
+                self.on_own_card(card);
+            }
             return;
+        }
+        if self.cancel_own_cards() {
+            self.refresh();
         }
         self.is_cleared = true;
         self.successors += 1;
@@ -79,6 +86,7 @@ impl Conversation {
             phase: self.phase,
             attention: self.attention.take(),
             is_dialog_waiting: std::mem::take(&mut self.is_dialog_waiting),
+            trust: None,
             wanted: std::mem::take(&mut self.wanted),
             menu: None,
             menu_resend: self.menu_resend.take(),

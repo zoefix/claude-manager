@@ -7,11 +7,13 @@ import {
   fallBackView,
   forgetSentImages,
   INITIAL_VIEW,
+  leaveViewStart,
   noteSentImage,
   revealViewTasks,
   setViewCliTitle,
   setViewDraft,
   setViewRewind,
+  showViewAtStart,
   showViewPane,
   unavailableReason,
 } from './viewState';
@@ -26,6 +28,20 @@ describe('what only the window knows of a conversation', () => {
     expect(activateView(active, 'other')).toBe(active);
     expect(showViewPane(active, 'terminal').pane).toBe('terminal');
     expect(showViewPane(active, 'chat')).toBe(active);
+  });
+
+  it('keeps its pane under a terminal that shows for what is asked before it begins', () => {
+    const active = activateView(INITIAL_VIEW);
+    const there = showViewAtStart(active, 'terminal');
+    expect(there).toMatchObject({ isAtStart: true, pane: 'chat' });
+    expect(showViewAtStart(there, 'terminal')).toBe(there);
+    expect(leaveViewStart(there)).toEqual(active);
+    expect(leaveViewStart(active)).toBe(active);
+    // The person goes back to the chat while it is still asked, whichever pane was theirs.
+    expect(showViewAtStart(there, 'chat')).toEqual(active);
+    const theirs = showViewAtStart(showViewPane(active, 'terminal'), 'terminal');
+    expect(showViewAtStart(theirs, 'chat')).toEqual(active);
+    expect(endView(there, 'bridge_ended').isAtStart).toBe(false);
   });
 
   it('falls back to the terminal as the app’s own engine does, for the reasons it has', () => {

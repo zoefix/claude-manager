@@ -11,30 +11,27 @@ use cm_proto::{
     TeamWorkerKind,
 };
 use jiff::Timestamp;
+use tokio::sync::broadcast::error::RecvError;
 use tokio_util::sync::CancellationToken;
 
 use super::sign_in::is_checked;
-use super::{Kind, SignIn};
+use super::{Kind, SignIn, account_workers};
 use crate::crew::{Crew, State};
 
 /// The workers' view is told at most this often.
 const TELL_EVERY: Duration = Duration::from_secs(1);
 
 impl Crew {
-    /// `crew.workers`: every account and agent on this computer, accounts first.
+    /// `crew.workers`: every account, once for each provider it has, and every agent on this
+    /// computer, accounts first.
     pub(crate) async fn workers(&self) -> Result<Vec<CrewWorker>, ApiError> {
         let (instances, agents) = self
             .store
             .call(|store| Ok((store.list_instances()?, store.list_host_agents()?)))
             .await?;
         let mut workers = Vec::with_capacity(instances.len() + agents.len());
-        for instance in instances {
-            let worker = TeamMemberRef::Account(instance.id);
-            workers.push((
-                worker,
-                instance.name.as_str().to_owned(),
-                TeamWorkerKind::Account,
-            ));
+        for (worker, name) in instances.iter().flat_map(account_workers) {
+            workers.push((worker, name, TeamWorkerKind::Account));
         }
         for agent in agents {
             let Some(agent) = crate::team::agents::Agent::from_record(agent) else {
@@ -154,8 +151,10 @@ impl Crew {
 
     /// What keeps a sign-in from working as Linux was last read; nothing where it was not.
     pub(super) fn sign_in_problem(&self, sign_in: &SignIn) -> Option<CrewProblem> {
-        let TeamMemberRef::Account(account) = &sign_in.worker else {
-            return None;
+        let account = match &sign_in.worker {
+            TeamMemberRef::Account(account) => account,
+            TeamMemberRef::Codex(account) => return self.codex.problem(*account),
+            TeamMemberRef::Agent(_) | TeamMemberRef::Unknown => return None,
         };
         let engine = if sign_in.is_second {
             ClaudeEngine::Desktop
@@ -186,12 +185,12 @@ impl Crew {
                 self.second_windows(&self.state(), *account)
             }
             TeamMemberRef::Account(account) => self.team.standing(*account).windows,
+            TeamMemberRef::Codex(account) => self.codex_stood(*account, now).windows,
             TeamMemberRef::Agent(agent) => self.team.agent_standing(agent, now).windows,
+            TeamMemberRef::Unknown => Vec::new(),
         };
-        let leading = match (&worker, self.lead()) {
-            (TeamMemberRef::Account(account), Some(lead)) => lead.leading(*account),
-            _ => Vec::new(),
-        };
+        let leading = self.lead().map(|lead| lead.leading(&worker));
+        let leading = leading.unwrap_or_default();
         let is_live = self.is_live(&worker);
         let state = self.state();
         let running: Vec<String> = state
@@ -280,6 +279,7 @@ impl Crew {
         let mut events = self.events.subscribe();
         let mut accounts = self.team.accounts_usage();
         let mut agents = self.team.agents_usage();
+        let mut codex = self.codex.changes();
         tokio::spawn(async move {
             loop {
                 // The readings' book outlives this.
@@ -288,6 +288,10 @@ impl Crew {
                     event = events.recv() => Some(event),
                     Ok(()) = accounts.changed() => None,
                     Ok(()) = agents.changed() => None,
+                    changed = codex.recv() => match changed {
+                        Ok(_) | Err(RecvError::Lagged(_)) => None,
+                        Err(RecvError::Closed) => return,
+                    },
                 };
                 let Some(event) = event else {
                     // A reading may have begun or ended a limit, or come close to one.
@@ -301,8 +305,8 @@ impl Crew {
                 };
                 match event {
                     Ok(Event::CrewTask(_)) => crew.tell_workers(),
-                    Ok(_) | Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {}
-                    Err(tokio::sync::broadcast::error::RecvError::Closed) => return,
+                    Ok(_) | Err(RecvError::Lagged(_)) => {}
+                    Err(RecvError::Closed) => return,
                 }
             }
         });

@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { releaseChatHost } from '@/features/terminal/chatHosts';
 import { useTerminalStore } from '@/features/terminal/terminalStore';
 import type { ChatImage, QueuedMessage, SendState } from '@/gen/proto';
+import type { ChatHost } from '@/ipc/types';
 import { toastQueue } from '@/ui/Toast';
 import { useChatStore } from '../chatStore';
 import { forgetChat } from '../chatTabs';
@@ -75,8 +76,8 @@ async function intoTheDrop<T>(send: () => Promise<T>): Promise<T> {
 
 const sendIntoTheDrop = () => intoTheDrop(() => sendDraft(tabId));
 
-beforeEach(async () => {
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'], now: START_MS });
+/** An open conversation with the agent `said` names, and words in its box. */
+async function open(said: Pick<ChatHost, 'provider'> = {}): Promise<void> {
   useChatStore.setState({ chats: {}, viewers: {} });
   replies = [];
   images = 0;
@@ -89,17 +90,26 @@ beforeEach(async () => {
       if ((next as { code?: string }).code) throw next;
       return next;
     });
-  tabId = useTerminalStore.getState().openTab(4, 'claude', '/work', { chat: true });
-  await startDaemonTab(tabId, fake as never, freshHost('h1', INSTANCE), {});
+  tabId = useTerminalStore.getState().openTab(4, 'claude', '/work', { chat: true, ...said });
+  await startDaemonTab(tabId, fake as never, { ...freshHost('h1', INSTANCE), ...said }, {});
   log = new DaemonLog();
-  fake.watch.watching('main:tab').push('opened', log.opened());
+  fake.watch.watching('main:tab').push('opened', { ...log.opened(), ...said });
   setDraftText(tabId, WORDS);
-});
+}
 
-afterEach(() => {
+function close(): void {
   forgetChat(tabId);
   releaseChatHost(tabId);
   useTerminalStore.getState().closeTab(tabId);
+}
+
+beforeEach(async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'], now: START_MS });
+  await open();
+});
+
+afterEach(() => {
+  close();
   for (const { key } of toastQueue.visibleToasts) toastQueue.close(key);
   vi.useRealTimers();
 });
@@ -299,6 +309,20 @@ describe('a message the daemon is asked after once the connection is back', () =
     expect(await sendDraft(tabId)).toBe('sent');
     expect(new Set(keys()).size).toBe(1);
     expect(notices()).toEqual([]);
+  });
+
+  it.each([
+    ['/compact', 'unsureStill'],
+    // No command of that agent's: it would show, so it did not go.
+    ['/clear', 'disconnected'],
+  ])('is with Codex, for %s, %s', async (typed, notice) => {
+    close();
+    await open({ provider: 'codex' });
+    setDraftText(tabId, typed);
+    await sendIntoTheDrop();
+    await comeBack();
+    expect(readDraft(tabId).text).toBe(typed);
+    expect(notices()).toEqual([notice]);
   });
 
   it('did not go when the daemon cannot tell and words that open with a path show nowhere', async () => {

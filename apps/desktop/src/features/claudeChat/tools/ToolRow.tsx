@@ -5,7 +5,7 @@ import { FindScopeContext, useOpenOnFind } from '../find/findReveal';
 import { DotsSpinner } from '../kit/DotsSpinner';
 import { ICON_SM } from '../kit/icons';
 import { field, unsaidCommand } from '../runs/commandWords';
-import { isFailed, isRefused, isStopped } from '../toolActivity';
+import { isFailed, isRefused, isStopped, isTurnedDown } from '../toolActivity';
 import { CallMeta } from './CallMeta';
 import { toolFileDiff } from './diffModel';
 import { RefusedMark } from './Refusal';
@@ -69,6 +69,7 @@ export function ToolRow({
               {/* Open, the row says why right under its head. */}
               {isRefusal && !isOpen && !isExplained && <RefusedMark />}
               {isStopped(item) && <span>{t('chat.toolStopped')}</span>}
+              {isTurnedDown(item) && <span>{t('codex.chat.turnedDown.mark')}</span>}
             </>
           ) : (
             <CallMeta

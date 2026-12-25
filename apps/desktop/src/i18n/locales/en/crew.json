@@ -131,19 +131,19 @@
       "no_lead": "There is no pilot yet",
       "seats_full": "Every pilot is busy; it starts when one is free",
       "folder_not_shared": "The folder isn’t shared with {name}",
-      "claude_not_ready": "{name}’s Claude Code wasn’t ready",
+      "claude_not_ready": "{name}’s {program} wasn’t ready",
       "sandboxBusy": "{name}’s sandbox is busy, trying again later",
-      "triedAgainAt": "Claude Code was too slow to get ready. It’s tried again at {time}; you don’t need to do anything.",
+      "triedAgainAt": "{program} was too slow to get ready. It’s tried again at {time}; you don’t need to do anything.",
       "why": {
         "trust_prompt": "Claude Code asks whether to trust this folder, which Claude Manager couldn’t answer for you.",
         "code_mode": "Claude Code asks whether to turn on Code Mode. Answer it once in a conversation of {name}’s, then try again.",
-        "timed_out": "Claude Code took too long to get ready after it started.",
+        "timed_out": "{program} took too long to get ready after it started.",
         "gone": "{name} is gone.",
         "wider_folder": "The project is inside a wider shared folder, so it’s given only if you agree.",
         "not_the_projects": "This folder is no longer one of the project’s, so it isn’t given to its pilots. Add it to the project again, or share it with {name}.",
         "not_shared": "This folder is no longer in a shared folder.",
         "records_not_mounted": "{name}’s conversations folder isn’t connected yet. The goal goes on by itself once it is.",
-        "record_not_found": "Claude Code can’t find this conversation’s record. Try again, or start a new conversation.",
+        "record_not_found": "{program} can’t find this conversation’s record. Try again, or start a new conversation.",
         "records_account_stopped": "{name} isn’t running, and this conversation can only go on in full while its sandbox is on. Press Try again to start it; the goal then goes on by itself."
       },
       "paused": "All work is paused",
@@ -153,7 +153,7 @@
       "lineup": "Open the lineup",
       "folders": "Project folders",
       "anew": "A new conversation takes over with the goal, what is still open and the handbook, plus this one’s last summary if it can be read. This record is kept, but the goal won’t come back to it.",
-      "anewLarge": "The conversation’s record is {size}, and Claude Code reads all of it before it is ready: that is most likely where it stops. A new conversation takes over with the goal, what is still open and the handbook, plus this one’s last summary if it can be read. This record is kept, but the goal won’t come back to it.",
+      "anewLarge": "The conversation’s record is {size}, and {program} reads all of it before it is ready: that is most likely where it stops. A new conversation takes over with the goal, what is still open and the handbook, plus this one’s last summary if it can be read. This record is kept, but the goal won’t come back to it.",
       "again": "Try again"
     },
     "old": {
@@ -178,7 +178,11 @@
       "linux": "{name} is short of memory; its account’s settings can raise it",
       "connections": "{name}’s MCP connections are full; it starts once some close",
       "files": "This computer is close to its limit of open files; it starts once fewer are open",
-      "plain": "Short of memory; it starts once there is room"
+      "plain": "Short of memory; it starts once there is room",
+      "beside": {
+        "linux": "Short of memory; its account’s settings can raise it",
+        "connections": "MCP connections are full; it starts once some close"
+      }
     },
     "lead": {
       "name": "Pilot",
@@ -216,7 +220,7 @@
         "record_too_large": "The record grew large; {to} went on in a new conversation · {time}",
         "started_anew": "As you asked, {to} went on in a new conversation · {time}",
         "record_missing": "The earlier record is gone; {to} went on in a new conversation · {time}",
-        "sign_in": "The current Claude sign-in can’t continue the earlier conversation; {to} went on in a new one from a brief · {time}",
+        "sign_in": "The current {agent} sign-in can’t continue the earlier conversation; {to} went on in a new one from a brief · {time}",
         "other": "{to} {cause}; it went on in a new conversation from a brief · {time}"
       },
       "ahead": {
@@ -451,7 +455,11 @@
         "paused": "All work is paused",
         "pausedByPlugin": "Plugin “{name}” paused all work",
         "folder": "{name} can’t use the project’s folder yet",
-        "plain": "In line"
+        "plain": "In line",
+        "beside": {
+          "seat": "Waiting for it to be free",
+          "folder": "Can’t use the project’s folder yet"
+        }
       },
       "asking": {
         "you": "Asks you: {text}",
@@ -767,11 +775,12 @@
       "problemNamed": {
         "signed_out": "{name} needs to sign in again",
         "needs_authorization": "{name} isn’t authorized yet",
-        "program_missing": "{name}’s program is not found",
-        "version_not_allowed": "{name}’s organization doesn’t allow this version",
+        "program_missing": "Can’t find the program of {name}",
+        "version_not_allowed": "The organization doesn’t allow this version of {name}",
         "cannot_start": "{name} can’t start",
         "plain": "{name} isn’t available now"
-      }
+      },
+      "whose": "{provider} in {name}"
     },
     "refused": {
       "name": "That name is taken; try another",
@@ -812,7 +821,7 @@
     },
     "delay": {
       "linux": "{name}’s Linux is starting…",
-      "claude": "Claude Code is starting…",
+      "claude": "{program} is starting…",
       "compacting": "Compacting the conversation, then answers you…",
       "handover": {
         "to": "{from} {cause}; {to} is taking over…",
@@ -911,6 +920,8 @@
       "windowOf": "{name} {window}",
       "quotaRoom": "Cards with room now: {cards}",
       "quotaNoRoom": "No card has room now",
+      "nextAccount": "{who} is at its usage limit, so “{title}”, which had not started, moved to {to} automatically",
+      "nextAccountNearly": "{who} is close to its usage limit, so “{title}”, which had not started, moved to {to} automatically",
       "review": "On the review of “{title}”",
       "variantsMerged": "{count, plural, one {A version of “{title}” is merged; # other is still open} other {A version of “{title}” is merged; # others are still open}}",
       "variantsSettled": "{count, plural, one {The version of “{title}” is settled} other {All # versions of “{title}” are settled}}",

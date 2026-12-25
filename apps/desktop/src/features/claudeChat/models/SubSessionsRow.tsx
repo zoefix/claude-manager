@@ -32,6 +32,7 @@ export function SubSessionsRow({
       : undefined;
   return (
     <>
+      <ChatMenuSeparator />
       <MenuSection aria-label={label} selectionMode="none">
         <ChatMenuItem
           id={SUB_SESSIONS_ROW}
@@ -41,7 +42,6 @@ export function SubSessionsRow({
           hint={hint}
         />
       </MenuSection>
-      <ChatMenuSeparator />
     </>
   );
 }

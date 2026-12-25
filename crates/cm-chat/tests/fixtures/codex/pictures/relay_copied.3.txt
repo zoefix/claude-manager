@@ -1,0 +1,9 @@
+idle · mode bypass · model gpt-5.5 · effort unknown
+user "first"
+says "one"
+end done
+user "go on"
+tool Bash done "echo [$CM_TOOLS] > env.txt" · given "{\"command\":\"echo [$CM_TOOLS] > env.txt\"}" · gave "" · a command's
+says "two"
+end done · tokens 22 in 14 out 0/0 cache
+usage 18 of 258400 tokens

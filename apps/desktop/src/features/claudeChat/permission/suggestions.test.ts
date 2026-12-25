@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { offeredOptions, parseSuggestions } from './suggestions';
 
 const RULES = {
@@ -63,6 +63,8 @@ describe('parseSuggestions', () => {
 });
 
 describe('offeredOptions', () => {
+  afterEach(() => void vi.restoreAllMocks());
+
   it('offers rules in each place they can be kept, naming the file', () => {
     const at = (destination: string) =>
       offeredOptions(parseSuggestions([{ ...RULES, destination }]))[0];
@@ -112,6 +114,18 @@ describe('offeredOptions', () => {
       [5, 'mode', 'default'],
     ]);
     expect(options[1]).toMatchObject({ scope: 'project', file: '.claude/settings.json' });
+  });
+
+  it('names a folder as the computer does, and leaves what the CLI gave as it was', () => {
+    const suggestions = parseSuggestions([
+      { ...DIRECTORIES, directories: ['/mnt/cm-host/c/Users/me/app', '/home/u/other'] },
+      { ...RULES, rules: [{ toolName: 'Read', ruleContent: '//mnt/cm-host/c/Users/me/**' }] },
+    ]);
+    const subjects = () => offeredOptions(suggestions).map((option) => option.subjects);
+    const rule = ['Read(//mnt/cm-host/c/Users/me/**)'];
+    expect(subjects()).toEqual([['/mnt/cm-host/c/Users/me/app', '/home/u/other'], rule]);
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Windows NT 10.0');
+    expect(subjects()).toEqual([['C:\\Users\\me\\app', '/home/u/other'], rule]);
   });
 
   it('offers nothing whose effect it cannot say exactly', () => {

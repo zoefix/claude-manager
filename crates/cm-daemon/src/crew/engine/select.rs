@@ -1,9 +1,10 @@
-//! Which engine runs a worker: an account's conversation in the chat engine, Codex over its app
-//! server, or a program. And whether a worker could run now, which brings one back that was
-//! unavailable.
+//! Which engine runs a worker: an account's conversation in the chat engine, this computer's
+//! Codex over its app server, or a program. And whether a worker could run now, which brings one
+//! back that was unavailable.
 
 use std::sync::Arc;
 
+use cm_model::{InstanceId, Provider};
 use cm_proto::{CrewProblem, HostAgentKind, TeamMemberRef};
 use futures::future::BoxFuture;
 use tokio::sync::mpsc;
@@ -16,6 +17,9 @@ use crate::crew::workers::SignIn;
 use crate::daemon::Daemon;
 use crate::store_handle::StoreHandle;
 use crate::team::Computer;
+
+/// Of a worker a later version of Claude Manager added.
+const UNKNOWN_WORKER: &str = "this version of Claude Manager does not know this kind of worker";
 
 /// Why a worker cannot run now.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -64,19 +68,18 @@ impl Engines {
     async fn fitness(&self, sign_in: &SignIn) -> Result<(), Unfit> {
         match &sign_in.worker {
             TeamMemberRef::Account(account) => {
-                if !self.accounts.is_there(*account) {
-                    return Err(Unfit {
-                        problem: CrewProblem::ProgramMissing,
-                        detail: "the account no longer exists".into(),
-                    });
-                }
+                self.has_account(*account)?;
                 match self.accounts.trouble(*account, sign_in.engine()) {
                     Some(problem) => Err(Unfit {
                         problem,
-                        detail: super::account::words(problem).into(),
+                        detail: account::words(Provider::Claude, problem).into(),
                     }),
                     None => Ok(()),
                 }
+            }
+            TeamMemberRef::Codex(account) => {
+                self.has_account(*account)?;
+                account::codex_fitness(&*self.accounts, *account).await
             }
             TeamMemberRef::Agent(id) => {
                 let agent = match self.host.agent(id).await {
@@ -98,7 +101,21 @@ impl Engines {
                     None => Ok(()),
                 }
             }
+            TeamMemberRef::Unknown => Err(Unfit {
+                problem: CrewProblem::ProgramMissing,
+                detail: UNKNOWN_WORKER.into(),
+            }),
         }
+    }
+
+    fn has_account(&self, account: InstanceId) -> Result<(), Unfit> {
+        if self.accounts.is_there(account) {
+            return Ok(());
+        }
+        Err(Unfit {
+            problem: CrewProblem::ProgramMissing,
+            detail: "the account no longer exists".into(),
+        })
     }
 
     async fn run_as_worker(
@@ -108,11 +125,18 @@ impl Engines {
         output: mpsc::Sender<Output>,
     ) -> End {
         let id = match &spec.worker {
-            TeamMemberRef::Account(account) => {
+            // `account::run` takes which of its two programs it is from the worker.
+            TeamMemberRef::Account(account) | TeamMemberRef::Codex(account) => {
                 let account = *account;
                 return account::run(&*self.accounts, account, spec, input, output).await;
             }
             TeamMemberRef::Agent(id) => id.clone(),
+            TeamMemberRef::Unknown => {
+                return End::Unavailable {
+                    problem: CrewProblem::ProgramMissing,
+                    detail: UNKNOWN_WORKER.into(),
+                };
+            }
         };
         let agent = match self.host.agent(&id).await {
             Ok(agent) => agent,
@@ -143,7 +167,8 @@ impl Engine for Engines {
 
     fn is_live(&self, worker: &TeamMemberRef) -> bool {
         match worker {
-            TeamMemberRef::Account(_) => true,
+            TeamMemberRef::Account(_) | TeamMemberRef::Codex(_) => true,
+            TeamMemberRef::Unknown => false,
             TeamMemberRef::Agent(id) => match self.host.kind(id) {
                 Some(HostAgentKind::ClaudeCode) => true,
                 Some(HostAgentKind::Codex) => self.fallbacks.is_live(id),

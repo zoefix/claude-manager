@@ -7,6 +7,7 @@ import { projectName } from '../header/projectName';
 import { useShownProject } from '../lineup/edits/overlays';
 import { useCrewEdits } from '../lineup/edits/useCrewEdits';
 import { OldWorktreesLine } from '../old/OldWorktreesLine';
+import { NextAccountSetting } from '../settings/NextAccountSetting';
 import { InfoTip } from '../ui/InfoTip';
 import { AgentsSection } from './AgentsSection';
 import { BoardSetting } from './BoardSetting';
@@ -51,6 +52,7 @@ export function ProjectSheet({
         <LeadGoalsSetting project={project} edits={edits} />
         <NewsPaceSetting project={project} edits={edits} />
         <BoardSetting project={project} edits={edits} />
+        <NextAccountSetting project={project} edits={edits} />
         <WorkflowSection project={project} />
         <HandbookSection project={project.id} />
         <AgentsSection />

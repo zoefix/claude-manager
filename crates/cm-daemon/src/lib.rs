@@ -14,6 +14,7 @@ mod chat_host;
 mod children;
 mod claude_launch;
 mod claude_models;
+mod codex;
 mod company_proxy;
 mod components;
 mod connection;
@@ -55,6 +56,7 @@ mod origin;
 mod plugins;
 mod port_forward;
 mod program;
+mod providers;
 mod proxy_check;
 mod proxy_core;
 mod proxy_route;
@@ -113,12 +115,13 @@ pub use runtime::SCRIPTED_CLAUDE;
 
 use crate::auth::{Auth, AuthSetup};
 use crate::children::ChildRegistry;
+use crate::codex::CodexAccounts;
 use crate::components::{ComponentPaths, Components};
 use crate::daemon::{Daemon, DaemonParts};
 use crate::disk_locations::DiskLocations;
 use crate::errors::Chain;
 use crate::events::EventBus;
-use crate::instance::{ActorContext, InstanceRegistry};
+use crate::instance::{ActorContext, InstanceRegistry, LastSeen};
 use crate::login::Logins;
 use crate::runtime::{Runtime, Services};
 use crate::shortcuts::Shortcuts;
@@ -310,6 +313,7 @@ pub async fn serve(
         disk_locations: Arc::clone(&disk_locations),
         mcp: Arc::clone(&mcp),
         guest_browser: Arc::clone(&guest_browser),
+        preferences: preferences_receiver.clone(),
     };
     let runtime = Runtime::new(runtime, timing, services).map(Arc::new);
     let runtime_kind = runtime
@@ -330,10 +334,14 @@ pub async fn serve(
         desktop: guest_browser.desktop().clone(),
         regions: Arc::clone(&regions),
     });
-    let mut seen = engines::seen::load(&store).await;
+    let mut sign_ins = engines::seen::load(&store).await;
+    let codex = codex::Accounts::load(&store, &instances).await;
     for instance in instances {
-        let engines = seen.remove(&instance.id);
-        registry.spawn_seen(instance, engines);
+        let seen = LastSeen {
+            engines: sign_ins.remove(&instance.id),
+            codex: codex.status(instance.id),
+        };
+        registry.spawn_seen(instance, seen);
     }
     let engine_offers = engines::Offers::load(&store, events.clone()).await;
     let guard = guard::start(&paths, &home, events.clone()).await;
@@ -368,10 +376,12 @@ pub async fn serve(
         proxy_cores,
         guest_browser,
         regions,
+        codex,
         shutdown,
     });
     // Before anything can start an account.
     region::follow(&daemon);
+    codex::follow(&daemon);
     disk_move::recover(&daemon).await;
     {
         let daemon = Arc::clone(&daemon);

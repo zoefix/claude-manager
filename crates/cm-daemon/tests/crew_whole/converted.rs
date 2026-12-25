@@ -23,7 +23,8 @@ const THREAD: &str = "01a1d6aa-a4c0-72a2-b06f-ce07465de3e5";
 
 /// What is in `state.db` as 0.1.5x left it: nothing of the crew's, the engines' or granted
 /// sessions', nor what a phone's terminal added to its row and to the activity, nor proxies that
-/// go through another or time zones that follow one, nor places for Linux disks, at migration 63.
+/// go through another or time zones that follow one, nor places for Linux disks, nor which of
+/// Claude and Codex an account has, at migration 63.
 fn take_back(state: &Path) {
     let conn = rusqlite::Connection::open(state).unwrap();
     let tables: Vec<String> = conn
@@ -60,6 +61,9 @@ fn take_back(state: &Path) {
          DROP TABLE disk_leftovers; DROP TABLE disk_moves; \
          ALTER TABLE instances DROP COLUMN disk_location_id; \
          DROP TABLE disk_locations; \
+         DROP TABLE codex_threads; DROP TABLE codex_accounts; \
+         ALTER TABLE instances DROP COLUMN has_codex; \
+         ALTER TABLE instances DROP COLUMN has_claude; \
          PRAGMA user_version = 63",
     )
     .unwrap();

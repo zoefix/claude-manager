@@ -5,8 +5,8 @@ use std::sync::atomic::Ordering;
 
 use async_trait::async_trait;
 use cm_chat::conversation::{
-    CommandOutcome, CommandRefused, HistoryBoundary, Input, ItemText, SendState, SwitchReport,
-    ViewerCommand, ViewerDesktopCommand, WantedSwitch,
+    CommandOutcome, CommandRefused, HistoryBoundary, Input, ItemText, OwnCard, SendState,
+    SwitchReport, ViewerCommand, ViewerDesktopCommand, WantedSwitch,
 };
 use cm_proto::chat::desktop::{ChatDesktop, DesktopAction};
 use cm_proto::chat::{
@@ -53,36 +53,43 @@ impl Runner for Scripted {
         }
         self.give_held();
         let mut engine = lock(&self.engine);
-        let (opened, effects) = engine.conversation.open(Timestamp::now(), &request);
-        let events = self.events.subscribe();
+        let (opened, effects) = engine.open(&request);
+        let events = lock(&self.events).subscribe();
         self.take(&mut engine, effects, true);
-        Ok(Opened { opened, events })
+        Ok(Opened {
+            chat: engine.chat(),
+            opened,
+            events,
+        })
     }
 
     async fn command(
         &self,
-        command: ViewerCommand,
+        mut command: ViewerCommand,
         images: Vec<DeliveredImage>,
     ) -> Result<CommandOutcome, RunnerGone> {
+        command.command.chat = lock(&self.engine).own_id(&command.command.chat);
         self.take_command(Input::Command(command), &images)
     }
 
     async fn next_step(
         &self,
-        command: ViewerCommand,
+        mut command: ViewerCommand,
         images: Vec<DeliveredImage>,
     ) -> Result<CommandOutcome, RunnerGone> {
+        command.command.chat = lock(&self.engine).own_id(&command.command.chat);
         self.take_command(Input::NextStep(command), &images)
     }
 
     async fn desktop_command(
         &self,
-        command: ViewerDesktopCommand,
+        mut command: ViewerDesktopCommand,
     ) -> Result<CommandOutcome, RunnerGone> {
         if self.closed.is_cancelled() {
             return Err(RunnerGone);
         }
         self.give_held();
+        command.command.chat = lock(&self.engine).own_id(&command.command.chat);
         // Closing a menu changes what the engine types and sends: the engine carries it out.
         if command.command.action == DesktopAction::CloseMenu {
             return Ok(self
@@ -105,6 +112,14 @@ impl Runner for Scripted {
             .asked
             .push(json!({ "type": "desktop", "action": command.command.action }));
         Ok(Ok(ChatCommandResult::Done))
+    }
+
+    async fn own_card(&self, card: OwnCard) -> Result<(), RunnerGone> {
+        if self.closed.is_cancelled() {
+            return Err(RunnerGone);
+        }
+        self.input(Input::OwnCard(card));
+        Ok(())
     }
 
     async fn items(&self, query: ChatItemsQuery) -> Result<ChatItemsPage, RunnerGone> {
@@ -206,7 +221,21 @@ impl Runner for Scripted {
     }
 
     async fn close(&self) {
+        self.is_closing.store(true, Ordering::SeqCst);
+        let takes = *lock(&self.closes_after);
+        if !takes.is_zero() {
+            tokio::time::sleep(takes).await;
+        }
         self.closed.cancel();
+    }
+
+    fn is_closing(&self) -> bool {
+        self.is_closing.load(Ordering::SeqCst)
+    }
+
+    async fn give_way(&self) {
+        lock(&self.engine).asked.push(json!({ "type": "gave_way" }));
+        self.close().await;
     }
 
     async fn finished(&self) {

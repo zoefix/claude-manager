@@ -16,7 +16,17 @@ export function newsSentences(
   /** Names stand apart from Chinese and Japanese words; quoted words' own quotes step down. */
   const named = (values: Record<string, unknown>) => {
     const put: Record<string, unknown> = { ...values };
-    for (const key of ['member', 'who', 'verifier', 'window', 'time', 'resets', 'branch', 'into']) {
+    for (const key of [
+      'member',
+      'who',
+      'to',
+      'verifier',
+      'window',
+      'time',
+      'resets',
+      'branch',
+      'into',
+    ]) {
       const value = put[key];
       if (typeof value === 'string') put[key] = spacedName(value);
     }
@@ -337,6 +347,17 @@ export function newsSentences(
         ];
       case 'ruleDecided':
         return [t(`crew.news.ruleDecided.${said.decision}`)];
+      case 'nextAccount':
+        return [
+          t(
+            said.isNearly ? 'crew.news.nextAccountNearly' : 'crew.news.nextAccount',
+            named({
+              who: who(said.worker, said.members),
+              title: said.title,
+              to: who(said.to, said.toMembers),
+            }),
+          ),
+        ];
       case 'watchAgain':
       case 'watchEnded':
         return [t(`crew.news.${said.kind}`, { count: said.count })];

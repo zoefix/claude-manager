@@ -3,8 +3,8 @@
     "accessibleName": "{name}、{command}、{status}",
     "command": "ターミナルコマンド {command}",
     "copyCommand": "コマンドをコピー",
+    "copyNamedCommand": "{command} をコピー",
     "commandCopied": "{command} をコピーしました",
-    "newClaudeTab": "新規 Claude 会話",
     "settings": "設定…",
     "delete": "削除…"
   },

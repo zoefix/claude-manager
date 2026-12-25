@@ -19,6 +19,7 @@ import { DecisionsSheet } from '../decisions/DecisionsSheet';
 import { HandoverSheet } from '../handover/HandoverSheet';
 import { LineupPin } from '../lineupCard';
 import { isSetAside } from '../model/landing';
+import { providerOfWorker, runsInTerminal } from '../model/workers';
 import { RulesSheet } from '../rules/RulesSheet';
 import { rulesOf } from '../rules/ruleModel';
 import { useCrewNav } from '../useCrewNav';
@@ -31,7 +32,6 @@ import { FlowCard } from './flow/FlowCard';
 import { requestLeadFocus } from './focusLead';
 import { GoalBranch } from './GoalBase';
 import { GoalWaitPanel } from './GoalWaitPanel';
-import { groupOf } from './goalGroups';
 import { goalWaitWords } from './goalWords';
 import { LandingLine } from './LandingLine';
 import { LeadAsks } from './LeadAsks';
@@ -40,13 +40,12 @@ import { LeadDelay } from './LeadDelay';
 import { LeadQueue } from './LeadQueue';
 import { LeadTranscript } from './LeadTranscript';
 import { clearSaid, useSaid } from './outbox';
-import { type ChatReadiness, useChatReadiness } from './queueModel';
+import { useChatReadiness } from './queueModel';
 import { TerminalPane } from './TerminalPane';
 import { RecordLine } from './takeOver/RecordLine';
 import { TakeOverDialog } from './takeOver/TakeOverDialog';
+import { type TalkState, talkState } from './talkState';
 import { leadChatKey, useWatchedChat } from './watchedChat';
-
-type TalkState = 'running' | 'starting' | 'waiting' | 'idle' | 'done';
 
 const CHIP: Readonly<Record<TalkState, string>> = {
   running: 'run',
@@ -55,13 +54,6 @@ const CHIP: Readonly<Record<TalkState, string>> = {
   idle: 'idle',
   done: 'done',
 };
-
-function talkState(goal: CrewGoal, isHandedIn: boolean, readiness: ChatReadiness): TalkState {
-  if (goal.state === 'waiting' || goal.menuSince !== undefined) return 'waiting';
-  if (groupOf(goal, isHandedIn) === 'done') return 'done';
-  if (goal.state === 'idle') return 'idle';
-  return goal.state === 'starting' || readiness === 'starting' ? 'starting' : 'running';
-}
 
 /** Who runs the goal now, beside its state in the head. */
 function useLeadLine(goal: CrewGoal): string {
@@ -96,7 +88,10 @@ export function GoalConversation({
   onSettings: () => void;
 }) {
   const { t } = useTranslation();
-  const chatKey = useWatchedChat(leadChatKey(goal.id), goal.chat, goal.state);
+  const lead = goal.lead?.worker;
+  const canBeTerminal = !lead || runsInTerminal(lead);
+  const provider = lead && providerOfWorker(lead);
+  const chatKey = useWatchedChat(leadChatKey(goal.id), goal.chat, goal.state, provider);
   const open = useGoalChange('crew.openGoal');
   const update = useGoalChange('crew.updateGoal');
   const land = useGoalChange('crew.landGoal');
@@ -112,7 +107,11 @@ export function GoalConversation({
   const [isShowingRules, setShowingRules] = useState(false);
   const showTerminal = useOwnTerminal(chatKey);
   const focusBox = () => requestLeadFocus(goal.id);
-  const { pane, showsTerminal, hasTerminal, hasSwitched } = usePaneView(chatKey, focusBox);
+  const { pane, showsTerminal, hasTerminal, hasSwitched } = usePaneView(
+    chatKey,
+    focusBox,
+    canBeTerminal,
+  );
   const waits = useWaits(goal, chatKey);
   const isListingTasks = useTasksPanelStore((state) => state.tabs[chatKey]?.isOpen === true);
 
@@ -155,7 +154,7 @@ export function GoalConversation({
         <span className={styles.leadLine} title={line}>
           <span>{line}</span>
         </span>
-        {(goal.chat !== undefined || showsTerminal) && (
+        {canBeTerminal && (goal.chat !== undefined || showsTerminal) && (
           <PaneSwitch
             value={pane}
             onChange={(next) => showPane(chatKey, next)}
@@ -280,7 +279,7 @@ export function GoalConversation({
                     goal={goal}
                     said={said}
                     label={t('crew.lead.transcript', { title })}
-                    onShowTerminal={showTerminal}
+                    onShowTerminal={canBeTerminal ? showTerminal : undefined}
                     onFocusBox={focusBox}
                   />
                 </CrewCardsScope>

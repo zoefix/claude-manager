@@ -50,7 +50,7 @@ fn answer(chat: &Value, key: &str, card: &str, decision: &str) -> Value {
         "answer": {"kind": "permission", "decision": decision}}})
 }
 
-fn permission(id: &str, command: &str) -> Value {
+pub fn permission(id: &str, command: &str) -> Value {
     json!({"type": "permission", "id": id, "kind": "permission", "tool": "Bash",
         "input": {"command": command}, "canRemember": false})
 }

@@ -1,0 +1,30 @@
+/* Where it is drawn says what its box is on and where its label starts. */
+.prompt {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.label {
+  padding: 0 var(--prompt-label-inset, 0);
+  color: var(--cc-text-faint);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.frame {
+  min-width: 0;
+  overflow: hidden;
+  border-radius: var(--radius-item);
+  background: var(--prompt-surface, var(--cc-bg-inset));
+}
+
+.words {
+  margin: 0;
+  padding: 8px 10px;
+  color: var(--cc-text-secondary);
+  font-size: 13px;
+  line-height: 19px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

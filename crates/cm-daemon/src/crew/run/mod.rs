@@ -196,7 +196,9 @@ impl Crew {
                     TeamMemberRef::Agent(agent) => {
                         state.agents.get(agent).and_then(|reading| reading.kind)
                     }
-                    TeamMemberRef::Account(_) => None,
+                    TeamMemberRef::Account(_)
+                    | TeamMemberRef::Codex(_)
+                    | TeamMemberRef::Unknown => None,
                 },
                 is_again,
                 member_commands: state

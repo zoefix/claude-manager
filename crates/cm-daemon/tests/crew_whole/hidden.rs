@@ -52,7 +52,7 @@ async fn sync(whole: &Whole) {
 }
 
 /// What the app's sidebar, the chats' list and where conversations come from show of `sessions`.
-async fn shown(whole: &Whole, sessions: &[&str]) -> Vec<String> {
+pub async fn shown(whole: &Whole, sessions: &[&str]) -> Vec<String> {
     let mut shown = Vec::new();
     for account in [whole.boss, whole.lucky] {
         let target = InstanceTarget {

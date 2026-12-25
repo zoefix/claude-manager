@@ -1,13 +1,14 @@
 import { Plus } from 'lucide-react';
 import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { barsOf, cardWindows } from '@/features/quota/quotaBars';
 import { useCrewGoals, useCrewOpenTasks, useCrewWorkers } from '@/ipc/crewQueries';
 import type { CrewMember, CrewProject } from '@/ipc/types';
 import { isWindows } from '@/lib/platform';
 import { useNow } from '@/lib/useFormat';
 import { announce } from '@/ui/LiveRegion';
 import { needsAuthorization } from '../model/engines';
-import { isAccount, workerOf } from '../model/workers';
+import { hasEngines, workerOf } from '../model/workers';
 import { InfoTip } from '../ui/InfoTip';
 import { useEngineOf, useWorkers } from '../useWorkers';
 import { AddMember } from './AddMember';
@@ -26,7 +27,6 @@ import { speedOf } from './model/tiers';
 import { useCardDrag } from './motion/useCardDrag';
 import { useCardMotion } from './motion/useCardMotion';
 import { PRESET_LOOK, type PresetId } from './presets';
-import { barsOf, cardWindows } from './quota/quotaBars';
 import { useLeadSwitch } from './useLeadSwitch';
 import { useRemoveMember } from './useRemoveMember';
 import { useStartAnyway } from './useStartAnyway';
@@ -172,7 +172,7 @@ export function LineupTab({ project: given }: { project: CrewProject }) {
     const worker = workerFor(member);
     const isOther =
       member.engine !== undefined &&
-      isAccount(member.worker) &&
+      hasEngines(member.worker) &&
       member.engine !== engineOf(member.worker, undefined);
     const look = lookOf({ member, worker, tasks: tasks ?? [], goals: goals ?? [], now });
     const isHolding =

@@ -3,11 +3,14 @@ import type {
   ChatRef,
   CrewDelivery,
   CrewQuestion,
+  CrewQuestionKind,
   CrewSent,
   CrewStopCause,
   CrewTask,
+  TeamMemberRef,
 } from '@/ipc/types';
 import { isHandInPending } from '../model/handIn';
+import { accountOf, runsInTerminal } from '../model/workers';
 
 export interface TaskOffers {
   canStop: boolean;
@@ -50,14 +53,17 @@ export function movesFirst(cause: CrewStopCause | undefined): boolean {
 }
 
 /**
- * The program's own prompt (a permission, a plan, its terminal), or null: such a one is answered
- * where it shows, never in words of ours.
+ * The program's own prompt (a permission, a plan, its terminal, a question), or null: such a one
+ * is answered where it shows, never in words of ours. `worker` with no terminal has only its
+ * conversation to show it in.
  */
 export function programPrompt(
   question: CrewQuestion | undefined,
-): 'permission' | 'plan' | 'terminal' | null {
+  worker?: TeamMemberRef,
+): Exclude<CrewQuestionKind, 'command'> | null {
   const kind = question?.kind;
-  return kind === undefined || kind === 'command' ? null : kind;
+  if (kind === undefined || kind === 'command') return null;
+  return kind === 'terminal' && worker && !runsInTerminal(worker) ? 'question' : kind;
 }
 
 /** It changed something of its own to take in, rather than only looked. */
@@ -91,6 +97,6 @@ export function receiptOf(sent: CrewSent): Receipt {
 /** Where an account's conversation on the task is read: live, else its record. */
 export function chatOf(task: CrewTask): ChatRef | undefined {
   if (task.chat) return task.chat;
-  if (!task.session || !('account' in task.worker)) return undefined;
-  return { instance: task.worker.account, session: task.session };
+  const instance = accountOf(task.worker);
+  return instance && task.session ? { instance, session: task.session } : undefined;
 }

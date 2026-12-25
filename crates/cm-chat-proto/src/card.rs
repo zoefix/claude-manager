@@ -1,8 +1,14 @@
+use std::collections::BTreeMap;
+use std::fmt;
+
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 use crate::limits;
+use crate::provider::Provider;
 use crate::status::PermissionModeId;
+use crate::version::Capability;
 
 /// Something Claude waits on the person for. The card's id is its item's.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -11,6 +17,58 @@ use crate::status::PermissionModeId;
 pub struct Card {
     pub ask: CardAsk,
     pub state: CardState,
+    /// What the computer itself says on a card of Codex's, line by line, so that the viewer says
+    /// it in the person's language; `ask` holds the same lines in Chinese. Claude's cards have
+    /// none. Sent only to a phone given [`Capability::Codex`]; the desktop reads them beside the
+    /// card.
+    #[serde(
+        default,
+        skip_serializing_if = "Vec::is_empty",
+        deserialize_with = "crate::lenient::or_unknown"
+    )]
+    #[cfg_attr(feature = "ts", ts(skip))]
+    pub words: Vec<CardWords>,
+}
+
+/// One line of a card (`docs/daemon-chat/remote.md`, Codex). The lines without a `place` are,
+/// in their order, the whole of the permission's description.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CardWords {
+    /// What the line says, with `params`. Absent for words of the agent's or a tool's own. A
+    /// viewer shows `text` for a code it does not know.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub code: Option<String>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub params: BTreeMap<String, Value>,
+    /// The line as it stands in `ask`.
+    #[serde(default)]
+    pub text: String,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::lenient::or_unknown"
+    )]
+    pub place: Option<CardPlace>,
+}
+
+/// Where on the card a line stands that is not of its description.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum CardPlace {
+    /// It is the whole subject, and the first line of the detail.
+    Subject,
+    /// It stands once in the detail, word for word.
+    Detail,
+    #[serde(other)]
+    Unknown,
+}
+
+impl Card {
+    /// Whether the agent stands still until the person answers: not for what it asks in passing.
+    pub fn is_waited_for(&self) -> bool {
+        self.state == CardState::Pending && !self.ask.is_in_passing()
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -42,6 +100,11 @@ pub enum CardAsk {
     },
     Question {
         questions: Vec<Question>,
+        /// Asked in passing: the agent works on and waits for no answer. An answer goes to it as
+        /// the person's next message, and any other message of theirs ends the card.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        #[cfg_attr(feature = "ts", ts(as = "Option<bool>", optional))]
+        is_in_passing: bool,
     },
     PlanReview {
         plan: String,
@@ -54,7 +117,8 @@ pub enum CardAsk {
     },
     /// Claude wants to start a conversation of its own, a sub-session of this one. What came of
     /// the card is the daemon's to say once it is answered: the `session` it started as, or why
-    /// it could not start. A viewer without `subSessions` gets none of the fields past `prompt`.
+    /// it could not start. A viewer without `subSessions` gets none of the fields past `prompt`,
+    /// and a phone without `codex` neither `provider` nor `resetsAt`.
     SubSession {
         title: String,
         prompt: String,
@@ -79,26 +143,59 @@ pub enum CardAsk {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[cfg_attr(feature = "ts", ts(optional))]
         limit: Option<u32>,
+        /// Whose agent it is with where that is not this conversation's own, Claude's name
+        /// written too; none for one with the same as this conversation. The refusals that are
+        /// about an agent are about this one.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(feature = "ts", ts(optional))]
+        provider: Option<Provider>,
+        /// With `refusal` `nearLimit`: when the agent has room again, where that is known.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(feature = "ts", ts(optional))]
+        resets_at: Option<Timestamp>,
     },
     #[serde(other)]
     Unknown,
 }
 
 impl CardAsk {
+    /// Whether the agent works on without an answer to it.
+    pub fn is_in_passing(&self) -> bool {
+        matches!(
+            self,
+            CardAsk::Question {
+                is_in_passing: true,
+                ..
+            }
+        )
+    }
+
     /// Whether a viewer other than the desktop may answer it: within the card limits of
-    /// `protocol.md` (大小限制), and nothing the person approves is cut short.
+    /// `protocol.md` (大小限制), nothing the person approves is cut short, and nothing secret is
+    /// asked, which a viewer that does not know so would show as it is typed.
     pub fn is_answerable_away(&self) -> bool {
+        self.is_answerable_by(&[])
+    }
+
+    /// The same for one given `granted`: with [`Capability::Codex`] it hides a secret as it is
+    /// typed and keeps it nowhere, and shows however many options there are, so it may answer that
+    /// too. Codex asks questions with none, to be answered in the person's own words.
+    pub fn is_answerable_by(&self, granted: &[Capability]) -> bool {
+        let knows_codex = granted.contains(&Capability::Codex);
+        let is_shown = |question: &Question| {
+            let count = limits::MIN_QUESTION_OPTIONS..=limits::MAX_QUESTION_OPTIONS;
+            knows_codex || (!question.is_secret && count.contains(&question.options.len()))
+        };
         match self {
             CardAsk::Permission {
                 options,
                 detail_total,
                 ..
             } => options.len() <= limits::MAX_PERMISSION_OPTIONS && detail_total.is_none(),
-            CardAsk::Question { questions } => {
+            CardAsk::Question { questions, .. } => {
                 (1..=limits::MAX_QUESTIONS).contains(&questions.len())
                     && questions.iter().all(|question| {
-                        (limits::MIN_QUESTION_OPTIONS..=limits::MAX_QUESTION_OPTIONS)
-                            .contains(&question.options.len())
+                        is_shown(question)
                             && question.options.iter().all(|option| {
                                 option.label.chars().count() <= limits::MAX_LINE_CHARS
                             })
@@ -160,6 +257,11 @@ pub struct Question {
     pub options: Vec<QuestionOption>,
     #[serde(default)]
     pub is_multi: bool,
+    /// The answer is a secret, such as a password: hidden as it is typed, and kept nowhere. The
+    /// card's own [`CardState::Answered`] has nothing in its place.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[cfg_attr(feature = "ts", ts(as = "Option<bool>", optional))]
+    pub is_secret: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -325,6 +427,18 @@ pub enum SubSessionRefusal {
     /// As many of the person's conversations run at once as may, ended ones not counted; the
     /// card's `limit` says how many. Closing the tab of a running one makes room.
     ChatLimit,
+    /// The account does not have the agent it was to be with.
+    ProviderMissing,
+    /// That agent is not installed in the account yet.
+    NotInstalled,
+    /// Nobody is signed in to that agent in the account.
+    SignedOut,
+    /// That agent's program does not start in the account.
+    ServerFailed,
+    /// That agent cannot work in a new worktree yet.
+    NoWorktree,
+    /// That agent's limits are nearly used up; the card's `resetsAt` says until when.
+    NearLimit,
     #[serde(other)]
     Unknown,
 }
@@ -340,7 +454,7 @@ pub enum PermissionDecision {
     Unknown,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct QuestionAnswer {
@@ -351,6 +465,18 @@ pub struct QuestionAnswer {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub other: Option<String>,
+}
+
+/// How long the person's own words are, not what they say: this may end in a log, and they may be
+/// a secret ([`Question::is_secret`]).
+impl fmt::Debug for QuestionAnswer {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let length = self.other.as_ref().map(|other| other.chars().count());
+        f.debug_struct("QuestionAnswer")
+            .field("labels", &self.labels)
+            .field("other_chars", &length)
+            .finish()
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

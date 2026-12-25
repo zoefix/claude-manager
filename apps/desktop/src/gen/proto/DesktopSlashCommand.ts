@@ -3,4 +3,8 @@
 /**
  * A slash command the session offers.
  */
-export type DesktopSlashCommand = { name: string, description: string, };
+export type DesktopSlashCommand = { name: string, description: string, 
+/**
+ * A skill of the person's or the project's, where the CLI tells those from its commands.
+ */
+isSkill?: boolean, };

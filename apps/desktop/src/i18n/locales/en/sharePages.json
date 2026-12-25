@@ -1,6 +1,6 @@
 {
   "sharePages": {
-    "lead": "Claude in your accounts can publish web pages as share links with its built-in tool. Anyone with a link can open it.",
+    "lead": "Coding agents in your accounts can publish web pages as share links with a built-in tool. Anyone with a link can open it.",
     "loading": "Loading share links…",
     "loadFailed": "Couldn’t load share links",
     "refreshFailed": "Couldn’t update the list",
@@ -9,8 +9,8 @@
       "used": "{used} of {quota} used",
       "pages": "{count, plural, one {# page} other {# pages}}",
       "pagesOfMax": "{count, plural, one {# page} other {# pages}} of {max}",
-      "near": "Space is running low. Delete pages you no longer need so Claude can keep publishing.",
-      "full": "Space is full, so Claude can’t publish new pages. Delete pages you no longer need to make room.",
+      "near": "Space is running low. To keep publishing, delete pages you no longer need.",
+      "full": "Space is full, so no new pages can be published. Delete pages you no longer need to make room.",
       "pagesFull": "You’ve reached the page limit. Delete pages you no longer need to publish again."
     },
     "list": {
@@ -58,7 +58,7 @@
     },
     "empty": {
       "title": "No share links yet",
-      "description": "Ask Claude in one of your accounts to make something into a web page, for example:",
+      "description": "Ask the coding agent in one of your accounts to make something into a web page, for example:",
       "prompt": "Turn this report into a web page and give me a share link",
       "copy": "Copy prompt",
       "footnote": "Your pages can use {quota} in all."

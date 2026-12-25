@@ -10,6 +10,7 @@ use serde_json::json;
 use tokio::sync::watch;
 
 use super::*;
+use crate::chat::recovery::{self, Breakage};
 use crate::chat_host::host::Surroundings;
 use crate::chat_host::line_log::Lines;
 use crate::chat_host::screen::TerminalSize;
@@ -329,6 +330,25 @@ async fn a_conversation_handed_to_claude_desktop_ends_first_and_says_where_it_we
         Some(ChatHostEndedBy::ClaudeDesktop),
         "ended once"
     );
+}
+
+#[tokio::test]
+async fn once_it_ended_its_conversation_is_not_on_its_way_back_any_more() {
+    let gave_up = recovery::stopped(Breakage::BridgeEnded, 3);
+    for (said, left) in [
+        (recovery::rebuilding(Breakage::BridgeEnded, 1), None),
+        (gave_up.clone(), Some(gave_up)),
+    ] {
+        let fixture = fixture(30);
+        let host = &fixture.host;
+        let bridge = reserve(host, ChatHostRole::Bridge, 1);
+        host.set_recovery(Some(said.clone()));
+        assert_eq!(host.view().recovery, Some(said));
+        let exit = Outcome::Exited(ExitStatus::Code(0));
+        host.session_ended(ChatHostRole::Bridge, bridge.generation, exit, None);
+        assert_eq!(host.lock().ended, Some(ChatHostEndedBy::Exited));
+        assert_eq!(host.view().recovery, left);
+    }
 }
 
 #[tokio::test]

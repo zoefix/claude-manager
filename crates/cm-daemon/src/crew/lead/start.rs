@@ -1,23 +1,23 @@
-//! Taking a goal up: pick the lead, give it the goal's folder, decide how its Claude Code comes
-//! to the conversation ([`super::plan`]) and start it through the chat engine with the lead's
-//! tools and instructions. What goes in first waits on disk until Claude Code took it.
+//! Taking a goal up: pick the lead, give it the goal's folder, decide how its program comes to
+//! the conversation ([`super::plan`]) and start it through the chat engine with the lead's
+//! tools and instructions. What goes in first waits on disk until that program took it.
 
 use std::sync::Arc;
 use std::time::Duration;
 
 use cm_chat::conversation::PersonMessages;
-use cm_model::InstanceId;
+use cm_model::Provider;
 use cm_proto::{
     ApiError, CrewGoalState, CrewGoalWaitReason, CrewGoalWaiting, CrewMember, TeamLeadChange,
-    TeamMemberName,
+    TeamMemberName, TeamMemberRef,
 };
 use jiff::Timestamp;
 use tokio::time::Instant;
 
 use super::code_mode::CodeMode;
 use super::missing::Record;
-use super::pending::{Anew, Handover, Queued, Stood};
-use super::pick::{Choice, Lead, Order, Wanted, named};
+use super::pending::{Anew, Handover, Left, Pending, Queued, Stood};
+use super::pick::{Choice, Lead, Order, Wanted};
 use super::plan::Plan;
 use super::run::{handover_delay, starting};
 use super::sending::Sent;
@@ -47,7 +47,7 @@ pub(super) struct Started {
     pub(super) has_note: bool,
     /// It takes up a conversation that ran before.
     pub(super) is_resumed: bool,
-    /// How long its Claude Code may take to get going.
+    /// How long its program may take to get going.
     pub(super) ready_within: Duration,
     /// The change of leads it began with, for one more take-up should it not get going.
     pub(super) handover: Option<Handover>,
@@ -75,11 +75,13 @@ enum Failed {
 }
 
 impl Leads {
+    /// `handover` is the change of leads under way, or the one this comes to: a lead whose usage
+    /// is used up is left for the next account's where the person turned that on.
     pub(super) async fn take_up(
         &self,
         daemon: &Arc<Daemon>,
         slot: &Slot,
-        handover: Option<&Handover>,
+        handover: &mut Option<Handover>,
     ) -> TakeUp {
         let Some(goal) = self.core.goal(&slot.goal) else {
             return TakeUp::Over;
@@ -88,10 +90,17 @@ impl Leads {
             return TakeUp::Over;
         }
         if self.core.is_paused() {
-            return self.wait_paused(slot, handover).await;
+            return self.wait_paused(slot, handover.as_ref()).await;
         }
         if self.guard.is_held(&goal.id) {
-            return self.wait_stopped(slot, handover).await;
+            // Only a program's end cut its turn short: the person's stop ends that too. Once a
+            // lead was started for it, the line that one began with may be all that is left.
+            let unfinished = handover.as_ref();
+            if unfinished.is_none_or(|handover| handover.from.is_none()) {
+                *handover = None;
+                self.change_pending(&goal.id, Pending::stop_going_on).await;
+            }
+            return self.wait_stopped(slot, handover.as_ref()).await;
         }
         let cards = self.core.leads(&goal.project);
         // A folder the project no longer has is given to nobody.
@@ -100,11 +109,23 @@ impl Leads {
             goal: &goal,
             folders: &folders,
         };
-        let mut order = first_order(&goal, handover);
+        let mut next = self.next_accounts(&goal, &cards, handover.as_ref());
+        let mut order = first_order(&goal, handover.as_ref());
         let mut refused: Option<(Lead, share::Why)> = None;
         for _ in 0..MAX_TRIES {
-            let lead = match self.choose(daemon, slot, &wanted, &cards, &order).await {
+            let choice = self
+                .choose(daemon, slot, &wanted, &cards, &order, &mut next)
+                .await;
+            self.keep_passed(&goal.id, handover, next.passed()).await;
+            let lead = match choice {
                 Choice::Take(lead) => lead,
+                Choice::Leave(lead) => {
+                    next.leave(&lead);
+                    let left = self.leaving(daemon, &lead, handover.take());
+                    order = first_order(&goal, Some(&left));
+                    *handover = Some(left);
+                    continue;
+                }
                 Choice::Wait(mut waiting) => {
                     if let Some((lead, why)) = refused {
                         waiting = CrewGoalWaiting {
@@ -117,9 +138,12 @@ impl Leads {
                             wider: waiting.wider,
                         };
                     }
-                    return self.wait_for_lead(slot, handover, Some(waiting)).await;
+                    return self
+                        .wait_for_lead(slot, handover.as_ref(), Some(waiting))
+                        .await;
                 }
             };
+            let handover = handover.as_ref();
             let short = self.waits_for_memory(daemon, slot, &lead, handover).await;
             if let Some(short) = short {
                 return self.wait_for_memory(slot, handover, &lead, short).await;
@@ -153,7 +177,7 @@ impl Leads {
             };
             slot.set_running(None);
             let now = Timestamp::now();
-            order = Order::After(lead.account);
+            order = order.past(&lead);
             match failed {
                 Failed::Folder(why) => {
                     tracing::warn!(goal = goal.id, instance = %lead.account, "a goal's folder could not be shared with its lead");
@@ -205,7 +229,10 @@ impl Leads {
             .goal_session(daemon, &self.folder, &goal.id, &session)
             .await;
         let grant = self.core.grant(&goal.id, lead.account, &session);
-        let code_mode = self.code_mode(daemon, slot, lead.account, &session).await;
+        let code_mode = match lead.provider {
+            Provider::Claude => self.code_mode(daemon, slot, lead.account, &session).await,
+            Provider::Codex => CodeMode::of(None, false),
+        };
         let live = daemon
             .chat
             .start_for_team(TeamStart {
@@ -217,8 +244,8 @@ impl Leads {
             })
             .await
             .map_err(Failed::Start)?;
-        // Kept before anything goes in: the run may end before its Claude Code took it. What
-        // the person said meanwhile stays behind it.
+        // Kept before anything goes in: the run may end before its program took it. What the
+        // person said meanwhile stays behind it.
         let kept = plan.pending.clone();
         let said_before = plan.said;
         let is_new = !plan.start.is_resumed();
@@ -251,11 +278,11 @@ impl Leads {
                 state: Some(CrewGoalState::Starting),
                 waiting: Some(None),
                 session: Some(session),
-                lead: Some(lead.account),
+                lead: Some(lead.worker()),
                 chat: Some(Some(live.chat())),
                 host: Some(Some(live.host.id.clone())),
                 menu_since: Some(None),
-                delay: Some(handover.map(handover_delay)),
+                delay: Some(handover.and_then(handover_delay)),
                 goes_on_at: Some(None),
                 // A new conversation's record starts small.
                 record: is_new.then_some(None),
@@ -269,7 +296,9 @@ impl Leads {
         let is_resumed = plan.start.is_resumed();
         let has_note = plan.pending.note.is_some();
         let ready_within = plan.ready_within;
-        let sent = self.send_first(daemon, goal, &live, plan).await;
+        let sent = self
+            .send_first(daemon, goal, lead.provider, &live, plan)
+            .await;
         tracing::info!(goal = goal.id, instance = %lead.account, resumed = is_resumed, "a lead took a goal up");
         Ok(Started {
             live,
@@ -298,13 +327,15 @@ impl Leads {
         grant: &LeadGrant,
         code_mode: CodeMode,
     ) -> RunnerConfig {
-        let mode = account::mode(daemon, lead.account);
+        let mode = account::mode(daemon, lead);
         let mut config = RunnerConfig::new(
             plan.start.clone(),
             LaunchChoice {
+                provider: lead.provider,
                 mode: Some(mode.mode),
                 model: lead.model.clone(),
                 effort: lead.effort.clone(),
+                tier: None,
                 worktree: None,
                 engine: lead.engine,
                 last_engine: None,
@@ -315,6 +346,7 @@ impl Leads {
         config.owned = Some(OwnedLaunch {
             server: OwnServer::Lead(grant.server.clone()),
             instructions: prompt::instructions(&prompt::About {
+                provider: lead.provider,
                 name: &lead.name,
                 goal: &goal.id,
                 title: &goal.title,
@@ -325,12 +357,9 @@ impl Leads {
                 language: self.core.language(),
                 board: self.core.board_mode(&goal.project),
                 has_verifiers: self.core.has_verifiers(&goal.project),
+                switched: &self.switched(goal),
             }),
-            env: code_mode
-                .env()
-                .into_iter()
-                .chain([(NO_AGENT_VIEW.to_owned(), "1".to_owned())])
-                .collect(),
+            env: env(lead.provider, code_mode),
             person: PersonMessages::AtOnce,
             ready_within: plan.ready_within,
             fallback_mode: mode.fallback,
@@ -349,20 +378,18 @@ impl Leads {
         plan: &Plan,
     ) -> Option<TeamLeadChange> {
         let left = handover.and_then(|handover| handover.from.as_ref());
-        let is_change = match goal.lead {
-            Some(previous) => previous != lead.account,
-            None => left.is_some(),
+        let is_change = match &goal.lead {
+            Some(previous) => *previous != lead.worker(),
+            None => left.is_some_and(|left| left.worker() != lead.worker()),
         };
         let is_context_lost = plan.is_context_lost;
         if !is_change && !is_context_lost {
             return None;
         }
-        let from = match (goal.lead, left) {
-            (Some(previous), Some(left)) if left.account == previous => {
-                Some(named(previous, left.name.clone()))
-            }
+        let from = match (&goal.lead, left) {
+            (Some(previous), Some(left)) if left.worker() == *previous => Some(left.named()),
             (Some(previous), _) => Some(lead_name(daemon, cards, previous).await),
-            (None, left) => left.map(|left| named(left.account, left.name.clone())),
+            (None, left) => left.map(Left::named),
         };
         let left_for = handover.and_then(|handover| handover.cause);
         let anew_for = plan.anew.map(Anew::cause);
@@ -383,41 +410,56 @@ impl Leads {
     }
 }
 
+/// What its program is started with besides its instructions.
+fn env(provider: Provider, code_mode: CodeMode) -> Vec<(String, String)> {
+    match provider {
+        Provider::Claude => {
+            let no_agent_view = (NO_AGENT_VIEW.to_owned(), "1".to_owned());
+            code_mode.env().into_iter().chain([no_agent_view]).collect()
+        }
+        Provider::Codex => Vec::new(),
+    }
+}
+
 /// The goal stays with the lead that ran it, unless it moves on from one (to the card a switch
 /// planned ahead chose); one that never ran goes to the card the person asked for first.
 fn first_order(goal: &LeadGoal, handover: Option<&Handover>) -> Order {
     if let Some(handover) = handover
         && let Some(from) = &handover.from
     {
+        let from = from.worker();
         return match &handover.to {
-            _ if handover.is_anew() => Order::From(from.account),
-            Some(card) => Order::To(card.clone(), from.account),
-            None => Order::After(from.account),
+            _ if handover.is_anew() => Order::From(from),
+            Some(card) => Order::To(card.clone(), from),
+            None => Order::After(from),
         };
     }
-    match (goal.lead, &goal.wanted) {
-        (Some(lead), _) => Order::From(lead),
+    match (&goal.lead, &goal.wanted) {
+        (Some(lead), _) => Order::From(lead.clone()),
         (None, Some(card)) => Order::Card(card.clone()),
         (None, None) => Order::First,
     }
 }
 
-/// What a card calls account `id`, else the account's own name.
+/// `worker` by its card's name for it, else by its account's.
 pub(super) async fn lead_name(
     daemon: &Daemon,
     cards: &[CrewMember],
-    id: InstanceId,
+    worker: &TeamMemberRef,
 ) -> TeamMemberName {
-    let card = cards
-        .iter()
-        .filter_map(Lead::of)
-        .find(|lead| lead.account == id);
-    if let Some(lead) = card {
+    let mut leads = cards.iter().filter_map(Lead::of);
+    if let Some(lead) = leads.find(|lead| lead.worker() == *worker) {
         return lead.named();
     }
-    let name = crate::resolve::instance(daemon, &id.to_string())
-        .await
-        .map(|instance| instance.name.as_str().to_owned())
-        .unwrap_or_default();
-    named(id, name)
+    let name = match (worker.account(), worker.provider()) {
+        (Some(account), Some(provider)) => crate::resolve::instance(daemon, &account.to_string())
+            .await
+            .map(|instance| instance.worker_name(provider))
+            .unwrap_or_default(),
+        _ => String::new(),
+    };
+    TeamMemberName {
+        worker: worker.clone(),
+        name,
+    }
 }

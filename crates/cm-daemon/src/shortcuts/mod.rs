@@ -1,6 +1,7 @@
-//! The terminal commands: `cm` plus one `claudeN` link per account, all pointing at the `cm`
-//! program. The daemon installs and removes them on request, keeps them in step with the
-//! accounts, and repairs them at startup, for example after the app moved.
+//! The terminal commands: `cm` plus each account's own links (`claudeN` where it has Claude,
+//! `codexN` where it has Codex), all pointing at the `cm` program. The daemon installs and removes
+//! them on request, keeps them in step with the accounts and what those have, and repairs them at
+//! startup, for example after the app moved.
 
 mod changes;
 mod errors;
@@ -9,11 +10,11 @@ mod report;
 
 use std::path::{Component, Path, PathBuf};
 
-use cm_model::{Profile, ShortcutPreferences, Slot};
+use cm_model::{Instance, Profile, Provider, ShortcutPreferences, Slot};
 use cm_proto::{ApiError, InstallShortcuts, ShortcutStatus};
 use tokio::sync::Mutex;
 
-use self::changes::Context;
+use self::changes::{Account, Context};
 use crate::daemon::Daemon;
 use crate::errors::api;
 use crate::handlers::preferences;
@@ -117,27 +118,17 @@ pub(crate) async fn repair_at_startup(daemon: &Daemon) {
     }
 }
 
-/// Adds the new account's command when the commands are installed. Never fails the caller.
-pub(crate) async fn account_added(daemon: &Daemon, slot: Slot) {
-    follow_account(daemon, move |context| changes::link_account(context, slot)).await;
-}
-
-/// Removes the deleted account's command when the commands are installed.
-pub(crate) async fn account_removed(daemon: &Daemon, slot: Slot) {
-    follow_account(daemon, move |context| {
-        changes::unlink_account(context, slot)
-    })
-    .await;
-}
-
+/// The account in `slot` was made or deleted, or got or lost Claude or Codex: its commands follow
+/// when they are installed. Never fails the caller.
+///
 /// The install state is read only once the lock is held, so an install running at the same
 /// time either already covers the account or is followed by this change.
-async fn follow_account(daemon: &Daemon, change: impl FnOnce(&Context) + Send + 'static) {
+pub(crate) async fn account_changed(daemon: &Daemon, slot: Slot) {
     let _changing = daemon.shortcuts.lock.lock().await;
     let outcome = match context(daemon).await {
         Ok(context) => {
             blocking(move || {
-                change(&context);
+                changes::follow_account(&context, slot);
                 Ok(())
             })
             .await
@@ -166,11 +157,24 @@ async fn context(daemon: &Daemon) -> Result<Context, ApiError> {
         program,
         installed,
         accounts: instances
-            .into_iter()
-            .map(|instance| (instance.slot, instance.id))
+            .iter()
+            .map(|instance| Account {
+                id: instance.id,
+                slot: instance.slot,
+                commands: commands(instance),
+            })
             .collect(),
         default_dir: shortcuts.default_dir(),
     })
+}
+
+/// The account's own commands: those that open the ones it has.
+fn commands(instance: &Instance) -> Vec<String> {
+    Provider::ALL
+        .into_iter()
+        .filter(|provider| instance.has(*provider))
+        .map(|provider| instance.slot.command(provider))
+        .collect()
 }
 
 async fn save(daemon: &Daemon, state: Option<ShortcutPreferences>) -> Result<(), ApiError> {

@@ -1568,6 +1568,34 @@
           "text": "tool:/opt/tools/lint"
         }
       ]
+    },
+    {
+      "name": "next_account",
+      "text": "“登入頁” (t00001) had not started, and Work · Codex (前端) is at its usage limit, so it went to Lab · Codex (後端) by itself.\nNext: nothing, or move it if another member suits it better.",
+      "said": {
+        "kind": "nextAccount",
+        "title": "登入頁",
+        "worker": "Work · Codex",
+        "members": ["前端"],
+        "to": "Lab · Codex",
+        "toMembers": ["後端"],
+        "isNearly": false
+      },
+      "parts": []
+    },
+    {
+      "name": "next_account_nearly",
+      "text": "“登入頁” (t00001) had not started, and Work · Codex (前端) is close to its usage limit, so it went to Lab · Codex (後端) by itself.\nNext: nothing, or move it if another member suits it better.",
+      "said": {
+        "kind": "nextAccount",
+        "title": "登入頁",
+        "worker": "Work · Codex",
+        "members": ["前端"],
+        "to": "Lab · Codex",
+        "toMembers": ["後端"],
+        "isNearly": true
+      },
+      "parts": []
     }
   ],
   "posts": [

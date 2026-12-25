@@ -327,6 +327,65 @@ async fn a_lead_too_slow_in_a_busy_linux_is_started_again_by_itself() {
     crew.stop().await;
 }
 
+/// Without its tools it could lead nobody. Another lead would have them no sooner, and what
+/// the person said waits for this one.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_lead_whose_tools_are_not_ready_is_started_again_with_all_it_was_told() {
+    let crew = Crew::start(Setup::default()).await;
+    crew.boot(crew.work).await;
+    crew.core.set_busy(crew.work, &[LATER; 2]);
+    let mut goal = crew.start_goal(GOAL, "Fix the login page").await;
+    for tries in 0..2 {
+        let work = crew.conversation(goal.chat.as_ref().unwrap()).await;
+        work.tools_late();
+        let waiting = why(&crew, GOAL).await;
+        assert_eq!(waiting.reason, CrewGoalWaitReason::ClaudeNotReady);
+        assert_eq!(waiting.why, Some(CrewGoalWaitWhy::TimedOut));
+        assert!(waiting.until.is_some(), "it says when");
+        let detail = waiting.detail.unwrap();
+        assert!(detail.contains("its tools did not get ready"), "{detail}");
+        assert!(detail.contains("tried again by itself"), "{detail}");
+        if tries == 1 {
+            crew.leads.say(GOAL, "k1", "And the tests").await.unwrap();
+        }
+        goal = crew
+            .until(GOAL, "started again", |goal| goal.chat.is_some())
+            .await;
+        assert_eq!(goal.lead, Some(crew.work), "on the same lead");
+    }
+    let work = crew.conversation(goal.chat.as_ref().unwrap()).await;
+    work.lines(hello());
+    crew.until_running(GOAL).await;
+    let told = entered(&work, "Fix the login page").await;
+    assert!(told.contains("And the tests"), "{told}");
+    crew.stop().await;
+}
+
+/// One that ran and was only started again goes on in its conversation.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_lead_started_again_without_its_tools_goes_on_in_its_conversation() {
+    let crew = Crew::start(Setup::default()).await;
+    crew.boot(crew.work).await;
+    let (goal, work) = crew.running(GOAL).await;
+    work.lines(answered("t1", "Fix the login page", "Done."));
+    let session = goal.chat.unwrap().session;
+    crew.record(&session);
+    crew.core.set_busy(crew.work, &[LATER]);
+    work.tools_late();
+    assert!(why(&crew, GOAL).await.until.is_some());
+    let goal = crew
+        .until(GOAL, "started again", |goal| goal.chat.is_some())
+        .await;
+    assert_eq!(goal.lead, Some(crew.work), "on the same lead");
+    let work = crew.conversation(goal.chat.as_ref().unwrap()).await;
+    let with = work.started_with();
+    assert_eq!(
+        (&with["session"], &with["isResumed"]),
+        (&session.into(), &true.into())
+    );
+    crew.stop().await;
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_lead_slowed_as_it_started_is_started_again_though_its_linux_is_free_by_then() {
     let crew = Crew::start(Setup::default()).await;
@@ -596,6 +655,26 @@ async fn a_trust_prompt_that_cannot_be_answered_waits_for_the_person() {
     crew.leads.archive(GOAL);
     crew.until_idle(GOAL).await;
     assert!(crew.goal(GOAL).waiting.is_none());
+    crew.stop().await;
+}
+
+/// What holds its Claude Code in the terminal before it begins is no turn of it: the goal closes at
+/// once, as it does while its lead starts, and waits for no end of a turn.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_lead_held_in_its_terminal_as_it_starts_is_in_no_turn() {
+    let crew = Crew::start(Setup::default()).await;
+    crew.boot(crew.work).await;
+    let goal = crew.start_goal(GOAL, "Fix the login page").await;
+    let work = crew.conversation(goal.chat.as_ref().unwrap()).await;
+    let [ready, _] = cm_daemon::testing::ready_and_hello();
+    work.line(ready);
+    work.stays_in_terminal();
+    settle().await;
+    assert_eq!(crew.goal(GOAL).state, CrewGoalState::Starting);
+    assert!(!work.is_closed(), "the person may still answer there");
+    crew.core.edit_goal(GOAL, |goal| goal.is_archived = true);
+    crew.leads.archive(GOAL);
+    crew.until_idle(GOAL).await;
     crew.stop().await;
 }
 

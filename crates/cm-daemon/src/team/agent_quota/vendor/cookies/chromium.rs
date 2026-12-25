@@ -17,8 +17,9 @@ const ROWS: &str = "SELECT host_key, name, value, encrypted_value, expires_utc, 
     FROM cookies WHERE host_key = ?1 OR host_key = ?2 OR host_key LIKE ?3 ESCAPE '\\'";
 
 /// In the order they are tried, each by the name of its keychain item (`<name> Safe Storage`,
-/// account `<name>`) and its user data folder under the home folder.
-#[cfg(target_os = "macos")]
+/// account `<name>`) and its user data folder under the home folder. On Linux, where only the
+/// tests run, those of macOS.
+#[cfg(not(windows))]
 const BROWSERS: &[(&str, &[&str])] = &[
     (
         "Chrome",
@@ -67,8 +68,6 @@ const BROWSERS: &[(&str, &[&str])] = &[
     ("Vivaldi", &["AppData", "Local", "Vivaldi", "User Data"]),
     ("Chromium", &["AppData", "Local", "Chromium", "User Data"]),
 ];
-#[cfg(not(any(target_os = "macos", windows)))]
-const BROWSERS: &[(&str, &[&str])] = &[];
 
 /// A profile's database: Chrome 96 and later keep it under `Network`; macOS long kept the
 /// older place.

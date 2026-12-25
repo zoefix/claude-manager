@@ -1,0 +1,9 @@
+idle · mode bypass · model gpt-6.2-sol · effort unknown
+user "a tool, and a helper"
+tool mcp__notes__look done · given "{\"name\":\"one\"}" · gave "note one: hello"
+tool+ Agent done "helper" · given "{\"description\":\"helper\"}" · gave ""
+says "done"
+end done · tokens 44 in 28 out 0/0 cache
+task agent done "helper" [in the background]
+mcp notes connected
+usage 18 of 475000 tokens

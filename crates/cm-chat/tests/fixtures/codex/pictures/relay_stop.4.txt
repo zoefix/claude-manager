@@ -1,0 +1,6 @@
+idle · mode acceptedits · model gpt-5.5 · effort unknown
+user "go"
+tool Bash done "echo x > other.txt; sleep 7.4" · given "{\"command\":\"echo x > other.txt; sleep 7.4\"}" · gave "" · a command's
+says "all done"
+end done · tokens 22 in 14 out 0/0 cache
+usage 18 of 258400 tokens

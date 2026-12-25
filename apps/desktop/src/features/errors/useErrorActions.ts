@@ -2,18 +2,20 @@ import { useNavigate } from '@tanstack/react-router';
 import { useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useDialogs } from '@/app/dialogs';
-import { isActive } from '@/features/accounts/accountStatus';
+import { commandOf, isActive } from '@/features/accounts/accountStatus';
 import { describeAccountError, isProxyHidden } from '@/features/accounts/hiddenProxy';
 import { useStartAccount } from '@/features/accounts/startChoice/useStartAccount';
 import { proxyToFix } from '@/features/proxies/proxyToFix';
+import { openTerminalTab } from '@/features/terminal/tabActions';
 import { currentLanguage } from '@/i18n';
+import { isProxyNotStored } from '@/i18n/errorText';
 import { useDaemon, useHost } from '@/ipc/DaemonProvider';
 import { toApiError } from '@/ipc/errors';
 import { useFolders, useInstances, useProxies } from '@/ipc/queries';
 import type { ApiError, InstanceId, InstanceView } from '@/ipc/types';
 import { isWindows } from '@/lib/platform';
 import { showToast } from '@/ui/Toast';
-import { actionsFor, type ErrorActionId } from './errorActions';
+import { actionsForError, type ErrorActionId } from './errorActions';
 
 /** Windows reasons the log explains better than any button could. */
 const RUNTIME_REASONS = new Set(['runtime_verification_failed', 'runtime_failed', 'unknown']);
@@ -52,9 +54,7 @@ export function errorInstance(
   const account = params.account ?? params.accounts?.split(',')[0]?.trim();
   return (
     instances?.find((view) => view.instance.id === context.instanceId) ??
-    instances?.find(
-      (view) => view.instance.name === account || `claude${view.instance.slot}` === account,
-    )
+    instances?.find((view) => view.instance.name === account || commandOf(view) === account)
   );
 }
 
@@ -82,6 +82,9 @@ export function useErrorActionResolver() {
         : (proxyToFix(error, proxies) ??
           proxies?.find((candidate) => candidate.id === instance?.instance.proxyId));
       const folder = folders?.find((candidate) => candidate.path === params.path);
+      // Whose settings file is mended in a terminal. No file is wrong where a server is named.
+      const settingsOf =
+        error.code === 'codex_settings_broken' && params.server ? undefined : instance;
       // A fix that fails in turn shows what went wrong, with its own best fix.
       const report = (failure: unknown) => {
         const apiError = toApiError(failure);
@@ -109,6 +112,15 @@ export function useErrorActionResolver() {
               .call('instance.restart', { instance: instanceId, wait: false })
               .catch(report)
         : null;
+      const openCodexSettings = instanceId
+        ? () =>
+            dialogs.open({
+              kind: 'accountSettings',
+              instanceId,
+              section: 'general',
+              field: 'codex',
+            })
+        : null;
       const handlers: Record<ErrorActionId, (() => void) | null> = {
         retry: context.retry ?? null,
         startAgain: goOn ?? startAgain,
@@ -117,13 +129,26 @@ export function useErrorActionResolver() {
         restartAccount: (isUp ? null : goOn) ?? restartAccount,
         showLogs: () => dialogs.open({ kind: 'logs' }),
         checkProxy: isHidden ? null : () => void navigate({ to: '/proxies' }),
-        editProxy: proxy ? () => dialogs.open({ kind: 'proxyEditor', proxyId: proxy.id }) : null,
+        editProxy: proxy
+          ? () =>
+              dialogs.open({
+                kind: 'proxyEditor',
+                proxyId: proxy.id,
+                isNotStored: isProxyNotStored(error),
+              })
+          : null,
         chooseProxy:
           instanceId && !isHidden
             ? () => dialogs.open({ kind: 'accountSettings', instanceId, section: 'connection' })
             : null,
         chooseClaudeVersion: instanceId
-          ? () => dialogs.open({ kind: 'accountSettings', instanceId, section: 'linux' })
+          ? () =>
+              dialogs.open({
+                kind: 'accountSettings',
+                instanceId,
+                section: 'general',
+                field: 'claudeVersion',
+              })
           : null,
         chooseTimezone: instanceId
           ? () =>
@@ -133,6 +158,24 @@ export function useErrorActionResolver() {
                 section: 'linux',
                 field: 'timezone',
               })
+          : null,
+        showCodexSetup: openCodexSettings,
+        openCodexSettings,
+        // What could not open goes on by itself once it is done.
+        signInToCodex: instanceId
+          ? () => dialogs.open({ kind: 'codexSignIn', instanceId, onDone: context.retry })
+          : null,
+        openShell: settingsOf
+          ? () => {
+              const { id, slot } = settingsOf.instance;
+              void client
+                .call('folder.workspace', { instance: id })
+                .then(({ path }) => {
+                  openTerminalTab(slot, 'shell', path);
+                  void navigate({ to: '/accounts/$slot', params: { slot } });
+                })
+                .catch(report);
+            }
           : null,
         openComponents: () =>
           void navigate({ to: '/settings/$section', params: { section: 'components' } }),
@@ -190,7 +233,7 @@ export function useErrorActionResolver() {
             : null,
       };
 
-      return actionsFor(error.code).flatMap((id) => {
+      return actionsForError(error).flatMap((id) => {
         const onPress = handlers[id];
         if (!onPress) return [];
         const isRetry = onPress === context.retry;

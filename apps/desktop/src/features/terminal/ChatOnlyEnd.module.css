@@ -1,0 +1,11 @@
+/* Over the terminal's layer, which stays mounted under it with nothing to show. */
+.state {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  overflow: auto;
+  background: var(--color-surface-cover);
+  outline: none;
+  animation: var(--motion-fade-in);
+}

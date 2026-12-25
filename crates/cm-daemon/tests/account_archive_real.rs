@@ -275,6 +275,8 @@ fn source_account(
             sync_host_sessions: true,
             claude_version: None,
             disk_location: place.map(|place| place.id.into()),
+            has_claude: true,
+            has_codex: false,
             created_at: now,
         })
         .map_err(|_| failed("source_account_create_failed"))?;
@@ -324,6 +326,8 @@ fn fixture_runtime_with_helper(
             proxy: Some(socks.proxy()),
             lan_access: false,
             build_place: Default::default(),
+            has_claude: true,
+            has_codex: false,
             claude_version: None,
             guest_browser: false,
             projects: Vec::new(),
@@ -598,6 +602,7 @@ async fn acceptance(
                 password: BackupPassword::from(PASSWORD.to_owned()),
                 overwrite: false,
                 without_browser: false,
+                without_codex_worktrees: false,
                 operation: None,
             })
             .await
@@ -966,6 +971,7 @@ async fn retry_owned_source(artifacts: &Path, report: &mut Value) -> Result<()> 
                 password: BackupPassword::from(PASSWORD.to_owned()),
                 overwrite: false,
                 without_browser: false,
+                without_codex_worktrees: false,
                 operation: None,
             })
             .await

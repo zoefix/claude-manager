@@ -97,7 +97,7 @@ impl Held {
             accounts
                 .iter()
                 .find(|account| record.instances.contains(&account.id))
-                .map(|account| account.slot.command())
+                .map(|account| account.command())
         };
         let shared = folders
             .iter()

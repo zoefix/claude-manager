@@ -14,7 +14,6 @@ import { useBothSides } from '@/features/accounts/startChoice/useBothSides';
 import { CONVERSATION_LIST_ATTRIBUTE } from '@/features/terminal/listFocus';
 import { NewTabMenu } from '@/features/terminal/NewTabMenu';
 import { focusPanelToggle } from '@/features/terminal/PanelToggle';
-import { openTerminalTab } from '@/features/terminal/tabActions';
 import { requestTerminalFocus } from '@/features/terminal/terminalFocus';
 import { useTerminalStore } from '@/features/terminal/terminalStore';
 import { guidesOf } from '@/features/terminal/treeGuides';
@@ -54,6 +53,7 @@ import {
   type ShellNode,
   type SidebarNode,
 } from './sidebarTree';
+import { startInFolder } from './startInFolder';
 import { useBackgroundRuns } from './useBackgroundRuns';
 import { useCurrentInSight } from './useCurrentInSight';
 import { useProjectDrag } from './useProjectDrag';
@@ -253,6 +253,7 @@ export function ConversationSidebar({
 
   const context: RowContext = {
     account,
+    has: view.instance,
     color,
     query,
     now,
@@ -302,6 +303,7 @@ export function ConversationSidebar({
       <ProjectRow
         key={project.key}
         id={projectRowKey(project.key)}
+        view={view}
         project={project}
         away={project.isLinuxOnly ? awayOf(project.path) : null}
         name={name}
@@ -316,7 +318,7 @@ export function ConversationSidebar({
         holdsCurrent={holdsCurrent}
         stagger={Math.min(position, 16)}
         onNew={() => {
-          sides.beforeTab(() => openTerminalTab(slot, 'claude', project.path, { chat: true }));
+          startInFolder(sides, view, project.path);
           onPicked();
         }}
         onMenu={(point) => {
@@ -389,7 +391,7 @@ export function ConversationSidebar({
           onOpen={openFirstFound}
         />
         <ListFilterMenu
-          account={account}
+          account={view.instance}
           showHeadless={data.showHeadless}
           hiddenHeadless={data.hiddenHeadless}
         />

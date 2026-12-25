@@ -2,7 +2,7 @@
 source: crates/cm-cli/src/cli/localize.rs
 expression: "help(Language::ZhTw, path)"
 ---
-同時使用多個 Claude Code 帳號，每個帳號各有自己的沙箱與代理伺服器
+同時使用多個 Claude Code 與 Codex 帳號，每個帳號各有自己的沙箱與代理伺服器
 
 用法：cm [COMMAND]
 
@@ -17,17 +17,18 @@ expression: "help(Language::ZhTw, path)"
   restart          重新啟動帳號
   shell            在帳號中開啟 shell，或在那裡執行指令
   claude           在帳號中、於目前的資料夾執行 Claude Code
+  codex            在帳號中、於目前的資料夾執行 Codex
   proxy            管理代理伺服器
   folder           管理共用資料夾
   config           查看或修改設定
   logs             顯示背景服務的記錄
   daemon           控制背景服務
-  shortcuts        安裝或檢查終端機指令：cm、claude1、claude2…
+  shortcuts        安裝或檢查終端機指令：cm、claude1、codex1…
   backup           儲存、檢視或還原加密的設定備份
   account-archive  搬移已停止的帳號環境，不含對話；來源與目的端須使用相同作業系統與架構
   components       管理帳號需要下載的元件：沙箱基底映像
   guard            查看或放回 Claude Manager 從共用 git 儲存庫拿掉的東西
-  mcp              每個帳號的 Claude Code 都能使用的、這台電腦上的 MCP 伺服器
+  mcp              每個帳號都能使用的、這台電腦上的 MCP 伺服器
   port             將本機或內網 TCP 連接埠轉送到沙箱裡的服務
   ssh              讓這台電腦自己的 ssh 連進帳號，例如 `ssh claude1`
   plugins          管理插件商店的插件
@@ -43,4 +44,4 @@ expression: "help(Language::ZhTw, path)"
   -V, --version
           顯示版本
 
-每個帳號也有自己的終端機指令：claude1、claude2…
+每個帳號也有自己的終端機指令，例如 claude1、codex1

@@ -10,10 +10,14 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use nix::errno::Errno;
-use nix::fcntl::{AtFlags, OFlag, openat, renameat};
+#[cfg(target_os = "macos")]
+use nix::fcntl::openat;
+use nix::fcntl::{AtFlags, OFlag, renameat};
 use nix::sys::stat::{Mode, fchmod, fstatat};
 use nix::unistd::{UnlinkatFlags, linkat, symlinkat, unlinkat};
 
+#[cfg(target_os = "linux")]
+use super::openat;
 use super::{
     Contents, Kind, Meta, TEMP_PREFIX, is_missing, no_links, open_dir, open_parent, read_at, split,
 };
@@ -22,7 +26,7 @@ static COUNTER: AtomicU64 = AtomicU64::new(0);
 
 /// Permission bits only: no set-user-id, set-group-id, or sticky bit survives a rewrite.
 fn permissions(mode: u32) -> Mode {
-    Mode::from_bits_truncate(u16::try_from(mode & 0o777).unwrap_or(0o600))
+    Mode::from_bits_truncate(libc::mode_t::try_from(mode & 0o777).unwrap_or(0o600))
 }
 
 fn temp_name() -> OsString {

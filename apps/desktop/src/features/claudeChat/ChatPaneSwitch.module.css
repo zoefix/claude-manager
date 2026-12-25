@@ -75,3 +75,7 @@
     display: none;
   }
 }
+
+[data-folded~="panes"] .label {
+  display: none;
+}

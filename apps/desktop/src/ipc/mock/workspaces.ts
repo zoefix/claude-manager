@@ -1,3 +1,4 @@
+import { commandOf } from '@/features/accounts/accountStatus';
 import { isWithin } from '@/lib/paths';
 import type { Methods } from '../methods';
 import type { FolderView } from '../types';
@@ -57,8 +58,8 @@ export function workspaceHandler(
 
   return ({ instance }) => {
     const entry = runtime.findInstance(instance);
-    const { id, slot } = entry.instance;
-    const account = `claude${slot}`;
+    const { id } = entry.instance;
+    const account = commandOf(entry);
     const { state } = runtime;
     const recorded = state.workspaces.get(id);
     const path = recorded ?? freePath(folderName(entry.instance.name, account), id);

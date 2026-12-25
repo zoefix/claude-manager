@@ -83,6 +83,8 @@ fn new_account(name: &str, proxy: cm_model::ProxyId) -> cm_proto::NewInstance {
         share_sessions: true,
         sync_host_sessions: false,
         claude_version: None,
+        has_claude: true,
+        has_codex: false,
     }
 }
 
@@ -245,7 +247,7 @@ async fn renames_and_deletions_reach_the_server_even_after_it_was_away() {
     client
         .call::<method::InstanceDelete>(DeleteInstance {
             id: home.instance.id,
-            confirm: home.instance.slot.command(),
+            confirm: home.instance.command(),
             delete_proxy: false,
         })
         .await

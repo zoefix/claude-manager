@@ -12,6 +12,7 @@ use super::fit::fit;
 use super::memory::entry_bytes;
 use super::print::TextPrint;
 use super::text::BlockKind;
+use crate::translate::is_starting;
 use crate::wire::PermissionRequest;
 
 /// Details are large: only the newest calls keep theirs, and fewer images keep their bytes.
@@ -29,6 +30,8 @@ pub(crate) struct Entry {
     pub(crate) full: Option<String>,
     /// The bridge's request behind a card.
     pub(crate) request: Option<PermissionRequest>,
+    /// A card of the daemon's own (`own_card.rs`).
+    pub(crate) is_own: bool,
     /// A person's message's id in the session file.
     pub(crate) reference: Option<String>,
     /// Its whole text was let go to save memory: Claude Code's record still has it.
@@ -45,6 +48,7 @@ impl Entry {
             item,
             full: None,
             request: None,
+            is_own: false,
             reference: None,
             is_full_dropped: false,
             print: None,
@@ -54,6 +58,11 @@ impl Entry {
 
     pub(crate) fn is_waiting_card(&self) -> bool {
         matches!(&self.item.body, ItemBody::Card(card) if card.state == CardState::Pending)
+    }
+
+    /// A start card whose start is being carried out.
+    pub(crate) fn is_starting_card(&self) -> bool {
+        matches!(&self.item.body, ItemBody::Card(card) if is_starting(card))
     }
 
     /// Lets its whole text go, a print of it kept for a reply or thinking; the bytes it held.
@@ -156,9 +165,7 @@ impl Items {
             if entry.item.id == id {
                 return latest.cloned();
             }
-            if matches!(entry.item.body, ItemBody::User { .. }) && entry.reference.is_some() {
-                latest = entry.reference.as_ref();
-            }
+            latest = entry.reference.as_ref().or(latest);
         }
         None
     }

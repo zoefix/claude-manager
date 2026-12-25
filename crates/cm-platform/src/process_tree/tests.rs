@@ -112,6 +112,16 @@ fn follows_a_group_whose_leader_ended() {
 }
 
 #[test]
+fn a_group_is_gone_once_its_last_member_ended_though_nobody_waited_for_it() {
+    let mut leader = shell("exec sleep 30");
+    let group = leader.id();
+    assert!(group_exists(group));
+    leader.kill().unwrap();
+    wait_for(|| (!group_exists(group)).then_some(()));
+    leader.wait().unwrap();
+}
+
+#[test]
 fn what_was_noted_is_only_signalled_while_it_is_the_same_process() {
     let mut sleeper = shell("sleep 30");
     let mark = ProcessMark::of(sleeper.id()).unwrap();

@@ -164,7 +164,7 @@ pub(crate) async fn prepare(
     preparation: &DesktopPreparation,
 ) -> Result<DesktopPrepared> {
     let input = Bytes::from(request(preparation).to_string());
-    let client = inner.ready_machine()?.connected_client().await?;
+    let client = inner.claude_machine()?.connected_client().await?;
     let options = RunOpts {
         timeout: TIMEOUT,
         max_output: MAX_ANSWER,

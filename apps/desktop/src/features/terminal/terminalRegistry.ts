@@ -108,6 +108,8 @@ export type TerminalProgram =
       cwd: string;
       /** Extra arguments for `claude`. */
       args?: readonly string[];
+      /** What a shell's tab runs in place of a login shell. */
+      command?: readonly string[];
     }
   /** A login shell on a registered SSH server. */
   | { kind: 'ssh'; server: string };
@@ -209,7 +211,7 @@ function attachParams(
     program:
       program.kind === 'claude'
         ? { claude: { args: [...(program.args ?? [])] } }
-        : { shell: { argv: null } },
+        : { shell: { argv: program.command ? [...program.command] : null } },
     cwd: program.cwd,
     tty: { cols: entry.terminal.cols, rows: entry.terminal.rows, term: 'xterm-256color' },
     env: {
@@ -318,12 +320,14 @@ export function reconnectTerminal(
   entry.flow?.stop();
   entry.flow = null;
   entry.terminal.reset();
+  const { held, isPast } = useTerminalStore.getState().tabs[tabId] ?? {};
   (target.updateTab ?? updateAccountTab)(tabId, {
     phase: 'connecting',
     error: null,
     exitCode: null,
     endedByStop: false,
-    ...(entry.held || useTerminalStore.getState().tabs[tabId]?.held ? { held: undefined } : {}),
+    ...(entry.held || held ? { held: undefined } : {}),
+    ...(isPast ? { isPast: undefined } : {}),
   });
   connectTerminal(tabId, target, program);
   requestTerminalFocus(tabId, origin);

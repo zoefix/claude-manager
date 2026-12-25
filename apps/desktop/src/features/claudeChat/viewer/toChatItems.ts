@@ -5,6 +5,7 @@ import type { ChatImage, ChatItem, DesktopTask, ItemBody, ToolDetail } from '@/g
 import { withoutAttachmentNote } from '../attachmentNote';
 import type { NoticeCode, ChatItem as ShownItem, ToolItem, ToolState } from '../chatModel';
 import { readLimit } from '../limit/limitModel';
+import { readsImagesOnSight, type SaidProvider } from '../provider';
 import type { TaskKind } from '../tasks/taskModel';
 import { taskKindOf } from '../tasks/taskModel';
 import type { ToolDetail as ShownDetail } from '../toolDetail';
@@ -19,6 +20,8 @@ export interface ItemContext {
   tasks: ReadonlyMap<string, DesktopTask>;
   /** What each waiting permission card's tool was given, by the card's id. */
   cards: ReadonlyMap<string, CardInput>;
+  /** Whose agent the conversation is with. */
+  provider?: SaidProvider;
   /** Where an image's thumbnail is drawn from; null when there is nothing to draw. */
   imageUrl(image: ChatImage): string | null;
 }
@@ -41,6 +44,12 @@ const NOTICE_CODES: readonly NoticeCode[] = [
   'effort_reread',
   'turn_interrupted',
   'turn_not_started',
+  'codex_retrying',
+  'codex_elicitation',
+  'codex_permissions_refused',
+  'codex_plan_go_ahead',
+  'codex_compacted',
+  'codex_warning',
 ];
 
 /** A `turn_error`'s `kind`, when a used-up limit ended the turn. */
@@ -105,6 +114,7 @@ function toTool(
     ...(endedAt === null ? {} : { endedAt }),
     ...(detail ? { detail } : {}),
     ...(call.isBlocked ? { blocked: 'worktree' as const } : {}),
+    ...(call.isRefused ? { isRefused: true as const } : {}),
     ...(isTask ? { isTask: true as const } : {}),
     ...(call.detail?.kind === 'agent'
       ? { agentRun: { model: call.detail.model, effort: call.detail.effort ?? null } }
@@ -146,17 +156,27 @@ function fallbackOf(item: ChatItem): ShownItem | null {
   return item.fallback ? { kind: 'command', id: item.id, name: '', text: item.fallback } : null;
 }
 
+type ShownImages = Pick<Extract<ShownItem, { kind: 'user' }>, 'images' | 'pastImages'>;
+
+/** One not fetched yet is left out until it is, but where the row that shows it fetches it. */
+function shownImages(images: readonly ChatImage[], context: ItemContext): ShownImages {
+  const all = images.map((image) => ({ id: image.id, url: context.imageUrl(image) }));
+  const ready = all.flatMap(({ url }) => url ?? []);
+  return ready.length < all.length && readsImagesOnSight(context.provider)
+    ? { images: [], pastImages: all }
+    : { images: ready };
+}
+
 function toShown(entry: ViewerEntry, context: ItemContext): ShownItem | null {
   const { item } = entry;
   const { body, id } = item;
   switch (body.kind) {
     case 'user': {
-      const images = body.images.flatMap((image) => context.imageUrl(image) ?? []);
       return {
         kind: 'user',
         id,
         text: withoutAttachmentNote(body.text, body.textTotal !== undefined),
-        images,
+        ...shownImages(body.images, context),
         ...(body.ref ? { ref: body.ref } : {}),
         ...(body.fromQueue ? { fromQueue: true } : {}),
         ...(body.isReport ? { isReport: true } : {}),
@@ -176,19 +196,26 @@ function toShown(entry: ViewerEntry, context: ItemContext): ShownItem | null {
     }
     case 'tool':
       return toTool(entry, body, context);
-    case 'card':
-      return toRequest(id, body, context.words, context.cards.get(id)) ?? fallbackOf(item);
+    case 'card': {
+      const { words, cards, provider } = context;
+      return toRequest(id, body, words, cards.get(id), provider) ?? fallbackOf(item);
+    }
     case 'notice': {
       const code = NOTICE_CODES.find((known) => known === body.code);
       if (!code) return fallbackOf(item);
-      const { detail, lost, tasks } = body.params;
+      const { detail, lost, tasks, state, half_said: halfSaid } = body.params;
+      // A connection that did not come back is told by how the turn ended, unless it cut a reply.
+      if (code === 'codex_retrying' && state === 'over' && halfSaid !== 'true') return null;
       const limit = body.params.kind === USAGE_LIMIT ? readLimit(body.params) : null;
+      const isToldByParams =
+        code.startsWith('codex_') || (code === 'image_failed' && 'reason' in body.params);
       return {
         kind: 'notice',
         id,
         code,
         detail: detail ?? lost ?? tasks ?? '',
         ...(limit ? { limit } : {}),
+        ...(isToldByParams ? { params: body.params } : {}),
       };
     }
     case 'turnEnd':

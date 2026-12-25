@@ -13,7 +13,7 @@ use tokio_util::sync::CancellationToken;
 use super::helpers::HelperRecords;
 use super::mapping;
 use super::setup::SetupReport;
-use crate::runtime::ReportFn;
+use crate::runtime::{CommandName, ReportFn};
 
 /// Something an account's runtime did by itself.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -70,7 +70,7 @@ pub(crate) fn lifecycle(state: &InstanceState, account: &str) -> Option<RuntimeU
 /// Reports state, setup, and proxy health changes until `closing` is cancelled.
 pub(super) fn spawn(
     runtime: &InstanceRuntime,
-    account: String,
+    account: CommandName,
     report: Arc<ReportFn>,
     helpers: Option<Arc<HelperRecords>>,
     closing: CancellationToken,
@@ -99,7 +99,7 @@ pub(super) fn spawn(
                         }
                         other => {
                             setup.provisioning(None);
-                            if let Some(update) = lifecycle(other, &account) {
+                            if let Some(update) = lifecycle(other, &account.get()) {
                                 state_report(update);
                             }
                         }

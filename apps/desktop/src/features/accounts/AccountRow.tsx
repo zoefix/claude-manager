@@ -1,14 +1,20 @@
 import { Ellipsis, Globe, LogIn, Play, Square } from 'lucide-react';
+import { useRef } from 'react';
 import { MenuTrigger } from 'react-aria-components';
 import { useTranslation } from 'react-i18next';
 import { useDialogs } from '@/app/dialogs';
 import { dismissDesktopSeatNotice, useUiPreferences } from '@/app/uiPreferences';
 import { AccountAvatar } from '@/features/accounts/avatar/AccountAvatar';
 import { CrewSeatsBadge } from '@/features/accounts/crewSeats/CrewSeatsBadge';
+import { offersDesktopApp } from '@/features/claudeChat/provider';
+import { AccountSignIns } from '@/features/codexAccount/AccountSignIns';
+import { CodexSignInNotice } from '@/features/codexAccount/CodexSignInNotice';
+import { codexSignInEnded } from '@/features/codexAccount/codexModel';
 import { cliSignInEnded } from '@/features/engines/engineModel';
 import { ErrorNotice } from '@/features/errors/ErrorNotice';
 import type { InstanceView } from '@/ipc/types';
 import type { ListMotionRowProps } from '@/lib/motion/useListMotion';
+import { useShortOfRoom } from '@/lib/useShortOfRoom';
 import { Button } from '@/ui/Button';
 import { ContextMenu, useContextMenu } from '@/ui/ContextMenu';
 import { classNames } from '@/ui/classNames';
@@ -16,11 +22,12 @@ import { IconButton } from '@/ui/IconButton';
 import { ListRow, ListRowLink } from '@/ui/List';
 import { Menu } from '@/ui/Menu';
 import { StatusDot } from '@/ui/StatusDot';
-import { AccountLogin } from './AccountLogin';
 import { AccountMenuItems } from './AccountMenuItems';
 import { AccountProxyLine } from './AccountProxyLine';
 import styles from './AccountRow.module.css';
-import { commandOf, isActive, isBusy, isOutOfReach, networkCutBy } from './accountStatus';
+import { commandsOf } from './accountCommands';
+import { isActive, isBusy, isOutOfReach, networkCutBy } from './accountStatus';
+import { CommandLabels } from './CommandLabels';
 import { AccountDesktopSeatNotice } from './desktop/AccountDesktopSeatNotice';
 import { AccountDesktopNotice, AccountDesktopStatus } from './desktop/AccountDesktopStatus';
 import { AccountDesktopTip } from './desktop/AccountDesktopTip';
@@ -34,6 +41,8 @@ import {
 import { DiskMissingNotice } from './disk/DiskMissingNotice';
 import { MovingNotice } from './disk/MovingNotice';
 import { MonitoredBadge } from './MonitoredBadge';
+import { AccountQuota } from './quota/AccountQuota';
+import type { LookingProps } from './quota/useAccountInFront';
 import { TrafficReadout } from './TrafficReadout';
 import { useAccountActions } from './useAccountActions';
 import { useAccountStatus } from './useAccountStatus';
@@ -41,9 +50,12 @@ import { useAccountStatus } from './useAccountStatus';
 /** One account in the overview: who it is, what it is doing, and how it reaches out. */
 export function AccountRow({
   view,
+  looking,
   motion,
 }: {
   view: InstanceView;
+  /** From the overview's `useAccountInFront`: that somebody looks at this one. */
+  looking?: LookingProps;
   /** From the overview's `useListMotion`: arriving, leaving and moving with the others. */
   motion?: ListMotionRowProps;
 }) {
@@ -60,6 +72,8 @@ export function AccountRow({
   const networkCut = networkCutBy(view.status);
   const detail = status.detail.join(' · ');
   const menuLabel = t('nav.accountRowMenu', { name: instance.name });
+  const title = useRef<HTMLParagraphElement>(null);
+  useShortOfRoom(title, commandsOf(view).length > 1);
   const { desktopListTipDismissed, desktopSeatNoticeDismissed } = useUiPreferences();
   const showsDesktopTip = desktopShowsListTip(actions.desktop.status, desktopListTipDismissed);
   const showsSeatNotice = desktopNeedsSeatSignIn(
@@ -69,10 +83,16 @@ export function AccountRow({
   );
 
   return (
-    <ListRow className={styles.row} data-state={state.kind} {...triggerProps} {...motion}>
+    <ListRow
+      className={styles.row}
+      data-state={state.kind}
+      {...triggerProps}
+      {...looking}
+      {...motion}
+    >
       <AccountAvatar instance={instance} size="large" className={styles.avatar} />
       <div className={styles.identity}>
-        <p className={styles.title}>
+        <p ref={title} className={styles.title}>
           <ListRowLink
             href={`/accounts/${instance.slot}`}
             aria-label={status.accessibleName}
@@ -80,7 +100,7 @@ export function AccountRow({
           >
             {instance.name}
           </ListRowLink>
-          <span className={styles.command}>{commandOf(view)}</span>
+          <CommandLabels view={view} />
           <MonitoredBadge status={view.status} />
         </p>
         <p className={styles.status}>
@@ -106,7 +126,7 @@ export function AccountRow({
         {state.kind === 'running' && <TrafficReadout instance={instance.id} />}
       </div>
       <div className={styles.login}>
-        <AccountLogin status={view.status} />
+        <AccountSignIns view={view} />
       </div>
       <div className={styles.actions}>
         <IconButton
@@ -117,14 +137,16 @@ export function AccountRow({
           isDisabled={isOutOfReach(view.status) || actions.browser.busy}
           onPress={actions.browser.open}
         />
-        <IconButton
-          label={t('desktopApp.openFor', { name: instance.name })}
-          icon={<DesktopAppIcon />}
-          variant="secondary"
-          isPending={actions.desktop.busy}
-          isDisabled={desktopIsDisabled(view, actions)}
-          onPress={actions.openDesktop}
-        />
+        {offersDesktopApp(instance) && (
+          <IconButton
+            label={t('desktopApp.openFor', { name: instance.name })}
+            icon={<DesktopAppIcon />}
+            variant="secondary"
+            isPending={actions.desktop.busy}
+            isDisabled={desktopIsDisabled(view, actions)}
+            onPress={actions.openDesktop}
+          />
+        )}
         {active ? (
           <IconButton
             label={t('common.stop')}
@@ -152,12 +174,14 @@ export function AccountRow({
           </Menu>
         </MenuTrigger>
       </div>
+      <AccountQuota view={view} className={styles.quota} />
 
       {(state.kind === 'failed' ||
         state.kind === 'moving' ||
         status.diskMissing ||
         networkCut ||
         signInEnded ||
+        codexSignInEnded(view) ||
         (pendingRestart && state.kind === 'running') ||
         desktopHasNotice(actions.desktop.status, view) ||
         showsSeatNotice ||
@@ -184,6 +208,7 @@ export function AccountRow({
               </Button>
             </div>
           )}
+          <CodexSignInNotice view={view} />
           <MovingNotice view={view} progress={detail} className={styles.bar} />
           <DiskMissingNotice view={view} shape="row" />
           {/* What a missing disk made fail is told with the disk. */}

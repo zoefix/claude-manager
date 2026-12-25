@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { type ChatItem, type ChatState, INITIAL_CHAT, type QueuedPrompt } from '../chatModel';
-import { limitKeeping, limitSpan, readLimit, type UsageLimit } from './limitModel';
+import { isWindow, limitKeeping, limitSpan, readLimit, type UsageLimit } from './limitModel';
 
 const LIMIT: UsageLimit = { window: 'five_hour', resetsAt: 1_000 };
 const entry = (state: QueuedPrompt['state']): QueuedPrompt => ({
@@ -40,6 +40,22 @@ describe('a used-up limit', () => {
       'other',
       'other',
     ]);
+  });
+});
+
+describe('whether what ran out is a window of time', () => {
+  const nothing: UsageLimit = { window: null, resetsAt: null };
+
+  it('is always so of Claude’s', () => {
+    expect(isWindow(nothing, undefined)).toBe(true);
+    expect(isWindow(LIMIT, 'claude')).toBe(true);
+  });
+
+  it('is so of Codex’s once it has a name or an end: else it may be the plan or the credits', () => {
+    expect(isWindow(LIMIT, 'codex')).toBe(true);
+    expect(isWindow({ ...nothing, window: '30_days' }, 'codex')).toBe(true);
+    expect(isWindow({ ...nothing, resetsAt: 1_000 }, 'codex')).toBe(true);
+    expect(isWindow(nothing, 'codex')).toBe(false);
   });
 });
 

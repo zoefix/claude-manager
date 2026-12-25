@@ -4,12 +4,12 @@
 
 use std::time::Duration;
 
-use cm_model::{InstanceId, Language};
+use cm_model::{InstanceId, Language, Provider};
 use cm_proto::chat::ChatRef;
 use cm_proto::{
     ApiError, ClaudeEngine, CrewGoal, CrewGoalDelay, CrewGoalState, CrewGoalWaiting,
     CrewHandoverNote, CrewHandoverPlan, CrewMember, CrewProblem, CrewRecordSize, CrewShortage,
-    CrewWaitingMessage, TeamLeadChange, TeamQuotaWindow,
+    CrewWaitingMessage, TeamLeadChange, TeamMemberRef, TeamQuotaWindow,
 };
 use futures::future::BoxFuture;
 use jiff::Timestamp;
@@ -33,8 +33,8 @@ pub(crate) struct LeadGoal {
     pub(crate) title: String,
     pub(crate) folder: String,
     pub(crate) session: Option<String>,
-    /// The account that ran it last.
-    pub(crate) lead: Option<InstanceId>,
+    /// Whoever ran it last.
+    pub(crate) lead: Option<TeamMemberRef>,
     /// The lead card the person asked for.
     pub(crate) wanted: Option<String>,
     pub(crate) is_archived: bool,
@@ -56,7 +56,7 @@ pub(crate) struct LeadUpdate {
     /// Its news waits, since the person stopped it.
     pub(crate) news_waits: Option<bool>,
     pub(crate) session: Option<String>,
-    pub(crate) lead: Option<InstanceId>,
+    pub(crate) lead: Option<TeamMemberRef>,
     pub(crate) chat: Option<Option<ChatRef>>,
     pub(crate) host: Option<Option<String>>,
     pub(crate) menu_since: Option<Option<Timestamp>>,
@@ -103,6 +103,11 @@ pub(crate) trait CrewForLead: Send + Sync {
     fn has_verifiers(&self, _project: &str) -> bool {
         false
     }
+    /// Whether the project's goals go on with another account's `provider` by themselves once
+    /// one's usage is used up: only where the person turned that on.
+    fn switches_accounts(&self, _project: &str, _provider: Provider) -> bool {
+        false
+    }
     /// Members, capacities and what is under way, worded for the instructions.
     fn brief(&self, goal: &str) -> String;
     /// The language the person reads Claude Manager in (`crew::language`).
@@ -139,25 +144,25 @@ pub(crate) trait CrewForLead: Send + Sync {
     fn is_merging(&self, _goal: &str) -> bool {
         false
     }
-    /// The windows of `account`'s usage its latest fresh readings tell of.
-    fn usage(&self, _account: InstanceId, _choice: Option<ClaudeEngine>) -> Vec<LeadUsage> {
+    /// The windows of `worker`'s usage its latest fresh readings tell of.
+    fn usage(&self, _worker: &TeamMemberRef, _choice: Option<ClaudeEngine>) -> Vec<LeadUsage> {
         Vec::new()
     }
-    /// The goal's lead on `account` has nearly used up a window and no other lead card can
-    /// take over: the person hears of it.
-    fn lead_alone(&self, _goal: &str, _account: InstanceId, _usage: LeadUsage) {}
+    /// The goal's lead, `worker`, has nearly used up a window and no other lead card can take
+    /// over: the person hears of it.
+    fn lead_alone(&self, _goal: &str, _worker: &TeamMemberRef, _usage: LeadUsage) {}
     fn told<'a>(&'a self, goal: &'a str, ids: Vec<u64>) -> BoxFuture<'a, ()>;
     /// The person spoke in the goal's conversation; they sent it at `at`.
     fn person_spoke(&self, goal: &str, at: Timestamp);
     /// The turn that read the person's words ended well.
     fn answered(&self, _goal: &str) {}
     fn is_paused(&self) -> bool;
-    /// Until when `account` rests at a usage limit (`None` inside: not known), or `None` when it
+    /// Until when `worker` rests at a usage limit (`None` inside: not known), or `None` when it
     /// does not: what members met, and what its readings say, count too. `recheck` follows when
     /// it changes.
     fn resting(
         &self,
-        account: InstanceId,
+        worker: &TeamMemberRef,
         choice: Option<ClaudeEngine>,
     ) -> Option<Option<Timestamp>>;
     /// What there is too little of for `goal`'s lead on `account` to start now, by the tasks' own
@@ -190,7 +195,7 @@ pub(crate) trait CrewForLead: Send + Sync {
     /// requires that do not load: the workers view follows.
     fn observed(
         &self,
-        account: InstanceId,
+        worker: &TeamMemberRef,
         choice: Option<ClaudeEngine>,
         until: Option<Timestamp>,
         problem: Option<CrewProblem>,
@@ -247,11 +252,11 @@ pub(crate) trait LeadSteps: Send + Sync {
     fn end<'a>(&'a self, goal: &'a str) -> BoxFuture<'a, ()>;
     /// Members, holds, sign-ins, limits or the pause changed.
     fn recheck(&self);
-    /// The person had `account` tried again (`crew.endRest`): it is passed over no more for
-    /// what it could not do a moment ago.
-    fn try_again(&self, _account: InstanceId) {}
-    /// Goals `account` leads now.
-    fn leading(&self, account: InstanceId) -> Vec<String>;
+    /// The person had `worker` tried again (`crew.endRest`): it is passed over no more for what
+    /// it could not do a moment ago.
+    fn try_again(&self, _worker: &TeamMemberRef) {}
+    /// Goals `worker` leads now.
+    fn leading(&self, worker: &TeamMemberRef) -> Vec<String>;
     /// The notes of the goal's leads and the switch planned now.
     fn handover<'a>(&'a self, _goal: &'a str) -> BoxFuture<'a, LeadHandover> {
         Box::pin(async { LeadHandover::default() })

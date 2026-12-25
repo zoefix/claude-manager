@@ -128,6 +128,7 @@ pub async fn app_tab(
             instance: instance.into(),
             cwd: project.to_str().unwrap().into(),
             record: ChatRecord(json!({"v": 1, "tab": "t-app"})),
+            provider: None,
         })
         .await
         .unwrap();
@@ -193,6 +194,7 @@ async fn a_conversation_two_accounts_share_is_one_under_the_account_that_runs_it
             instance: "Work2".into(),
             cwd: run.project.path().to_str().unwrap().into(),
             record: ChatRecord(json!({"v": 2})),
+            provider: None,
         })
         .await
         .unwrap();
@@ -381,6 +383,7 @@ async fn neither_engine_takes_up_a_conversation_another_account_runs() {
             instance: instance.into(),
             cwd: run.project.path().to_str().unwrap().into(),
             record: ChatRecord(json!({"v": 2})),
+            provider: None,
         })
         .await
         .unwrap()

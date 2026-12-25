@@ -46,6 +46,7 @@ impl Actor {
             }
             row.features = features;
             let row = row.clone();
+            self.poke_live();
             if let Err(error) = self.keep.save_phone(row).await {
                 tracing::warn!(code = %error.code, "could not save what a phone's app can do");
             }

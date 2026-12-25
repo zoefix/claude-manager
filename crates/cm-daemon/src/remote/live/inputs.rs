@@ -6,19 +6,23 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use cm_chat_proto::{ChatListEntry, ChatNeed, ChatRef, ConversationState, PermissionModeId};
+use cm_chat_proto::{
+    ChatListEntry, ChatNeed, ChatRef, ConversationState, PermissionModeId, Provider,
+};
 use cm_proto::{CrewActivityKind, CrewGoal, CrewGoalState, CrewTask};
 use cm_remote::live::{LiveItemKind, LiveNeedKind, LivePhase, LiveStep, LiveStepKind};
 use tokio::time::Instant;
 
+use super::pace::Said;
 use super::stretch::{ItemKey, Ranked, Stretch, Titled};
+use crate::remote::api::whose::is_told_to_all;
 use crate::remote::api::{ChatState, Machine, gate};
 use crate::remote::crew::view::{View, need_of};
 use crate::remote::list::names::ChatTitles;
 use crate::remote::list::words::Language;
 use crate::remote::push::crew::Subject;
 use crate::remote::push::crew_said::{goal_need, task_need};
-use crate::remote::push::{Desk, policy};
+use crate::remote::push::{Desk, allow, policy};
 
 /// How much of a title or a step is kept before the summary cuts it to its own limit.
 const TEXT_BYTES: usize = 256;
@@ -33,11 +37,36 @@ pub(crate) struct LiveInputs {
     pub(crate) others: u16,
     pub(crate) done: u16,
     pub(crate) finished: Option<Titled>,
+    /// What a phone is told that does not hear of every account, where that is less.
+    pub(crate) told_to_all: Option<Box<LiveInputs>>,
+}
+
+impl LiveInputs {
+    /// `phase` with nothing at work.
+    pub(crate) fn quiet(phase: LivePhase, name: &str, stretch: &Stretch) -> Self {
+        Self {
+            phase,
+            name: name.to_owned(),
+            done: stretch.done(),
+            finished: stretch.finished().cloned(),
+            ..Self::default()
+        }
+    }
+
+    /// What the server is told of the phones that are told this.
+    pub(crate) fn said(&self) -> Said {
+        Said {
+            active: self.phase == LivePhase::Run,
+            urgent: self.items.iter().any(|item| item.is_you),
+        }
+    }
 }
 
 #[derive(Clone)]
 pub(crate) struct LiveInput {
     pub(crate) kind: LiveItemKind,
+    /// Whose conversation it is; 協作 is said to be nobody's.
+    pub(crate) provider: Provider,
     pub(crate) is_you: bool,
     /// When it began working, in Unix seconds.
     pub(crate) since: u64,
@@ -66,9 +95,12 @@ pub(crate) struct NeedInput {
 pub(crate) struct CardInput {
     pub(crate) id: String,
     pub(crate) mode: PermissionModeId,
+    /// Its tool and its command are all there is to know before allowing it.
+    pub(crate) is_plain: bool,
 }
 
 /// What the subsystem's task holds that tells what works.
+#[derive(Clone, Copy)]
 pub(crate) struct Sources<'a> {
     pub(crate) entries: &'a HashMap<ChatRef, ChatListEntry>,
     pub(crate) desk: &'a dyn Desk,
@@ -79,6 +111,8 @@ pub(crate) struct Sources<'a> {
     pub(crate) languages: &'a [Language],
     pub(crate) chat_tag: &'a dyn Fn(&ChatRef) -> Option<String>,
     pub(crate) crew_tag: &'a dyn Fn(&Subject) -> Option<String>,
+    /// Without the accounts only some phones hear of, as if they were not there.
+    pub(crate) is_told_to_all: bool,
 }
 
 /// One item at work.
@@ -112,6 +146,9 @@ pub(crate) fn gather(
     let mut hidden = Vec::new();
     for entry in sources.entries.values() {
         if entry.is_headless || entry.parent.is_some() {
+            continue;
+        }
+        if sources.is_told_to_all && !is_told_to_all(sources.machine, entry.chat.instance) {
             continue;
         }
         let needs = policy::needs(entry.state, entry.need.as_ref());
@@ -182,7 +219,7 @@ pub(crate) fn prepare(
     ranked: Vec<Ranked>,
     sources: &Sources<'_>,
     stretch: &Stretch,
-    name: String,
+    name: &str,
 ) -> (LiveInputs, Vec<Option<ChatRef>>) {
     let others = ranked.len().saturating_sub(cm_remote::live::MAX_LIVE_ITEMS);
     let mut items = Vec::new();
@@ -203,13 +240,15 @@ pub(crate) fn prepare(
         items.push(item);
         reads.push(read);
     }
+    let phase = if items.is_empty() {
+        LivePhase::Done
+    } else {
+        LivePhase::Run
+    };
     let inputs = LiveInputs {
-        phase: LivePhase::Run,
-        name,
         items,
         others: u16::try_from(others).unwrap_or(u16::MAX),
-        done: stretch.done(),
-        finished: stretch.finished().cloned(),
+        ..LiveInputs::quiet(phase, name, stretch)
     };
     (inputs, reads)
 }
@@ -237,6 +276,7 @@ fn chat_item(
     });
     let item = LiveInput {
         kind: LiveItemKind::Chat,
+        provider: entry.provider,
         is_you,
         since,
         title,
@@ -307,6 +347,7 @@ fn goal_item(
     });
     LiveInput {
         kind: LiveItemKind::Goal,
+        provider: Provider::default(),
         is_you,
         since,
         title,
@@ -371,6 +412,7 @@ pub(crate) fn complete(inputs: &mut LiveInputs, states: &[Option<ChatState>]) {
         need.card = state.first_card().map(|waiting| CardInput {
             id: waiting.id.clone(),
             mode: gate::mode_now(Some(state)),
+            is_plain: allow::is_plain(&waiting.card, state.provider, &state.folder),
         });
     }
 }

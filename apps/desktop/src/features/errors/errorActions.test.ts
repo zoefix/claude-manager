@@ -7,7 +7,7 @@ import {
 } from '@/i18n/errorText';
 import { resources } from '@/i18n/resources';
 import { ERROR_CODES } from '@/ipc/types';
-import { actionsFor, ERROR_ACTION_IDS, ERROR_ACTIONS } from './errorActions';
+import { actionsFor, actionsForError, ERROR_ACTION_IDS, ERROR_ACTIONS } from './errorActions';
 
 describe('error actions', () => {
   it('cover exactly the protocol error codes', () => {
@@ -44,6 +44,14 @@ describe('error actions', () => {
     expect(actionsFor('proxy_front_invalid')).toEqual([]);
     // The gate in front of the app takes care of this.
     expect(actionsFor('auth_required')).toEqual([]);
+  });
+
+  it('put the proxy before another try only when nothing is stored for it', () => {
+    const failed = (params?: Record<string, string>) =>
+      actionsForError({ code: 'keychain_failed', message: 'private', ...(params && { params }) });
+    expect(failed({ reason: 'not_stored', proxy: 'Tokyo' })).toEqual(['editProxy', 'retry']);
+    expect(failed()).toEqual(['retry', 'editProxy']);
+    expect(failed({ reason: 'phone_pairings' })).toEqual(['retry', 'editProxy']);
   });
 
   it('move an app that can’t update where it runs, or show it in Finder', () => {

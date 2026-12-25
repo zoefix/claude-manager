@@ -1,0 +1,18 @@
+{
+  "account/read": {
+    "nobody": {"account": null, "userId": null, "requiresOpenaiAuth": true, "workspaceRouting": null},
+    "ownProvider": {"account": null, "userId": null, "requiresOpenaiAuth": false, "workspaceRouting": null},
+    "key": {"account": {"type": "apiKey"}, "userId": null, "requiresOpenaiAuth": true, "workspaceRouting": null},
+    "chatgpt": {"account": {"type": "chatgpt", "email": "zoe@example.com", "planType": "plus", "workspaceName": "Made up"}, "userId": "user-made-up", "requiresOpenaiAuth": true, "workspaceRouting": {"chatgptAccountId": "account-made-up", "backendOrigin": "https://chatgpt.com", "accountRoutingOverride": "NO_CONSTRAINT"}},
+    "unknownPlan": {"account": {"type": "chatgpt", "email": "zoe@example.com", "planType": "unknown", "workspaceName": "Made up"}, "userId": "user-made-up", "requiresOpenaiAuth": true, "workspaceRouting": {"chatgptAccountId": "account-made-up", "backendOrigin": "https://chatgpt.com", "accountRoutingOverride": "NO_CONSTRAINT"}},
+    "ended": {"account": null, "userId": null, "requiresOpenaiAuth": true, "workspaceRouting": null},
+    "signedOut": {"account": null, "userId": null, "requiresOpenaiAuth": true, "workspaceRouting": null}
+  },
+  "getAuthStatus": {
+    "nobody": {"authMethod": null, "authToken": null, "requiresOpenaiAuth": true},
+    "key": {"authMethod": "apikey", "authToken": null, "requiresOpenaiAuth": true},
+    "chatgpt": {"authMethod": "chatgpt", "authToken": null, "requiresOpenaiAuth": true},
+    "ended": {"authMethod": "chatgpt", "authToken": null, "requiresOpenaiAuth": true},
+    "signedOut": {"authMethod": null, "authToken": null, "requiresOpenaiAuth": true}
+  }
+}

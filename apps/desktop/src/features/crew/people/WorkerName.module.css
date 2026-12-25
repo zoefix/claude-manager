@@ -1,0 +1,20 @@
+.name {
+  display: flex;
+}
+
+.start {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.whose {
+  flex: none;
+  white-space: pre;
+}
+
+/* The space between the two is not drawn in a flex box, only read out. */
+.whose::before {
+  content: " ";
+}

@@ -43,6 +43,8 @@ fn account(store: &mut Store, name: &str) -> InstanceId {
             sync_host_sessions: false,
             claude_version: None,
             disk_location: None,
+            has_claude: true,
+            has_codex: false,
             created_at: Timestamp::UNIX_EPOCH,
         })
         .unwrap();
@@ -360,9 +362,108 @@ async fn same_named_servers_stay_separate_and_only_the_owner_can_manage_them() {
     assert_eq!(fixture.host.vm_servers().await.unwrap().len(), 2);
 }
 
+/// They are in Claude's own settings: what was read of them is kept for when it is back.
 #[tokio::test]
-async fn native_names_obey_project_boundaries_and_reserve_disabled_names() {
+async fn those_of_an_account_without_claude_are_not_listed_and_cannot_be_changed() {
     let fixture = fixture();
+    let own = entry("tools", McpVmScope::User, None);
+    let saved =
+        fixture
+            .host
+            .save_vm_reply(fixture.first, vec![], reply(vec![own.clone()], true), None);
+    saved.await.unwrap();
+    let id = view(fixture.first, &own).id;
+    let first = fixture.first;
+    let has_claude = |has_claude: bool| {
+        fixture.store.call(move |store| {
+            let now = Timestamp::now();
+            store.set_has_codex(first, true, now)?;
+            store.set_has_claude(first, has_claude, now)
+        })
+    };
+    has_claude(false).await.unwrap();
+    assert!(fixture.host.vm_servers().await.unwrap().is_empty());
+    let kept = fixture.host.set_vm_enabled(&id, first, false).await;
+    assert_eq!(kept.unwrap_err().code, ErrorCode::ProviderMissing);
+    let kept = fixture.host.remove_vm(&id).await;
+    assert_eq!(kept.unwrap_err().code, ErrorCode::ProviderMissing);
+
+    has_claude(true).await.unwrap();
+    assert_eq!(fixture.host.vm_servers().await.unwrap().len(), 1);
+}
+
+/// A Linux that does not run what it is asked to.
+struct Gone;
+
+impl Launcher for Gone {
+    fn launch(&self, _: Vec<String>) -> BoxFuture<'static, Result<GuestPipe, String>> {
+        Box::pin(async { Err("Linux is gone".to_owned()) })
+    }
+}
+
+/// A Linux that runs it and never answers.
+struct Silent;
+
+impl Launcher for Silent {
+    fn launch(&self, _: Vec<String>) -> BoxFuture<'static, Result<GuestPipe, String>> {
+        let (pipe, inside) = testing::pipe();
+        tokio::spawn(async move {
+            let _inside = inside;
+            std::future::pending::<()>().await;
+        });
+        Box::pin(async move { Ok(pipe) })
+    }
+}
+
+type Offered = BTreeMap<String, BTreeSet<String>>;
+
+fn names(names: &[&str]) -> BTreeSet<String> {
+    names.iter().map(|name| (*name).to_owned()).collect()
+}
+
+impl Fixture {
+    /// The names Linux keeps from a session in `cwd` with the local scope of `project`.
+    async fn names(
+        &self,
+        linux: &dyn Launcher,
+        cwd: &str,
+        project: &str,
+        offered: &Offered,
+    ) -> BTreeSet<String> {
+        let place = SessionPlace {
+            cwd,
+            project,
+            offered,
+        };
+        let bridge = AccountBridge::new(self.first);
+        // The daemon's own scan and registration may take as long as they like.
+        let _busy = bridge.registration.lock().await;
+        self.host
+            .session_vm_names(&bridge, linux, &place)
+            .await
+            .unwrap()
+    }
+
+    async fn knows(&self, entries: Vec<Entry>) {
+        self.host
+            .save_vm_reply(self.first, vec![], reply(entries, true), None)
+            .await
+            .unwrap();
+    }
+
+    async fn cached_names(&self) -> BTreeSet<String> {
+        let entries = self.host.vm_cache(self.first).await.unwrap();
+        assert!(entries.iter().all(|entry| entry.problem.is_none()));
+        entries.into_iter().map(|entry| entry.name).collect()
+    }
+}
+
+#[tokio::test]
+async fn names_obey_project_boundaries_and_those_turned_off_stay_reserved() {
+    let fixture = fixture();
+    let none = Offered::new();
+    let work = "/work/app/src";
+    assert!(fixture.names(&Gone, work, work, &none).await.is_empty());
     let mut disabled = entry("disabled", McpVmScope::User, None);
     disabled.enabled = false;
     let entries = vec![
@@ -372,49 +473,131 @@ async fn native_names_obey_project_boundaries_and_reserve_disabled_names() {
         entry("project", McpVmScope::Project, Some("/work/app")),
         entry("root", McpVmScope::Project, Some("/")),
     ];
+    fixture.knows(entries.clone()).await;
+    for (cwd, project, expected) in [
+        (
+            work,
+            "/work/app",
+            &["disabled", "global", "local", "project", "root"][..],
+        ),
+        (work, work, &["disabled", "global", "project", "root"]),
+        (
+            "/work/apple",
+            "/work/apple",
+            &["disabled", "global", "root"],
+        ),
+    ] {
+        // As Linux last said it, and as it says now.
+        let known = fixture.names(&Gone, cwd, project, &none).await;
+        assert_eq!(known, names(expected), "{cwd} of {project}");
+        let linux = Linux::new(vec![wire(entries.clone(), false)]);
+        let now = fixture.names(linux.as_ref(), cwd, project, &none).await;
+        assert_eq!(now, names(expected), "{cwd} of {project}");
+    }
+}
+
+/// What it found counts at once, and is all it changes of the list the person sees.
+#[tokio::test]
+async fn a_sessions_look_reads_its_own_scopes_and_leaves_the_rest_of_the_list() {
+    let fixture = fixture();
+    let app = "/work/app";
+    fixture
+        .knows(vec![
+            entry("old", McpVmScope::User, None),
+            entry("old-local", McpVmScope::Local, Some(app)),
+            entry("elsewhere", McpVmScope::Local, Some("/work/other")),
+            entry("inside", McpVmScope::Project, Some("/work/app/src/deep")),
+        ])
+        .await;
+    let found = vec![
+        entry("fresh", McpVmScope::User, None),
+        entry("tools", McpVmScope::Project, Some(app)),
+    ];
+    let linux = Linux::new(vec![wire(found, false)]);
+    let seen = fixture
+        .names(linux.as_ref(), "/work/app/src", app, &Offered::new())
+        .await;
+    assert_eq!(seen, names(&["fresh", "tools"]));
+    assert_eq!(
+        *linux.requests.lock().unwrap(),
+        [json!({
+            "version": 1, "operation": "session",
+            "projects": ["/work/app/src", "/work/app", "/work"], "local": app,
+        })]
+    );
+    assert_eq!(
+        fixture.cached_names().await,
+        names(&["elsewhere", "fresh", "inside", "tools"])
+    );
+}
+
+/// Before the registration is written Linux takes this computer's own for its.
+#[tokio::test]
+async fn what_this_computer_offers_a_folder_is_not_linuxs() {
+    let fixture = fixture();
+    let app = "/work/app";
+    let found = vec![
+        entry("shared", McpVmScope::Project, Some(app)),
+        entry("own", McpVmScope::Project, Some(app)),
+        entry("shared", McpVmScope::Project, Some("/work")),
+    ];
+    let offered = Offered::from([(app.to_owned(), names(&["shared"]))]);
+    let linux = Linux::new(vec![wire(found[..2].to_vec(), false)]);
+    for linux in [linux.as_ref() as &dyn Launcher, &Gone] {
+        let kept = fixture.names(linux, app, app, &offered).await;
+        assert_eq!(kept, names(&["own"]));
+    }
+    // One above it that nobody offers is.
+    let linux = Linux::new(vec![wire(found, false)]);
+    let kept = fixture.names(linux.as_ref(), app, app, &offered).await;
+    assert_eq!(kept, names(&["own", "shared"]));
+}
+
+#[tokio::test]
+async fn a_look_that_misses_some_adds_to_what_was_known_and_keeps_nothing() {
+    let fixture = fixture();
+    fixture
+        .knows(vec![entry("known", McpVmScope::User, None)])
+        .await;
+    let mut partial = wire(vec![entry("fresh", McpVmScope::User, None)], false);
+    partial["complete"] = json!(false);
+    let linux = Linux::new(vec![partial]);
+    let app = "/work/app";
+    let seen = fixture
+        .names(linux.as_ref(), app, app, &Offered::new())
+        .await;
+    assert_eq!(seen, names(&["fresh", "known"]));
+    assert_eq!(fixture.cached_names().await, names(&["known"]));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_linux_that_says_nothing_holds_a_session_up_for_a_moment() {
+    let fixture = fixture();
+    fixture
+        .knows(vec![entry("known", McpVmScope::User, None)])
+        .await;
+    let began = tokio::time::Instant::now();
+    let app = "/work/app";
+    let seen = fixture.names(&Silent, app, app, &Offered::new()).await;
+    assert_eq!(seen, names(&["known"]));
+    assert_eq!(began.elapsed().as_secs(), 5);
+}
+
+/// The person removed one while a session looked.
+#[tokio::test]
+async fn a_look_older_than_a_change_is_not_kept() {
+    let fixture = fixture();
+    let removed = entry("removed", McpVmScope::User, None);
+    fixture.knows(vec![removed.clone()]).await;
+    let before = fixture.host.vm_catalog(fixture.first).await.unwrap();
+    fixture.knows(Vec::new()).await;
+    let fresh = entry("fresh", McpVmScope::User, None);
     fixture
         .host
-        .save_vm_reply(fixture.first, vec![], reply(entries, true), None)
+        .keep_session_look(fixture.first, before, [removed, fresh].into_iter())
         .await
         .unwrap();
-    let names = |expected: &[&str]| {
-        expected
-            .iter()
-            .map(|name| (*name).to_owned())
-            .collect::<BTreeSet<_>>()
-    };
-    assert_eq!(
-        fixture
-            .host
-            .native_vm_names(fixture.first, "/work/app/src", "/work/app")
-            .await
-            .unwrap(),
-        names(&["global", "disabled", "local", "project", "root"])
-    );
-    assert_eq!(
-        fixture
-            .host
-            .native_vm_names(fixture.first, "/work/app/src", "/work/app/src")
-            .await
-            .unwrap(),
-        names(&["global", "disabled", "project", "root"])
-    );
-    assert_eq!(
-        fixture
-            .host
-            .native_vm_names(fixture.first, "/work/apple", "/work/apple")
-            .await
-            .unwrap(),
-        names(&["global", "disabled", "root"])
-    );
-    assert!(
-        fixture
-            .host
-            .native_vm_names(fixture.second, "/work/app", "/work/app")
-            .await
-            .unwrap()
-            .is_empty()
-    );
+    assert!(fixture.cached_names().await.is_empty());
 }
 
 #[tokio::test]

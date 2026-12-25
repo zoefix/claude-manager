@@ -125,6 +125,20 @@ describe('starting a tab', () => {
     expect(await resumed(capabilities, { takesOver: true })).toEqual(takenUp);
   });
 
+  it('says that the person has a conversation back, but not of a copy of it', async () => {
+    const session = '99999999-2222-4333-8444-555555555555';
+    const resumed = async (launch: StartedLaunch) => {
+      const fake = client();
+      const taken = { resume: session, ...launch };
+      await startDaemonTab(openTab(taken), fake as never, freshHost('h1', INSTANCE), taken);
+      return (fake.sent('chat.start')[0] as { resume?: unknown }).resume;
+    };
+    const takenUp = { session, isFork: false };
+    expect(await resumed({ unarchive: true })).toEqual({ ...takenUp, unarchive: true });
+    expect(await resumed({ unarchive: false })).toEqual(takenUp);
+    expect(await resumed({ unarchive: true, fork: true })).toEqual({ session, isFork: true });
+  });
+
   it('shows the conversation once the first snapshot comes, in the chat pane', async () => {
     const fake = client();
     const tabId = openTab({});

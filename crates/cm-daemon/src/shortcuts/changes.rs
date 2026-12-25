@@ -2,7 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
-use cm_model::{InstanceId, ManagerName, ShortcutPreferences, Slot};
+use cm_model::{InstanceId, ManagerName, Provider, ShortcutPreferences, Slot};
 use cm_platform::{
     LinkChange, LinkStatus, LinkTarget, add_path_block, check_link_dir, check_shell_file,
     command_names_in, command_path, install_link, link_status, login_shell, prepare_link_dir,
@@ -22,8 +22,15 @@ pub(super) struct Context {
     pub(super) shell: Option<PathBuf>,
     pub(super) program: PathBuf,
     pub(super) installed: Option<ShortcutPreferences>,
-    pub(super) accounts: Vec<(Slot, InstanceId)>,
+    pub(super) accounts: Vec<Account>,
     pub(super) default_dir: PathBuf,
+}
+
+/// An account and the commands that open it.
+pub(super) struct Account {
+    pub(super) id: InstanceId,
+    pub(super) slot: Slot,
+    pub(super) commands: Vec<String>,
 }
 
 impl Context {
@@ -52,23 +59,21 @@ impl Context {
 
     /// Both possible manager names, so the choice between them can be made from one answer.
     fn ask(&self, shell: Option<&Path>) -> Probe {
-        let commands: Vec<String> = self
-            .accounts
-            .iter()
-            .map(|(slot, _)| slot.command())
-            .collect();
+        let commands = self.accounts.iter().flat_map(|account| &account.commands);
         let names: Vec<&str> = ManagerName::ALL
             .iter()
             .map(|name| name.as_str())
-            .chain(commands.iter().map(String::as_str))
+            .chain(commands.map(String::as_str))
             .collect();
         report::ask_shell(shell, &self.home, &names)
     }
 
     fn wanted(&self, manager: ManagerName) -> Vec<Wanted> {
-        let accounts = self.accounts.iter().map(|(slot, id)| Wanted {
-            name: slot.command(),
-            instance: Some(*id),
+        let accounts = self.accounts.iter().flat_map(|account| {
+            account.commands.iter().map(|command| Wanted {
+                name: command.clone(),
+                instance: Some(account.id),
+            })
         });
         std::iter::once(Wanted {
             name: manager.as_str().to_owned(),
@@ -244,26 +249,28 @@ pub(super) fn repair(context: &Context) -> Option<ShortcutPreferences> {
     })
 }
 
-/// Adds the command for a new account, when the commands are installed.
-pub(super) fn link_account(context: &Context, slot: Slot) {
+/// Links the commands that open the account in `slot` and removes its others, all of them once
+/// it is gone, when the commands are installed.
+pub(super) fn follow_account(context: &Context, slot: Slot) {
     let Some(installed) = &context.installed else {
         return;
     };
     let dir = Path::new(&installed.dir);
-    match check_link_dir(dir) {
-        Ok(()) => link_quietly(&command_path(dir, &slot.command()), context.target()),
-        Err(error) => {
-            tracing::warn!(error = %Chain(&error), "could not link a new account's command");
+    let account = context.accounts.iter().find(|account| account.slot == slot);
+    let wanted = account.map_or(&[][..], |account| &account.commands);
+    for name in Provider::ALL.map(|provider| slot.command(provider)) {
+        let link = command_path(dir, &name);
+        if !wanted.contains(&name) {
+            if let Err(error) = remove_link(&link, context.target()) {
+                tracing::warn!(error = %Chain(&error), "could not remove a terminal command");
+            }
+            continue;
         }
-    }
-}
-
-/// Removes a deleted account's command, when the commands are installed.
-pub(super) fn unlink_account(context: &Context, slot: Slot) {
-    if let Some(installed) = &context.installed {
-        let link = command_path(Path::new(&installed.dir), &slot.command());
-        if let Err(error) = remove_link(&link, context.target()) {
-            tracing::warn!(error = %Chain(&error), "could not remove a terminal command");
+        match check_link_dir(dir) {
+            Ok(()) => link_quietly(&link, context.target()),
+            Err(error) => {
+                tracing::warn!(error = %Chain(&error), "could not link an account's command");
+            }
         }
     }
 }

@@ -12,6 +12,7 @@ fn call(name: &str) -> ToolCall {
         target: None,
         state: ToolState::Done,
         is_blocked: false,
+        is_refused: false,
         file_change: None,
         input: Some(json!({ "command": "ls" })),
         output: Some("a.txt".to_owned()),

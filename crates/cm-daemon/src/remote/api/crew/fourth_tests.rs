@@ -22,6 +22,7 @@ async fn viewing(crew4: bool) -> (Fixture, View) {
         crew2: true,
         crew3: true,
         crew4,
+        codex: false,
     };
     (fixture, view)
 }

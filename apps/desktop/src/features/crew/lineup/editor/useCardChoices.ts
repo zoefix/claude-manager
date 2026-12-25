@@ -2,10 +2,13 @@ import { useAccountModels } from '@/features/claudeChat/models/useModelRows';
 import { useAgentOptions, useHostAgents } from '@/ipc/queries';
 import type { AgentOptions, CrewMember, HostAgent } from '@/ipc/types';
 import { askedOf, listsModels } from '../../model/cliModel';
-import { isAccount } from '../../model/workers';
+import { accountOf, providerOfWorker } from '../../model/workers';
 import { type Choices, choicesOf } from '../model/choices';
 
-/** What a card may choose: as its account's Claude Code with its engine, or its agent, says. */
+/**
+ * What a card may choose: as its account's Claude Code with its engine, its account's Codex or its
+ * agent says.
+ */
 export function useCardChoices({ worker, engine }: Pick<CrewMember, 'worker' | 'engine'>): {
   choices: Choices;
   agent: HostAgent | undefined;
@@ -17,7 +20,9 @@ export function useCardChoices({ worker, engine }: Pick<CrewMember, 'worker' | '
   const { data: agents } = useHostAgents();
   const agent = 'agent' in worker ? agents?.find((each) => each.id === worker.agent) : undefined;
   const options = useAgentOptions(askedOf(agent), listsModels(agent));
-  const account = useAccountModels(isAccount(worker) ? worker.account : null, engine);
+  const account = useAccountModels(accountOf(worker), engine, {
+    provider: providerOfWorker(worker),
+  });
   return {
     choices: choicesOf(worker, agent, options, account),
     agent,

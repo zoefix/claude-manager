@@ -74,26 +74,12 @@ impl Crew {
             Some(is_changed)
         });
         match kept.flatten() {
-            Some(true) => {
-                self.keep(id).await;
-                return;
+            Some(true) => self.keep(id).await,
+            Some(false) => {}
+            None => {
+                self.asked_itself(id, &text, options, CrewQuestionTo::You, Some(kind), true)
+                    .await;
             }
-            Some(false) => return,
-            None => {}
-        }
-        if !self
-            .asked_itself(id, &text, options, CrewQuestionTo::You, true)
-            .await
-        {
-            return;
-        }
-        let is_set = self.edit(id, |task| {
-            task.question
-                .as_mut()
-                .map(|question| question.kind = Some(kind))
-        });
-        if is_set.flatten().is_some() {
-            self.keep(id).await;
         }
     }
 

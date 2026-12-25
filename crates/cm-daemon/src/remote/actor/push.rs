@@ -4,13 +4,14 @@
 
 use std::sync::Arc;
 
-use cm_chat_proto::{ChatNeed, ChatRef, Timestamp};
+use cm_chat_proto::{Card, ChatNeed, ChatRef, Provider, Timestamp};
 use cm_remote::api::{NotificationKind, SeenDigest};
 use cm_remote::{PushMessage, PushMessageKind, PushTarget, PushTrigger};
 use tokio::sync::broadcast;
 use tokio::time::Instant;
 
 use super::{Actor, Internal};
+use crate::remote::api::whose::is_told_to_all;
 use crate::remote::api::{ChatChange, ChatState, Notified, gate};
 use crate::remote::push::policy::Happened;
 use crate::remote::push::send::{
@@ -21,6 +22,7 @@ use crate::remote::secrets::PhoneId;
 
 use super::link::short_phone;
 use super::push_prefs::prefs_of;
+use super::quota::knows;
 
 /// The push state of a phone the server said has no push token.
 pub(super) const UNREGISTERED: &str = "unregistered";
@@ -143,8 +145,10 @@ impl Actor {
         let Some(tag) = self.tag_of(chat) else {
             return;
         };
+        let is_told_to_all = is_told_to_all(self.shared.machine.as_ref(), chat.instance);
         for phone in self.push_phones() {
-            if !self.wants(phone, trigger) {
+            let hears_of_it = is_told_to_all || self.knows_codex(phone);
+            if !hears_of_it || !self.wants(phone, trigger) {
                 continue;
             }
             let pending = Pending {
@@ -157,6 +161,22 @@ impl Actor {
             {
                 self.push_soon(phone, pending);
             }
+        }
+    }
+
+    pub(super) fn knows_codex(&self, phone: PhoneId) -> bool {
+        self.rows
+            .get(&phone)
+            .is_some_and(|row| knows(&row.features, cm_model::Provider::Codex))
+    }
+
+    /// Whom a notification of `provider` is said to be from: an older app is told nothing it does
+    /// not know.
+    pub(super) fn provider_for(&self, phone: PhoneId, provider: Provider) -> Provider {
+        if self.knows_codex(phone) {
+            provider
+        } else {
+            Provider::Claude
         }
     }
 
@@ -266,19 +286,32 @@ impl Actor {
             .prefs(phone)
             .unwrap_or_else(|| prefs_of(row));
         let capabilities = self.capabilities(phone);
+        let knows_codex = self.knows_codex(phone);
         let waiting = state
             .filter(|_| trigger == Trigger::NeedsYou)
-            .and_then(|state| state.first_card())
-            .map(|waiting| {
+            .and_then(|state| Some((state, state.first_card()?)))
+            .map(|(state, waiting)| {
+                let card = if knows_codex {
+                    allow::as_notified(&waiting.card, state.provider, &state.folder)
+                } else {
+                    Card {
+                        words: Vec::new(),
+                        ..waiting.card.clone()
+                    }
+                };
                 // Where Claude runs commands without asking, a phone without full access gets
                 // 拒絕 only: its 允許 would just be refused.
-                let may_allow = allow::may_allow(&waiting.card)
-                    && allow::allows_in_mode(&waiting.id, gate::mode_now(state), &capabilities);
-                (waiting.id.clone(), waiting.card.clone(), may_allow)
+                let mode = gate::mode_now(Some(state));
+                let may_allow = allow::may_allow(&card)
+                    && allow::allows_in_mode(&waiting.id, mode, &capabilities);
+                (waiting, card, may_allow)
             });
         let line = state.and_then(|state| state.last_line.clone());
         let built_trigger = match (trigger, &waiting) {
-            (Trigger::NeedsYou, Some((id, card, _))) => PushTrigger::Card { id, card },
+            (Trigger::NeedsYou, Some((waiting, card, _))) => PushTrigger::Card {
+                id: &waiting.id,
+                card,
+            },
             (Trigger::NeedsYou, None) => PushTrigger::NeedsYou,
             (Trigger::Finished, _) => PushTrigger::Finished {
                 summary: line.as_deref(),
@@ -311,6 +344,7 @@ impl Actor {
                 })
             )
         });
+        let provider = entry.map(|entry| entry.provider).unwrap_or_default();
         let conversation = uuid::Uuid::parse_str(&pending.chat.session)
             .ok()
             .map(uuid::Uuid::into_bytes);
@@ -319,6 +353,7 @@ impl Actor {
             computer: pairings.computer_id,
             account: pending.chat.instance.as_uuid().into_bytes(),
             conversation,
+            provider: self.provider_for(phone, provider),
             title: &title,
             collapse_tag: &tag,
             created_at_millis: u64::try_from(now.as_millisecond()).unwrap_or_default(),
@@ -331,7 +366,7 @@ impl Actor {
             .unwrap_or_default();
         let computer = self.shared.machine.name();
         let built = PushMessage::build(built_trigger, &target, &prefs, |message, language| {
-            words::fallback(message, language, &account, &computer, is_moved)
+            words::fallback(message, provider, language, &account, &computer, is_moved)
         });
         let mut message = match built {
             Ok(Some(message)) => message,
@@ -359,13 +394,13 @@ impl Actor {
         };
         let outgoing =
             OutgoingPush::new(keys.device, kind, message.collapse_id.clone(), sealed, ttl);
-        if let (Some((id, card, _)), Some(_)) = (&waiting, &message.card) {
+        if let (Some((waiting, ..)), Some(_)) = (&waiting, &message.card) {
             self.shared.notes.set_notified(
                 phone,
                 &pending.chat,
-                id,
+                &waiting.id,
                 Notified {
-                    digest: gate::card_digest(id, card),
+                    digest: gate::card_digest(&waiting.id, &waiting.card),
                     shown: SeenDigest::of(&message),
                     at: now,
                 },

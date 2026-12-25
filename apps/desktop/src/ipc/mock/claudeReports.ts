@@ -1,3 +1,4 @@
+import { commandOf } from '@/features/accounts/accountStatus';
 import type { Methods } from '../methods';
 import type { ClaudeFeedback, FeedbackItem } from '../types';
 import { HOME } from './fixtures';
@@ -65,7 +66,7 @@ export class MockClaudeReports {
           images: 0,
         },
         description:
-          '使用者想把在 Research 開的研究資料分頁直接交給 Work 帳號繼續處理，現在只能複製網址再重新登入。\n\n希望在分頁的選單加上「移到其他帳號」，並保留各帳號自己的登入狀態。\n\n— 由帳號「Research」沙箱裡的 Claude 透過 Claude Manager 內建的 cm-feedback 工具送出。',
+          '使用者想把在 Research 開的研究資料分頁直接交給 Work 帳號繼續處理，現在只能複製網址再重新登入。\n\n希望在分頁的選單加上「移到其他帳號」，並保留各帳號自己的登入狀態。\n\n— 由帳號「Research」沙箱裡的程式助手透過 Claude Manager 內建的 cm-feedback 工具送出。',
         items: [],
         images: [],
       });
@@ -77,7 +78,7 @@ export class MockClaudeReports {
     const entry = this.runtime.sortedInstances().find((each) => each.instance.slot === slot);
     if (!entry) return;
     const today = new Date().toISOString().slice(0, 10);
-    const folder = `accounts/claude${slot}`;
+    const folder = `accounts/${commandOf(entry)}`;
     const items = [
       item('diagnostics.txt', 'summary', 188),
       item('system.json', 'system', 3_204, 2),
@@ -114,7 +115,7 @@ export class MockClaudeReports {
         '預期結果：',
         'Chrome 改用新的代理，網頁正常開啟。',
         '',
-        `— 由帳號「${entry.instance.name}」沙箱裡的 Claude 透過 Claude Manager 內建的 cm-feedback 工具送出。`,
+        `— 由帳號「${entry.instance.name}」沙箱裡的程式助手透過 Claude Manager 內建的 cm-feedback 工具送出。`,
       ].join('\n'),
       items,
       images: [

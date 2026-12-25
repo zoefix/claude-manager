@@ -283,6 +283,7 @@ async fn project(
                     name: create.name,
                     folders: found_all(&create.folders, &paths)?,
                     lead: create.lead.map(account_from),
+                    lead_provider: create.lead_provider.and_then(cm_proto::provider::known),
                 })
                 .await
                 .map_err(local_error)?;
@@ -331,6 +332,8 @@ async fn project(
                     // How often the pilots hear news is set only on this computer.
                     news_minutes: None,
                     max_watches: update.max_watches,
+                    // The person reads what it means on this computer first.
+                    switch_codex_accounts: None,
                 })
                 .await
                 .map_err(local_error)?;
@@ -418,16 +421,7 @@ async fn end_rest(
         what: Missing::Worker,
     };
     let worker = worker_from(worker).ok_or_else(gone)?;
-    let end = match &worker {
-        local::TeamMemberRef::Account(id) => local::EndTeamRest {
-            helper: Some(*id),
-            agent: None,
-        },
-        local::TeamMemberRef::Agent(id) => local::EndTeamRest {
-            helper: None,
-            agent: Some(id.clone()),
-        },
-    };
+    let end = local::EndTeamRest::from(worker.clone());
     let workers = view.crew.end_rest(end).await.map_err(local_error)?;
     let found = workers
         .iter()

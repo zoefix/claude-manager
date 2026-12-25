@@ -1,7 +1,9 @@
 import { Info } from 'lucide-react';
-import { useId, useMemo } from 'react';
+import { useContext, useId, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ICON_XS } from '../kit/icons';
+import { ReadTab } from '../stopped/EndedPast';
+import { useHasTabTerminal } from '../tabProvider';
 import type { ToolDetail } from '../toolDetail';
 import { ansiPlainText, parseAnsi } from './ansi';
 import styles from './BashOutput.module.css';
@@ -28,13 +30,18 @@ function Note({ children, hasIcon }: { children: string; hasIcon?: boolean }) {
 export function BashOutput({ detail, labelledBy }: { detail: BashDetail; labelledBy?: string }) {
   const { t } = useTranslation();
   const errorsLabel = useId();
+  const hasTerminal = useHasTabTerminal(useContext(ReadTab));
   const hasOutput = useMemo(() => hasText(detail.stdout), [detail.stdout]);
   const hasErrors = useMemo(() => hasText(detail.stderr), [detail.stderr]);
   return (
     <div className={styles.output}>
       {hasOutput && <OutputBlock text={detail.stdout} labelledBy={labelledBy} />}
       {detail.cutChars > 0 && (
-        <Note hasIcon>{t('chat.toolView.cut', { count: detail.cutChars })}</Note>
+        <Note hasIcon>
+          {t(hasTerminal ? 'chat.toolView.cut' : 'codex.chat.toolView.cut', {
+            count: detail.cutChars,
+          })}
+        </Note>
       )}
       {hasErrors && (
         <div className={styles.stream}>

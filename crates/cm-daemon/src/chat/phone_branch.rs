@@ -14,6 +14,10 @@
 //! - From a message of the person's, the copy ends just before it and it comes back as the
 //!   draft, its pictures as new uploads; from one of Claude's replies, the copy ends before the
 //!   person's next message, or holds everything when there is none.
+//! - Their yes to a plan of Codex's counts as such a message, though nobody is shown its words. A
+//!   copy that ends before it plans, as the conversation did then: it asks about the plan again.
+//! - A copy that Codex has yet to name is answered once it has (`phone_ids.rs`), and only one
+//!   that is there takes a conversation's place.
 //! - Nothing goes on from a conversation in the middle of a turn, as at the desktop.
 
 use std::sync::Arc;
@@ -21,17 +25,20 @@ use std::sync::Arc;
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use cm_chat::wire::{BridgeMessage, HistoryMessage};
+use cm_model::Provider;
 use cm_proto::chat::limits::MAX_IMAGE_BYTES;
 use cm_proto::chat::{
     ChatImage, ChatImageQuery, ChatItem, ChatItemsQuery, ChatListEntry, ChatRef, ConversationState,
-    ItemBody, PermissionModeId,
+    ItemBody, PermissionModeId, notice,
 };
 use cm_proto::chat_desktop::{ChatQuestion, CopySessionMode};
 use cm_proto::{ApiError, ErrorCode};
+use tokio::time::Instant;
 
 use super::launch::is_worktree_name;
 use super::list::entry;
 use super::phone_acts::open_at;
+use super::phone_ids::named_by;
 use super::runner::config::WorktreeLaunch;
 use super::runners::{LaunchChoice, LaunchStart, RunnerConfig};
 use super::service::{ChatService, Found, Live, in_use, unknown_chat};
@@ -75,6 +82,8 @@ pub(crate) struct BranchedDraft {
 enum Point {
     /// Before the person's message whose record id this is.
     Before(String),
+    /// Before the turn that their yes to a plan opened.
+    BeforeYes(String),
     All,
 }
 
@@ -84,6 +93,16 @@ fn busy(reason: &str) -> ApiError {
         "the conversation cannot go on from there now",
     )
     .with_param("reason", reason)
+}
+
+/// The turn a yes to a plan opened; none of any other item.
+fn turn_of_yes(body: &ItemBody) -> Option<&String> {
+    match body {
+        ItemBody::Notice { code, params } if code == notice::PLAN_GO_AHEAD => {
+            params.get(notice::REF)
+        }
+        _ => None,
+    }
 }
 
 fn invalid_from() -> ApiError {
@@ -98,6 +117,7 @@ impl ChatService {
         request: PhoneBranch,
         mode_for: ModeFor,
     ) -> Result<Branched, ApiError> {
+        let until = named_by();
         let chat = self.resolve(&ChatRef {
             instance: request.chat.instance,
             session: request.chat.session.to_ascii_lowercase(),
@@ -107,7 +127,7 @@ impl ChatService {
             Found::Live(_) | Found::Ended { .. } | Found::Closed => None,
         };
         if request.way == BranchWay::Duplicate {
-            return self.duplicate(&chat, live, mode_for).await;
+            return self.duplicate(&chat, live, mode_for, until).await;
         }
         let live = match live {
             Some(live) => live,
@@ -118,7 +138,7 @@ impl ChatService {
             return Err(open_at("thisComputer"));
         }
         let status = live.runner.status().borrow().clone();
-        if is_turn_running(status.status.state) {
+        if is_turn_running(status.agent_state(), live.host.provider) {
             return Err(busy("working"));
         }
         let from = request.from.as_deref().ok_or_else(invalid_from)?;
@@ -127,8 +147,9 @@ impl ChatService {
             .await
             .ok_or_else(|| ApiError::not_found("item", "?"))?;
         let (point, prompt) = self.point_of(&chat, &item).await?;
+        let is_planning = matches!(point, Point::BeforeYes(_));
         let (copy, at) = match point {
-            Point::Before(at) => (CopySessionMode::Before, Some(at)),
+            Point::Before(at) | Point::BeforeYes(at) => (CopySessionMode::Before, Some(at)),
             Point::All => (CopySessionMode::All, None),
         };
         let question = ChatQuestion::CopySession {
@@ -151,6 +172,9 @@ impl ChatService {
             },
         };
         let mut choice = status.running.clone();
+        if is_planning {
+            choice.mode = Some(PermissionModeId::Plan);
+        }
         choice.worktree = match &copied.0 {
             // A copy taken up goes back to its worktree by itself.
             Some(_) => None,
@@ -171,6 +195,7 @@ impl ChatService {
         let started = self
             .start_branch(owner, &live.host.cwd, launch, choice, false)
             .await?;
+        let id = self.id_of_copy(&started, until, is_rewind).await?;
         let draft = match prompt {
             Some(images) => Some(BranchedDraft {
                 text: copied.1,
@@ -184,7 +209,7 @@ impl ChatService {
             self.end_and_remove(&live).await;
         }
         Ok(Branched {
-            chat: started.chat(),
+            chat: id,
             mode,
             last,
             draft,
@@ -227,21 +252,22 @@ impl ChatService {
                 let at = reference.clone().ok_or_else(|| busy("notRecorded"))?;
                 Ok((Point::Before(at), Some(images.clone())))
             }
-            ItemBody::Assistant { .. } => match self.next_message(chat, item).await? {
-                Some(next) => match &next.body {
-                    ItemBody::User {
-                        reference: Some(at),
-                        ..
-                    } => Ok((Point::Before(at.clone()), None)),
-                    _ => Err(busy("notRecorded")),
-                },
-                None => Ok((Point::All, None)),
-            },
+            ItemBody::Assistant { .. } => {
+                let Some(next) = self.next_message(chat, item).await? else {
+                    return Ok((Point::All, None));
+                };
+                let point = match &next.body {
+                    ItemBody::User { reference, .. } => reference.clone().map(Point::Before),
+                    body => turn_of_yes(body).cloned().map(Point::BeforeYes),
+                };
+                Ok((point.ok_or_else(|| busy("notRecorded"))?, None))
+            }
             _ => Err(invalid_from()),
         }
     }
 
-    /// The person's first message after `item`, newest pages first until `item`'s.
+    /// The person's first message after `item`, or yes to a plan, newest pages first until
+    /// `item`'s.
     async fn next_message(
         &self,
         chat: &ChatRef,
@@ -263,7 +289,8 @@ impl ChatService {
                     reached = true;
                     break;
                 }
-                if matches!(later.body, ItemBody::User { .. }) {
+                let is_message = matches!(later.body, ItemBody::User { .. });
+                if is_message || turn_of_yes(&later.body).is_some() {
                     next = Some(later);
                 }
             }
@@ -330,6 +357,7 @@ impl ChatService {
         chat: &ChatRef,
         live: Option<Arc<Live>>,
         mode_for: ModeFor,
+        until: Instant,
     ) -> Result<Branched, ApiError> {
         let (owner, cwd, mut choice) = match &live {
             Some(live) => {
@@ -353,7 +381,7 @@ impl ChatService {
         };
         let started = self.start_branch(owner, &cwd, launch, choice, true).await?;
         Ok(Branched {
-            chat: started.chat(),
+            chat: self.id_of_copy(&started, until, false).await?,
             mode,
             last,
             draft: None,
@@ -377,7 +405,7 @@ impl ChatService {
             .start_in(owner, cwd, None)
             .await
             .map_err(|block| block.refusal())?;
-        let host = self.phone_host(owner, &cwd).await?;
+        let host = self.phone_host(owner, choice.provider, &cwd).await?;
         if choice.engine.is_none()
             && let LaunchStart::Fork { session } = &launch
         {
@@ -385,6 +413,7 @@ impl ChatService {
         }
         let mut config = RunnerConfig::new(launch, choice);
         config.recovery = self.recovery();
+        let is_stand_in = config.has_stand_in();
         let runner = match self.starter().start(Arc::clone(&host), config) {
             Ok(runner) => runner,
             Err(error) => {
@@ -392,7 +421,7 @@ impl ChatService {
                 return Err(error);
             }
         };
-        let live = Arc::new(Live::new(runner, host, is_fork));
+        let live = Arc::new(Live::new(runner, host, is_stand_in));
         self.add(Arc::clone(&live));
         super::monitor::spawn(self, &live);
         drop(starts);
@@ -401,12 +430,56 @@ impl ChatService {
     }
 }
 
-fn is_turn_running(state: ConversationState) -> bool {
-    matches!(
-        state,
+/// Whether a turn runs that a copy would cut in two.
+fn is_turn_running(state: ConversationState, provider: Provider) -> bool {
+    match state {
         ConversationState::Replying
-            | ConversationState::NeedsApproval
-            | ConversationState::NeedsAnswer
-            | ConversationState::NeedsPlanReview
-    )
+        | ConversationState::NeedsApproval
+        | ConversationState::NeedsAnswer => true,
+        ConversationState::NeedsPlanReview => match provider {
+            Provider::Claude => true,
+            // Its plan is ready once its turn is over, and the yes opens another.
+            Provider::Codex => false,
+        },
+        ConversationState::Idle
+        | ConversationState::Finished
+        | ConversationState::Failed
+        | ConversationState::Unknown => false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use pretty_assertions::assert_eq;
+
+    use super::*;
+
+    #[test]
+    fn a_plan_that_waits_is_a_turn_of_claudes_alone() {
+        let runs = |state| Provider::ALL.map(|provider| is_turn_running(state, provider));
+        assert_eq!(Provider::ALL, [Provider::Claude, Provider::Codex]);
+        assert_eq!(runs(ConversationState::NeedsPlanReview), [true, false]);
+        assert_eq!(runs(ConversationState::NeedsAnswer), [true, true]);
+        assert_eq!(runs(ConversationState::Idle), [false, false]);
+    }
+
+    /// One put into a turn that ran opened none, and no other notice has a turn to go back to.
+    #[test]
+    fn only_a_yes_that_opened_a_turn_is_gone_back_to() {
+        let told = |code: &str, turn: Option<&str>| ItemBody::Notice {
+            code: code.to_owned(),
+            params: turn
+                .map(|turn| (notice::REF.to_owned(), turn.to_owned()))
+                .into_iter()
+                .collect(),
+        };
+        let yes = told(notice::PLAN_GO_AHEAD, Some("t2"));
+        assert_eq!(turn_of_yes(&yes).map(String::as_str), Some("t2"));
+        for other in [
+            told(notice::PLAN_GO_AHEAD, None),
+            told(notice::TURN_ERROR, Some("t2")),
+        ] {
+            assert_eq!(turn_of_yes(&other), None, "{other:?}");
+        }
+    }
 }

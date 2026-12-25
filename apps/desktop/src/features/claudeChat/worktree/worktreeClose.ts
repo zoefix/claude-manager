@@ -4,6 +4,7 @@
 // takes a while, as on a slow shared folder, the question comes at once and can be answered while
 // git still counts.
 import { create } from 'zustand';
+import { goesOnInTerminal } from '@/features/terminal/besideChat';
 import { goesBackTo } from '@/features/terminal/hostEnd';
 import { closeTabs } from '@/features/terminal/tabActions';
 import { useTerminalStore } from '@/features/terminal/terminalStore';
@@ -123,8 +124,13 @@ function needsNoQuestion(tabId: string): boolean {
   const tab = useTerminalStore.getState().tabs[tabId];
   const chat = useChatStore.getState().chats[tabId];
   if (tab?.phase !== 'ready' || chat?.phase !== 'active') return true;
-  // One the phone started, or a plugin opened, goes on there without the tab, in its worktree.
-  return chat.worktree?.isManaged !== true || goesBackTo(tabId) !== null;
+  // One the phone started, or a plugin opened, goes on there without the tab, in its worktree; so
+  // does one a terminal has.
+  return (
+    chat.worktree?.isManaged !== true ||
+    goesBackTo(tabId) !== null ||
+    (chat.sessionId !== null && goesOnInTerminal(tab.slot, chat.sessionId))
+  );
 }
 
 /** Shows the tab's question, or puts what is now known in the one already shown. */

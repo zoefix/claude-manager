@@ -3,6 +3,13 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Breaks at punctuation and spaces only, never inside a word. */
+.counted {
+  display: block;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
 /* What automatic means, wrapped without a lone word on its last line. */
 .note {
   display: block;

@@ -19,7 +19,7 @@ describe('the account’s 啟動時使用 setting', () => {
       </>,
       { connection },
     );
-    const group = await screen.findByRole('region', { name: '桌面版與終端機版' });
+    const group = await screen.findByRole('group', { name: '開啟方式' });
     const select = within(group).getByRole('button', { name: /啟動時使用/ });
     expect(select).toHaveTextContent('每次詢問');
 
@@ -66,7 +66,7 @@ describe('the account’s 啟動時使用 setting', () => {
       { connection },
     );
     await screen.findByText('after');
-    expect(screen.queryByRole('region', { name: '桌面版與終端機版' })).toBeNull();
+    expect(screen.queryByRole('group', { name: '開啟方式' })).toBeNull();
     unmount();
   });
 });

@@ -11,9 +11,12 @@ use std::sync::Arc;
 
 use cm_daemon::{Endpoints, Options, RuntimeChoice};
 use cm_instance::testing::FakeHypervisor;
+use cm_model::Provider;
 use cm_proto::{
-    DeleteInstance, ErrorCode, RESET_CONFIRMATION, ResetParams, SshAccessState, method,
+    AddProvider, DeleteInstance, ErrorCode, RESET_CONFIRMATION, RemoveProvider, ResetParams,
+    SshAccessState, method,
 };
+use common::codex::window;
 use common::real::{RealDaemon, real_timing, until};
 use common::ssh::{ALIAS, BLOCK, MANAGED_FOLDER, access, enable};
 use common::ssh_fixture::{Fixture, names, run_once};
@@ -97,6 +100,58 @@ async fn deleting_the_account_or_all_data_removes_its_settings() {
     fixture.daemon.stop().await;
 }
 
+/// The names in the managed settings, as `ssh` reads them.
+fn sections(fixture: &Fixture) -> Vec<String> {
+    let config = std::fs::read_to_string(fixture.managed("config")).unwrap();
+    let names = config.lines().filter_map(|line| line.strip_prefix("Host "));
+    names.map(str::to_owned).collect()
+}
+
+/// What people wrote with one name still works with the same key after Claude or Codex came or
+/// went.
+#[tokio::test]
+async fn an_account_goes_by_both_names_whichever_agents_it_has() {
+    let fixture = Fixture::running().await;
+    enable(&fixture.client, "Work").await.unwrap();
+    assert_eq!(sections(&fixture), ["claude1-dev", "codex1-dev"]);
+    let key = fixture.public_key_data();
+
+    let window = window(&fixture.daemon.daemon).await;
+    let add = AddProvider {
+        instance: fixture.id.to_string(),
+        provider: Provider::Codex,
+    };
+    let added = window.call::<method::InstanceAddProvider>(add).await;
+    added.unwrap();
+    assert_eq!(sections(&fixture), ["claude1-dev", "codex1-dev"]);
+    let remove = RemoveProvider {
+        instance: fixture.id.to_string(),
+        provider: Provider::Claude,
+        deletes_records: false,
+    };
+    let removed = window.call::<method::InstanceRemoveProvider>(remove).await;
+    removed.unwrap();
+    assert_eq!(sections(&fixture), ["codex1-dev", "claude1-dev"]);
+    let shown = access(&fixture.client, "codex1-dev").await;
+    assert_eq!(shown.command, "ssh codex1-dev");
+    assert_eq!(shown.state, SshAccessState::Ready);
+    assert_eq!(fixture.public_key_data(), key);
+    assert_eq!(fixture.keys_in_linux(), Some(vec![key]));
+    fixture.daemon.stop().await;
+}
+
+#[tokio::test]
+async fn the_name_nobody_sees_is_left_to_a_host_of_the_users_own() {
+    let fixture = Fixture::stopped().await;
+    let theirs = "Host codex1-dev\n  HostName example.com\n";
+    std::fs::create_dir(fixture.ssh_dir()).unwrap();
+    std::fs::write(fixture.ssh_dir().join("config"), theirs).unwrap();
+    enable(&fixture.client, "Work").await.unwrap();
+    assert_eq!(sections(&fixture), ["claude1-dev"]);
+    assert_eq!(fixture.user_config(), format!("{BLOCK}{theirs}"));
+    fixture.daemon.stop().await;
+}
+
 #[tokio::test]
 async fn a_restored_account_has_no_ssh_access() {
     let fixture = Fixture::running().await;
@@ -145,6 +200,7 @@ async fn an_imported_account_has_no_ssh_access_and_others_keep_theirs() {
             password: password.clone(),
             overwrite: false,
             without_browser: false,
+            without_codex_worktrees: false,
             operation: None,
         })
         .await

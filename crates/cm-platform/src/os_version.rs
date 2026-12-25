@@ -21,7 +21,16 @@ pub fn os_version() -> String {
             .filter(|text| !text.is_empty())
             .unwrap_or_else(|| "Windows".to_owned())
     }
-    #[cfg(not(windows))]
+    #[cfg(target_os = "linux")]
+    {
+        let release = std::fs::read_to_string("/etc/os-release").unwrap_or_default();
+        release
+            .lines()
+            .find_map(|line| line.strip_prefix("PRETTY_NAME="))
+            .map_or("Linux", |name| name.trim_matches('"'))
+            .to_owned()
+    }
+    #[cfg(target_os = "macos")]
     {
         let plist = std::fs::read_to_string("/System/Library/CoreServices/SystemVersion.plist")
             .unwrap_or_default();
@@ -37,7 +46,7 @@ pub fn os_version() -> String {
 }
 
 /// `<key>K</key><string>V</string>` in an XML property list.
-#[cfg(not(windows))]
+#[cfg(target_os = "macos")]
 fn plist_string(plist: &str, key: &str) -> Option<String> {
     let after = plist.split(&format!("<key>{key}</key>")).nth(1)?;
     let value = after.trim_start().strip_prefix("<string>")?;
@@ -46,7 +55,7 @@ fn plist_string(plist: &str, key: &str) -> Option<String> {
     (!value.is_empty()).then_some(value)
 }
 
-#[cfg(all(test, not(windows)))]
+#[cfg(all(test, target_os = "macos"))]
 mod tests {
     use super::*;
 

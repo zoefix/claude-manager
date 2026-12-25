@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { readMode, readQueue, readStatus } from './decode';
+import { readKept, readMode, readQueue, readStatus } from './decode';
 import { readCard } from './decodeCard';
 import { toDesktopFields } from './toDesktopState';
 
@@ -7,6 +7,22 @@ describe('readMode', () => {
   it('reads the mode that does not ask, and one it does not know as unknown', () => {
     expect(readMode('dontAsk')).toBe('dontAsk');
     expect(readMode('somethingNewer')).toBe('unknown');
+  });
+});
+
+describe('readKept', () => {
+  const until = '2026-11-21T08:00:00Z';
+
+  it('reads until when what was kept goes, and whether its beginning is missing', () => {
+    expect(readKept({ until })).toEqual({ until });
+    expect(readKept({ until, isCut: true })).toEqual({ until, isCut: true });
+    expect(readKept({ until, isCut: 'yes' })).toEqual({ until });
+  });
+
+  it('takes what says no time for the conversation’s own record', () => {
+    for (const value of [undefined, null, {}, { until: 'yesterday' }, { until: 7 }, 'kept']) {
+      expect(readKept(value)).toBeNull();
+    }
   });
 });
 
@@ -18,6 +34,16 @@ describe('readStatus', () => {
     expect(status('notRunning')).toBe('notRunning');
     expect(status('somethingNewer')).toBe('unknown');
     expect(readStatus({ state: 'idle', isLive: true })?.cannotSend).toBeUndefined();
+  });
+
+  it('reads why a conversation that is over cannot go on, and an unknown reason as unknown', () => {
+    const status = (cannotResume: unknown) =>
+      readStatus({ state: 'finished', isLive: false, turnTokens: 0, cannotResume })?.cannotResume;
+    expect(status('archived')).toBe('archived');
+    expect(status('missing')).toBe('missing');
+    expect(status('folderGone')).toBe('folderGone');
+    expect(status('somethingNewer')).toBe('unknown');
+    expect(status(undefined)).toBeUndefined();
   });
 
   it('tells a card that moved to the terminal by itself from one handed there', () => {
@@ -127,9 +153,51 @@ describe('the engine a conversation works with', () => {
     });
   });
 
+  it('lacks its tools only where the daemon says so', () => {
+    expect(toDesktopFields({ lacksTools: true }).lacksTools).toBe(true);
+    expect(toDesktopFields({ lacksTools: 'yes' }).lacksTools).toBe(false);
+    expect(toDesktopFields({}).lacksTools).toBe(false);
+  });
+
   it('is nothing before its claude runs, or for one this app does not know', () => {
     expect(read(undefined)).toBeNull();
     expect(read({ choice: 'cli' })).toBeNull();
     expect(read({ engine: 'somethingNewer' })).toBeNull();
+  });
+});
+
+describe('a question’s card', () => {
+  const question = { text: 'Which key?', options: [], isMulti: false };
+  const ask = (fields: Record<string, unknown>) =>
+    readCard({ ask: { kind: 'question', ...fields }, state: { state: 'pending' } })?.ask;
+
+  it('says that nobody waits for it, or that its answer is a secret, only when told so', () => {
+    expect(ask({ questions: [question] })).toEqual({ kind: 'question', questions: [question] });
+    expect(
+      ask({ questions: [{ ...question, isSecret: true }, question], isInPassing: true }),
+    ).toEqual({
+      kind: 'question',
+      questions: [{ ...question, isSecret: true }, question],
+      isInPassing: true,
+    });
+    for (const odd of [false, null, 'true', 1]) {
+      expect(ask({ questions: [{ ...question, isSecret: odd }], isInPassing: odd })).toEqual({
+        kind: 'question',
+        questions: [question],
+      });
+    }
+  });
+
+  it('keeps the lines on it only where the daemon itself asks', () => {
+    const asks = { kind: 'question', questions: [question] };
+    const words = (given: unknown) =>
+      readCard({ ask: asks, state: { state: 'pending' }, words: given })?.words;
+    const own = { code: 'sub_session_go_on', text: '继续' };
+    expect(words([own])).toEqual([{ ...own, params: {}, place: 'said' }]);
+    // What it says on one of the agent's comes in the desktop's frame.
+    const theirs = { code: 'codex_card_asks', params: { agent: 'Ada' }, text: '子代理「Ada」问：' };
+    for (const given of [[theirs], [own, theirs], [{ text: '继续' }], [], undefined, 'words']) {
+      expect(words(given)).toBeUndefined();
+    }
   });
 });

@@ -2,7 +2,7 @@
 source: crates/cm-cli/src/cli/localize.rs
 expression: "help(Language::En, path)"
 ---
-Run several Claude Code accounts side by side, each in its own sandbox behind its own proxy.
+Run several Claude Code and Codex accounts side by side, each in its own sandbox behind its own proxy.
 
 Usage: cm [COMMAND]
 
@@ -17,17 +17,18 @@ Commands:
   restart          Restart an account
   shell            Open a shell in an account, or run a command there
   claude           Run Claude Code in an account, in the current folder
+  codex            Run Codex in an account, in the current folder
   proxy            Manage proxy servers
   folder           Manage shared folders
   config           Show or change settings
   logs             Show the background service's log
   daemon           Control the background service
-  shortcuts        Install or check the terminal commands: cm, claude1, claude2, …
+  shortcuts        Install or check the terminal commands: cm, claude1, codex1, …
   backup           Save, inspect, or restore an encrypted backup of the settings
   account-archive  Move a stopped account environment, excluding conversations, on the same OS and architecture
   components       Manage downloads accounts need: the sandbox base image
   guard            See or put back what Claude Manager took out of shared git repositories
-  mcp              This computer's MCP servers that every account's Claude Code gets
+  mcp              This computer's MCP servers that every account gets
   port             Forward local or LAN TCP ports to services inside the sandbox
   ssh              Let this computer's own ssh reach accounts, as in `ssh claude1`
   plugins          Manage plugins from the plugin store
@@ -43,4 +44,4 @@ Options:
   -V, --version
           Print version
 
-Each account also has a shortcut command: claude1, claude2, …
+Each account also has commands of its own, such as claude1 and codex1

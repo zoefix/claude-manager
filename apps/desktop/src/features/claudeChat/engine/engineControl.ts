@@ -2,8 +2,10 @@
 // conversation in a new `claude` once its turn is over, and what is started from a conversation
 // takes its choice along.
 import { useTerminalStore } from '@/features/terminal/terminalStore';
-import type { ApiError, ClaudeEngine } from '@/ipc/types';
+import type { ApiError, ClaudeEngine, Provider } from '@/ipc/types';
 import { useChatStore } from '../chatStore';
+import { saidProvider } from '../provider';
+import { tabProvider } from '../tabProvider';
 import * as daemon from '../viewer/daemonChat';
 
 /** `taken`: it happens once the turn is over, which the conversation's `engine` tells. */
@@ -19,9 +21,12 @@ export async function switchEngine(
   return 'error' in answer ? answer : 'taken';
 }
 
-/** The engine a conversation chose for itself, for a tab that goes on from it. */
-export function engineOption(tabId: string): { engine?: ClaudeEngine } {
+/**
+ * For a tab that goes on from a conversation: whose agent it is with, and the engine it chose for
+ * itself.
+ */
+export function engineOption(tabId: string): { provider?: Provider; engine?: ClaudeEngine } {
   const chat = useChatStore.getState().chats[tabId]?.engine;
   const choice = chat ? chat.choice : useTerminalStore.getState().tabs[tabId]?.engine;
-  return choice ? { engine: choice } : {};
+  return { ...saidProvider(tabProvider(tabId)), ...(choice ? { engine: choice } : {}) };
 }

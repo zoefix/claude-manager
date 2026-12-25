@@ -5,6 +5,7 @@ import { apiError, DaemonError } from '../errors';
 import type { MethodName, Methods, ParamsOf, ResultOf } from '../methods';
 import type { ApiError, AttachParams, SessionInfo } from '../types';
 import { MockArchives } from './accountArchives';
+import { MockQuotas } from './accountQuota';
 import { MockAppLocation } from './appLocation';
 import { AppStreams } from './appStreams';
 import { MockAuth } from './auth/mockAuth';
@@ -17,7 +18,9 @@ import { MockChatSwitches } from './chatSwitches';
 import { MockTabChats } from './chats/tabChats';
 import { MockClaudeModels } from './claudeModels';
 import { claudeOptionHandlers } from './claudeOptions';
+import { MockClaudeProvider } from './claudeProvider';
 import { claudeReportsOf } from './claudeReports';
+import { MockCodex } from './codex/mockCodex';
 import { componentHandlers } from './componentHandlers';
 import { continueInDesktopHandler, desktopAnswerFromUrl } from './continueInDesktop';
 import { conversationIndexHandlers } from './conversationIndex';
@@ -216,6 +219,16 @@ export function createMockConnection(options: Partial<RuntimeOptions> = {}): Moc
     runtime,
     startAccount: async (instance) => (await startAccount(instance)) === null,
   });
+  const quotas = new MockQuotas(runtime);
+  const codex = new MockCodex({
+    runtime,
+    claude: new MockClaudeProvider(runtime, (entry) => lifecycle.setUp(entry)),
+    startAccount,
+    onRead: (instance) => {
+      quotas.readAnew(instance);
+      crewOf(runtime).readCodex(instance);
+    },
+  });
   const claudeModels = new MockClaudeModels(runtime, engines);
   const tabChats = new MockTabChats({
     runtime,
@@ -225,6 +238,8 @@ export function createMockConnection(options: Partial<RuntimeOptions> = {}): Moc
     engines,
     models: claudeModels,
     startAccount,
+    codexRefusal: (instance) => codex.chatRefusal(instance),
+    codexPast: () => codex.past,
     onSessionEnd: (listener) => void lifecycle.onSessionEnd(listener),
   });
   const phoneChats = new MockPhoneChats(
@@ -268,10 +283,12 @@ export function createMockConnection(options: Partial<RuntimeOptions> = {}): Moc
     ...disks.handlers(),
     ...browserHandlers(runtime),
     ...engines.handlers(),
+    ...codex.handlers(),
     ...claudeOptionHandlers(),
     ...claudeModels.handlers(),
     ...instanceHandlers(runtime, lifecycle, (instance) => chatHosts.removeAccount(instance)),
     ...usageHandlers(runtime),
+    ...quotas.handlers(),
     ...hostUsageHandlers(runtime),
     ...avatarHandlers(runtime),
     ...wallpaperHandlers(runtime),
@@ -423,6 +440,8 @@ export function createMockConnection(options: Partial<RuntimeOptions> = {}): Moc
     grants,
     claudeModels,
     disks,
+    codex,
+    quotas,
   );
   const scene = disksFromUrl();
   if (scene) disks.play(scene, lifecycle);

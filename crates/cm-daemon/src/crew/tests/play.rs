@@ -60,7 +60,7 @@ impl Engines {
 impl Engine for Engines {
     /// Accounts read while they work.
     fn is_live(&self, worker: &TeamMemberRef) -> bool {
-        matches!(worker, TeamMemberRef::Account(_))
+        worker.account().is_some()
     }
 
     fn chat_room(&self) -> usize {
@@ -459,6 +459,8 @@ pub(in crate::crew) struct Leads {
     pub(in crate::crew) firsts: Mutex<Vec<(String, String)>>,
     /// Starting a goal fails.
     pub(in crate::crew) refuses_start: AtomicBool,
+    /// Who leads which goal now.
+    pub(in crate::crew) led: Mutex<Vec<(TeamMemberRef, String)>>,
 }
 
 impl Leads {
@@ -525,11 +527,17 @@ impl LeadSteps for Leads {
 
     fn recheck(&self) {}
 
-    fn try_again(&self, account: InstanceId) {
-        self.ask("try_again", &account.to_string());
+    fn try_again(&self, worker: &TeamMemberRef) {
+        let name = match worker {
+            TeamMemberRef::Account(account) => account.to_string(),
+            worker => worker.key(),
+        };
+        self.ask("try_again", &name);
     }
 
-    fn leading(&self, _account: InstanceId) -> Vec<String> {
-        Vec::new()
+    fn leading(&self, worker: &TeamMemberRef) -> Vec<String> {
+        let led = self.led.lock().unwrap();
+        let own = led.iter().filter(|(lead, _)| lead == worker);
+        own.map(|(_, goal)| goal.clone()).collect()
     }
 }

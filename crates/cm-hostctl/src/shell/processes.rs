@@ -97,7 +97,7 @@ impl Processes {
         let Some(ledger) = self.lock().ledger.clone() else {
             return;
         };
-        let id = format!("d{}", job.pid);
+        let id = detached_name(job.pid);
         let started = Started {
             kind: Kind::Detached,
             id: Some(id.clone()),
@@ -108,6 +108,13 @@ impl Processes {
         let mut record = record_of(&started, job.pid, job.start_us, job.started * 1000);
         record.log = Some(job.log.clone());
         ledger.add(&id, record);
+    }
+
+    /// Takes back [`Self::record_detached`] for one that never got to run.
+    pub(crate) fn forget_detached(&self, pid: u32) {
+        if let Some(ledger) = self.lock().ledger.clone() {
+            ledger.remove(&detached_name(pid));
+        }
     }
 
     /// Interrupts a command's group, or stops it with everything seen below it.
@@ -377,6 +384,11 @@ impl Drop for Tracked {
             self.processes.forget(self.pid);
         }
     }
+}
+
+/// Its job id, which is its record's name too.
+fn detached_name(pid: u32) -> String {
+    format!("d{pid}")
 }
 
 #[cfg(all(test, unix))]

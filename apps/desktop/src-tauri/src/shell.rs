@@ -205,6 +205,7 @@ pub(crate) fn run() -> ExitCode {
             attention::attention_badge,
             attention::attention_request,
             menu_bar::menu_can_reopen,
+            menu_bar::menu_new_tab,
             host::folder_pick,
             host::ssh_key_pick,
             host::avatar_pick,

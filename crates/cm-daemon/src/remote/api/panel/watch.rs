@@ -13,7 +13,6 @@ use tokio::task::AbortHandle;
 use tokio::time::{Instant, sleep_until};
 
 use super::Panels;
-use super::made::panel_of;
 use super::parts::{changed, one_event};
 use crate::remote::api::ChatChange;
 use crate::remote::api::chats::DesktopFeed;
@@ -119,8 +118,7 @@ impl Watcher {
         let Some(held) = panels.held_of(chat) else {
             return false;
         };
-        let desktop = panels.chats.desktop(chat).await;
-        let now = panel_of(chat.clone(), desktop, panels.sight());
+        let now = panels.read(chat).await;
         let parts = changed(&held, &now);
         if parts.is_empty() {
             return false;

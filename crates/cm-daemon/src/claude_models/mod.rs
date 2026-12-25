@@ -12,8 +12,8 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use cm_instance::EnginePlace;
-use cm_model::InstanceId;
-use cm_proto::{ApiError, ClaudeEngine, ClaudeModels, ClaudeModelsQuery, Event};
+use cm_model::{InstanceId, Provider};
+use cm_proto::{ApiError, ClaudeEngine, ClaudeModels, ClaudeModelsQuery, Event, provider};
 use jiff::Timestamp;
 use tokio::sync::watch;
 
@@ -167,6 +167,7 @@ pub(crate) async fn get(
     query: ClaudeModelsQuery,
 ) -> Result<ClaudeModels, ApiError> {
     let instance = crate::resolve::instance(daemon, &query.instance).await?;
+    provider::require(&instance, Provider::Claude)?;
     follow::looked_at(daemon, instance.id);
     Ok(of(daemon, instance.id, query.engine))
 }

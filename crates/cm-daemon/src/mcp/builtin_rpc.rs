@@ -48,6 +48,18 @@ pub(crate) trait Tools: Send + Sync + 'static {
     /// The `result` of a `tools/call`: `{"content": […], "isError": …}`. Dropped when the
     /// client cancels the call or the connection ends. `progress` tells the client how far it is.
     async fn call(&self, name: String, arguments: Value, progress: Progress) -> Value;
+
+    /// The same with what the client says beside the arguments (`_meta`), for tools that go by
+    /// which call it is.
+    async fn call_with(
+        &self,
+        name: String,
+        arguments: Value,
+        _meta: Value,
+        progress: Progress,
+    ) -> Value {
+        self.call(name, arguments, progress).await
+    }
 }
 
 /// A tool's answer: one JSON object in a text block.
@@ -296,7 +308,8 @@ impl Connection<'_> {
                 is_error: false,
             });
         }
-        let arguments = params.get("arguments").cloned().unwrap_or(Value::Null);
+        let given = |key: &str| params.get(key).cloned().unwrap_or(Value::Null);
+        let (arguments, meta) = (given("arguments"), given("_meta"));
         let token = token(params);
         // Whether clients ask to hear of their calls, which only they can say.
         tracing::debug!(
@@ -315,7 +328,7 @@ impl Connection<'_> {
         let outs = self.outs.clone();
         let task = tokio::spawn(async move {
             let answer = tokio::select! {
-                answer = tools.call(name, arguments, progress.clone()) => answer,
+                answer = tools.call_with(name, arguments, meta, progress.clone()) => answer,
                 never = progress.beat() => match never {},
             };
             let text = result(&id, answer);

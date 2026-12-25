@@ -124,6 +124,29 @@ describe('WaitingList', () => {
     },
   );
 
+  it.each([
+    ['Is this a project you created or one you trust?', '2 則等待中 · 在終端機裡選好後送出'],
+    ['', '2 則等待中 · Claude Code 開始後送出'],
+  ])(
+    'says that they go once the terminal is done asking, and offers nothing sooner: %j',
+    async (title, words) => {
+      act(() => patchChat(TAB, { startPrompt: { title } }));
+      const { region } = await list([entry('a', 'first'), entry('b', 'second')]);
+      expect(within(region).getByText(words)).toBeInTheDocument();
+      expect(within(region).queryByRole('button', { name: '立即送出' })).toBeNull();
+      expect(within(region).getAllByRole('button', { name: '收回' })).toHaveLength(2);
+      act(() => patchChat(TAB, { startPrompt: null }));
+      expect(within(region).getByText('2 則等待中 · 這一輪結束後送出')).toBeInTheDocument();
+      expect(within(region).getByRole('button', { name: '立即送出' })).toBeInTheDocument();
+    },
+  );
+
+  it('goes when the turn ends, whatever was asked in passing', async () => {
+    act(() => patchChat(TAB, { items: [card('question', { isInPassing: true })] }));
+    const { region } = await list([entry('a', 'first')]);
+    expect(within(region).getByText('1 則等待中 · 這一輪結束後送出')).toBeInTheDocument();
+  });
+
   it('counts a message’s files instead of showing their paths', async () => {
     const path = `/home/leah/.cache/cm/attachments/${'a'.repeat(32)}/report.pdf`;
     const { region } = await list([entry('a', `read it\n- ${path}`)]);
@@ -218,8 +241,17 @@ describe('WaitingList', () => {
     expect(mocks.onEmptied).toHaveBeenCalledTimes(1);
   });
 
+  it('gives it back too when the button that had it goes, as nothing can be sent yet', async () => {
+    const { user, region } = await list([entry('a', 'first')]);
+    await user.click(within(region).getByRole('button', { name: '立即送出' }));
+    expect(mocks.onEmptied).not.toHaveBeenCalled();
+    act(() => patchChat(TAB, { startPrompt: { title: '' } }));
+    expect(mocks.onEmptied).toHaveBeenCalledTimes(1);
+  });
+
   it('leaves the keyboard alone when it was elsewhere', async () => {
     await list([entry('a', 'first')]);
+    act(() => patchChat(TAB, { startPrompt: { title: '' } }));
     setWaiting([]);
     expect(mocks.onEmptied).not.toHaveBeenCalled();
   });

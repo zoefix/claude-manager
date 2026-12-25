@@ -218,6 +218,14 @@ describe('news in the person’s language', () => {
     ['rule_confirmed', ['你確認了駕駛員提議的免問規則，這個目標的成員跑它涵蓋的指令不用再問']],
     ['rule_declined', ['你沒有採用駕駛員提議的免問規則']],
     ['rule_revoked', ['你撤銷了一條免問規則，它涵蓋的指令會重新問你']],
+    [
+      'next_account',
+      ['Work · Codex（前端）已達用量上限，還沒開始的「登入頁」自動改由 Lab · Codex（後端）來做'],
+    ],
+    [
+      'next_account_nearly',
+      ['Work · Codex（前端）的額度快用完了，還沒開始的「登入頁」自動改由 Lab · Codex（後端）來做'],
+    ],
   ])('%s', (name, sentences) => {
     expect(newsSentences(said(name), t, clock)).toEqual(sentences);
   });

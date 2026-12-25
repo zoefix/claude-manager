@@ -3,12 +3,13 @@
 
 use std::sync::Arc;
 
+use cm_model::Provider;
 use cm_proto::chat::ChatRef;
 use cm_proto::{
     ApiError, CrewAsk, CrewCounts, CrewGoal, CrewGoalDelay, CrewGoalState, CrewGoalWaiting,
-    CrewLanding, CrewLandingState, CrewNext, CrewRecordSize, CrewTaskState, CrewWaitingMessage,
-    Event, MAX_STEER_IMAGES, SendCrewGoal, StartCrewGoal, TeamLeadChange, TeamMemberName,
-    TeamMemberRef, UpdateCrewGoal,
+    CrewLanding, CrewLandingState, CrewMember, CrewNext, CrewRecordSize, CrewTaskState,
+    CrewWaitingMessage, Event, MAX_STEER_IMAGES, SendCrewGoal, StartCrewGoal, TeamLeadChange,
+    TeamMemberName, TeamMemberRef, UpdateCrewGoal,
 };
 use cm_store::CrewGoalRecord;
 use jiff::Timestamp;
@@ -37,7 +38,7 @@ pub(super) struct Goal {
     pub(super) folder: String,
     pub(super) state: CrewGoalState,
     pub(super) session: Option<String>,
-    pub(super) lead: Option<cm_model::InstanceId>,
+    pub(super) lead: Option<TeamMemberRef>,
     pub(super) lead_changes: Vec<TeamLeadChange>,
     pub(super) repository: Option<String>,
     pub(super) branch: Option<String>,
@@ -89,7 +90,9 @@ impl Goal {
             title: record.title,
             folder: record.folder,
             session: record.session,
-            lead: record.lead,
+            lead: record
+                .lead
+                .map(|account| TeamMemberRef::of(account, record.lead_provider)),
             repository: record.repository,
             branch: record.branch,
             base: record.base,
@@ -135,7 +138,12 @@ impl Goal {
             title: self.title.clone(),
             folder: self.folder.clone(),
             session: self.session.clone(),
-            lead: self.lead,
+            lead: self.lead.as_ref().and_then(TeamMemberRef::account),
+            lead_provider: self
+                .lead
+                .as_ref()
+                .and_then(TeamMemberRef::provider)
+                .unwrap_or_default(),
             state: word(&self.state),
             lead_changes: json(&self.lead_changes),
             repository: self.repository.clone(),
@@ -208,11 +216,9 @@ impl super::State {
             waiting_messages: goal.waiting_messages.clone(),
             news_waits: goal.news_waits,
             session: goal.session.clone(),
-            lead: goal.lead.map(|account| TeamMemberName {
-                worker: TeamMemberRef::Account(account),
-                name: self
-                    .worker_name(&TeamMemberRef::Account(account))
-                    .unwrap_or_default(),
+            lead: goal.lead.as_ref().map(|worker| TeamMemberName {
+                worker: worker.clone(),
+                name: self.worker_name(worker).unwrap_or_default(),
             }),
             chat: goal.chat.clone(),
             host: goal.host.clone(),
@@ -356,7 +362,8 @@ impl Crew {
     ) -> Result<CrewGoal, ApiError> {
         let project = self.project(&params.project)?;
         let text = words::plain("text", &params.text)?;
-        words::no_command(&text)?;
+        let lead = pilot_of(&project.view.members, None, params.lead.as_deref());
+        words::no_command_first(&text, lead)?;
         let text = validate::text("text", &text, MAX_TEXT_BYTES)?;
         if text.is_empty() && params.images.is_empty() {
             return Err(invalid(
@@ -412,6 +419,7 @@ impl Crew {
                 folder: made.folder,
                 session: None,
                 lead: None,
+                lead_provider: Provider::default(),
                 state: word(&CrewGoalState::Starting),
                 lead_changes: "[]".into(),
                 repository: None,
@@ -516,7 +524,7 @@ impl Crew {
             ApiError::invalid_request("the goals' conversations are not up yet; try again shortly")
         })?;
         let text = words::plain("text", &params.text)?;
-        words::no_command(&text)?;
+        words::no_command(&text, self.pilot_now(&params.goal))?;
         let pictures = self.take_pictures(&params.goal, &params.images)?;
         let sent_at = Timestamp::now();
         let said = lead.say(&params.goal, params.key, text, pictures.clone());
@@ -527,6 +535,17 @@ impl Crew {
         self.goal_spoken_to(&params.goal, sent_at);
         self.new_goal_seen(&params.goal).await;
         self.goal_view(&params.goal)
+    }
+
+    /// Whose the goal's conversation is, or would be if it went on now.
+    fn pilot_now(&self, id: &str) -> Provider {
+        let state = self.state();
+        let Some(goal) = state.goals.get(id) else {
+            return Provider::default();
+        };
+        let project = state.project(&goal.project);
+        let cards = project.map_or(&[][..], |project| &project.view.members[..]);
+        pilot_of(cards, goal.lead.as_ref(), goal.wanted.as_deref())
     }
 
     /// The pictures of a message to 駕駛員, held for `owner`, taken out.
@@ -751,6 +770,19 @@ impl Crew {
         self.tell_workers();
         self.goal_view(goal)
     }
+}
+
+/// Whose agent takes in what is said to a goal: its `lead`, else the card that is to take it up,
+/// `wanted` or the first of `cards` that leads.
+pub(super) fn pilot_of(
+    cards: &[CrewMember],
+    lead: Option<&TeamMemberRef>,
+    wanted: Option<&str>,
+) -> Provider {
+    let first = || cards.iter().find(|card| card.is_lead);
+    let wanted = cards.iter().find(|card| Some(card.id.as_str()) == wanted);
+    let worker = lead.or_else(|| Some(&wanted.or_else(first)?.worker));
+    worker.and_then(TeamMemberRef::provider).unwrap_or_default()
 }
 
 /// The first line of the first message, cut; none for pictures alone.

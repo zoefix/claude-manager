@@ -110,7 +110,10 @@ same! {
     }
     output_stream: TeamOutputStream => CrewOutputStream { Stdout Stderr }
     todo: TeamTodoStatus => CrewTodoStatus { Pending InProgress Completed }
-    question_kind: CrewQuestionKind => CrewQuestionKind { Permission Plan Terminal Command }
+    question_kind: CrewQuestionKind => CrewQuestionKind {
+        Permission Plan Terminal Command;
+        Question as Permission
+    }
     standing: CrewStanding => CrewReportStanding {
         Done Unverified WaitingExternal NeedsDecision Failed
     }

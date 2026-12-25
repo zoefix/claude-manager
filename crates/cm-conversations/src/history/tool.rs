@@ -67,6 +67,7 @@ pub(crate) fn call_body(
         target: target(input),
         state,
         is_blocked,
+        is_refused: false,
         file_change: None,
         input: input.map(|input| limits::bound_tool_input(&trim_input(input, 0))),
         output: bounded.map(|bounded| bounded.text),

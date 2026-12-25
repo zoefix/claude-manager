@@ -1,4 +1,5 @@
 import type { TFunction } from 'i18next';
+import { defaultProvider, programName } from '@/features/claudeChat/provider';
 import type { DiskMoveReading } from '@/ipc/diskMoves';
 import type {
   ApiError,
@@ -10,9 +11,9 @@ import type {
   Language,
   Progress,
   ProxyServer,
-  SetupState,
 } from '@/ipc/types';
 import type { StatusTone } from '@/ui/StatusDot';
+import { type AccountSetup, accountSetup } from './accountSetup';
 import { isCopyBlocked } from './copyRestriction';
 import { describeAccountError } from './hiddenProxy';
 import { awaitsTimezone } from './proxyRegion';
@@ -76,20 +77,18 @@ export function isOutOfReach(status: InstanceStatus): boolean {
   return isHeld(status.state) || missingDisk(status) !== undefined;
 }
 
-/** Whether `claude` sessions still wait for Claude Code's first-time install. */
-export function isSettingUp(setup: SetupState | undefined): boolean {
-  return setup !== undefined && setup.kind !== 'done';
-}
-
-export function commandOf(view: InstanceView): string {
-  return `claude${view.instance.slot}`;
+/** What an account goes by: its number, after the agent a new conversation there is with. */
+export function commandOf({ instance }: Pick<InstanceView, 'instance'>): string {
+  return `${defaultProvider(instance)}${instance.slot}`;
 }
 
 /**
- * A version that doesn't exist won't install on a retry; a failed switch leaves the version
- * installed before; other failures will be retried.
+ * What is being installed, or why it was not: a version that doesn't exist won't install on a
+ * retry; a failed switch leaves the version installed before; other failures will be retried.
  */
-function setupFailure(t: TFunction, error: ApiError): string {
+function setupText(t: TFunction, { provider, error }: AccountSetup): string {
+  const program = programName(provider);
+  if (!error) return t('status.settingUp', { program });
   const version = error.params?.version ?? '';
   switch (error.code) {
     case 'claude_version_unavailable':
@@ -97,7 +96,7 @@ function setupFailure(t: TFunction, error: ApiError): string {
     case 'claude_version_switch_failed':
       return t('status.claudeVersionSwitchFailed', { version });
     default:
-      return t('status.setupFailed');
+      return t('status.setupFailed', { program });
   }
 }
 
@@ -144,14 +143,14 @@ function moveDetail(
 /** What the account is doing right now, after the state label: phase, sessions, uptime. */
 export function statusDetail(view: InstanceView, context: StatusContext): string[] {
   const { t } = context;
-  const { state, since, sessions, setup } = view.status;
+  const { state, since, sessions } = view.status;
   switch (state.kind) {
     case 'running': {
       // "0 sessions" says nothing; an account without any just leaves the count out.
       const count = sessions > 0 ? [t('status.sessions', { count: sessions })] : [];
       if (networkCutBy(view.status)) return [t('status.networkPaused'), ...count];
-      if (setup?.kind === 'failed') return [setupFailure(t, setup.error), ...count];
-      if (isSettingUp(setup)) return [t('status.settingUp'), ...count];
+      const setup = accountSetup(view.instance, view.status);
+      if (setup) return [setupText(t, setup), ...count];
       return [
         ...count,
         t('status.uptime', { duration: context.duration(context.now - Date.parse(since)) }),

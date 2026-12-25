@@ -1,4 +1,5 @@
 import { modeToStartAgain } from '@/features/claudeChat/prefs/folderPrefs';
+import { saidProvider } from '@/features/claudeChat/provider';
 import { readDaemonRecord } from '@/features/claudeChat/viewer/daemonRecord';
 import type { ChatHost } from '@/ipc/types';
 import { baseName } from '@/lib/paths';
@@ -97,9 +98,11 @@ function tabOf(
     kind: 'claude',
     cwd: host.cwd,
     chat: true,
+    ...saidProvider(host.provider ?? record.provider),
     ...(record.resume ? { resume: record.resume } : {}),
     ...(record.resume && record.fork ? { fork: true } : {}),
     ...(record.newSession ? { newSession: record.newSession } : {}),
+    ...(record.standIn ? { standIn: record.standIn } : {}),
     // An older version's record may name full access that was left since.
     ...(record.mode ? { mode: modeToStartAgain(record.mode, host) } : {}),
     ...(record.worktree ? { worktree: record.worktree } : {}),

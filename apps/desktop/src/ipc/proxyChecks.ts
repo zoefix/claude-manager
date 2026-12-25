@@ -6,6 +6,7 @@ import type {
   ApiError,
   ErrorCode,
   InstanceView,
+  Provider,
   ProxyCheck,
   ProxyHealth,
   ProxyId,
@@ -36,7 +37,16 @@ export interface ProxyReport {
   error: ApiError | null;
 }
 
-export type ProxyReports = Record<ProxyId, ProxyReport>;
+/** By `reportKey`. */
+export type ProxyReports = Record<string, ProxyReport>;
+
+/**
+ * Where the last test of a proxy is kept, by its id. One for `providers` somebody picks, whatever
+ * the accounts there have, may tell another exit than theirs: it is kept apart, for who asked.
+ */
+export function reportKey(id: ProxyId, providers?: readonly Provider[]): string {
+  return providers ? [id, ...providers].join(' ') : id;
+}
 
 /** What to show about an account's way out. */
 export interface ProxyStatus {
@@ -76,12 +86,28 @@ export function liveHealthOf(proxyId: ProxyId, views: readonly InstanceView[]): 
   return worst;
 }
 
-/** Records a test, so every view shows the same result. */
-export function rememberReport(queries: QueryClient, id: ProxyId, report: ProxyReport): void {
+/** Records a test, so every view shows the same result, but for one of picked `providers`. */
+export function rememberReport(
+  queries: QueryClient,
+  id: ProxyId,
+  report: ProxyReport,
+  providers?: readonly Provider[],
+): void {
   queries.setQueryData<ProxyReports>(queryKeys.proxyReports, (reports) => ({
     ...reports,
-    [id]: report,
+    [reportKey(id, providers)]: report,
   }));
+}
+
+/** What was found for `providers` is said of the proxy: an account that has them goes through it. */
+export function adoptReport(
+  queries: QueryClient,
+  id: ProxyId,
+  providers: readonly Provider[],
+): void {
+  const reports = queries.getQueryData<ProxyReports>(queryKeys.proxyReports);
+  const report = reports?.[reportKey(id, providers)];
+  if (report) rememberReport(queries, id, report);
 }
 
 /** Failures that say something about the proxy, rather than about asking. */
@@ -135,6 +161,7 @@ export async function runCheck(check: () => Promise<ProxyCheck>): Promise<ProxyR
 /**
  * Tests a saved proxy and records the result; a test of the same kind already under way is shared.
  * One nobody asked for is a `proxy.recheck`, which tells a person who asks less than their own.
+ * That one can be for `providers` somebody picks; else it is for those of the accounts there.
  * Null when the proxy changed or went away while it was tested.
  */
 export async function checkProxy(
@@ -142,12 +169,14 @@ export async function checkProxy(
   queries: QueryClient,
   id: ProxyId,
   method: 'proxy.test' | 'proxy.recheck' = 'proxy.test',
+  providers?: readonly Provider[],
 ): Promise<ProxyReport | null> {
-  const queryKey = [...queryKeys.proxyCheck(id), method];
+  const queryKey = [...queryKeys.proxyCheck(id), method, ...(providers ?? [])];
+  const params = { id, ...(providers && { providers: [...providers] }) };
   try {
     await queries.fetchQuery({
       queryKey,
-      queryFn: () => runCheck(() => client.call(method, { id })),
+      queryFn: () => runCheck(() => client.call(method, params)),
       staleTime: 0,
       retry: false,
     });
@@ -157,7 +186,7 @@ export async function checkProxy(
   }
   const report = queries.getQueryData<ProxyReport>(queryKey);
   if (!report) return null;
-  rememberReport(queries, id, report);
+  rememberReport(queries, id, report, providers);
   return report;
 }
 
@@ -165,8 +194,8 @@ export async function checkProxy(
 export function forgetProxyReport(queries: QueryClient, id: ProxyId): void {
   queries.removeQueries({ queryKey: queryKeys.proxyCheck(id) });
   queries.setQueryData<ProxyReports>(queryKeys.proxyReports, (reports) => {
-    if (!reports?.[id]) return reports;
-    const { [id]: _forgotten, ...rest } = reports;
-    return rest;
+    const all = Object.entries(reports ?? {});
+    const kept = all.filter(([key]) => key.split(' ')[0] !== id);
+    return kept.length < all.length ? Object.fromEntries(kept) : reports;
   });
 }

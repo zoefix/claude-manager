@@ -27,7 +27,11 @@ target?: string, state: ToolState,
 /**
  * The CLI's worktree isolation refused it: something to explain, not a failure.
  */
-isBlocked: boolean, fileChange?: FileChange, 
+isBlocked: boolean, 
+/**
+ * The person, or a rule in their stead, turned it down: it never ran (Codex).
+ */
+isRefused?: boolean, fileChange?: FileChange, 
 /**
  * What the call was given, each string and the whole bounded (desktop).
  */

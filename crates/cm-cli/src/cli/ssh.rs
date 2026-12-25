@@ -18,7 +18,7 @@ pub(crate) enum SshCommand {
     Disable(Targets),
     /// Check that this computer's ssh can sign in to an account. Never starts it.
     Test {
-        /// Account name, number, claudeN command, or id.
+        /// Account name, number, claudeN or codexN command, or id.
         account: String,
     },
 }

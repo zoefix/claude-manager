@@ -19,6 +19,7 @@ use cm_proto::{
 use jiff::Timestamp;
 use tokio::time::Instant;
 
+use super::super::limits::nearly_full;
 use super::super::pending::{Anew, Handover};
 use super::super::pick::Lead;
 use super::super::sending::{NEWS_KEY, Sending, Sent, key};
@@ -27,8 +28,6 @@ use super::{Follow, Next, is_turn};
 use crate::crew::jobs::without_secrets;
 use crate::crew::lead_port::LeadUsage;
 
-/// The share of a usage window past which the goal moves to another lead card ahead.
-const PLANNED_AT: u8 = 90;
 /// How often another lead card is looked for while none could take over.
 const LOOK_AGAIN: std::time::Duration = std::time::Duration::from_secs(5 * 60);
 
@@ -135,17 +134,8 @@ impl Planned {
     }
 }
 
-/// The fullest window `usage` has nearly used up, if any.
-fn nearly_full(usage: &[LeadUsage]) -> Option<LeadUsage> {
-    usage
-        .iter()
-        .filter(|used| used.percent >= PLANNED_AT)
-        .max_by_key(|used| used.percent)
-        .copied()
-}
-
 /// What of the lead's words is kept as its note: its turn's replies, in order. It goes to
-/// another account's Claude, so a line that looks like it holds a secret is left out.
+/// another account, so a line that looks like it holds a secret is left out.
 fn note_of(said: &[(String, String)]) -> Option<String> {
     let words: Vec<&str> = said
         .iter()
@@ -220,7 +210,7 @@ impl Follow<'_> {
         let lead = self.started.lead.clone();
         let leads = self.leads;
         let core = &leads.core;
-        let Some(usage) = nearly_full(&core.usage(lead.account, lead.engine)) else {
+        let Some(usage) = nearly_full(&core.usage(&lead.worker(), lead.engine)) else {
             self.looked_for_spare = None;
             // At its note it is let finish: what that turn puts off is its own to go on with then.
             if !self.is_at_note() {
@@ -241,7 +231,7 @@ impl Follow<'_> {
         self.looked_for_spare = Some(now);
         match self.spare(None).await {
             Some(to) => self.plan(Why::NearlyFull { usage, to }),
-            None => leads.tell_alone(&self.slot.goal, lead.account, usage),
+            None => leads.tell_alone(&self.slot.goal, &lead.worker(), usage),
         }
     }
 
@@ -249,7 +239,7 @@ impl Follow<'_> {
     fn call_off(&mut self) -> bool {
         let lead = &self.started.lead;
         let to = self.planned.as_ref().and_then(Planned::to);
-        let usage = self.leads.core.usage(lead.account, lead.engine);
+        let usage = self.leads.core.usage(&lead.worker(), lead.engine);
         if to.is_none() || nearly_full(&usage).is_some() {
             return false;
         }
@@ -261,14 +251,12 @@ impl Follow<'_> {
         true
     }
 
-    /// Another lead card than the lead's account's that can take the goal over now, `first`
-    /// before the others.
+    /// Another lead card than the lead's own that can take the goal over now, `first` before the
+    /// others.
     async fn spare(&self, first: Option<&str>) -> Option<Lead> {
         let daemon = self.daemon()?;
-        let (leads, from) = (self.leads, self.started.lead.account);
-        let is_full =
-            |other: &Lead| nearly_full(&leads.core.usage(other.account, other.engine)).is_some();
-        leads.spare(&daemon, &self.slot, from, first, is_full).await
+        let from = self.started.lead.worker();
+        self.leads.spare(&daemon, &self.slot, &from, first).await
     }
 
     /// A switch to another lead card still has one to go to, the one chosen if it can, as
@@ -301,8 +289,8 @@ impl Follow<'_> {
                     "no other lead card can take a goal over any more; its lead stays"
                 );
                 self.drop_plan();
-                let account = self.started.lead.account;
-                self.leads.tell_alone(&self.slot.goal, account, usage);
+                let worker = self.started.lead.worker();
+                self.leads.tell_alone(&self.slot.goal, &worker, usage);
                 false
             }
         }

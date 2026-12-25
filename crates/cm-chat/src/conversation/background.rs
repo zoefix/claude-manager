@@ -115,7 +115,11 @@ impl Conversation {
                     self.note_task_result(&id);
                 }
             }
-            BridgeEvent::TaskOutput { task, text } => self.tasks.set_output(task, text),
+            BridgeEvent::TaskOutput {
+                task,
+                text,
+                is_unreadable: false,
+            } => self.tasks.set_output(task, text),
             BridgeEvent::TasksInflight { tasks } => self.tasks.match_in_flight(tasks, self.now),
             BridgeEvent::AgentWorktree {
                 agent,

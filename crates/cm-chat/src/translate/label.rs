@@ -159,6 +159,7 @@ mod tests {
         let label = answer_label(&short).expect("a label");
         let ask = CardAsk::Question {
             questions: Vec::new(),
+            is_in_passing: false,
         };
         assert_eq!(
             answer_from_label(&ask, Decision::Allow, &label),
@@ -275,6 +276,7 @@ mod tests {
         assert_eq!(answer_from_label(&plan, Decision::Deny, &label), None);
         let question = CardAsk::Question {
             questions: Vec::new(),
+            is_in_passing: false,
         };
         assert_eq!(answer_from_label(&question, Decision::Allow, &label), None);
         assert_eq!(answer_from_label(&plan, Decision::Allow, "Approved"), None);

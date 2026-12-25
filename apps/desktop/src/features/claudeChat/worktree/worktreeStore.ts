@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { create } from 'zustand';
 import { useTerminalStore } from '@/features/terminal/terminalStore';
+import type { ApiError } from '@/ipc/types';
 import { useChatStore } from '../chatStore';
 import type { RepoInfo, WorktreeBase, WorktreeRow } from './worktreeModel';
 import { isSwitchRemembered, wasAskedToIgnore } from './worktreePrefs';
@@ -21,7 +22,8 @@ export interface TabWorktrees {
   segment: EmptySegment;
   /** Grows when the name field should take focus and show its error. */
   nameFocus: number;
-  launchError: { reason: string } | null;
+  /** Why a launch failed: the last lines of its terminal, or what the daemon said of it. */
+  launchError: { reason: string } | { error: ApiError } | null;
   /** The ignore reminder applies now; the store works it out on every `update`. */
   needsIgnore: boolean;
   /** Paths being removed. */

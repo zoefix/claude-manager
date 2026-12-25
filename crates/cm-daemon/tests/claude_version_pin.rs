@@ -39,6 +39,8 @@ async fn create(client: &Client, claude_version: Option<&str>) -> Result<Instanc
             share_sessions: false,
             sync_host_sessions: false,
             claude_version: claude_version.map(str::to_owned),
+            has_claude: true,
+            has_codex: false,
         })
         .await
 }

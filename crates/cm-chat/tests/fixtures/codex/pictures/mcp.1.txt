@@ -1,0 +1,86 @@
+idle · mode acceptedits · model gpt-5.5 · effort unknown
+user "use look"
+tool mcp__notes__look done · given "{\"name\":\"one\"}" · gave "note one: hello"
+says "noted"
+end done · tokens 22 in 14 out 0/0 cache
+user "use save"
+tool mcp__notes__save done · given "{\"name\":\"one\",\"text\":\"x\"}" · gave "save done with {\"name\": \"one\", \"text\": \"x\"}"
+card mcp__notes__save "" · because "Saves one note." · or always rule user "mcp__notes__save" · in full "name: one\ntext: x" → allow by desktop
+says "noted"
+end done · tokens 22 in 14 out 0/0 cache
+user "use save"
+tool mcp__notes__save done · given "{\"name\":\"two\",\"text\":\"y\"}" · gave "save done with {\"name\": \"two\", \"text\": \"y\"}"
+card mcp__notes__save "" · because "Saves one note." · or always rule user "mcp__notes__save" · in full "name: two\ntext: y" → allowsession by desktop
+says "noted"
+end done · tokens 22 in 14 out 0/0 cache
+user "use save"
+tool mcp__notes__save done · given "{\"name\":\"three\",\"text\":\"z\"}" · gave "save done with {\"name\": \"three\", \"text\": \"z\"}"
+says "noted"
+end done · tokens 22 in 14 out 0/0 cache
+user "use wipe"
+tool mcp__notes__wipe stopped [refused] · given "{}"
+card mcp__notes__wipe "" · because "Deletes every note." · or always rule user "mcp__notes__wipe" → deny by desktop
+says "noted"
+end done · tokens 22 in 14 out 0/0 cache
+user "use wipe"
+tool mcp__notes__wipe stopped [refused] · given "{}"
+card mcp__notes__wipe "" · because "Deletes every note." · or always rule user "mcp__notes__wipe" → deny by desktop
+says "noted"
+end done · tokens 22 in 14 out 0/0 cache
+user "use wipe"
+tool mcp__notes__wipe done · given "{}" · gave "wipe done with {}"
+card mcp__notes__wipe "" · because "Deletes every note." · or always rule user "mcp__notes__wipe" → allow always by desktop
+says "noted"
+end done · tokens 22 in 14 out 0/0 cache
+user "use broken"
+tool mcp__notes__broken error · given "{}" · gave "no such note"
+says "noted"
+end done · tokens 22 in 14 out 0/0 cache
+user "use form"
+tool mcp__notes__form done · given "{}" · gave "the user said {\"action\": \"accept\", \"content\": {\"name\": \"kiwi\", \"keep\": true}}"
+notice codex_elicitation · mode "form" · server "notes" · in words "notes 要你填一份表单。这里还做不到，已经替你取消。"
+says "noted"
+end done · tokens 22 in 14 out 0/0 cache
+user "use form"
+tool mcp__notes__form done · given "{}" · gave "the user said {\"action\": \"decline\"}"
+notice codex_elicitation · mode "form" · server "notes" · in words "notes 要你填一份表单。这里还做不到，已经替你取消。"
+says "noted"
+end done · tokens 22 in 14 out 0/0 cache
+user "use slow"
+tool mcp__notes__slow done · given "{}" · gave "done slowly"
+says "noted"
+end done · tokens 22 in 14 out 0/0 cache
+user "use picture"
+tool mcp__notes__picture done · given "{}" · gave "[image]" · an image png
+says "noted"
+end done · tokens 22 in 14 out 0/0 cache
+user "use look"
+tool mcp__second__look done · given "{\"name\":\"two\"}" · gave "note two: hello"
+says "noted"
+end done · tokens 22 in 14 out 0/0 cache
+user "use save"
+tool mcp__second__save error · given "{\"name\":\"four\"}" · gave "MCP tool call requires approval, but approval policy is never"
+says "noted"
+end done · tokens 22 in 14 out 0/0 cache
+user "use save"
+tool mcp__second__save done · given "{\"name\":\"five\"}" · gave "save done with {\"name\": \"five\"}"
+says "noted"
+end done · tokens 22 in 14 out 0/0 cache
+user "use look"
+says "noted"
+end done · tokens 22 in 14 out 0/0 cache
+user "use look"
+tool mcp__third__look done · given "{\"name\":\"x\"}" · gave "note x: hello"
+says "noted"
+end done · tokens 22 in 14 out 0/0 cache
+user "use look"
+tool mcp__second__look done · given "{\"name\":\"x\"}" · gave "note x: hello"
+says "noted"
+end done · tokens 22 in 14 out 0/0 cache
+user "use added"
+says "noted"
+end done · tokens 22 in 14 out 0/0 cache
+mcp second connected
+mcp notes connected
+mcp third connected
+usage 18 of 258400 tokens

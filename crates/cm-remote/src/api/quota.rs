@@ -1,6 +1,7 @@
-//! An account's Claude usage as the computer last heard it from the account's own Claude Code:
-//! each window's share used and when it resets, and what that comes to. Nothing here is a guess:
-//! a window nobody reported is left out, and an account none of whose windows is known says so.
+//! An account's usage as the computer last heard it from the account's own Claude Code, or, for
+//! its Codex, from OpenAI: each window's share used and when it resets, and what that comes to.
+//! Nothing here is a guess: a window nobody reported is left out, and one none of whose windows
+//! is known says so.
 
 use cm_chat_proto::Timestamp;
 use serde::{Deserialize, Serialize};
@@ -15,6 +16,15 @@ pub const MAX_QUOTA_KIND_LEN: usize = 48;
 /// Windows one account reports at most.
 pub const MAX_QUOTA_WINDOWS: usize = 8;
 
+/// Codex's windows, as this contract names them: of up to a day, of up to a week, and of any
+/// other length, or of none that was said.
+pub const CODEX_FIVE_HOUR: &str = "codex_five_hour";
+pub const CODEX_WEEKLY: &str = "codex_weekly";
+pub const CODEX_OTHER: &str = "codex_other";
+/// The limit a company or a workspace set for the one signed in to Codex: only ever `limited`,
+/// with no share and nobody to say when it ends.
+pub const CODEX_WORKSPACE: &str = "codex_workspace";
+
 /// What an account's usage amounts to.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -28,8 +38,8 @@ pub struct AccountQuota {
     /// With `nearlyFull` or `limited`: the window that decides it, by its `kind`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub window: Option<String>,
-    /// With `limited`: when the account may work again. With `nearlyFull`: when that window
-    /// resets, when known.
+    /// With `limited`: when the account may work again, but for [`CODEX_WORKSPACE`]. With
+    /// `nearlyFull`: when that window resets, when known.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub until: Option<Timestamp>,
 }
@@ -55,7 +65,8 @@ pub enum QuotaState {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct QuotaWindow {
-    /// Claude Code's own name for it: `five_hour`, `seven_day`, `seven_day_opus`… 1 to
+    /// Claude Code's own name for it: `five_hour`, `seven_day`, `seven_day_opus`…; Codex's are
+    /// [`CODEX_FIVE_HOUR`], [`CODEX_WEEKLY`], [`CODEX_OTHER`] and [`CODEX_WORKSPACE`]. 1 to
     /// [`MAX_QUOTA_KIND_LEN`] of `[a-z0-9_]`.
     pub kind: String,
     #[serde(default, deserialize_with = "super::lenient::or_unknown")]
@@ -70,7 +81,7 @@ pub struct QuotaWindow {
     pub used_percent: Option<u8>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub resets_at: Option<Timestamp>,
-    /// The limit is reached: Claude refuses until it resets.
+    /// The limit is reached: Claude, or Codex, refuses until it resets.
     #[serde(default)]
     pub is_limited: bool,
     /// When the computer heard it.
@@ -90,12 +101,12 @@ pub enum QuotaSpan {
 }
 
 impl QuotaSpan {
-    /// The span of Claude Code's window `kind`; [`QuotaSpan::Unknown`] for what is not a
-    /// subscription window, such as extra usage.
+    /// The span of the window `kind`; [`QuotaSpan::Unknown`] for what is not a subscription
+    /// window, such as extra usage, and for a length of Codex's that is neither.
     pub fn of_kind(kind: &str) -> Self {
-        if kind.starts_with("five_hour") {
+        if kind.starts_with("five_hour") || kind == CODEX_FIVE_HOUR {
             Self::FiveHour
-        } else if kind.starts_with("seven_day") {
+        } else if kind.starts_with("seven_day") || kind == CODEX_WEEKLY {
             Self::Weekly
         } else {
             Self::Unknown

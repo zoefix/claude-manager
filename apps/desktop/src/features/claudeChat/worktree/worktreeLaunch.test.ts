@@ -1,10 +1,15 @@
 import { act, renderHook } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useTerminalStore } from '@/features/terminal/terminalStore';
+import type { ApiError } from '@/ipc/types';
 import { peekHandover, takeHandover } from '../branch/handover';
 import { useChatStore } from '../chatStore';
 import { DEFAULT_EFFORT, forgetChat } from '../chatTabs';
 import { patchChat } from '../chatTestKit';
+import type { PendingImage } from '../composerFiles';
+import { addDraftFiles, addDraftImages, setDraftText } from '../draft/draftStore';
+import { REPORT_HEAD } from '../subSession/subSessionModel';
+import { whileUnderWay } from '../viewer/wordsUnderWay';
 import { setWorktreeBase, setWorktreeName, setWorktreeSwitch } from './worktreeActions';
 import {
   failureReason,
@@ -523,6 +528,150 @@ describe('a launch that fails', () => {
     worktreeLaunchEnded(tabId);
     await vi.advanceTimersByTimeAsync(1000);
     expect(tabIds()).toEqual([tabId]);
+  });
+});
+
+describe('a launch with an agent that has no terminal', () => {
+  const REFUSED: ApiError = {
+    code: 'worktree_failed',
+    message: 'the worktree could not be made',
+    params: { reason: 'taken' },
+  };
+
+  const photo = (id: string, file = new Blob([id], { type: 'image/png' })): PendingImage => ({
+    id,
+    ext: 'png',
+    preview: `blob:${id}`,
+    file,
+  });
+
+  /** Its conversation is up, and what it is sent waits for the worktree this app makes. */
+  async function launchCodex(launch = LAUNCH) {
+    const first = openChatTab();
+    const { tabId } = await openReadyChat({ provider: 'codex' }, [row('fix-login')]);
+    launchInWorktree(tabId, launch, DRAFT);
+    const [, opened = ''] = tabIds();
+    await playBridge(opened).hello();
+    terminal().updateTab(opened, { phase: 'ready' });
+    return { first, opened };
+  }
+
+  async function refuse(tabId: string) {
+    terminal().updateTab(tabId, { phase: 'failed', error: REFUSED });
+    worktreeLaunchEnded(tabId);
+    await settled();
+    const [, plain = ''] = tabIds();
+    return plain;
+  }
+
+  beforeEach(() => {
+    URL.revokeObjectURL = vi.fn();
+  });
+
+  it('gives way at once to a plain tab with the same agent, which says why', async () => {
+    const { first, opened } = await launchCodex({ ...LAUNCH, base: 'head', setsBase: true });
+    const plain = await refuse(opened);
+    expect(tabIds()).toEqual([first, plain]);
+    expect(plain).not.toBe(opened);
+    expect(terminal().tabs[plain]).toMatchObject({ provider: 'codex', cwd: ROOT, chat: true });
+    expect(terminal().tabs[plain]).not.toHaveProperty('worktree');
+    expect(worktrees(plain)).toMatchObject({
+      isOn: true,
+      name: 'fix-login',
+      base: 'head',
+      launchError: { error: REFUSED },
+    });
+    expect(peekHandover(plain)).toEqual({
+      text: DRAFT.text,
+      saved: null,
+      waiting: DRAFT.images,
+      files: DRAFT.files,
+    });
+  });
+
+  it('brings back all that was written while the worktree was made', async () => {
+    const { opened } = await launchCodex();
+    const sent = photo('sent');
+    const added = photo('added');
+    const log = { id: 'f-2', name: 'log.txt', file: new Blob(['log']) };
+    patchChat(opened, {
+      waiting: [
+        { id: 'q1', text: DRAFT.text, images: [], state: 'waiting' },
+        { id: 'q2', text: `${REPORT_HEAD} it is done`, images: [], state: 'waiting' },
+        // Its second picture went from another window, which alone has its bytes.
+        {
+          id: 'q3',
+          text: '测试也补上',
+          images: [sent, photo('elsewhere', new Blob([]))],
+          state: 'waiting',
+        },
+      ],
+    });
+    setDraftText(opened, '还有文档');
+    addDraftImages(opened, [added]);
+    addDraftFiles(opened, [log]);
+    const back = peekHandover(await refuse(opened));
+    expect(back?.text).toBe(`${DRAFT.text}\n\n测试也补上\n\n还有文档`);
+    expect(back?.files).toEqual([...DRAFT.files, log]);
+    expect(back?.waiting).toHaveLength(3);
+    for (const [at, file] of [DRAFT.images[0], sent.file, added.file].entries()) {
+      expect(back?.waiting[at]).toBe(file);
+    }
+  });
+
+  it('brings the first message back once, though it had come back to the box itself', async () => {
+    const { opened } = await launchCodex();
+    setDraftText(opened, `${DRAFT.text}\n还有文档`);
+    addDraftImages(opened, [photo('first', DRAFT.images[0])]);
+    addDraftFiles(opened, DRAFT.files);
+    const back = peekHandover(await refuse(opened));
+    expect(back?.text).toBe(`${DRAFT.text}\n\n还有文档`);
+    expect(back?.waiting).toHaveLength(1);
+    expect(back?.files).toEqual(DRAFT.files);
+  });
+
+  it('waits for a message on its way, which comes back to the box', async () => {
+    const { opened } = await launchCodex();
+    vi.useFakeTimers();
+    let comeBack = () => {};
+    const sending = new Promise<void>((resolve) => {
+      comeBack = resolve;
+    }).then(() => setDraftText(opened, '测试也补上'));
+    void whileUnderWay(opened, sending);
+    await refuse(opened);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(tabIds()).toContain(opened);
+    comeBack();
+    await vi.advanceTimersByTimeAsync(100);
+    const [, plain = ''] = tabIds();
+    expect(plain).not.toBe(opened);
+    expect(peekHandover(plain)?.text).toBe(`${DRAFT.text}\n\n测试也补上`);
+  });
+
+  it.each([
+    [
+      'was refused for something else',
+      { phase: 'failed', error: { code: 'codex_not_installed', message: 'no download' } },
+    ],
+    ['ended, whatever for', { phase: 'exited', error: null }],
+  ] as const)('leaves a tab that %s to say so itself', async (_what, end) => {
+    const { first, opened } = await launchCodex();
+    vi.useFakeTimers();
+    terminal().updateTab(opened, end);
+    worktreeLaunchEnded(opened);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(tabIds()).toEqual([first, opened]);
+    expect(peekHandover(opened)).toMatchObject({ send: true });
+  });
+
+  it('is said to be on its way for as long as that takes, until it is there', async () => {
+    vi.useFakeTimers();
+    const { opened } = await launchCodex();
+    const { result } = renderHook(() => useIsStartingWorktree(opened));
+    await act(() => vi.advanceTimersByTimeAsync(10 * 60_000));
+    expect(result.current).toBe(true);
+    act(() => chats().setWorktree(opened, sessionWorktree('fix-login')));
+    expect(result.current).toBe(false);
   });
 });
 

@@ -6,7 +6,7 @@ use std::path::Path;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
-use cm_model::InstanceId;
+use cm_model::{InstanceId, Provider};
 use cm_proto::chat::ChatRef;
 use cm_proto::{
     ApiError, CrewCounts, CrewGoal, CrewGoalDelay, CrewGoalState, CrewGoalWaiting,
@@ -37,7 +37,9 @@ pub struct FakeGoal {
     pub state: CrewGoalState,
     pub waiting: Option<CrewGoalWaiting>,
     pub session: Option<String>,
+    /// The account of the worker that ran it last, and whose agent there that is.
     pub lead: Option<InstanceId>,
+    pub lead_provider: Provider,
     pub wanted: Option<String>,
     pub delay: Option<CrewGoalDelay>,
     pub goes_on_at: Option<Timestamp>,
@@ -64,16 +66,16 @@ struct State {
     is_paused: bool,
     grants: HashSet<String>,
     next_grant: u64,
-    observed: Vec<(InstanceId, bool)>,
+    observed: Vec<(TeamMemberRef, bool)>,
     short: Option<CrewShortage>,
     is_unreadable: bool,
     admissions: Vec<Admission>,
     spoke: Vec<Timestamp>,
     answered: Vec<String>,
-    usage: HashMap<InstanceId, Vec<LeadUsage>>,
+    usage: HashMap<TeamMemberRef, Vec<LeadUsage>>,
     is_merging: bool,
     page: String,
-    alone: Vec<(String, InstanceId, LeadUsage)>,
+    alone: Vec<(String, TeamMemberRef, LeadUsage)>,
     busy: HashMap<InstanceId, Busy>,
 }
 
@@ -141,6 +143,7 @@ impl FakeCore {
             waiting: None,
             session: None,
             lead: None,
+            lead_provider: Provider::default(),
             wanted: None,
             delay: None,
             goes_on_at: None,
@@ -224,8 +227,13 @@ impl FakeCore {
         lock(&self.0).is_paused = is_paused;
     }
 
-    /// What `account`'s latest readings say it used of each window, from now on.
+    /// What the latest readings of `account`'s Claude say it used of each window, from now on.
     pub fn set_usage(&self, account: InstanceId, usage: &[(TeamQuotaWindow, u8)]) {
+        self.set_usage_of(TeamMemberRef::Account(account), usage);
+    }
+
+    /// As [`Self::set_usage`], of any worker.
+    pub fn set_usage_of(&self, worker: TeamMemberRef, usage: &[(TeamQuotaWindow, u8)]) {
         let usage = usage
             .iter()
             .map(|&(window, percent)| LeadUsage {
@@ -234,7 +242,7 @@ impl FakeCore {
                 resets_at: None,
             })
             .collect();
-        lock(&self.0).usage.insert(account, usage);
+        lock(&self.0).usage.insert(worker, usage);
     }
 
     /// `account`'s Linux has more to do than it can from now on: a lead not ready in time there
@@ -268,12 +276,19 @@ impl FakeCore {
         lock(&self.0).page = page.into();
     }
 
-    /// Whom the person was told no other lead card could take over from: goal, account and
-    /// the window nearly used up.
+    /// Of which accounts' Claude the person was told that no other lead card could take over from
+    /// it: goal, account and the window nearly used up.
     pub fn alone(&self) -> Vec<(String, InstanceId, TeamQuotaWindow)> {
+        let told = self.workers_alone().into_iter();
+        told.filter_map(|(goal, worker, window)| Some((goal, claude_of(&worker)?, window)))
+            .collect()
+    }
+
+    /// As [`Self::alone`], of every worker.
+    pub fn workers_alone(&self) -> Vec<(String, TeamMemberRef, TeamQuotaWindow)> {
         let state = lock(&self.0);
         let told = state.alone.iter();
-        told.map(|(goal, account, usage)| (goal.clone(), *account, usage.window))
+        told.map(|(goal, worker, usage)| (goal.clone(), worker.clone(), usage.window))
             .collect()
     }
 
@@ -282,8 +297,16 @@ impl FakeCore {
         lock(&self.0).grants.contains(server)
     }
 
-    /// What was said of leads' accounts: each with whether its sign-in ended.
+    /// What was said of leads' accounts with their Claude: each with whether its sign-in ended.
     pub fn observed(&self) -> Vec<(InstanceId, bool)> {
+        let observed = self.workers_observed().into_iter();
+        observed
+            .filter_map(|(worker, is_trouble)| Some((claude_of(&worker)?, is_trouble)))
+            .collect()
+    }
+
+    /// As [`Self::observed`], of every worker.
+    pub fn workers_observed(&self) -> Vec<(TeamMemberRef, bool)> {
         lock(&self.0).observed.clone()
     }
 
@@ -292,7 +315,19 @@ impl FakeCore {
     }
 }
 
+fn claude_of(worker: &TeamMemberRef) -> Option<InstanceId> {
+    match worker {
+        TeamMemberRef::Account(account) => Some(*account),
+        TeamMemberRef::Codex(_) | TeamMemberRef::Agent(_) | TeamMemberRef::Unknown => None,
+    }
+}
+
 impl FakeGoal {
+    fn leader(&self) -> Option<TeamMemberRef> {
+        let account = self.lead?;
+        Some(TeamMemberRef::of(account, self.lead_provider))
+    }
+
     fn for_lead(&self) -> LeadGoal {
         LeadGoal {
             id: self.id.clone(),
@@ -300,7 +335,7 @@ impl FakeGoal {
             title: self.title.clone(),
             folder: self.folder.clone(),
             session: self.session.clone(),
-            lead: self.lead,
+            lead: self.leader(),
             wanted: self.wanted.clone(),
             is_archived: self.is_archived,
             lead_changes: self.lead_changes.clone(),
@@ -316,8 +351,8 @@ impl FakeGoal {
             state: self.state,
             waiting: self.waiting.clone(),
             session: self.session.clone(),
-            lead: self.lead.map(|id| TeamMemberName {
-                worker: TeamMemberRef::Account(id),
+            lead: self.leader().map(|worker| TeamMemberName {
+                worker,
                 name: String::new(),
             }),
             delay: self.delay.clone(),
@@ -350,7 +385,10 @@ impl FakeGoal {
             self.waiting = waiting;
         }
         self.session = update.session.or(self.session.take());
-        self.lead = update.lead.or(self.lead);
+        if let Some(worker) = update.lead {
+            self.lead = worker.account();
+            self.lead_provider = worker.provider().unwrap_or_default();
+        }
         if let Some(waiting) = update.waiting_messages {
             self.waiting_messages = waiting;
         }
@@ -466,18 +504,16 @@ impl CrewForLead for FakeCore {
 
     fn usage(
         &self,
-        account: InstanceId,
+        worker: &TeamMemberRef,
         _choice: Option<cm_proto::ClaudeEngine>,
     ) -> Vec<LeadUsage> {
-        lock(&self.0)
-            .usage
-            .get(&account)
-            .cloned()
-            .unwrap_or_default()
+        let state = lock(&self.0);
+        state.usage.get(worker).cloned().unwrap_or_default()
     }
 
-    fn lead_alone(&self, goal: &str, account: InstanceId, usage: LeadUsage) {
-        lock(&self.0).alone.push((goal.into(), account, usage));
+    fn lead_alone(&self, goal: &str, worker: &TeamMemberRef, usage: LeadUsage) {
+        let told = (goal.into(), worker.clone(), usage);
+        lock(&self.0).alone.push(told);
     }
 
     fn is_paused(&self) -> bool {
@@ -505,14 +541,14 @@ impl CrewForLead for FakeCore {
 
     fn resting(
         &self,
-        account: InstanceId,
+        worker: &TeamMemberRef,
         _choice: Option<cm_proto::ClaudeEngine>,
     ) -> Option<Option<Timestamp>> {
         let state = lock(&self.0);
         let is_limited = state
             .observed
             .iter()
-            .any(|(observed, is_signed_out)| *observed == account && !is_signed_out);
+            .any(|(observed, is_trouble)| observed == worker && !is_trouble);
         is_limited.then_some(None)
     }
 
@@ -556,13 +592,13 @@ impl CrewForLead for FakeCore {
 
     fn observed(
         &self,
-        account: InstanceId,
+        worker: &TeamMemberRef,
         _choice: Option<cm_proto::ClaudeEngine>,
         _until: Option<Timestamp>,
         problem: Option<cm_proto::CrewProblem>,
     ) {
-        let is_signed_out = problem.is_some();
-        lock(&self.0).observed.push((account, is_signed_out));
+        let is_trouble = problem.is_some();
+        lock(&self.0).observed.push((worker.clone(), is_trouble));
     }
 
     fn grant(&self, goal: &str, _account: InstanceId, _session: &str) -> LeadGrant {
@@ -742,8 +778,13 @@ impl CrewLeads {
         LeadSteps::recheck(&*self.0);
     }
 
+    /// Goals `account`'s Claude leads now.
     pub fn leading(&self, account: InstanceId) -> Vec<String> {
-        LeadSteps::leading(&*self.0, account)
+        self.led_by(&TeamMemberRef::Account(account))
+    }
+
+    pub fn led_by(&self, worker: &TeamMemberRef) -> Vec<String> {
+        LeadSteps::leading(&*self.0, worker)
     }
 
     /// As the daemon stops, before its accounts do.

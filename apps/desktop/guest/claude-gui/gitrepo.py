@@ -37,10 +37,17 @@ Repository = collections.namedtuple("Repository", "top git_dir common root")
 running_gits = set()
 # When the command this thread answers is due, so that git never runs past the app's wait.
 git_deadline = threading.local()
+# Set by a program that leaves the folder its tab was opened in, as Codex's relay does.
+TAB_FOLDER = None
 
 
 class NoGit(OSError):
     """git is not installed in this Linux."""
+
+
+def tab_folder():
+    """The folder the tab was opened in: what the app asks is meant from there."""
+    return TAB_FOLDER or os.getcwd()
 
 
 @contextlib.contextmanager

@@ -2,13 +2,15 @@ import { useNavigate } from '@tanstack/react-router';
 import { Check, ChevronDown, ChevronRight, Copy, RotateCw, SquareTerminal } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 import { Button } from 'react-aria-components';
-import { useTranslation } from 'react-i18next';
+import { Trans, useTranslation } from 'react-i18next';
 import { useHost } from '@/ipc/DaemonProvider';
 import { showToast } from '@/ui/Toast';
 import { reconnectMcp, showChatPane } from '../chatActions';
 import { useChatStore } from '../chatStore';
 import { ChatTooltip } from '../kit/ChatTooltip';
 import { ICON_XS } from '../kit/icons';
+import { reconnectsInTurn } from '../provider';
+import { useHasTabTerminal, useTabProvider } from '../tabProvider';
 import styles from './McpServers.module.css';
 import type { McpServerState } from './mcpProtocol';
 import { canReconnect, countByStatus, errorDetail, isProblem, sortServers } from './mcpView';
@@ -26,6 +28,7 @@ interface Reconnects {
 
 function useReconnects(tabId: string): Reconnects {
   const { t } = useTranslation();
+  const hasTerminal = useHasTabTerminal(tabId);
   const [busy, setBusy] = useState<ReadonlySet<string>>(new Set());
   const isMounted = useRef(true);
   useEffect(() => {
@@ -54,7 +57,9 @@ function useReconnects(tabId: string): Reconnects {
           server === ALL
             ? t('chat.mcp.reconnectAllFailed')
             : t('chat.mcp.reconnectFailed', { server }),
-        description: t('chat.mcp.reconnectFailedLead'),
+        description: t(
+          hasTerminal ? 'chat.mcp.reconnectFailedLead' : 'codex.chat.mcp.reconnectFailedLead',
+        ),
         tone: 'warn',
       });
     });
@@ -62,7 +67,16 @@ function useReconnects(tabId: string): Reconnects {
   return { busy, start };
 }
 
-function CopyButton({ text }: { text: string }) {
+/** Copies `text`: a glyph with its name in a tooltip, or beside it where the name is shown. */
+function CopyButton({
+  text,
+  label,
+  showLabel = false,
+}: {
+  text: string;
+  label: string;
+  showLabel?: boolean;
+}) {
   const { t } = useTranslation();
   const host = useHost();
   const [isCopied, setIsCopied] = useState(false);
@@ -71,45 +85,59 @@ function CopyButton({ text }: { text: string }) {
     const timer = window.setTimeout(() => setIsCopied(false), COPIED_MS);
     return () => window.clearTimeout(timer);
   }, [isCopied]);
-  const label = isCopied ? t('common.copied') : t('chat.mcp.copy');
-  return (
-    <ChatTooltip content={label}>
-      <Button
-        className={styles.action}
-        data-icon
-        aria-label={label}
-        onPress={() => {
-          void host.copyText(text);
-          setIsCopied(true);
-        }}
-      >
-        {isCopied ? <Check {...ICON_XS} /> : <Copy {...ICON_XS} />}
-      </Button>
-    </ChatTooltip>
+  const name = isCopied ? t('common.copied') : label;
+  const button = (
+    <Button
+      className={styles.action}
+      data-icon={!showLabel || undefined}
+      aria-label={name}
+      onPress={() => {
+        void host.copyText(text);
+        setIsCopied(true);
+      }}
+    >
+      {isCopied ? <Check {...ICON_XS} /> : <Copy {...ICON_XS} />}
+      {showLabel && name}
+    </Button>
   );
+  return showLabel ? button : <ChatTooltip content={name}>{button}</ChatTooltip>;
 }
 
 function Problem({
   server,
   isBusy,
-  isRunning,
+  waitsForTurn,
   onReconnect,
   onShowTerminal,
 }: {
   server: McpServerState;
   isBusy: boolean;
-  isRunning: boolean;
+  waitsForTurn: boolean;
   onReconnect: () => void;
-  onShowTerminal: () => void;
+  onShowTerminal: (() => void) | undefined;
 }) {
   const { t } = useTranslation();
   const [isFull, setIsFull] = useState(false);
   const detail = errorDetail(server);
   const isLong = detail.length > LONG_ERROR_CHARS || detail.includes('\n');
   const errorId = useId();
+  const needsSignIn = server.status === 'needs_auth';
+  const signIn = `codex mcp login ${server.name}`;
   return (
     <div className={styles.problem}>
-      {server.status === 'needs_auth' && <p className={styles.hint}>{t('chat.mcp.authHint')}</p>}
+      {needsSignIn && (
+        <p className={styles.hint}>
+          {onShowTerminal ? (
+            t('chat.mcp.authHint')
+          ) : (
+            <Trans
+              i18nKey="codex.chat.mcp.authHint"
+              values={{ command: signIn }}
+              components={{ code: <code className={styles.command} /> }}
+            />
+          )}
+        </p>
+      )}
       {detail && (
         <div className={styles.error}>
           <p
@@ -126,16 +154,19 @@ function Problem({
           <Button className={styles.action} isDisabled={isBusy} onPress={onReconnect}>
             <RotateCw {...ICON_XS} className={styles.spin} data-spinning={isBusy || undefined} />
             {isBusy
-              ? t(isRunning ? 'chat.mcp.reconnectAfterTurn' : 'chat.mcp.reconnecting')
+              ? t(waitsForTurn ? 'chat.mcp.reconnectAfterTurn' : 'chat.mcp.reconnecting')
               : t('chat.mcp.reconnect')}
           </Button>
         )}
-        {server.status === 'needs_auth' && (
-          <Button className={styles.action} onPress={onShowTerminal}>
-            <SquareTerminal {...ICON_XS} />
-            {t('chat.mcp.openTerminal')}
-          </Button>
-        )}
+        {needsSignIn &&
+          (onShowTerminal ? (
+            <Button className={styles.action} onPress={onShowTerminal}>
+              <SquareTerminal {...ICON_XS} />
+              {t('chat.mcp.openTerminal')}
+            </Button>
+          ) : (
+            <CopyButton text={signIn} label={t('codex.chat.mcp.copyCommand')} showLabel />
+          ))}
         {isLong && (
           <Button
             className={styles.action}
@@ -146,7 +177,7 @@ function Problem({
             {isFull ? t('chat.showLess') : t('chat.showMore')}
           </Button>
         )}
-        {server.error && <CopyButton text={server.error} />}
+        {server.error && <CopyButton text={server.error} label={t('chat.mcp.copy')} />}
       </div>
     </div>
   );
@@ -155,13 +186,13 @@ function Problem({
 function ServerRow({
   server,
   reconnects,
-  isRunning,
+  waitsForTurn,
   onShowTerminal,
 }: {
   server: McpServerState;
   reconnects: Reconnects;
-  isRunning: boolean;
-  onShowTerminal: () => void;
+  waitsForTurn: boolean;
+  onShowTerminal: (() => void) | undefined;
 }) {
   const { t } = useTranslation();
   const status = t(`chat.mcp.status.${server.status}`);
@@ -193,7 +224,7 @@ function ServerRow({
         <Problem
           server={server}
           isBusy={isBusy}
-          isRunning={isRunning}
+          waitsForTurn={waitsForTurn}
           onReconnect={() => reconnects.start(server.name)}
           onShowTerminal={onShowTerminal}
         />
@@ -221,7 +252,9 @@ export function McpServers({
   const navigate = useNavigate();
   const servers = useChatStore((state) => state.chats[tabId]?.mcpServers ?? null);
   const isRunning = useChatStore((state) => state.chats[tabId]?.isRunning === true);
+  const waitsForTurn = !reconnectsInTurn(useTabProvider(tabId)) && isRunning;
   const reconnects = useReconnects(tabId);
+  const hasTerminal = useHasTabTerminal(tabId);
   // Null until the person opens or closes it: it opens by itself while a server needs a look.
   const [choice, setChoice] = useState<boolean | null>(isOpenAtFirst ? true : null);
   const bodyId = useId();
@@ -283,8 +316,8 @@ export function McpServers({
                   key={server.name}
                   server={server}
                   reconnects={reconnects}
-                  isRunning={isRunning}
-                  onShowTerminal={showTerminal}
+                  waitsForTurn={waitsForTurn}
+                  onShowTerminal={hasTerminal ? showTerminal : undefined}
                 />
               ))}
             </ul>

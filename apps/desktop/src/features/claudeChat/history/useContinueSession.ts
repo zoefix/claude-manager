@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import type { DaemonClient } from '@/ipc/client';
 import { useDaemon } from '@/ipc/DaemonProvider';
-import type { OpenConversation } from '@/ipc/types';
+import type { OpenConversation, Provider } from '@/ipc/types';
 import { folderOf } from '../chatTabs';
+import { sharesConversations } from '../provider';
+import { tabProvider } from '../tabProvider';
 import { runningHostOf } from '../viewer/daemonJoin';
 import { continueSession, type TakeUpChoice, tabHolding } from './historyActions';
 import type { SessionSummary } from './historyProtocol';
@@ -52,12 +54,15 @@ export async function findOpenPlaces(
 /**
  * Takes a saved session up from a tab, asking first when it is open somewhere this app's tabs are
  * not (in another account's Linux, in a Claude Desktop, or in this computer's own Claude Code), or
- * when that can't be said: two that write to one session mix their messages in it.
+ * when that can't be said: two that write to one session mix their messages in it. One with an
+ * agent that more than one program can have open is taken up at once. It is with the tab's own
+ * unless `provider` says whom.
  */
 export function useAskedTakeUp(
   tabId: string,
   session: string | null,
   takeUp: (choice: TakeUpChoice) => void,
+  provider?: Provider,
 ) {
   const client = useDaemon();
   const [places, setPlaces] = useState<readonly OpenPlace[] | null>(null);
@@ -73,7 +78,8 @@ export function useAskedTakeUp(
 
   const request = async () => {
     if (isChecking) return;
-    if (session === null || tabHolding(tabId, session)) {
+    const isShared = sharesConversations(provider ?? tabProvider(tabId));
+    if (session === null || isShared || tabHolding(tabId, session)) {
       takeUp({});
       return;
     }

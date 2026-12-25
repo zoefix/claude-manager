@@ -14,6 +14,7 @@ import { needsAuthorization } from '../model/engines';
 import { taskLine } from '../model/taskWords';
 import { isAccount } from '../model/workers';
 import { TaskFace } from '../people/TaskFace';
+import { WorkerName } from '../people/WorkerName';
 import { BackWords } from '../ui/BackWords';
 import { EngineFixButton } from '../ui/EngineFixButton';
 import { useRunsWith } from '../useRunsWith';
@@ -67,11 +68,10 @@ export function TaskHeader({
   const { t } = useTranslation();
   const context = useWordContext(project);
   const member = context.memberOf(task.member);
-  const { text, tone } = taskLine(task, context, t, true);
+  const { text, tone } = taskLine(task, { ...context, isBesideName: true }, t, true);
   const { data: detail } = useCrewTask(task.id);
   const runs = useRunsWith({ ...task, tier: task.tier ?? detail?.tier }, member?.engine);
   const tier = runs.speed;
-  const who = [task.memberName, task.workerName].filter(Boolean).join(' · ');
   const agents = agentsOf(task);
   return (
     <header className={styles.header} data-at={at} data-reviewing={changes?.isShown || undefined}>
@@ -124,7 +124,12 @@ export function TaskHeader({
             {task.ref && <span className={styles.ref}>{task.ref}</span>}
           </h2>
           <p className={styles.line} data-tone={tone}>
-            <span className={styles.name}>{who}</span>
+            <WorkerName
+              worker={task.worker}
+              name={task.workerName}
+              before={task.memberName}
+              className={styles.name}
+            />
             <span className={styles.state} title={text}>
               {text}
             </span>
@@ -146,7 +151,7 @@ export function TaskHeader({
         {task.state === 'waiting' &&
           isAccount(task.worker) &&
           needsAuthorization(context.workerOf(task)) && (
-            <EngineFixButton account={task.worker.account} engine="desktop" />
+            <EngineFixButton worker={task.worker} engine="desktop" />
           )}
       </div>
       {/* Reviewing the lines, the room goes to them; the notes are one step back. */}

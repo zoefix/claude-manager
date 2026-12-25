@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { shortcutLabel } from '@/lib/platform';
 import { stopTurn } from './chatActions';
 import { ChatTooltip } from './kit/ChatTooltip';
+import { TELL_NOW_KEYS } from './queue/TellNowButton';
 import styles from './SendControls.module.css';
 
 const SEND_NOW_KEYS = '⌘↩';
@@ -23,6 +24,7 @@ export function SendControls({
   waiting,
   isFull,
   canSend,
+  canTell = false,
   atOnce,
   onSend,
 }: {
@@ -36,6 +38,8 @@ export function SendControls({
   waiting: number;
   isFull: boolean;
   canSend: boolean;
+  /** The turn takes what is typed as well, which its own button does (`TellNowButton`). */
+  canTell?: boolean;
   /** A conversation whose messages never wait their turn, and what Stop does with unread ones. */
   atOnce?: { stopHint: string };
   onSend: () => void;
@@ -47,6 +51,11 @@ export function SendControls({
   let description: string | undefined;
   if (isStop) description = waiting > 0 ? (atOnce?.stopHint ?? t('chat.stopHint')) : undefined;
   else if (isFull) description = t('chat.queue.full');
+  else if (isQueued && canTell)
+    description = t('codex.chat.queue.sendHint', {
+      tell: shortcutLabel(TELL_NOW_KEYS),
+      now: shortcutLabel(SEND_NOW_KEYS),
+    });
   else if (isQueued) description = t('chat.queueSendHint', { keys: shortcutLabel(SEND_NOW_KEYS) });
   else description = t('chat.sendHint');
   return (

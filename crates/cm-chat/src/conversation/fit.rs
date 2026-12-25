@@ -32,7 +32,7 @@ fn shrink(body: &mut ItemBody) -> bool {
                 subject,
                 ..
             } => detail.take().is_some() || description.take().is_some() || halve(subject),
-            CardAsk::Question { questions } => match questions.len() {
+            CardAsk::Question { questions, .. } => match questions.len() {
                 0 => false,
                 1 => questions
                     .iter_mut()

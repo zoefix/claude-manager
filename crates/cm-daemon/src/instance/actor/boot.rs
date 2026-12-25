@@ -106,9 +106,11 @@ impl Actor {
                 self.machine = Some(machine);
                 // A proxy lost while the boot finished stays visible.
                 let lost_proxy = self.lost_proxy.clone();
+                // Settings changed while it started, after the boot took them.
+                let needs_restart = self.account.as_ref().is_some_and(Account::needs_restart);
                 self.status.send_modify(|status| {
                     status.last_error = lost_proxy;
-                    status.pending_restart = false;
+                    status.pending_restart = needs_restart;
                 });
                 self.set_state(InstanceState::Running);
                 self.adopt_runtime_now();
@@ -125,6 +127,7 @@ impl Actor {
                 tracing::warn!(instance = %self.instance.id, code = %error.code, "an account failed to start");
                 self.status.send_modify(|status| {
                     status.last_error = Some(error.clone());
+                    status.pending_restart = false;
                     status.setup = None;
                     status.claude_code = None;
                     status.proxy_health = None;

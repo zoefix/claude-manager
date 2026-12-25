@@ -40,11 +40,11 @@
       "quitKeep": "繼續執行",
       "quitStop": "全部停止",
       "copyFromLinux": "從沙箱拷貝到剪貼簿",
-      "copyFromLinuxDescription": "Mac 的剪貼簿內容不會傳進沙箱",
+      "copyFromLinuxDescription": "Mac 的剪貼簿只在你貼上、或程式助手控制這台電腦時，才會進沙箱",
       "windows": {
         "menuBar": "系統匣圖示",
         "copyFromLinux": "從沙箱複製到剪貼簿",
-        "copyFromLinuxDescription": "這台電腦的剪貼簿內容不會傳進沙箱"
+        "copyFromLinuxDescription": "這台電腦的剪貼簿只在你貼上、或程式助手控制它時，才會進沙箱"
       }
     },
     "appearance": {
@@ -423,7 +423,7 @@
         "ready": "可以連線",
         "error": "無法使用"
       },
-      "risk": "能用這些指令的軟體，等於能完整控制該帳號的沙箱，包括裡面的 Claude 登入狀態。",
+      "risk": "能用這些指令的軟體，等於能完整控制該帳號的沙箱，包括裡面的登入狀態。",
       "stopped": "帳號停止時連線會失敗，不會自動啟動；SSH 連線也不會阻止帳號閒置停止。",
       "files": "設定寫在 ~/.ssh/config 最前面的一段 Include，金鑰放在 ~/.ssh/claude-manager.d；全部關閉後會移除。"
     },
@@ -506,14 +506,14 @@
         "canAnswer": "已讓「{name}」回答核准與提問",
         "canStartStop": "已讓「{name}」啟動與停止帳號"
       },
-      "fullAccessNote": "可以讓 Claude 不經確認就執行指令：切到「自動」或「完整訪問權限」，或在核准時選「之後都允許」。也能改變對話：送斜線指令、切換推理強度、快速模式與輸出風格、倒回與分岔、開始子對話、開新的 worktree 或移除 worktree。也能指揮協作：對駕駛員與成員說話、派工、合併、核准成員的指令、修改專案與成員、清理舊版 worktree。也能刪除對話（刪了不能復原）。",
+      "fullAccessNote": "可以讓指令不經確認就執行：切到「自動」或「完整訪問權限」，或在核准時選「之後都允許」。也能改變對話：送斜線指令、切換推理強度、快速模式與輸出風格、倒回與分岔、開始子對話、開新的 worktree 或移除 worktree。也能指揮協作：對駕駛員與成員說話、派工、合併、核准成員的指令、修改專案與成員、清理舊版 worktree。也能刪除對話（刪了不能復原）。",
       "canStartStop": "啟動與停止帳號",
       "canStartStopNote": "可以啟動停著的帳號，或停止執行中的帳號。停止會中斷那個帳號裡進行中的對話，手機會先說有幾段並請你確認。",
       "canUseTerminal": "使用終端機",
       "terminalNote": "可以看與操作這台電腦上對話的終端機：按鍵、整段送出文字，能執行任何指令，也能切到略過權限的模式。每次打開都要在手機上用 Face ID、指紋或手機密碼確認。",
       "fullAccess": {
         "title": "要讓「{name}」使用完整訪問權限嗎？",
-        "body": "這支手機能把對話切到「自動」或「完整訪問權限」並在其中繼續，也能在核准時選「之後都允許」；Claude 會不經確認就修改檔案、執行指令。它也能送斜線指令、切換推理強度、快速模式與輸出風格，倒回或分岔對話，開始子對話，開新的 worktree 或移除 worktree。它也能指揮協作：對駕駛員與成員說話、派工、合併任務、核准成員要執行的指令、修改專案與成員、清理舊版 worktree，駕駛員與成員會照做。它也能刪除對話（刪了不能復原）。",
+        "body": "這支手機能把對話切到「自動」或「完整訪問權限」並在其中繼續，也能在核准時選「之後都允許」；之後修改檔案、執行指令都不再確認。它也能送斜線指令、切換推理強度、快速模式與輸出風格，倒回或分岔對話，開始子對話，開新的 worktree 或移除 worktree。它也能指揮協作：對駕駛員與成員說話、派工、合併任務、核准成員要執行的指令、修改專案與成員、清理舊版 worktree，駕駛員與成員會照做。它也能刪除對話（刪了不能復原）。",
         "confirm": "開啟完整訪問權限",
         "granted": "已讓「{name}」使用完整訪問權限"
       },
@@ -667,9 +667,9 @@
           "unverifiedHint": "這台電腦沒有可用的 Windows Hello，所以只用了 App 內的確認。"
         }
       },
-      "remoteNote": "用手機的 Agent Manager 看與操作這台電腦上的 Claude 對話，全程端對端加密。",
+      "remoteNote": "用手機的 Agent Manager 看與操作這台電腦上的對話，全程端對端加密。",
       "emptyBody": "加入後，就能用手機看與操作這台電腦上的對話。",
-      "canAnswerNote": "可以替你核准或拒絕 Claude 的請求、回答提問與計畫，也可以切到「自動接受編輯」。",
+      "canAnswerNote": "可以替你核准或拒絕請求、回答提問與計畫，也可以切到「自動接受編輯」。",
       "needs": {
         "send": "要先打開「送出訊息」。",
         "answer": "要先打開「回答核准與提問」。",
@@ -702,7 +702,7 @@
     },
     "conversations": {
       "sync": "同步對話",
-      "syncLead": "共用資料夾裡的對話只有一份，所有帳號和這台 Mac 上的 Claude Code 都能接著聊。",
+      "syncLead": "共用資料夾裡和 Claude 的對話只有一份，所有帳號和這台 Mac 上的 Claude Code 都能接著聊。",
       "accounts": "帳號",
       "syncAccount": "同步 {name} 的對話",
       "state": {
@@ -725,17 +725,17 @@
       "scope": "帳號只看得到它能使用的共用資料夾裡的對話，其他地方的對話留在原處。帳號也刪不掉這台 Mac 上的對話紀錄。",
       "notice": {
         "title": "對話現在會跟著你走",
-        "everywhere": "已預設開啟：各帳號和這台 Mac 上的 Claude Code 共用同一份對話，換個地方也能接著聊。",
+        "everywhere": "已預設開啟：和 Claude 的對話只有一份，各帳號和這台 Mac 上的 Claude Code 共用，換個地方也能接著聊。",
         "scope": "只限共用資料夾，其他地方的對話留在原處。",
         "turnOff": "不需要的話，可以在「設定 › 對話」關閉，也可以只關某個帳號。",
         "openSettings": "前往設定",
         "done": "知道了",
         "windows": {
-          "everywhere": "已預設開啟：各帳號和這台電腦上的 Claude Code 共用同一份對話，換個地方也能接著聊。"
+          "everywhere": "已預設開啟：和 Claude 的對話只有一份，各帳號和這台電腦上的 Claude Code 共用，換個地方也能接著聊。"
         }
       },
       "windows": {
-        "syncLead": "共用資料夾裡的對話只有一份，所有帳號和這台電腦上的 Claude Code 都能接著聊。",
+        "syncLead": "共用資料夾裡和 Claude 的對話只有一份，所有帳號和這台電腦上的 Claude Code 都能接著聊。",
         "scope": "帳號只看得到它能使用的共用資料夾裡的對話，其他地方的對話留在原處。帳號也刪不掉這台電腦上的對話紀錄。"
       }
     },
@@ -780,7 +780,7 @@
       "restoreConfirm": "還原",
       "restored": "已還原備份。",
       "createRow": "建立備份",
-      "createRowDescription": "不含沙箱磁碟與 Claude 登入狀態",
+      "createRowDescription": "不含沙箱磁碟與登入狀態",
       "restoreRow": "從備份還原",
       "passwordTooLong": "這組密碼太長了，請縮短一些。",
       "replaceTitle": "「{file}」已經存在",

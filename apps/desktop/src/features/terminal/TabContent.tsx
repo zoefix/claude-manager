@@ -1,18 +1,20 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { isSettingUp } from '@/features/accounts/accountStatus';
 import { useOpenWebLink } from '@/features/accounts/browser/webLinks';
+import { describeAccountError } from '@/features/accounts/hiddenProxy';
 import { ChatView } from '@/features/claudeChat/ChatView';
 import { reopenAfterFailure } from '@/features/claudeChat/chatStart';
 import { useChatStore } from '@/features/claudeChat/chatStore';
 import { InUseDialog } from '@/features/claudeChat/history/InUseDialog';
 import { hostEndedOf } from '@/features/claudeChat/hostSeam';
 import { endedSession } from '@/features/claudeChat/ownSession';
+import { hasTerminal, type ProvidersOfAccount } from '@/features/claudeChat/provider';
 import { useRecordRefusal } from '@/features/claudeChat/recovery/goneRecords';
 import { RecordAway } from '@/features/claudeChat/recovery/RecordAway';
 import { RecordGone } from '@/features/claudeChat/recovery/RecordGone';
 import { EndedPast } from '@/features/claudeChat/stopped/EndedPast';
 import { StoppedBar } from '@/features/claudeChat/stopped/StoppedBar';
+import { useReadPast } from '@/features/claudeChat/stopped/useReadPast';
 import { TerminalChatBar } from '@/features/claudeChat/TerminalChatBar';
 import { useChatCurtain, WORKTREE_CURTAIN_MS } from '@/features/claudeChat/useChatCurtain';
 import { useMarkSeen } from '@/features/claudeChat/useMarkSeen';
@@ -27,9 +29,14 @@ import { useTabHost } from '@/features/phoneRemote/phonesAtTerminal';
 import { TerminalFitBanner } from '@/features/phoneRemote/TerminalFitBanner';
 import { BootChecklist } from '@/features/workspace/BootChecklist';
 import { SetupChecklist } from '@/features/workspace/SetupChecklist';
+import { currentLanguage } from '@/i18n';
+import { inOneLine } from '@/i18n/errorText';
 import { useDaemon, useHost } from '@/ipc/DaemonProvider';
 import type { ChatHostWait, ClaudeEngine, InstanceStatus, InstanceView } from '@/ipc/types';
-import { Spinner } from '@/ui/Spinner';
+import { installingWords, waitsForSetup } from './agentInstall';
+import { programOf, useChatBeside } from './besideChat';
+import { ChatOnlyEnd } from './ChatOnlyEnd';
+import { ConnectingLine } from './ConnectingLine';
 import { reopenChatTab } from './chatTabReopen';
 import { useIsClaudeComing } from './claudeComing';
 import { useHostRecovery } from './hostRecovery';
@@ -52,18 +59,15 @@ const WAITS_FOR = {
   conversations_not_mounted: 'terminal.waitsFor.notMounted',
 } as const satisfies Record<ChatHostWait, string>;
 
-/** What covers a tab until its session opens: the boot, Claude Code's install, or a spinner. */
+/** What covers a tab until its session opens: the boot, its agent's install, or a spinner. */
 export function waitingFor(
-  tab: Pick<TerminalTab, 'kind' | 'phase'>,
+  tab: Pick<TerminalTab, 'kind' | 'phase' | 'provider'>,
   status: InstanceStatus,
+  account: ProvidersOfAccount = {},
 ): 'boot' | 'setup' | 'connecting' | null {
   if (tab.phase !== 'connecting' && tab.phase !== 'starting') return null;
   if (status.state.kind === 'starting') return 'boot';
-  // Claude tabs wait for Claude Code's first-time install; shells open right away.
-  if (tab.kind === 'claude' && status.state.kind === 'running' && isSettingUp(status.setup)) {
-    return 'setup';
-  }
-  return 'connecting';
+  return waitsForSetup(tab, account, status) ? 'setup' : 'connecting';
 }
 
 /** One tab's area: the terminal, plus startup progress or what ended it. */
@@ -82,11 +86,17 @@ export function TabContent({ tab, view }: { tab: TerminalTab; view: InstanceView
   const recordRefusal = useRecordRefusal(tab);
   const startWait = useStartWait(tab.id);
   const { isOver, isShown: showsChat, isUnread } = useShownChat(tab);
-  const isCurtainDown = useChatCurtain(chatPhase, tab.worktree ? WORKTREE_CURTAIN_MS : undefined);
+  // What its terminal asks before anything begins shows at once: no curtain over that.
+  const asksToBegin = useChatStore((state) => Boolean(state.chats[tab.id]?.startPrompt));
+  const isCurtainDown = useChatCurtain(
+    asksToBegin ? undefined : chatPhase,
+    tab.worktree ? WORKTREE_CURTAIN_MS : undefined,
+  );
   const isClaudeComing = useIsClaudeComing(tab.id);
   const isChatStarting = chatPhase === 'starting' || chatPhase === 'waiting';
   // Past the curtain's time too, while there is no program whose screen could say anything.
-  const isChatComing = isCurtainDown || (isClaudeComing && isChatStarting);
+  const isChatOnly = !hasTerminal(tab.provider);
+  const isChatComing = isCurtainDown || ((isClaudeComing || isChatOnly) && isChatStarting);
   // Reopened, the tab finds the worktree its first session made: it only opens it again.
   const hasMadeWorktree = useChatStore((state) => state.chats[tab.id]?.hasAnnouncedWorktree);
   const [isWorktreeMade, setIsWorktreeMade] = useState(hasMadeWorktree === true);
@@ -100,10 +110,18 @@ export function TabContent({ tab, view }: { tab: TerminalTab; view: InstanceView
       ? t('terminal.held.attaching')
       : tab.worktree && !tab.worktree.isExisting && !isWorktreeMade
         ? t('chat.worktree.row.creating')
-        : t('terminal.connecting');
+        : (installingWords(t, tab, view.status) ?? t('terminal.connecting'));
   const area = useRef<HTMLDivElement>(null);
-  useMarkSeen(tab.id, area);
-  useTerminalCover(tab.id, showsChat);
+  // What ends in a terminal beside a chat was seen in that chat too.
+  useMarkSeen(useChatBeside(tab)?.id ?? tab.id, area);
+  useReadPast(tab, view);
+  // One that never had a terminal has nothing to reach there: until its chat comes, the keyboard
+  // rests on the line that says what it waits for.
+  const isTerminalCovered = showsChat || isChatOnly;
+  useTerminalCover(tab.id, isTerminalCovered);
+  const line = useRef<HTMLDivElement>(null);
+  const rest = isChatOnly ? line : undefined;
+  const restKeyboard = useCallback(() => line.current?.focus({ preventScroll: true }), []);
   useEffect(() => {
     if (pane === 'terminal') {
       fitTerminal(tab.id);
@@ -122,7 +140,7 @@ export function TabContent({ tab, view }: { tab: TerminalTab; view: InstanceView
   const reopen = async (takesOver = false) => {
     engineBefore.current = null;
     const target = targetOf();
-    const program = { kind: tab.kind, cwd: tab.cwd };
+    const program = programOf(tab);
     if (tab.chat) await reopenChatTab(tab, target, program, takesOver);
     else reconnectTerminal(tab.id, target, program);
   };
@@ -227,13 +245,15 @@ export function TabContent({ tab, view }: { tab: TerminalTab; view: InstanceView
     tab,
     chatEnded: tab.chat ? hostEndedOf(tab.id) : null,
     recovery: tab.chat ? recovery : null,
+    failure: tab.error ? inOneLine(describeAccountError(tab.error, view, currentLanguage())) : null,
     isChecking: back.isBusy,
     onReopen: back.request,
     onClose: () => closeTab(tab.id),
   };
-  const waiting = waitingFor(tab, view.status);
+  const waiting = waitingFor(tab, view.status, view.instance);
   // The conversation goes on in a new `claude`: the old one's screen is covered until it shows.
   const isRelaunching = tab.held?.kind === 'relaunching' && !showsChat && !isChatComing && !waiting;
+  const End = isChatOnly ? ChatOnlyEnd : TabStatusBar;
   const isOverlaid = waiting !== null || isChatComing || isRelaunching;
   return (
     <div ref={area} className={styles.content}>
@@ -253,10 +273,10 @@ export function TabContent({ tab, view }: { tab: TerminalTab; view: InstanceView
       {/* Hidden, not removed: the terminal keeps its size and screen, one click away. */}
       <div
         className={styles.terminalLayer}
-        data-covered={showsChat || undefined}
+        data-covered={isTerminalCovered || undefined}
         data-overlaid={isOverlaid || undefined}
       >
-        <TerminalView tab={tab} view={view} />
+        <TerminalView tab={tab} view={view} onFocus={isChatOnly ? restKeyboard : undefined} />
       </div>
       {showsChat && (
         <ChatView
@@ -267,18 +287,12 @@ export function TabContent({ tab, view }: { tab: TerminalTab; view: InstanceView
       )}
       {isChatComing && !waiting && (
         <div className={styles.overlay}>
-          <div className={styles.connecting} role="status">
-            <Spinner />
-            <span>{connecting}</span>
-          </div>
+          <ConnectingLine words={connecting} rest={rest} />
         </div>
       )}
       {isRelaunching && (
         <div className={styles.overlay}>
-          <div className={styles.connecting} role="status">
-            <Spinner />
-            <span>{t('terminal.held.relaunching')}</span>
-          </div>
+          <ConnectingLine words={t('terminal.held.relaunching')} />
         </div>
       )}
       {waiting && (
@@ -291,15 +305,12 @@ export function TabContent({ tab, view }: { tab: TerminalTab; view: InstanceView
               onOpenShell={() => openTerminalTab(view.instance.slot, 'shell', tab.cwd)}
             />
           ) : (
-            <div className={styles.connecting} role="status">
-              <Spinner />
-              <span>{connecting}</span>
-            </div>
+            <ConnectingLine words={connecting} rest={rest} />
           )}
         </div>
       )}
       {tab.phase === 'exited' && !showsChat && (
-        <TabStatusBar {...end} note={isUnread ? <EndedPast tabId={tab.id} /> : null} />
+        <End {...end} note={isUnread ? <EndedPast tabId={tab.id} /> : null} />
       )}
       {inUse}
     </div>

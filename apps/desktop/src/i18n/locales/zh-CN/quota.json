@@ -1,0 +1,64 @@
+{
+  "quota": {
+    "join": "，",
+    "nearlyFull": "快用完了",
+    "read": "{time}读取",
+    "span": {
+      "five_hour": "5 小时",
+      "day": "每日",
+      "week": "每周",
+      "month": "每月",
+      "credits": "点数",
+      "hours": "{count} 小时",
+      "days": "{count} 天",
+      "minutes": "{count} 分钟",
+      "other": "其他"
+    },
+    "named": "{name} {span}",
+    "percent": "{percent}%",
+    "full": "已满",
+    "unknown": "—",
+    "reset": {
+      "passed": "已恢复",
+      "soon": "即将恢复",
+      "minutes": "{minutes} 分后恢复",
+      "hours": "{hours}:{minutes} 后恢复",
+      "at": "{time} 恢复"
+    },
+    "resetLong": {
+      "passed": "已恢复，等下一次读数",
+      "soon": "1 分钟内恢复",
+      "minutes": "{minutes} 分钟后恢复",
+      "hours": "{hours} 小时 {minutes} 分后恢复",
+      "hoursOnly": "{hours} 小时后恢复",
+      "at": "{time} 恢复"
+    },
+    "meter": "{label}额度已用 {percent}%",
+    "meterFull": "{label}额度已用完",
+    "meterOpen": "{label}额度还没用完",
+    "meterReset": "{label}额度已恢复，等下一次读数",
+    "stale": "这是 {time}的读数",
+    "fresh": "{time}读取",
+    "runsOut": {
+      "minutes": "约 {count} 分钟后用完",
+      "hours": "约 {count} 小时后用完",
+      "days": "约 {count} 天后用完"
+    },
+    "runsOutLong": {
+      "minutes": "按目前速度约 {count} 分钟后用完（恢复前）",
+      "hours": "按目前速度约 {count} 小时后用完（恢复前）",
+      "days": "按目前速度约 {count} 天后用完（恢复前）"
+    },
+    "source": {
+      "claude_code": "Claude Code 回报",
+      "codex_records": "Codex 记录",
+      "agent_command": "agent 命令",
+      "vendor": "厂商查询"
+    },
+    "of": "{provider} 的额度",
+    "limit": {
+      "workspace": "公司或工作区的上限到了",
+      "unnamed": "额度用完了"
+    }
+  }
+}

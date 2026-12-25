@@ -1,20 +1,23 @@
-// Starting a conversation in a worktree. Only a launch can do it (`claude --worktree`), so the
-// first message moves to a new tab that starts that way, and comes back if the launch fails.
+// Starting a conversation in a worktree. Only a launch can do it, so the first message moves to a
+// new tab that starts that way, and comes back if the launch fails.
 
 import { create } from 'zustand';
 import { closeTab } from '@/features/terminal/tabActions';
 import { readTerminalTail } from '@/features/terminal/terminalRegistry';
-import { useTerminalStore } from '@/features/terminal/terminalStore';
+import { type TerminalTab, useTerminalStore } from '@/features/terminal/terminalStore';
 import type { Draft } from '../branch/branchActions';
 import { leaveHandover, takeHandover } from '../branch/handover';
-import { isUnsaid } from '../chatModel';
 import { useChatStore } from '../chatStore';
 import { engineOption } from '../engine/engineControl';
-import { isUnsaidTab } from '../unusedTab';
+import { canDo, hasTerminal, makesWorktrees, saidProvider } from '../provider';
+import { tabProvider, useTabProvider } from '../tabProvider';
+import { isUntouchedTab, useIsUntouchedTab } from '../unusedTab';
 import { modeAhead } from '../viewer/daemonControls';
-import type { WorktreeLaunch } from './worktreeModel';
+import { areWordsUnderWay } from '../viewer/wordsUnderWay';
+import { opensListed, type WorktreeLaunch } from './worktreeModel';
 import { type NameProblem, nameProblem } from './worktreeName';
-import { markBasePicked, useWorktreeStore } from './worktreeStore';
+import { markBasePicked, type TabWorktrees, useWorktreeStore } from './worktreeStore';
+import { withWrittenSince } from './writtenSince';
 
 const REPO_WAIT_MS = 3000;
 const PROMPT_WAIT_MS = 60_000;
@@ -30,7 +33,7 @@ interface Launched {
   launch: WorktreeLaunch;
   /** Kept until the new tab's session has taken it, so a failed launch can hand it back. */
   draft: Draft;
-  timer: number;
+  timer: number | undefined;
 }
 
 /** Tabs started in a worktree whose first message has not gone out yet. */
@@ -59,31 +62,16 @@ function settle(tabId: string): Launched | undefined {
 const sleep = (milliseconds: number) =>
   new Promise((resolve) => window.setTimeout(resolve, milliseconds));
 
-/** Whether the tab can still start in a worktree: nothing was said, and it is in none. */
+/** Whether the tab can still start in a worktree: its agent can, and nothing became of it yet. */
 function canStartInWorktree(tabId: string): boolean {
-  const tab = useTerminalStore.getState().tabs[tabId];
-  const chat = useChatStore.getState().chats[tabId];
-  return (
-    tab !== undefined &&
-    chat !== undefined &&
-    !tab.resume &&
-    !tab.worktree &&
-    chat.worktree === null &&
-    isUnsaidTab(tabId)
-  );
+  return canDo(tabProvider(tabId), 'worktree') && isUntouchedTab(tabId);
 }
 
-/** Whether the switch is offered: the tab's `claude` can still be started again in a worktree. */
+/** Whether the switch is offered: the tab's agent can still be started again in a worktree. */
 export function useCanStartInWorktree(tabId: string): boolean {
-  const isPlainTab = useTerminalStore((state) => {
-    const tab = state.tabs[tabId];
-    return tab !== undefined && !tab.resume && !tab.worktree;
-  });
-  const isFresh = useChatStore((state) => {
-    const chat = state.chats[tabId];
-    return chat !== undefined && chat.worktree === null && isUnsaid(chat);
-  });
-  return isPlainTab && isFresh;
+  const canStart = canDo(useTabProvider(tabId), 'worktree');
+  const isUntouched = useIsUntouchedTab(tabId);
+  return canStart && isUntouched;
 }
 
 async function repoAnswered(tabId: string): Promise<void> {
@@ -122,14 +110,14 @@ export async function worktreeToStart(
       name: name === '' ? null : name,
       base: worktrees.base,
       setsBase: worktrees.base !== (chat.baseRef ?? 'fresh'),
-      isExisting: name !== '' && worktrees.rows.some((row) => row.name === name),
+      isExisting: opensListed(worktrees.rows, name),
     },
   };
 }
 
 /**
- * Moves the conversation to a new tab whose `claude` starts in the worktree, right after this
- * one, and closes this one. The draft goes along and is sent there once the prompt can take it.
+ * Moves the conversation to a new tab whose agent starts in the worktree, right after this one,
+ * and closes this one. The draft goes along and is sent there once the prompt can take it.
  */
 export function launchInWorktree(tabId: string, launch: WorktreeLaunch, draft: Draft): boolean {
   const terminal = useTerminalStore.getState();
@@ -151,7 +139,10 @@ export function launchInWorktree(tabId: string, launch: WorktreeLaunch, draft: D
   launched.set(opened, {
     launch,
     draft,
-    timer: window.setTimeout(() => setStarting(opened, false), STARTING_MS),
+    // Of one this app makes it is heard, however long that takes.
+    timer: makesWorktrees(tabProvider(opened))
+      ? window.setTimeout(() => setStarting(opened, false), STARTING_MS)
+      : undefined,
   });
   setStarting(opened, true);
   closeTab(tabId);
@@ -170,9 +161,15 @@ export async function waitForPrompt(tabId: string, timeoutMs = PROMPT_WAIT_MS): 
   }
 }
 
-/** From the launch until its first message got through, the launch failed, or a minute passed. */
+/**
+ * From the launch until its first message got through, the launch failed, or a minute passed. One
+ * this app makes is awaited until it is there instead.
+ */
 export function useIsStartingWorktree(tabId: string): boolean {
-  return useStartingStore((state) => state.tabs[tabId] === true);
+  const isStarting = useStartingStore((state) => state.tabs[tabId] === true);
+  const isGuessed = makesWorktrees(useTabProvider(tabId));
+  const isThere = useChatStore((state) => state.chats[tabId]?.worktree != null);
+  return isStarting && (isGuessed || !isThere);
 }
 
 /**
@@ -217,11 +214,20 @@ export function failureReason(screen: string): string {
     .slice(0, MAX_REASON_CHARS);
 }
 
+/** Whether the tab could not begin for its worktree, as the daemon says where no terminal does. */
+function isRefused({ phase, error }: TerminalTab): boolean {
+  return phase === 'failed' && error?.code === 'worktree_failed';
+}
+
+function whyFailed(tabId: string, { error }: TerminalTab): TabWorktrees['launchError'] {
+  return error ? { error } : { reason: failureReason(readTerminalTail(tabId, REASON_ROWS)) };
+}
+
 function replaceFailed(tabId: string): void {
   const tab = useTerminalStore.getState().tabs[tabId];
   // Started again or closed in the meantime: the launch is no longer this one.
-  if (tab?.phase !== 'exited' || !launched.has(tabId)) return;
-  const reason = failureReason(readTerminalTail(tabId, REASON_ROWS));
+  if (!tab || !(tab.phase === 'exited' || isRefused(tab)) || !launched.has(tabId)) return;
+  const launchError = whyFailed(tabId, tab);
   const kept = settle(tabId);
   if (!kept) return;
   takeHandover(tabId);
@@ -229,31 +235,47 @@ function replaceFailed(tabId: string): void {
   const opened = useTerminalStore.getState().openTab(tab.slot, 'claude', tab.cwd, {
     chat: true,
     after: tabId,
+    ...saidProvider(tab.provider),
     ...(tab.mode ? { mode: tab.mode } : {}),
   });
   useWorktreeStore.getState().begin(opened, tab.cwd, {
     isOn: true,
     name: kept.launch.name ?? '',
     base: kept.launch.base,
-    launchError: { reason },
+    launchError,
   });
   markBasePicked(opened);
   if (choice) choices.set(opened, choice);
-  const { text, images, files } = kept.draft;
+  // With no terminal to come up first, its box was there to write in all the while.
+  const { text, images, files } = isRefused(tab) ? withWrittenSince(tabId, kept.draft) : kept.draft;
   if (text.trim() !== '' || images.length > 0 || files.length > 0) {
     leaveHandover(opened, { text, saved: null, waiting: images, files });
   }
   closeTab(tabId);
 }
 
+/** What is on its way to the conversation comes back to the box first. */
+function replaceRefused(tabId: string): void {
+  if (areWordsUnderWay(tabId)) window.setTimeout(() => replaceRefused(tabId), PROMPT_POLL_MS);
+  else replaceFailed(tabId);
+}
+
 /**
  * A tab's session ended. If it was started in a worktree and its first message never got
  * through, a plain tab takes its place with that message back in the box and the reason shown.
+ * Without a terminal only an end that is about the worktree does that: the tab itself says why it
+ * ended for anything else, and what waits in it goes as it is tried again.
  */
 export function worktreeLaunchEnded(tabId: string): void {
-  if (!launched.has(tabId)) return;
+  const tab = useTerminalStore.getState().tabs[tabId];
+  if (!tab || !launched.has(tabId)) return;
+  if (!hasTerminal(tab.provider)) {
+    // In the same breath: what the tab would say of it is never seen.
+    if (isRefused(tab)) queueMicrotask(() => replaceRefused(tabId));
+    return;
+  }
   // An account that is stopping ends every session: that says nothing about the worktree.
-  if (useTerminalStore.getState().tabs[tabId]?.endedByStop) return;
+  if (tab.endedByStop) return;
   window.setTimeout(() => replaceFailed(tabId), EXIT_SETTLE_MS);
 }
 

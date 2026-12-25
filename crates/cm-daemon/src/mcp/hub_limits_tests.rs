@@ -112,6 +112,22 @@ impl Hub {
         self.open("user:echo", Some(&cwd), Some(session)).await
     }
 
+    /// Asks for `server` for the conversation with Codex that shows `token`: all of them ask
+    /// from the one process of Codex's server.
+    async fn ask_of_codex(&mut self, server: &str, token: &codex::ConversationToken) -> u64 {
+        self.conn += 1;
+        let conn = self.conn;
+        let request = json!({
+            "open": conn,
+            "nonce": NONCE,
+            "server": server,
+            "cwd": self.cwd,
+            "caller": { "pid": 4242, "conversation": token.as_str() },
+        });
+        say(&self.hub, request).await;
+        conn
+    }
+
     /// Asks for a forwarded port, which names no conversation.
     async fn ask_forwarded(&mut self) -> u64 {
         self.open("user:web", None, None).await
@@ -376,6 +392,58 @@ async fn refusals_say_which_limit_refused_them() {
         &["conversation_open"],
     );
 
+    drop(attached);
+    all_given_back(&hub.bridge).await;
+    hub.stop().await;
+}
+
+/// Each has places of its own, and the crew's tools only while the daemon runs it; what they
+/// show stands in no log.
+#[tokio::test]
+async fn conversations_with_codex_are_told_apart_by_their_tokens() {
+    let (captured, _guard) = capture();
+    let fixture = fixture().await;
+    let mut hub = Hub::start(&fixture.host, fixture.sharing, &fixture.repo).await;
+    let known = fixture.host.conversations();
+    let tokens = [1, 2].map(|index| known.token(fixture.sharing, &session(index), None));
+    let mut attached = Vec::new();
+    for _ in 0..MAX_CONVERSATION_CONNECTIONS {
+        hub.ask_of_codex("user:echo", &tokens[0]).await;
+        attached.push(hub.attached().await);
+    }
+    let conn = hub.ask_of_codex("user:echo", &tokens[0]).await;
+    assert_eq!(hub.refused(conn).await, CONVERSATION_FULL);
+    hub.ask_of_codex("user:echo", &tokens[1]).await;
+    attached.push(hub.attached().await);
+    let taken = Taken {
+        open: MAX_CONVERSATION_CONNECTIONS + 1,
+        callers: 2,
+    };
+    assert_eq!(hub.bridge.taken(), taken);
+
+    let refused = "these tools are not open to this conversation";
+    let run = "builtin:task/t7k2a/k0123456789ab".to_owned();
+    let member = crate::chat::runners::OwnServer::Member(run);
+    for (server, own, reason) in [
+        ("builtin:own/task", None, refused),
+        ("builtin:own/crew", Some(&member), refused),
+        ("builtin:own/task", Some(&member), "the crew is unavailable"),
+    ] {
+        known.runs_for(&tokens[1], own);
+        let conn = hub.ask_of_codex(server, &tokens[1]).await;
+        assert_eq!(hub.refused(conn).await, reason, "{server}");
+    }
+    // Another account's conversation shows nothing here.
+    let stranger = known.token(fixture.lonely, &session(3), None);
+    known.runs_for(&stranger, Some(&member));
+    let conn = hub.ask_of_codex("builtin:own/task", &stranger).await;
+    assert_eq!(hub.refused(conn).await, refused);
+
+    let text = captured.text();
+    assert!(text.contains("refused an MCP connection"), "{text}");
+    for token in tokens.iter().chain([&stranger]) {
+        assert!(!text.contains(token.as_str()));
+    }
     drop(attached);
     all_given_back(&hub.bridge).await;
     hub.stop().await;

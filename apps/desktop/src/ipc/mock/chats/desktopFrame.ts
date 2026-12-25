@@ -21,6 +21,7 @@ export const STYLE_LOCKED = 'Output style is managed by your organization.';
 
 /** Newest outcomes a frame keeps (`limits::DESKTOP_OUTCOMES`). */
 const KEPT_OUTCOMES = 8;
+const HOUR_MS = 3_600_000;
 
 /** The frame of a conversation whose plugin said hello (its version named). */
 export function readyFrame(chat: ChatRef): ChatDesktop {
@@ -48,11 +49,13 @@ export interface TabSettings {
   /** Null for the CLI's default. */
   outputStyle: string | null;
   isUltracode: boolean;
+  /** With Codex, the speed its next message goes at; null for the standard one. */
+  tier: string | null;
   outcomes: DesktopOutcome[];
 }
 
 export function freshSettings(): TabSettings {
-  return { isFast: false, outputStyle: null, isUltracode: false, outcomes: [] };
+  return { isFast: false, outputStyle: null, isUltracode: false, tier: null, outcomes: [] };
 }
 
 export function outputStylesOf(switches: MockChatSwitchState): string[] {
@@ -68,6 +71,14 @@ const COMMANDS: DesktopSlashCommand[] = [
   { name: 'context', description: 'Visualize current context usage as a colored grid' },
   { name: 'review', description: 'Review a pull request' },
   { name: 'mcp', description: 'Manage MCP servers' },
+];
+
+/** What goes as a message does, which the view has words for, then the skills of the folder. */
+export const CODEX_COMMANDS: DesktopSlashCommand[] = [
+  { name: 'compact', description: '' },
+  { name: 'review', description: '' },
+  { name: 'changelog', description: 'Writes the entry for what changed', isSkill: true },
+  { name: 'release-check', description: 'Goes through all a release needs', isSkill: true },
 ];
 
 const MCP_SERVERS: DesktopMcpServer[] = [
@@ -116,6 +127,41 @@ export function tabFrame(
     ultracode: { isOn: settings.isUltracode, isSwitching: false, unanswered: 0 },
     ...(settings.outcomes.length > 0 ? { outcomes: settings.outcomes } : {}),
     ...(isResumed ? accountDialogOf() : {}),
+  };
+}
+
+/** The full hour so many hours ahead. */
+export function hoursAhead(count: number): string {
+  return new Date((Math.floor(Date.now() / HOUR_MS) + count) * HOUR_MS).toISOString();
+}
+
+/** With Codex no command reaches a terminal, and there is no sign-in, style or fast mode. */
+export function codexFrame(
+  chat: ChatRef,
+  cwd: string,
+  speeds: Pick<DesktopModes, 'tiers' | 'tier' | 'isSwitchingTier'>,
+  { cards, tasks, outcomes }: Required<Pick<ChatDesktop, 'cards' | 'tasks' | 'outcomes'>>,
+): ChatDesktop {
+  const ready = readyFrame(chat);
+  return {
+    ...ready,
+    org: { usesPluginDir: false, hasSkippedPrompt: false },
+    commands: CODEX_COMMANDS,
+    modes: { ...ready.modes, ...speeds },
+    usage: {
+      contextTokens: 24_500,
+      contextWindow: 272_000,
+      contextPercent: 9,
+      rateLimits: [
+        { kind: 'five_hour', percentUsed: 64, resetsAt: hoursAhead(3) },
+        { kind: 'seven_day', percentUsed: 41, resetsAt: hoursAhead(75) },
+      ],
+    },
+    mcpServers: MCP_SERVERS.slice(0, 1),
+    sessionCwd: cwd,
+    tasks,
+    ...(outcomes.length > 0 ? { outcomes } : {}),
+    ...(cards.length > 0 ? { cards } : {}),
   };
 }
 

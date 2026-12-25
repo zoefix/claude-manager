@@ -24,6 +24,7 @@ async fn viewing(crew4: bool) -> (Fixture, View) {
         crew2: true,
         crew3: true,
         crew4,
+        codex: false,
     };
     (fixture, view)
 }
@@ -158,15 +159,17 @@ async fn only_a_phone_given_crew4_reads_a_tasks_board_mark_and_verification() {
     assert_eq!((oldest.board, oldest.verification), (None, None));
 }
 
-#[test]
-fn only_a_crew4_phone_reads_and_writes_whether_a_card_verifies() {
-    use super::super::project::{draft, new_member};
+#[tokio::test]
+async fn only_a_crew4_phone_reads_and_writes_whether_a_card_verifies() {
+    use super::super::project::new_member;
     let card: cm_proto::NewCrewMember = local(json!({
         "name": "審查", "worker": { "account": sample::ACCOUNT }, "isVerifier": true,
     }));
     let places = Places::default();
-    assert_eq!(draft(&card, &places, false).is_verifier, None);
-    let drafted = draft(&card, &places, true);
+    let (_older, without) = viewing(false).await;
+    assert_eq!(without.draft(&card, &places).is_verifier, None);
+    let (_fixture, view) = viewing(true).await;
+    let drafted = view.draft(&card, &places);
     assert_eq!(drafted.is_verifier, Some(true));
     let applied: phone::NewCrewMember = drafted.into();
     let read = new_member(applied.clone(), true).expect("a card");

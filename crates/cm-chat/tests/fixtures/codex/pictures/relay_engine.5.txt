@@ -1,0 +1,9 @@
+idle · mode acceptedits · model gpt-5.5 · effort unknown
+user "take your time"
+tool Bash stopped "echo x > begun.txt; sleep 47.3" · given "{\"command\":\"echo x > begun.txt; sleep 47.3\"}" · gave ""
+notice turn_stopped
+end stopped
+user "go on"
+says "Where were we?"
+end done · tokens 11 in 7 out 0/0 cache
+usage 18 of 258400 tokens

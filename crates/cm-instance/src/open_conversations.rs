@@ -18,8 +18,11 @@ use crate::runtime::Inner;
 const TIMEOUT: Duration = Duration::from_secs(5);
 const MAX_OUTPUT: usize = 64 * 1024;
 
-/// Fails, rather than answering none, when Linux could not say.
+/// Fails, rather than answering none, when Linux could not say. None are open without Claude.
 pub(crate) async fn read(inner: &Arc<Inner>) -> Result<Vec<Registered>> {
+    if !inner.has_claude() {
+        return Ok(Vec::new());
+    }
     let machine = inner.ready_machine()?;
     let client = machine.connected_client().await?;
     let options = RunOpts {

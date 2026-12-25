@@ -4,6 +4,7 @@
 
 use async_trait::async_trait;
 use cm_chat_proto::InstanceId;
+use cm_model::Provider;
 use cm_remote::api::{Account, ComputerEvent};
 use tokio::sync::broadcast;
 
@@ -27,21 +28,33 @@ pub(crate) trait Machine: Send + Sync {
     /// As a phone may show it.
     fn name(&self) -> String;
     async fn accounts(&self) -> Result<Vec<Account>, cm_proto::ApiError>;
+    /// The accounts as they stand since they were read last; `None` when nothing was read yet.
+    fn known(&self) -> Option<Vec<Account>>;
+    fn account(&self, account: InstanceId) -> Option<Account> {
+        let mut known = self.known()?.into_iter();
+        known.find(|known| known.id == account)
+    }
     /// The account's name, from what was read last.
-    fn account_name(&self, account: InstanceId) -> Option<String>;
+    fn account_name(&self, account: InstanceId) -> Option<String> {
+        self.account(account).map(|account| account.name)
+    }
     /// Whether the account exists, from what was read last; `None` when nothing was read yet.
-    fn has_account(&self, account: InstanceId) -> Option<bool>;
+    fn has_account(&self, account: InstanceId) -> Option<bool> {
+        let known = self.known()?;
+        Some(known.iter().any(|known| known.id == account))
+    }
     /// Starts the account's Linux environment; the answer is the account as it then stands.
     async fn start_account(&self, account: InstanceId) -> Result<Account, cm_proto::ApiError>;
     /// Where `account` may start a conversation, most recently used first.
     async fn folders(&self, account: InstanceId) -> Result<Vec<OfferedFolder>, cm_proto::ApiError>;
-    /// What a new conversation of `account` may start with. Models it does not list are not
-    /// taken; without a default mode, a phone without full access starts in the CLI's default.
-    fn options(&self, account: InstanceId) -> cm_remote::api::AccountOptions;
-    /// What a new conversation of `account` may name as its model: what `options` lists and any
-    /// earlier model it leaves out, each by its id and by its full name.
-    fn models_taken(&self, account: InstanceId) -> Vec<String> {
-        super::model_names::taken_by(self.options(account).models)
+    /// What a new conversation of `account` with `provider` may start with. Models it does not
+    /// list are not taken; without a default mode, a phone without full access starts in the
+    /// provider's default.
+    fn options(&self, account: InstanceId, provider: Provider) -> cm_remote::api::AccountOptions;
+    /// What a new conversation of `account` with `provider` may name as its model: what `options`
+    /// lists and any earlier model it leaves out, each by its id and by its full name.
+    fn models_taken(&self, account: InstanceId, provider: Provider) -> Vec<String> {
+        super::model_names::taken_by(self.options(account, provider).models)
     }
     /// The account's picture made small for a phone; `None` when it has none, or it cannot be
     /// read now.

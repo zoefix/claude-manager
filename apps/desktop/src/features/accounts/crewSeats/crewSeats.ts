@@ -1,5 +1,6 @@
 // Where an account serves in 協作 (docs/crew.md): the account's own pages show only this, never
 // the tasks, so it says in how many projects and under which names.
+import { accountOf } from '@/features/crew/model/workers';
 import type { CrewProject, InstanceId } from '@/ipc/types';
 
 export interface CrewSeats {
@@ -18,9 +19,7 @@ export function crewSeatsOf(
   const found: CrewProject[] = [];
   const names = new Set<string>();
   for (const project of projects ?? []) {
-    const cards = project.members.filter(
-      (member) => 'account' in member.worker && member.worker.account === account,
-    );
+    const cards = project.members.filter((member) => accountOf(member.worker) === account);
     if (cards.length === 0) continue;
     found.push(project);
     for (const card of cards) names.add(card.name);

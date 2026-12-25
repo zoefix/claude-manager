@@ -2,6 +2,8 @@
 // own, in English, and may change with it: only what it is known to write is told apart, and
 // anything else is shown as it came.
 import type { ChatItem } from '../chatModel';
+import { isWindow } from '../limit/limitModel';
+import type { SaidProvider } from '../provider';
 
 export type TurnErrorKind =
   | 'overloaded'
@@ -19,7 +21,7 @@ export type TurnErrorKind =
   | 'messageTooLong'
   /** Compacted as far as it goes, and still too long. */
   | 'tooLong'
-  /** A usage limit is used up: the daemon says so, never the words. */
+  /** A usage window ran out: the daemon says so, never the words. */
   | 'limit';
 
 type Notice = Extract<ChatItem, { kind: 'notice' }>;
@@ -75,8 +77,11 @@ function lengthKind(words: string): TurnErrorKind {
 }
 
 /** What a failed turn's words say; null for words this app does not know. */
-export function turnErrorKind({ detail, limit }: Pick<Notice, 'detail' | 'limit'>) {
-  if (limit) return 'limit';
+export function turnErrorKind(
+  { detail, limit }: Pick<Notice, 'detail' | 'limit'>,
+  said?: SaidProvider,
+): TurnErrorKind | null {
+  if (limit && isWindow(limit, said)) return 'limit';
   const words = detail.toLowerCase().replaceAll('’', "'");
   const status = statusOf(detail);
   if (status === 401 || has(words, SIGN_IN)) return 'signIn';

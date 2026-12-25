@@ -1,6 +1,8 @@
 // The `crew_lead_nearly_full` notice as a toast in a linked window: a goal's lead nearly used up
-// a usage window and no other lead card can take the goal over ahead of the limit.
+// a usage window and no other lead card can take the goal over ahead of the limit. What comes of
+// it, and what helps, is said by whose agent leads.
 import type { TFunction } from 'i18next';
+import { providerOf, type SaidProvider } from '@/features/claudeChat/provider';
 import type { Notice } from '@/ipc/types';
 import { nestQuotes, spacedName, tightenPunctuation, wrapperIn } from '@/lib/quotes';
 import type { ToastMessage } from '@/ui/Toast';
@@ -13,7 +15,7 @@ export function leadNoticeToast(
   locale: string,
 ): ToastMessage | null {
   if (notice.code !== 'crew_lead_nearly_full') return null;
-  const { title = '', name = '', window: span, percent, resetsAt } = notice.params ?? {};
+  const { title = '', name = '', window: span, percent, resetsAt, provider } = notice.params ?? {};
   const named = title || t('crew.goals.untitled');
   const wrapper = wrapperIn(t('crewPanels.notice.lead.title', { title: '' }));
   const usage = span === 'weekly' ? 'weekly' : 'fiveHour';
@@ -25,7 +27,8 @@ export function leadNoticeToast(
   const reset = Number.isFinite(at)
     ? t('crewPanels.notice.quota.resets', { time: clockText(at, now, locale) })
     : '';
-  const parts = [used, reset, t('crewPanels.notice.lead.alone')].filter(Boolean);
+  const alone = t(`crewPanels.notice.lead.alone.${providerOf(provider as SaidProvider)}`);
+  const parts = [used, reset, alone].filter(Boolean);
   return {
     title: t('crewPanels.notice.lead.title', { title: nestQuotes(named, wrapper) }),
     description: tightenPunctuation(parts.join(t('crewPanels.notice.quota.join'))),

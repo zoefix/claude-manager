@@ -93,7 +93,6 @@
       "noMore": "Don’t remind me for this account"
     },
     "settings": {
-      "title": "Claude Desktop and Claude Code",
       "startWith": "Open when starting",
       "ask": "Ask each time",
       "desktop": "Claude Desktop",

@@ -1,6 +1,6 @@
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { TranscriptFrame } from '@/features/claudeChat/ChatTranscript';
-import type { ChatItem } from '@/features/claudeChat/chatModel';
+import { type ChatItem, isWaitedFor } from '@/features/claudeChat/chatModel';
 import { useChatStore } from '@/features/claudeChat/chatStore';
 import { lineupOfCall } from '@/features/claudeChat/crew/crewTools';
 import { hasLeadNote } from '@/features/claudeChat/crew/leadNotes';
@@ -8,7 +8,8 @@ import { NewsRow } from '@/features/claudeChat/crew/NewsRow';
 import { isNews } from '@/features/claudeChat/crew/news';
 import { Markdown } from '@/features/claudeChat/Markdown';
 import { StatusLine } from '@/features/claudeChat/StatusLine';
-import { isReport } from '@/features/claudeChat/subSession/ReportRow';
+import { ReadTab } from '@/features/claudeChat/stopped/EndedPast';
+import { isReport } from '@/features/claudeChat/subSession/reportParts';
 import { isTaskBrief } from '@/features/claudeChat/subSession/taskBrief';
 import { TasksPanel } from '@/features/claudeChat/tasks/TasksPanel';
 import { TasksWait } from '@/features/claudeChat/tasks/TasksWait';
@@ -54,10 +55,7 @@ export function useChatRun(chatKey: string) {
   // A card here or a question in the terminal: either way the turn waits on the person.
   const isAwaiting = useChatStore((state) => {
     const chat = state.chats[chatKey];
-    return (
-      chat?.attention != null ||
-      chat?.items.some((item) => item.kind === 'request' && item.state === 'pending') === true
-    );
+    return chat?.attention != null || chat?.items.some(isWaitedFor) === true;
   });
   const hasEarlier = useChatStore(
     (state) => (state.viewers[chatKey]?.viewer.earlier ?? null) !== null,
@@ -101,7 +99,7 @@ export function WithTasksPanel({
   return (
     <div className={styles.withPanel}>
       <div className={styles.rows} data-covered={isCovered || undefined} inert={isCovered}>
-        {children}
+        <ReadTab.Provider value={chatKey}>{children}</ReadTab.Provider>
       </div>
       <div className={styles.panel}>
         {!isLeftover && (hasTasks || isOpen) && (
@@ -132,7 +130,8 @@ export function LeadTranscript({
   /** What the person told 駕駛員 that is not read yet. */
   said: Placed;
   label: string;
-  onShowTerminal: () => void;
+  /** Left out where the conversation has no terminal. */
+  onShowTerminal: (() => void) | undefined;
   /** The keyboard goes back to 駕駛員's box. */
   onFocusBox: () => void;
 }) {

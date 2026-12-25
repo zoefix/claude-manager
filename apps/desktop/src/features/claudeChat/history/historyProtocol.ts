@@ -1,5 +1,6 @@
-// What the bridge answers about past sessions (guest/claude-gui/history.py). Like every other line
-// from Linux it is untrusted: checked and bounded here, and only ever drawn as text.
+// What the bridge answers about past sessions (guest/claude-gui/history.py), in its own words or
+// in those the daemon passes them on with. Like every other line from Linux it is untrusted:
+// checked and bounded here, and only ever drawn as text.
 import { withoutAttachmentNote } from '../attachmentNote';
 import type { ChatItem, SavedImages } from '../chatModel';
 import type { AgentRun } from '../tasks/taskModel';
@@ -94,7 +95,7 @@ function parseSession(raw: unknown): SessionSummary | null {
     title,
     prompt: text(raw.prompt, MAX_TITLE_CHARS) ?? '',
     updatedAt,
-    ...(raw.headless === true ? { isHeadless: true } : {}),
+    ...(raw.isHeadless === true || raw.headless === true ? { isHeadless: true } : {}),
   };
 }
 
@@ -104,9 +105,12 @@ function parseEnded(raw: unknown): { status: string; summary: string } | null {
   return status === null ? null : { status, summary: text(raw.summary, MAX_SUMMARY_CHARS) ?? '' };
 }
 
-function parseAgentRun(model: unknown, effort: unknown): AgentRun | null {
-  const known = name(model);
-  return known === null ? null : { model: known, effort: name(effort) };
+function parseAgentRun(raw: Record<string, unknown>): AgentRun | null {
+  const run = isRecord(raw.agentRun)
+    ? raw.agentRun
+    : { model: raw.agentModel, effort: raw.agentEffort };
+  const model = name(run.model);
+  return model === null ? null : { model, effort: name(run.effort) };
 }
 
 function isSide(value: unknown): value is number {
@@ -161,7 +165,7 @@ function parseItem(raw: unknown): HistoryItem | null {
         output: text(raw.output, MAX_OUTPUT_CHARS) ?? '',
         isOpen: raw.isOpen === true,
         ended: parseEnded(raw.ended),
-        agentRun: parseAgentRun(raw.agentModel, raw.agentEffort),
+        agentRun: parseAgentRun(raw),
       };
     }
     case 'stopped':

@@ -20,10 +20,11 @@ use crate::crew::tests::{Fixture, fixture};
 use crate::remote::accounts::NoAccounts;
 use crate::remote::crew::{Crews, SharedFolder};
 
-/// The fixture's crew, its events said by the test.
-struct Told {
+/// The fixture's crew and shared folder, its events said by the test.
+pub(super) struct Told {
     crew: Arc<Crew>,
-    events: broadcast::Sender<Event>,
+    folder: PathBuf,
+    pub(super) events: broadcast::Sender<Event>,
 }
 
 #[async_trait]
@@ -37,7 +38,10 @@ impl Crews for Told {
     }
 
     async fn shared_folders(&self) -> Result<Vec<SharedFolder>, cm_proto::ApiError> {
-        Ok(Vec::new())
+        Ok(vec![SharedFolder {
+            id: cm_model::FolderId::generate(),
+            path: self.folder.display().to_string(),
+        }])
     }
 
     async fn give_folder(&self, _give: GiveCrewFolder) -> Result<(), cm_proto::ApiError> {
@@ -64,22 +68,30 @@ impl Crews for Told {
 /// A phone with every switch, that asked for `crew2` or did not.
 async fn session(crew2: bool) -> (Fixture, Arc<Told>, Api) {
     let fixture = fixture().await;
+    let features: &[&str] = if crew2 { &["crew2"] } else { &[] };
+    let (told, api) = phone(&fixture, features).await;
+    (fixture, told, api)
+}
+
+/// A phone with every switch, that asked for `features` and was given each.
+pub(super) async fn phone(fixture: &Fixture, features: &[&str]) -> (Arc<Told>, Api) {
     let told = Arc::new(Told {
         crew: Arc::clone(&fixture.crew),
+        folder: fixture.root.join("repo"),
         events: broadcast::channel(64).0,
     });
     let crews = Arc::clone(&told) as Arc<dyn Crews>;
     let mut api = connected_to(Arc::new(NoAccounts::default()), crews).await;
     api.switches(true, true).await;
-    let features = if crew2 { json!(["crew2"]) } else { json!([]) };
     let asked = json!({ "chat": { "protocol": 1 }, "features": features });
     let described = api.call("computer.get", asked).await.unwrap();
-    assert_eq!(described.get("features").is_some(), crew2, "{described}");
-    (fixture, told, api)
+    let given = (!features.is_empty()).then(|| json!(features));
+    assert_eq!(described.get("features"), given.as_ref(), "{described}");
+    (told, api)
 }
 
 /// The changes of 協作 the phone hears until the stream is quiet.
-async fn heard(api: &mut Api) -> Vec<Value> {
+pub(super) async fn heard(api: &mut Api) -> Vec<Value> {
     let mut heard = Vec::new();
     while let Ok((_, body)) = tokio::time::timeout(Duration::from_secs(5), api.next_event()).await {
         heard.push(body);

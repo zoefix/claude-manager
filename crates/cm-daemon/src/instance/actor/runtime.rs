@@ -14,6 +14,11 @@ use crate::runtime::{Account, RuntimeUpdate};
 impl Actor {
     pub(super) fn runtime_update(&mut self, update: RuntimeUpdate) {
         match update {
+            // Read before the account lost its Claude.
+            RuntimeUpdate::ClaudeCode(_)
+            | RuntimeUpdate::Engines(_)
+            | RuntimeUpdate::SignedIn { .. }
+                if !self.instance.has_claude => {}
             RuntimeUpdate::Stopping => {
                 if self.state() == InstanceState::Running {
                     self.set_state(InstanceState::Stopping);
@@ -264,6 +269,7 @@ mod tests {
     use tokio::sync::{mpsc, watch};
 
     use super::super::{Actor, ActorParts};
+    use crate::engines;
     use crate::events::EventBus;
     use crate::instance::ActorContext;
     use crate::instance::command::Command;
@@ -276,6 +282,11 @@ mod tests {
 
     /// An actor whose account shows as running, with no runtime behind it.
     fn running() -> Running {
+        running_with(true)
+    }
+
+    /// The same for an account with Codex, which may have no Claude.
+    fn running_with(has_claude: bool) -> Running {
         let instance = Instance {
             id: InstanceId::generate(),
             slot: Slot::FIRST,
@@ -298,6 +309,8 @@ mod tests {
             task_limit: None,
             build_place: Default::default(),
             engine: Default::default(),
+            has_claude,
+            has_codex: !has_claude,
             claude_version: None,
             avatar: None,
             disk_location: None,
@@ -329,6 +342,7 @@ mod tests {
             myself: commands.downgrade(),
             running_stop: Default::default(),
             engine_setting: Default::default(),
+            providers: Default::default(),
         });
         tokio::spawn(actor.run());
         Running {
@@ -357,6 +371,28 @@ mod tests {
             .unwrap();
         let status = actor.status.borrow_and_update();
         (status.signed_in_as.clone(), status.sign_in_ended)
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn late_news_of_a_claude_that_is_gone_is_not_shown() {
+        let actor = running_with(false);
+        let version = cm_proto::ClaudeCodeStatus {
+            version: Some("2.1.325".into()),
+            pinned: None,
+        };
+        for update in [
+            RuntimeUpdate::SignedIn {
+                email: Some("seat@example.com".into()),
+                is_from_desktop: false,
+                has_ended: true,
+            },
+            RuntimeUpdate::Engines(engines::choice::view(&Default::default())),
+            RuntimeUpdate::ClaudeCode(Some(version)),
+        ] {
+            actor.commands.send(Command::Runtime(update)).unwrap();
+        }
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        assert!(!actor.status.has_changed().unwrap());
     }
 
     #[tokio::test(start_paused = true)]

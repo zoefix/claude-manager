@@ -41,6 +41,7 @@ fn a_phone_shown_items_whole_reads_thinking_commands_summaries_and_prompts_and_a
         ChatItemsPage {
             items: leaky::items(),
             earlier: None,
+            kept: None,
         },
         true,
         Sight::Full,

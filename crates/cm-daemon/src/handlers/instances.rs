@@ -2,13 +2,14 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use cm_model::{
-    Environment, HardwareArch, Instance, InstanceId, InstanceName, Locale, ProxyId, Timezone,
+    Environment, HardwareArch, Instance, InstanceId, InstanceName, Locale, Provider, ProxyId,
+    Timezone,
 };
 use cm_platform::create_private_dir;
 use cm_proto::{
     ApiError, ClaudeVersionChange, DeleteInstance, ErrorCode, Event, InstancePatch, InstanceQuota,
     InstanceStatus, InstanceTarget, InstanceView, NewInstance, ProxyLocationChange, Removed,
-    SessionInfo, StartInstance, StopAll, StopInstance, TaskLimitChange, UpdateInstance,
+    SessionInfo, StartInstance, StopAll, StopInstance, TaskLimitChange, UpdateInstance, provider,
 };
 use cm_store::{NewInstanceRecord, Region, RegionFollow};
 use jiff::Timestamp;
@@ -16,6 +17,7 @@ use jiff::Timestamp;
 use super::preferences::apply_resources;
 use super::region_choice::{RegionChoice, chosen_timezone};
 use crate::account_files::SetAside;
+use crate::codex::CodexAccounts;
 use crate::daemon::Daemon;
 use crate::errors::{Chain, api, claude_version, claude_version_choice, internal, proxy_managed};
 use crate::views::{self, instance_view};
@@ -44,6 +46,14 @@ pub(crate) async fn create(daemon: &Daemon, params: NewInstance) -> Result<Insta
     apply_resources(&mut resources, params.resources);
     resources.validate().map_err(api)?;
     let claude_version = claude_version_choice(params.claude_version.as_deref().unwrap_or(""))?;
+    if !params.has_claude && !params.has_codex {
+        return Err(ApiError::invalid_request(
+            "an account has Claude, Codex, or both",
+        ));
+    }
+    if claude_version.is_some() && !params.has_claude {
+        return Err(provider::missing(Provider::Claude));
+    }
     if let Some(proxy_id) = params.proxy_id {
         ensure_proxy_exists(daemon, proxy_id).await?;
     }
@@ -76,6 +86,8 @@ pub(crate) async fn create(daemon: &Daemon, params: NewInstance) -> Result<Insta
                 sync_host_sessions: params.sync_host_sessions,
                 claude_version,
                 disk_location,
+                has_claude: params.has_claude,
+                has_codex: params.has_codex,
                 created_at: Timestamp::now(),
             };
             let created = store.create_instance(record).and_then(|created| {
@@ -100,7 +112,7 @@ pub(crate) async fn create(daemon: &Daemon, params: NewInstance) -> Result<Insta
     tracing::info!(instance = %instance.id, slot = instance.slot.get(), "created an account");
     daemon.auth.accounts_changed();
     daemon.instances.spawn(instance.clone());
-    shortcuts::account_added(daemon, instance.slot).await;
+    shortcuts::account_changed(daemon, instance.slot).await;
     sharing::sync(daemon).await;
     if let Some(proxy) = followed(&instance) {
         // So that the first start need not wait for it.
@@ -173,11 +185,12 @@ pub(crate) async fn update(
             return Err(error);
         }
     };
-    // A new proxy, time zone, locale, or LAN access applies at once; resources and the machine
-    // profile only at the next start, and so does the Claude Code release once a boot took one
-    // (the account's actor asks its runtime).
-    let needs_restart =
-        updated.resources != current.resources || updated.hardware != current.hardware;
+    // A new proxy, time zone, locale, or LAN access applies at once; resources, the machine
+    // profile and the Claude Code release only at the next start once a boot took them (the
+    // account's actor asks its runtime).
+    let needs_restart = updated.resources != current.resources
+        || updated.hardware != current.hardware
+        || updated.claude_version != current.claude_version;
     if let Some(handle) = daemon.instances.get(id) {
         handle.config_changed(updated.clone(), needs_restart);
         if updated.proxy_id != current.proxy_id
@@ -211,10 +224,12 @@ pub(crate) async fn update(
     if updated.name != current.name {
         daemon.auth.rename_account(id, updated.name.as_str()).await;
     }
+    if let Some(handle) = daemon.instances.get(id) {
+        // So that the answer already says whether the change waits for a restart.
+        handle.caught_up().await;
+    }
     let view = instance_view(daemon, updated).await;
-    daemon
-        .events
-        .publish(Event::InstanceChanged(Box::new(view.clone())));
+    daemon.instances.tell_changed(&view);
     Ok(view)
 }
 
@@ -273,13 +288,28 @@ async fn undo_environment(daemon: &Daemon, previous: &Instance) {
     }
 }
 
+/// Whether it changes what only Claude goes by.
+fn is_about_claude(patch: &InstancePatch) -> bool {
+    patch.engine.is_some()
+        || patch.claude_version.is_some()
+        || patch.claude_options.is_some()
+        || patch.sync_host_sessions.is_some()
+        || patch.share_sessions.is_some()
+}
+
 async fn patched(
     daemon: &Daemon,
     current: &Instance,
     patch: InstancePatch,
 ) -> Result<Instance, ApiError> {
+    if is_about_claude(&patch) {
+        provider::require(current, Provider::Claude)?;
+    }
     let mut updated = current.clone();
-    if let Some(name) = &patch.name {
+    // The one it has may be from before `codexN` was a command.
+    if let Some(name) = &patch.name
+        && name.trim() != current.name.as_str()
+    {
         updated.name = InstanceName::parse(name).map_err(api)?;
     }
     if let Some(color) = patch.color {
@@ -378,7 +408,7 @@ async fn patched(
     Ok(updated)
 }
 
-/// Deletes an account after the user typed its command (such as `claude2`) to confirm.
+/// Deletes an account after the user typed its command ([`Instance::command`]) to confirm.
 pub(crate) async fn delete(daemon: &Daemon, params: DeleteInstance) -> Result<(), ApiError> {
     let id = params.id;
     let lock = daemon.instance_update_lock(id);
@@ -388,7 +418,7 @@ pub(crate) async fn delete(daemon: &Daemon, params: DeleteInstance) -> Result<()
         .call(move |store| store.instance(id))
         .await?
         .ok_or_else(|| ApiError::not_found("account", id))?;
-    let expected = instance.slot.command();
+    let expected = instance.command();
     if params.confirm.trim() != expected {
         return Err(ApiError::new(
             ErrorCode::ConfirmationMismatch,
@@ -400,11 +430,20 @@ pub(crate) async fn delete(daemon: &Daemon, params: DeleteInstance) -> Result<()
         .instances
         .get(id)
         .ok_or_else(|| ApiError::not_found("account", id))?;
+    // Those with something kept between them, whose rows go with the account.
+    let links = daemon
+        .store
+        .call(move |store| store.conversation_links(id))
+        .await?;
     handle.begin_delete().await?;
     match remove_account(daemon, &instance, params.delete_proxy).await {
         Ok(()) => {
             daemon.team.forget_quota(id);
             daemon.chat_hosts.forget_account(id).await;
+            let linked = links
+                .into_iter()
+                .flat_map(|link| [link.session, link.parent]);
+            conversations::forget_between(daemon, id, linked.collect()).await;
             daemon.ssh_servers.account_removed(id).await;
             crate::streams::desktop::forget_keyring(&daemon.secrets, id).await;
             daemon.desktop.forget(id);
@@ -469,7 +508,7 @@ async fn remove_account(
         }
     };
     aside.erase(daemon, &[]);
-    shortcuts::account_removed(daemon, instance.slot).await;
+    shortcuts::account_changed(daemon, instance.slot).await;
     ssh_access::accounts_changed(daemon).await;
 
     daemon
@@ -579,13 +618,23 @@ pub(crate) async fn sessions(
     handle.sessions().await
 }
 
-/// The account's usage as Claude Code last reported it; never starts the account to read it.
+/// The account's usage as Claude Code last reported it, and beside it its Codex's as last read.
+/// Asks nobody: every account's is shown at once, and each Codex that is asked keeps running for a
+/// while.
 pub(crate) async fn quota(
     daemon: &Daemon,
     params: InstanceTarget,
 ) -> Result<InstanceQuota, ApiError> {
     let account = resolve::instance(daemon, &params.instance).await?;
-    Ok(daemon.crew.account_quota(account.id))
+    let claude = if account.has_claude {
+        daemon.crew.account_quota(account.id)
+    } else {
+        InstanceQuota::default()
+    };
+    Ok(InstanceQuota {
+        codex: daemon.codex.quota(account.id),
+        ..claude
+    })
 }
 
 /// Whether the company manages the account's proxy: it is hidden, or the account is

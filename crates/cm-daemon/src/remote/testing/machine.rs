@@ -1,9 +1,11 @@
-//! A computer in memory for the remote methods' tests: one account, `Work`, with two folders.
+//! A computer in memory for the remote methods' tests: one account, `Work`, with two folders,
+//! unless a test gives it others.
 
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use async_trait::async_trait;
 use cm_chat_proto::{InstanceId, ModelChoice, PermissionModeId};
+use cm_model::Provider;
 use cm_proto::ApiError;
 use cm_remote::api::{Account, AccountOptions, AccountState, ComputerEvent};
 use tokio::sync::broadcast;
@@ -13,6 +15,7 @@ use crate::remote::api::{Machine, OfferedFolder};
 
 /// One account, `Work`, with two folders.
 pub(crate) struct FakeMachine {
+    accounts: Mutex<Vec<Account>>,
     changes: broadcast::Sender<ComputerEvent>,
     started: Mutex<u32>,
     default_mode: Mutex<Option<PermissionModeId>>,
@@ -23,6 +26,7 @@ pub(crate) struct FakeMachine {
 impl Default for FakeMachine {
     fn default() -> Self {
         Self {
+            accounts: Mutex::new(vec![work()]),
             changes: broadcast::channel(16).0,
             started: Mutex::new(0),
             default_mode: Mutex::new(None),
@@ -32,7 +36,21 @@ impl Default for FakeMachine {
 }
 
 impl FakeMachine {
-    /// The mode the account's new conversations start in when they name none.
+    /// The computer has these accounts from now on; nobody is told.
+    pub(crate) fn have(&self, accounts: Vec<Account>) {
+        *self.held() = accounts;
+    }
+
+    fn held(&self) -> MutexGuard<'_, Vec<Account>> {
+        self.accounts.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn find(&self, account: InstanceId) -> Result<Account, ApiError> {
+        self.account(account)
+            .ok_or_else(|| ApiError::not_found("account", "?"))
+    }
+
+    /// The mode the account's new conversations with Claude start in when they name none.
     pub(crate) fn set_default_mode(&self, mode: Option<PermissionModeId>) {
         *self
             .default_mode
@@ -54,15 +72,18 @@ impl FakeMachine {
     }
 }
 
-fn work(state: AccountState) -> Account {
+/// The account every stand-in has: it runs, with Claude alone.
+pub(crate) fn work() -> Account {
     Account {
         id: account(),
         name: "Work".to_owned(),
         color_index: 2,
-        state,
+        state: AccountState::Running,
         is_startable: true,
         avatar: None,
         chat_start_blocked: None,
+        has_claude: true,
+        codex: None,
     }
 }
 
@@ -73,23 +94,20 @@ impl Machine for FakeMachine {
     }
 
     async fn accounts(&self) -> Result<Vec<Account>, ApiError> {
-        Ok(vec![work(AccountState::Running)])
+        Ok(self.held().clone())
     }
 
-    fn account_name(&self, account: InstanceId) -> Option<String> {
-        (account == super::chats::account()).then(|| "Work".to_owned())
-    }
-
-    fn has_account(&self, account: InstanceId) -> Option<bool> {
-        Some(account == super::chats::account())
+    fn known(&self) -> Option<Vec<Account>> {
+        Some(self.held().clone())
     }
 
     async fn start_account(&self, account: InstanceId) -> Result<Account, ApiError> {
-        if account != super::chats::account() {
-            return Err(ApiError::not_found("account", "?"));
-        }
+        let account = self.find(account)?;
         *self.started.lock().unwrap_or_else(PoisonError::into_inner) += 1;
-        Ok(work(AccountState::Starting { percent: None }))
+        Ok(Account {
+            state: AccountState::Starting { percent: None },
+            ..account
+        })
     }
 
     async fn folders(&self, _account: InstanceId) -> Result<Vec<OfferedFolder>, ApiError> {
@@ -118,13 +136,19 @@ impl Machine for FakeMachine {
         ])
     }
 
-    fn options(&self, _account: InstanceId) -> AccountOptions {
-        let mut options = crate::remote::api::options::cli_modes();
-        options.mode = *self
-            .default_mode
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
-        options.models = ["sonnet", "opus"]
+    fn options(&self, _account: InstanceId, provider: Provider) -> AccountOptions {
+        let mut options = crate::remote::api::options::modes_of(provider);
+        let models = match provider {
+            Provider::Claude => {
+                options.mode = *self
+                    .default_mode
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner);
+                ["sonnet", "opus"]
+            }
+            Provider::Codex => ["gpt-5.5", "gpt-5.5-mini"],
+        };
+        options.models = models
             .into_iter()
             .map(|id| ModelChoice {
                 id: id.to_owned(),
@@ -139,10 +163,7 @@ impl Machine for FakeMachine {
         &self,
         account: InstanceId,
     ) -> Result<Option<crate::avatar::phone::Small>, ApiError> {
-        if account != super::chats::account() {
-            return Err(ApiError::not_found("account", "?"));
-        }
-        Ok(None)
+        self.find(account).map(|_| None)
     }
 
     fn changes(&self) -> broadcast::Receiver<ComputerEvent> {

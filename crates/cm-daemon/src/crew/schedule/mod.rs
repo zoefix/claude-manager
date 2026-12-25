@@ -1,8 +1,10 @@
 //! Starting waiting tasks (`docs/crew.md`〈規則〉): in order, each when what it waits for is
-//! there. The member of a task is never chosen here.
+//! there. The member of a task is never chosen here, but where the person turned on that one
+//! whose account is used up goes to the next ([`next_account`]).
 
 mod memory;
 mod moved;
+mod next_account;
 pub(super) mod plan;
 mod queue;
 pub(super) mod stuck;
@@ -84,6 +86,7 @@ impl Crew {
         if self.is_closing() || self.memory.is_held() {
             return None;
         }
+        self.go_to_next_accounts().await;
         let tasks = self.waiting_now();
         if tasks.is_empty() {
             return None;
@@ -249,10 +252,7 @@ impl Crew {
         let git = self.git_accounts(goals).await;
         let accounts: BTreeSet<InstanceId> = workers
             .iter()
-            .filter_map(|worker| match worker {
-                TeamMemberRef::Account(account) => Some(*account),
-                TeamMemberRef::Agent(_) => None,
-            })
+            .filter_map(TeamMemberRef::account)
             .chain(git.values().copied())
             .collect();
         let accounts: Vec<InstanceId> = accounts.into_iter().collect();
@@ -285,12 +285,17 @@ impl Crew {
                 .tasks
                 .values()
                 .filter(|task| task.state == CrewTaskState::Waiting && task.usable_run().is_none())
-                .filter_map(|task| match task.worker {
-                    TeamMemberRef::Account(account) => Some((task.goal.clone(), account)),
-                    TeamMemberRef::Agent(_) => None,
-                })
+                .filter_map(|task| Some((task.goal.clone(), task.worker.account()?)))
                 .collect()
         };
+        self.wider_for(wanted).await
+    }
+
+    /// The same for each goal's tasks on an account.
+    async fn wider_for(
+        &self,
+        wanted: HashSet<(String, InstanceId)>,
+    ) -> HashMap<(String, InstanceId), CrewWiderFolder> {
         if wanted.is_empty() {
             return HashMap::new();
         }
@@ -304,7 +309,7 @@ impl Crew {
                 let place = git.placed.repository.as_ref().unwrap_or(&git.folder);
                 match folder::need(Path::new(place), &git.folders, &records, account) {
                     Need::Wider(record) => {
-                        let name = self.state().worker_name(&TeamMemberRef::Account(account));
+                        let name = self.state().account_name(account);
                         let wider = CrewWiderFolder {
                             folder: record.folder.id,
                             path: record.folder.path.clone(),

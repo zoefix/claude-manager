@@ -170,6 +170,10 @@ async fn open_at(
     request: SessionRequest,
     is_linux_cwd: bool,
 ) -> Result<(SessionHandle, Arc<Machine>)> {
+    if matches!(request.command, SessionCommand::Claude(_)) {
+        // Before it starts a Linux that has none.
+        inner.require_claude()?;
+    }
     // Counted from the start, so the idle timer cannot stop Linux under a session being opened.
     let activity = inner.activity.session();
     let output = inner.activity.output();

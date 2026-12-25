@@ -113,6 +113,12 @@ class ScratchCase(unittest.TestCase):
         self.git(root, "worktree", "add", "--quiet", "-b", branch or f"worktree-{name}", path)
         return path
 
+    def codexs_worktree(self, root, name="8f5e"):
+        """A worktree as `codex --worktree` makes one for itself."""
+        path = os.path.join(os.environ["HOME"], ".codex", "worktrees", name, os.path.basename(root))
+        self.git(root, "worktree", "add", "--quiet", "--detach", path)
+        return path
+
     def lock_of(self, path):
         """The reason of the lock git tells of on a worktree; None for one that is not locked."""
         for entry in PROGRAM["listed_worktrees"](path):

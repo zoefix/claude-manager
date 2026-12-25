@@ -102,7 +102,7 @@ pub(crate) async fn reset(daemon: &Daemon, params: ResetParams) -> Result<(), Ap
         daemon.instances.remove(instance.id);
         crate::streams::desktop::forget_keyring(&daemon.secrets, instance.id).await;
         daemon.desktop.forget(instance.id);
-        shortcuts::account_removed(daemon, instance.slot).await;
+        shortcuts::account_changed(daemon, instance.slot).await;
         daemon
             .events
             .publish(Event::InstanceRemoved(Removed { id: instance.id }));
@@ -139,6 +139,7 @@ pub(crate) async fn reset(daemon: &Daemon, params: ResetParams) -> Result<(), Ap
             .publish(Event::FolderRemoved(Removed { id: *id }));
     }
     forget_conversations(daemon).await;
+    daemon.chat.sub_sessions.all_deleted();
     daemon.claude_reports.forget_all().await;
     crate::voice::forget(daemon).await;
     let preferences = daemon.store.call(|store| store.load_preferences()).await?;

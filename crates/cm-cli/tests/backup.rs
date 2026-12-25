@@ -9,8 +9,8 @@ use std::path::Path;
 use std::time::Duration;
 
 use cm_model::LanguagePreference;
-use cm_proto::PreferencesPatch;
 use cm_proto::method;
+use cm_proto::{NewInstance, PreferencesPatch, ResourcesPatch};
 use common::{TestDaemon, output};
 
 const STEP: Duration = Duration::from_millis(10);
@@ -165,4 +165,56 @@ async fn explains_password_and_file_problems() {
     assert!(stderr.contains("password is incorrect"), "{stderr}");
     assert!(!stderr.contains("not the password"), "{stderr}");
     daemon.stop().await;
+}
+
+/// Adds an account that has Codex alone.
+async fn add_codex(daemon: &TestDaemon, name: &str) {
+    let account = NewInstance {
+        name: name.into(),
+        proxy_id: None,
+        color: None,
+        timezone: Some("UTC".into()),
+        locale: None,
+        follow_proxy_region: None,
+        resources: ResourcesPatch::default(),
+        share_sessions: false,
+        sync_host_sessions: false,
+        claude_version: None,
+        has_claude: false,
+        has_codex: true,
+    };
+    let client = daemon.client().await;
+    let created = client.call::<method::InstanceCreate>(account).await;
+    created.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_account_with_codex_alone_goes_by_its_own_command() {
+    let (daemon, project) = TestDaemon::with_account(STEP).await;
+    add_codex(&daemon, "Alone").await;
+    let files = tempfile::TempDir::new().unwrap();
+    let file = files.path().join("settings.cmbackup");
+    let path = file.to_str().unwrap();
+    let (status, stdout, stderr) =
+        backup(&daemon, project.path(), &["create", path], &twice(PASSWORD)).await;
+    assert_eq!(status, Some(0), "{stderr}");
+    assert!(stdout.contains("claude1  Test     fake"), "{stdout}");
+    assert!(stdout.contains("codex2   Alone    —"), "{stdout}");
+    daemon.stop().await;
+
+    let (target, project) = TestDaemon::with_account(STEP).await;
+    add_codex(&target, "Here already").await;
+    let (status, stdout, stderr) = backup(
+        &target,
+        project.path(),
+        &["restore", path, "--yes"],
+        &format!("{PASSWORD}\n"),
+    )
+    .await;
+    assert_eq!(status, Some(0), "{stderr}");
+    for note in ["claude1 in the backup, but", "codex2 in the backup, but"] {
+        assert!(stdout.contains(note), "{stdout}");
+    }
+    assert!(!stdout.contains("claude2"), "{stdout}");
+    target.stop().await;
 }

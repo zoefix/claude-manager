@@ -68,7 +68,7 @@ impl RealAccount {
         let mut state = self.upstream.state.lock().await;
         let proxy_id = instance
             .proxy_id
-            .ok_or_else(|| proxy_not_set(&self.command))?;
+            .ok_or_else(|| proxy_not_set(&self.command()))?;
         let (proxy, endpoint) = self.endpoint(proxy_id).await?;
         let kind = endpoint.kind();
         self.apply(&mut state, endpoint).await;
@@ -84,7 +84,7 @@ impl RealAccount {
         }
         let loaded = match instance.proxy_id {
             Some(proxy_id) => self.endpoint(proxy_id).await.map(|(_, endpoint)| endpoint),
-            None => Err(proxy_not_set(&self.command)),
+            None => Err(proxy_not_set(&self.command())),
         };
         match loaded {
             Ok(endpoint) => self.apply(&mut state, endpoint).await,

@@ -278,9 +278,10 @@ async fn announce(daemon: &Daemon, applied: &Applied) {
                 prepare_account_folder(daemon, instance.id).await;
                 daemon.instances.spawn(instance.clone());
                 daemon.auth.accounts_changed();
-                shortcuts::account_added(daemon, instance.slot).await;
             }
         }
+        // One that was here may have got another of Claude and Codex.
+        shortcuts::account_changed(daemon, instance.slot).await;
         let view = instance_view(daemon, instance.clone()).await;
         daemon
             .events

@@ -85,7 +85,7 @@ function expectedOf(item: SidebarCase, words: CaseFile['words']): Expected {
     givenTitles: {},
     links: {},
     isHere,
-    words: { ...words, newConversation: 'NEW_CONVERSATION', shell: 'SHELL' },
+    words: { ...words, newConversation: 'NEW_CONVERSATION', shell: 'SHELL', terminal: 'TERMINAL' },
   });
   const names = projectNames(tree.projects.map((project) => project.path));
   const children: Expected['children'] = {};

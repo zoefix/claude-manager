@@ -225,6 +225,8 @@ fn agrees_with_the_app(observation: &Observation, rows: &[String]) -> bool {
             let app = menu_prompt::menu_at_bottom(&tail(menu_prompt::TAIL_ROWS));
             prompt.as_ref().map(|prompt| &prompt.title) == app.as_ref().map(|menu| &menu.title)
         }
+        // Read by the runner alone, before anything is followed.
+        Observation::Trust(_) => false,
     }
 }
 

@@ -5,6 +5,7 @@
 mod common;
 
 use std::os::unix::fs::symlink;
+use std::path::Path;
 use std::time::Duration;
 
 use cm_proto::method;
@@ -96,6 +97,104 @@ async fn shortcut_names_run_claude_in_their_account() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn codex_runs_in_an_account_that_has_it() {
+    let (daemon, project) = TestDaemon::with_codex(STEP).await;
+    let mut command = daemon.cm(project.path());
+    command.args(["codex", "Test", "--", "resume", "01a2", "--search"]);
+    let result = output(command).await;
+    assert_eq!(result.status.code(), Some(0), "{result:?}");
+    assert_eq!(
+        String::from_utf8_lossy(&result.stdout),
+        "fake codex resume 01a2 --search\n"
+    );
+    daemon.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn shortcut_names_run_codex_in_their_account() {
+    let (daemon, project) = TestDaemon::with_codex(STEP).await;
+    let links = tempfile::TempDir::new().unwrap();
+    let shortcut = links.path().join("codex1");
+    symlink(cm_binary(), &shortcut).unwrap();
+    let run = |folder: &Path| {
+        let mut command = assert_cmd::Command::new(&shortcut);
+        command
+            .current_dir(folder)
+            .envs(daemon.env())
+            .args(["exec", "say hi", "--json"]);
+        output(command)
+    };
+    let result = run(project.path()).await;
+    assert_eq!(result.status.code(), Some(0), "{result:?}");
+    assert_eq!(
+        String::from_utf8_lossy(&result.stdout),
+        "fake codex exec say hi --json\n"
+    );
+
+    // What the account goes by is `claude1`; it is told of as it was opened.
+    let elsewhere = project_dir();
+    let refused = run(elsewhere.path()).await;
+    assert_eq!(refused.status.code(), Some(125), "{refused:?}");
+    let stderr = String::from_utf8_lossy(&refused.stderr);
+    assert!(stderr.contains("isn't shared with codex1"), "{stderr}");
+    assert!(stderr.contains("--account codex1"), "{stderr}");
+    daemon.stop().await;
+}
+
+/// Names may not look like a command, but one from before `codexN` was a command stays.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_shortcut_goes_by_its_number_whatever_accounts_are_called() {
+    let (daemon, project) = TestDaemon::with_account(STEP).await;
+    daemon.add_account("Second", true, project.path()).await;
+    rusqlite::Connection::open(daemon.paths.state_db())
+        .unwrap()
+        .execute("UPDATE instances SET name = 'codex2' WHERE slot = 1", [])
+        .unwrap();
+    let links = tempfile::TempDir::new().unwrap();
+    let shortcut = links.path().join("codex2");
+    symlink(cm_binary(), &shortcut).unwrap();
+    let mut command = assert_cmd::Command::new(&shortcut);
+    command
+        .current_dir(project.path())
+        .envs(daemon.env())
+        .arg("--version");
+    let result = output(command).await;
+    assert_eq!(result.status.code(), Some(0), "{result:?}");
+    assert_eq!(
+        String::from_utf8_lossy(&result.stdout),
+        "fake codex --version\n"
+    );
+    daemon.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_account_without_codex_says_so_and_does_not_start() {
+    let (daemon, project) = TestDaemon::with_account(STEP).await;
+    let mut by_name = daemon.cm(project.path());
+    by_name.args(["codex", "Test"]);
+    // One that is left, or was made by hand.
+    let links = tempfile::TempDir::new().unwrap();
+    let shortcut = links.path().join("codex1");
+    symlink(cm_binary(), &shortcut).unwrap();
+    let mut by_shortcut = assert_cmd::Command::new(&shortcut);
+    by_shortcut.current_dir(project.path()).envs(daemon.env());
+    for command in [by_name, by_shortcut] {
+        let result = output(command).await;
+        assert_eq!(result.status.code(), Some(125), "{result:?}");
+        let stderr = String::from_utf8_lossy(&result.stderr);
+        assert!(
+            stderr.contains("This account doesn't have Codex"),
+            "{stderr}"
+        );
+    }
+    let mut command = daemon.cm(project.path());
+    command.args(["list", "--json"]);
+    let listed: serde_json::Value = serde_json::from_slice(&output(command).await.stdout).unwrap();
+    assert_eq!(listed[0]["status"]["state"]["kind"], "stopped", "{listed}");
+    daemon.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn unshared_folders_fail_with_the_command_to_fix_them() {
     let (daemon, _project) = TestDaemon::with_account(STEP).await;
     let elsewhere = project_dir();
@@ -111,6 +210,38 @@ async fn unshared_folders_fail_with_the_command_to_fix_them() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_folder_that_would_cover_the_sandboxs_own_is_refused_for_just_that() {
+    let (daemon, _project) = TestDaemon::with_account(STEP).await;
+    let mut command = daemon.cm(Path::new("/usr/bin"));
+    command.args(["shell", "Test", "--", "true"]);
+    let result = output(command).await;
+    assert_eq!(result.status.code(), Some(125));
+    let stderr = String::from_utf8_lossy(&result.stderr);
+    assert!(stderr.contains("“/usr/bin” can't be shared"), "{stderr}");
+    assert!(stderr.contains("the sandbox's own /usr"), "{stderr}");
+    assert!(!stderr.contains("Claude Manager's own"), "{stderr}");
+    daemon.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_folder_of_claude_managers_own_is_refused_as_that() {
+    let (daemon, _project) = TestDaemon::with_account(STEP).await;
+    let mut command = daemon.cm(daemon.paths.data_dir());
+    command.args(["claude", "Test", "--", "hi"]);
+    let result = output(command).await;
+    assert_eq!(result.status.code(), Some(125));
+    let stderr = String::from_utf8_lossy(&result.stderr);
+    assert!(stderr.contains("can't be shared"), "{stderr}");
+    assert!(stderr.contains("Claude Manager's own"), "{stderr}");
+    assert!(!stderr.contains("the sandbox's own"), "{stderr}");
+    daemon.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[cfg_attr(
+    target_os = "linux",
+    ignore = "macOS only: Linux homes lie in an account's own /home"
+)]
 async fn the_home_folder_is_like_any_other_folder() {
     let (daemon, _project) = TestDaemon::with_account(STEP).await;
     let mut command = daemon.cm(&std::env::home_dir().unwrap());
@@ -224,6 +355,8 @@ async fn overlapping_folders_need_consent() {
             share_sessions: true,
             sync_host_sessions: false,
             claude_version: None,
+            has_claude: true,
+            has_codex: false,
         })
         .await
         .unwrap();
@@ -343,6 +476,8 @@ async fn makes_an_account_only_read_a_shared_folder_and_back() {
             share_sessions: false,
             sync_host_sessions: false,
             claude_version: None,
+            has_claude: true,
+            has_codex: false,
         })
         .await
         .unwrap();

@@ -11,7 +11,8 @@ import { AddMember } from '../lineup/AddMember';
 import { firstWorker } from '../lineup/model/cards';
 import { freeName } from '../lineup/model/names';
 import { PRESET_LOOK, type PresetId } from '../lineup/presets';
-import { workerOf } from '../model/workers';
+import { sortOf, workerOf } from '../model/workers';
+import { FacesTogether } from '../people/WorkerFace';
 import { useWorkers } from '../useWorkers';
 import { cardsAfter, verifierBalance } from '../verify/balance';
 import { withVerifier } from '../verify/fields';
@@ -64,6 +65,7 @@ export function LineupCard({
   const { draft, setDraft } = decision;
   const workers = live ?? lineup.workers;
   const members = projects?.find((each) => each.id === lineup.project)?.members ?? [];
+  const proposed = draft.cards.map((card) => card.member);
   const isPending = lineup.state === 'pending';
   const isEditable = isPending && !isReadOnly;
   const box = useInViewMark(lineup.id, isPending && !isPinned);
@@ -78,12 +80,7 @@ export function LineupCard({
     line.current?.focus({ preventScroll: true });
   }, [isPending]);
 
-  const balance = verifierBalance(
-    cardsAfter(
-      members,
-      draft.cards.map((card) => card.member),
-    ),
-  );
+  const balance = verifierBalance(cardsAfter(members, proposed));
 
   const add = (preset: PresetId, isVerifying = false) => {
     const used = draft.cards.map((card) => ({
@@ -138,35 +135,32 @@ export function LineupCard({
           >
             {lineup.intro}
           </p>
-          <ul className={styles.rows} {...rows.listProps}>
-            {rows.entries.map((entry) => {
-              const card = entry.item;
-              return (
-                <LineupRow
-                  key={entry.key}
-                  project={lineup.project}
-                  card={card}
-                  before={existingOf(card, members)}
-                  workers={workers}
-                  now={now}
-                  isEditable={isEditable && !entry.isExiting}
-                  onWorker={(worker) =>
-                    setDraft(
-                      withWorker(
-                        draft,
-                        card.key,
-                        worker.worker,
-                        workerOf(workers, card.member.worker)?.kind === worker.kind,
-                      ),
-                    )
-                  }
-                  onSeats={(seats) => setDraft(withSeats(draft, card.key, seats))}
-                  onRemove={() => setDraft(without(draft, card.key))}
-                  motion={rows.rowProps(entry)}
-                />
-              );
-            })}
-          </ul>
+          <FacesTogether workers={[...members, ...proposed]}>
+            <ul className={styles.rows} {...rows.listProps}>
+              {rows.entries.map((entry) => {
+                const card = entry.item;
+                return (
+                  <LineupRow
+                    key={entry.key}
+                    project={lineup.project}
+                    card={card}
+                    before={existingOf(card, members)}
+                    workers={workers}
+                    now={now}
+                    isEditable={isEditable && !entry.isExiting}
+                    onWorker={(worker) => {
+                      const from = workerOf(workers, card.member.worker);
+                      const keepsChoices = from ? sortOf(from) === sortOf(worker) : false;
+                      setDraft(withWorker(draft, card.key, worker.worker, keepsChoices));
+                    }}
+                    onSeats={(seats) => setDraft(withSeats(draft, card.key, seats))}
+                    onRemove={() => setDraft(without(draft, card.key))}
+                    motion={rows.rowProps(entry)}
+                  />
+                );
+              })}
+            </ul>
+          </FacesTogether>
           {balance && (
             <VerifierHint
               balance={balance}

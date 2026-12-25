@@ -1,0 +1,238 @@
+# Looks after Codex's shared server.
+#   codex-service start [<folder>]
+#                               has it listening, as root: whoever listens already is left alone,
+#                               such as the background server `codex` starts by itself. folder:
+#                               where a conversation is about to open, whose settings count too
+#   codex-service rest          ends it, as root, unless somebody uses it: says `resting`, also
+#                               when it did not run, or `in use`
+#   codex-service await <pid>   what the service starts with: the wait until <pid> listens
+#   codex-service finish <pid>  what the service ends with
+# Told: what `service.sh` is, whose functions come before this.
+# `start` takes at most 30 seconds, and as long again when a new release does not start and the
+# one before it does. Exit 0: it listens; then standard output has the name of the release in use,
+# if that is another one than the app goes with. 3: Codex refuses the person's settings. 4: it
+# does not start for another reason. 5: it is not installed. With 3 and 4 standard output says why,
+# in Codex's own words, on one line.
+set -u
+export LC_ALL=C
+limit=28
+deadline=$(($(date +%s) + limit))
+
+seconds_left() {
+    left=$((deadline - $(date +%s)))
+    [ "$left" -ge 1 ] || left=1
+    echo "$left"
+}
+
+# Whether somebody is connected there, or about to be.
+is_wanted() {
+    was_told_lately && return 0
+    at=$(place) || return 1
+    awk -v at="$at" '$4 != "00010000" && $8 == at { found = 1 } END { exit !found }' \
+        "$root/proc/net/unix"
+}
+
+# Whether process $1 has the socket with inode $2.
+holds() {
+    [ -n "$2" ] && ls -l "$root/proc/$1/fd" 2>/dev/null | grep -qF "socket:[$2]"
+}
+
+state() {
+    systemctl is-active "$unit" 2>/dev/null
+}
+
+# One that was told to end still listens, but takes no new conversation.
+is_served() {
+    [ -n "$(listener)" ] && [ "$(state)" != deactivating ]
+}
+
+await() {
+    while [ -d "$root/proc/$1" ]; do
+        holds "$1" "$(listener)" && return 0
+        sleep 0.1
+    done
+    return 1
+}
+
+# Told once, Codex finishes its turns before it ends, however long they are. Told again it drops
+# them, and its sandbox takes the empty folders away that it puts into a project while a command
+# runs (.git, .codex and others). That needs a moment too: systemd kills whatever is left.
+finish() {
+    for step in 'TERM 5' 'TERM 1' 'KILL 1'; do
+        kill -s "${step% *}" "$1" 2>/dev/null || break
+        timeout "${step#* }" tail --pid="$1" -s 0.1 -f /dev/null && break
+    done
+    for _ in 1 2 3 4 5 6 7 8 9 10; do
+        pgrep --cgroup "/system.slice/$unit" codex-linux-san >/dev/null || return 0
+        sleep 0.1
+    done
+}
+
+# The last Codex said in the service's run $1, plain and on one line: with all that follows
+# `Error:`, which may be what caused it, and without what the profile said before it.
+last_words() {
+    [ -n "$1" ] || return 0
+    journalctl --sync 2>/dev/null
+    escape=$(printf '\033')
+    journalctl --quiet --no-pager --all --output=cat "_SYSTEMD_INVOCATION_ID=$1" 2>/dev/null |
+        sed "s/$escape\[[0-9;]*m//g" |
+        awk '/^codex-serve: / { said = ""; is_error = 0; next }
+            /^note: run with / || !NF { next }
+            /^Error: / { sub(/^Error: /, ""); said = ""; is_error = 1 }
+            { $1 = $1; said = is_error && said != "" ? said " " $0 : $0 }
+            END { if (said != "") print said }'
+}
+
+# What Codex finds wrong with the settings; nothing when they are fine. It is asked the way the
+# service runs it, and whatever the profile starts on the way ends with it.
+refused_settings() {
+    systemd-run --quiet --wait --pipe --collect -p "User=$uid" -p 'WorkingDirectory=~' \
+        -p EnvironmentFile=-/etc/environment -p "RuntimeMaxSec=$(seconds_left)" \
+        -p TimeoutStopSec=1 "$root/usr/local/libexec/cm/codex-serve" --print-startup-config \
+        </dev/null 2>/dev/null |
+        python3 -I -c '
+import json, sys
+for line in sys.stdin:
+    try:
+        data = json.loads(line)["error"]["data"]
+        if data["reason"] == "configLoad":
+            print(" ".join(data["detail"].split()))
+    except (ValueError, LookupError, TypeError, AttributeError):
+        pass  # Something the profile said.
+'
+}
+
+start() {
+    [ -x "$releases/current/bin/codex" ] || is_served || return 5
+    # Before anything counts: it may be about to end.
+    if ! flock -w "$(seconds_left)" 9; then
+        echo "another start of it takes too long"
+        return 4
+    fi
+    is_served && return 0
+    action=start
+    if [ "$(state)" = active ]; then
+        # It runs where nobody finds it, as after ~/.codex was deleted; unless that was just
+        # one bad look.
+        sleep 0.5
+        is_served && return 0
+        action=restart
+    fi
+    while :; do
+        # Earlier failures do not count against somebody who has mended the settings since.
+        systemctl reset-failed "$unit" 2>/dev/null
+        complaint=$(timeout "$(seconds_left)" systemctl "$action" "$unit" 2>&1) && return 0
+        run=$(systemctl show --property=InvocationID --value "$unit" 2>/dev/null)
+        # systemd would go on trying by itself.
+        systemctl stop "$unit" 2>/dev/null
+        # Somebody else was faster.
+        is_served && return 0
+        # A new release that does not start here makes way for the one before it.
+        go_back >/dev/null || break
+        deadline=$(($(date +%s) + limit))
+        action=start
+    done
+    said=$(last_words "$run")
+    why=$(refused_settings)
+    if [ -n "$why" ]; then
+        printf '%s\n' "$why"
+        return 3
+    fi
+    printf '%s\n' "${said:-$complaint}" | head -n 1
+    return 4
+}
+
+# Whether the one that listens is the service.
+is_ours() {
+    pid=$(systemctl show --property=MainPID --value "$unit" 2>/dev/null)
+    holds "$pid" "$(listener)"
+}
+
+# Whether that runs $1.
+runs() {
+    is_ours && [ "$(readlink "$root/proc/$pid/exe")" = "$1" ]
+}
+
+# The question was a connection as well, which takes a moment to go.
+is_alone_again() {
+    for _ in 1 2 3 4 5 6 7 8 9 10; do
+        is_wanted || return 0
+        sleep 0.1
+    done
+    return 1
+}
+
+rest() {
+    # With the lock, nobody is told meanwhile that it listens.
+    if flock -n 9; then
+        if [ "$(state)" != active ] || ! is_ours; then
+            echo resting
+            return 0
+        fi
+        if ! is_wanted && is_idle 2>/dev/null && is_alone_again; then
+            systemctl stop "$unit" >/dev/null 2>&1
+            echo resting
+            return 0
+        fi
+    fi
+    echo 'in use'
+}
+
+# Whether the release in use has got through a turn, as the service says itself: then there is
+# no going back any more.
+has_proved_itself() {
+    changed=$(date -r "$releases/previous" +%s) && [ "$(ask since "$changed" 2>/dev/null)" = yes ]
+}
+
+# Deletes the releases that nobody needs any more: once the service got through a start with the
+# one in use, and only what nothing runs from. Unseen by an installation under way.
+tidy() {
+    # What a deletion that was cut off left.
+    [ ! -e "$releases/.old" ] || ! flock -n 9 || rm -rf "$releases/.old"
+    program=$(readlink -f "$releases/current/bin/codex") || return 0
+    current=${program%/bin/codex}
+    for release in "$releases"/*; do
+        name=${release##*/}
+        # The one the app goes with may still wait there to be the one in use.
+        [ "$name" != "${current##*/}" ] && [ "$name" != "$version" ] && [ ! -L "$release" ] &&
+            [ -f "$release/codex-package.json" ] || continue
+        flock -n 9 && runs "$program" || return 0
+        systemctl is-active --quiet cm-codex-install.scope && return 0
+        if [ "$name" = "$(previous)" ]; then
+            has_proved_itself || continue
+            rm -f "$releases/previous"
+        fi
+        ls -l "$root"/proc/[0-9]*/exe 2>/dev/null | grep -qF " -> $release/" && continue
+        # A release that has its name is taken for a whole one.
+        rm -rf "$releases/.old"
+        mv "$release" "$releases/.old" && rm -rf "$releases/.old"
+    done
+}
+
+case "${1:-}" in
+start)
+    # A conversation that is about to open reads the settings, and the person may have changed
+    # theirs since.
+    "$root/usr/local/libexec/cm/codex-settings" "${2:-}" </dev/null >/dev/null 2>&1
+    exec 9>"$root/run/cm-codex.lock"
+    start
+    code=$?
+    if [ "$code" = 0 ]; then
+        touch "$told"
+        [ "$(in_use)" = "$version" ] || in_use
+        tidy
+    fi
+    exit "$code"
+    ;;
+rest)
+    exec 9>"$root/run/cm-codex.lock"
+    rest
+    ;;
+await) await "${2:?}" ;;
+# Without a process when that ended by itself.
+finish) finish "${2:-}" ;;
+*)
+    echo "usage: codex-service start [<folder>] | rest" >&2
+    exit 2
+    ;;
+esac

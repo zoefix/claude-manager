@@ -3,7 +3,7 @@ import { useDialogs } from '@/app/dialogs';
 import { useDaemonEvents } from '@/ipc/DaemonProvider';
 import { showToast } from '@/ui/Toast';
 
-/** 「Claude 已送出回報」 whenever an account's Claude sends one, with a way to see what went. */
+/** 「已自動送出一份回報」 whenever an account's agent sends one, with a way to see what went. */
 export function useClaudeReportToasts(): void {
   const { t } = useTranslation();
   const dialogs = useDialogs();

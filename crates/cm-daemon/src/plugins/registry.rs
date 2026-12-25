@@ -36,7 +36,6 @@ const METHODS: &[(&str, Target)] = &[
     ("accounts.avatar", Account("instance")),
     ("accounts.sessions", Account("instance")),
     ("accounts.usage", Account("instance")),
-    ("accounts.quota", Account("instance")),
     ("instructions.get", Account("instance")),
     ("hardware.presets", Neutral),
     ("claude.launchOptions", Neutral),
@@ -117,6 +116,7 @@ const METHODS: &[(&str, Target)] = &[
 const CHECKED_METHODS: &[(&str, Target, Check)] = &[
     ("accounts.list", App, Check::Accounts),
     ("accounts.get", Account("instance"), Check::Account),
+    ("accounts.quota", Account("instance"), Check::AccountQuota),
     ("accounts.setAvatar", Account("instance"), Check::Account),
     ("accounts.clearAvatar", Account("instance"), Check::Account),
     ("accounts.start", Account("instance"), Check::AccountStatus),

@@ -98,6 +98,23 @@ async fn what_only_a_new_read_finds_is_found_too() {
     assert_eq!(api.chats.starts()[0].folder, LATER);
 }
 
+#[tokio::test(start_paused = true)]
+async fn one_with_codex_says_so() {
+    let mut api = connected().await;
+    fill(&api);
+    api.lists.change(account(), |parts| {
+        let mut listed = parts.index.conversations.iter_mut();
+        let one = listed.find(|one| one.session == session(4)).unwrap();
+        one.provider = cm_model::Provider::Codex;
+    });
+    let page = api
+        .call("list.get", json!({"account": account()}))
+        .await
+        .unwrap();
+    assert_eq!(row(&page, 4)["provider"], "codex");
+    assert_eq!(row(&page, 6).get("provider"), None);
+}
+
 /// As the computer's sidebar lists one that only ran in the background while a tab holds it,
 /// the phone's list does while the computer runs it.
 #[tokio::test(start_paused = true)]

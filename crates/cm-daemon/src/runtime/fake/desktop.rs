@@ -78,6 +78,10 @@ impl FakeAccount {
         let (output_queue, output) = mpsc::channel(QUEUE_DEPTH);
         let terminate = CancellationToken::new();
         let open = OpenStandIn::new(&self.runtime, self.id);
+        if app == DesktopApp::Claude {
+            let mut open = lock(&self.runtime.claude_desktops);
+            open.entry(self.id).or_default().push(terminate.clone());
+        }
         let ending = terminate.clone();
         tokio::spawn(async move {
             stand_in(input_queue, output_queue, ending).await;

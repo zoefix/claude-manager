@@ -15,6 +15,9 @@ const DAMAGED: &[&str] = &["source_filesystem_errors", "source_filesystem_damage
 /// What a failed export reports when a tool the copier ran found no room left to write.
 const NO_ROOM_ACTION: &str = "writing the exported disk";
 
+/// Codex's sign-in is where nothing can be left out of a copy.
+const SIGN_IN_IN_KEYRING: &str = "codex_sign_in_in_keyring";
+
 #[derive(Debug, PartialEq, Eq)]
 pub(super) struct Refusal {
     pub code: &'static str,
@@ -60,6 +63,9 @@ impl Refusal {
             cause = self.cause,
             "the isolated disk copier refused"
         );
+        if self.code == SIGN_IN_IN_KEYRING {
+            return InstanceError::CodexSignInInKeyring;
+        }
         let action = if DAMAGED.contains(&self.code) {
             DAMAGED_ACTION
         } else if self.cause == Some("no_space") {
@@ -290,6 +296,15 @@ mod tests {
             error("unsupported_ext4_features"),
             InstanceError::GuestCommand { detail, .. } if detail == "unsupported_ext4_features"
         ));
+    }
+
+    #[test]
+    fn names_a_codex_sign_in_that_would_go_along() {
+        let answer = serde_json::json!({"schema": 1, "complete": false,
+            "error": "codex_sign_in_in_keyring"});
+        let error = parse(answer).unwrap().into_error("identify-sign-in");
+        assert!(matches!(error, InstanceError::CodexSignInInKeyring));
+        assert!(!export_found_damaged_disk(&error) && !ran_out_of_room(&error));
     }
 
     #[test]

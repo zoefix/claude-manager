@@ -210,6 +210,153 @@ fn tells_a_session_when_builds_move() {
     );
 }
 
+/// What the guard says as it is run with `agent` behind the event, for each event and where
+/// builds run by then: one session that would build with `cargo` in a shared folder.
+fn said(agent: &[&str], steps: &[(&str, &str)]) -> Vec<String> {
+    let given = serde_json::json!({
+        "agent": agent,
+        "steps": steps,
+        "request": {
+            "session_id": "abc-1",
+            "tool_name": "Bash",
+            "tool_input": { "command": "cargo build" },
+            "cwd": "/Users/me/app",
+        },
+    });
+    let body = "import io\n\
+         given = json.loads(sys.stdin.read())\n\
+         os.environ['XDG_RUNTIME_DIR'] = folder\n\
+         module.STATE = os.path.join(folder, 'builds.json')\n\
+         module.TABLE = os.path.join(folder, 'table.json')\n\
+         module.is_shared = lambda path: True\n\
+         said = []\n\
+         for event, place in given['steps']:\n\
+         \x20   with open(module.STATE, 'w') as file:\n\
+         \x20       json.dump({'place': place, 'host': 'macos'}, file)\n\
+         \x20   sys.stdin, sys.stdout = io.StringIO(json.dumps(given['request'])), io.StringIO()\n\
+         \x20   ended = module.main(['build-guard', event, *given['agent']])\n\
+         \x20   answer, sys.stdout = sys.stdout.getvalue(), sys.__stdout__\n\
+         \x20   output = json.loads(answer)['hookSpecificOutput'] if answer else {}\n\
+         \x20   words = output.get('permissionDecisionReason') or output.get('additionalContext')\n\
+         \x20   said.append(words or 'nothing, %d' % ended)\n\
+         print(json.dumps(said))";
+    let output = guard(body, given.to_string().as_bytes());
+    serde_json::from_str(&output).unwrap()
+}
+
+const EVERY_WORD: [(&str, &str); 5] = [
+    ("session", "host"),
+    ("bash", "host"),
+    ("prompt", "linux"),
+    ("bash", "linux"),
+    ("session", "linux"),
+];
+
+#[test]
+fn claude_code_hears_what_it_always_did() {
+    assert_eq!(
+        said(&[], &EVERY_WORD),
+        [
+            "In this account, builds, test suites and package installs run on the user's Mac, \
+             not in this Linux VM, which only runs Claude: use mcp__host__run (or \
+             mcp__host__job_start and mcp__host__job_read for long runs) with cwd set to the \
+             folder you work in. Such commands in Bash are refused. Git and light file commands \
+             stay in Bash.",
+            "Claude Manager runs builds, test suites and package installs on the user's Mac, not \
+             in this Linux VM (this account's build setting). Run this command on the Mac with \
+             the host tools, in the same folder: mcp__host__run with cwd \"/Users/me/app\" for \
+             anything that finishes within 10 minutes, or mcp__host__job_start with the same cwd \
+             and then mcp__host__job_read for longer runs.\n\
+             The folder is shared, so the files and the build output are the same in Linux and \
+             on the Mac; what it builds is for the Mac.\n\
+             Git and light commands that read or search files still run here. If the Mac lacks a \
+             tool this needs, tell the user instead of working around this; they can switch this \
+             account to build in Linux under the chat box in Claude Manager.",
+            "This account now builds in its Linux VM: run builds, test suites and package \
+             installs with Bash here as usual, not with the host tools, unless the user asks.",
+            "nothing, 0",
+            "In this account, builds, test suites and package installs run in this Linux VM: run \
+             them with Bash here as usual, not with the host tools, unless the user asks.",
+        ]
+    );
+}
+
+#[test]
+fn codex_is_told_the_same_in_words_that_fit_it() {
+    assert_eq!(
+        said(&["codex"], &EVERY_WORD),
+        [
+            "In this account, builds, test suites and package installs run on the user's Mac, \
+             not in this Linux VM, which only runs Codex: use mcp__host__run (or \
+             mcp__host__job_start and mcp__host__job_read for long runs) with cwd set to the \
+             folder you work in. Such commands in your shell are refused. Git and light file \
+             commands stay in your shell. If you do not see these tools, they are there all the \
+             same: find them with tool_search, or in ALL_TOOLS.",
+            "cargo build\n\
+             Claude Manager runs builds, test suites and package installs on the user's Mac, not \
+             in this Linux VM (this account's build setting). Run this command on the Mac with \
+             the host tools, in the same folder: mcp__host__run with cwd \"/Users/me/app\" for \
+             anything that finishes within 10 minutes, or mcp__host__job_start with the same cwd \
+             and then mcp__host__job_read for longer runs. If you do not see these tools, they \
+             are there all the same: find them with tool_search, or in ALL_TOOLS.\n\
+             The folder is shared, so the files and the build output are the same in Linux and \
+             on the Mac; what it builds is for the Mac.\n\
+             Git and light commands that read or search files still run here. If the Mac lacks a \
+             tool this needs, tell the user instead of working around this; they can switch this \
+             account to build in Linux under the chat box in Claude Manager.",
+            "This account now builds in its Linux VM: run builds, test suites and package \
+             installs with your shell here as usual, not with the host tools, unless the user \
+             asks.",
+            "nothing, 0",
+            "In this account, builds, test suites and package installs run in this Linux VM: run \
+             them with your shell here as usual, not with the host tools, unless the user asks.",
+        ]
+    );
+    // From a version of the app that knows more agents than the guard in place.
+    assert_eq!(
+        said(&["someone"], &[("bash", "host"), ("session", "host")]),
+        ["nothing, 0", "nothing, 0"]
+    );
+}
+
+/// All the app and its terminal have to tell which command was turned away.
+#[test]
+fn codex_is_told_first_which_command_it_was() {
+    let long = format!("npm test -- {}", "x".repeat(300));
+    let cut = format!("{}…", &long[..200]);
+    let cases = [
+        (
+            "cd app && RUST_LOG=debug cargo test --workspace 2>&1 | tail -5",
+            "RUST_LOG=debug cargo test --workspace",
+        ),
+        (
+            "set -e\ncd web\nmake  -j8 'all\nof it'",
+            "make -j8 all of it",
+        ),
+        (long.as_str(), cut.as_str()),
+    ];
+    for (command, named) in cases {
+        let request = serde_json::json!({
+            "tool_name": "Bash",
+            "tool_input": { "command": command },
+            "cwd": "/Users/me/p",
+        });
+        let output = guard(
+            "table = json.load(open(os.path.join(folder, 'table.json')))\n\
+             module.is_shared = lambda path: True\n\
+             state = {'place': 'host', 'host': 'macos'}\n\
+             answer = module.judge_bash(json.loads(sys.stdin.read()), state, table, 'codex')\n\
+             print(json.dumps(answer))",
+            request.to_string().as_bytes(),
+        );
+        let answer: serde_json::Value = serde_json::from_str(&output).unwrap();
+        let reason = answer["hookSpecificOutput"]["permissionDecisionReason"]
+            .as_str()
+            .unwrap();
+        assert_eq!(reason.split('\n').next(), Some(named));
+    }
+}
+
 #[test]
 fn never_fails_a_command() {
     for input in ["", "not json", "[]", "{\"tool_name\": \"Bash\"}"] {
@@ -390,6 +537,14 @@ fn sessions_get_what_the_managed_settings_held() {
     });
     assert_eq!(serde_json::Value::Object(session_settings()), former);
     assert_eq!(former["env"]["CLAUDE_CODE_SHELL_PREFIX"], SHELL_PREFIX);
+}
+
+#[test]
+fn codex_gets_the_same_hooks_with_a_command_of_its_own() {
+    let of_claude = serde_json::Value::Object(session_settings())["hooks"].to_string();
+    let of_codex = serde_json::Value::Object(codex_hooks()).to_string();
+    assert_eq!(of_codex.replace(" codex || true", ""), of_claude);
+    assert_eq!(of_codex.matches(" codex || true\"").count(), 3);
 }
 
 #[cfg(unix)]

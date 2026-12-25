@@ -1,0 +1,2 @@
+idle · mode default · model gpt-5.5 · effort unknown
+notice codex_warning · detail "Codex is ignoring 1 unrecognized configuration setting. Check for typos or deprecated sett" … "g.toml): `colour_of_the_sky` is ignored." (166 characters) · in words "Codex 提醒：“Codex is ignoring 1 unrecognized configuration setting. Check for typos or depre" … ".toml): `colour_of_the_sky` is ignored.”" (177 characters)

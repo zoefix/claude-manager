@@ -1,0 +1,6 @@
+idle · mode bypass · model gpt-5.5 · effort unknown
+user "ask me"
+card asks · Colour: "Which colour?" ["Red (Recommended)", "Blue"] → ["Blue"] by desktop
+says "thanks"
+end done · tokens 22 in 14 out 0/0 cache
+usage 18 of 258400 tokens

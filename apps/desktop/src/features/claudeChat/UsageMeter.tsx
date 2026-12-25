@@ -7,8 +7,15 @@ import { useChatStore } from './chatStore';
 import { formatTokens } from './format';
 import { ChatTooltip } from './kit/ChatTooltip';
 import { McpServers } from './mcp/McpServers';
+import { useTabProvider } from './tabProvider';
 import styles from './UsageMeter.module.css';
-import { contextFigures, limitReached, resetCountdown, usageAtLimit } from './usageLimits';
+import {
+  contextFigures,
+  limitName,
+  limitReached,
+  resetCountdown,
+  usageAtLimit,
+} from './usageLimits';
 import { useNow } from './useNow';
 
 const RING_RADIUS = 6;
@@ -72,6 +79,7 @@ export function UsagePanel({
   opensMcp?: boolean;
 }) {
   const { t, i18n } = useTranslation();
+  const provider = useTabProvider(tabId);
   const usage = useChatStore((state) => state.chats[tabId]?.usage ?? null);
   const context = useChatStore((state) => state.chats[tabId]?.context ?? null);
   const now = useNow(true, COUNTDOWN_TICK_MS);
@@ -109,7 +117,7 @@ export function UsagePanel({
       {usage?.rateLimits.map((limit) => (
         <UsageRow
           key={limit.kind}
-          label={t(`chat.usage.limit.${limit.kind}`, { defaultValue: limit.kind })}
+          label={limitName(limit.kind, provider, t)}
           percent={limit.percentUsed}
           isLimit={limitReached(limit, now)}
           note={
@@ -147,10 +155,12 @@ export function UsageMeter({
   tabId,
   isOpen,
   onOpenChange,
+  opensMcp = false,
 }: {
   tabId: string;
   isOpen: boolean;
   onOpenChange: (isOpen: boolean) => void;
+  opensMcp?: boolean;
 }) {
   const { t } = useTranslation();
   const usage = useChatStore((state) => state.chats[tabId]?.usage ?? null);
@@ -191,7 +201,7 @@ export function UsageMeter({
       </ChatTooltip>
       <Popover placement="top end" offset={10} className={styles.popover}>
         <Dialog className={styles.panel} aria-label={t('chat.usage.title')}>
-          {({ close }) => <UsagePanel tabId={tabId} onClose={close} />}
+          {({ close }) => <UsagePanel tabId={tabId} onClose={close} opensMcp={opensMcp} />}
         </Dialog>
       </Popover>
     </DialogTrigger>

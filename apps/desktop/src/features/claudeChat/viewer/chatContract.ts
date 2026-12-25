@@ -15,6 +15,9 @@ export const RETRY: Capability = 'retry';
 /** The daemon starts nothing a Claude Desktop has open, unless told to (`resume.takeOver`). */
 export const TAKE_OVER: Capability = 'takeOver';
 
+/** Conversations with Codex: the daemon says it runs them only to an app that says it shows them. */
+export const CODEX: Capability = 'codex';
+
 /** What a desktop tab can do beyond the base contract. */
 export const DESKTOP_CAPABILITIES: readonly Capability[] = [
   'images',
@@ -31,6 +34,7 @@ export const DESKTOP_CAPABILITIES: readonly Capability[] = [
   SKIP_QUESTIONS,
   RETRY,
   TAKE_OVER,
+  CODEX,
 ];
 
 export interface ChatContract {

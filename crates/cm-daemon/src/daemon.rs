@@ -46,6 +46,8 @@ pub(crate) struct Daemon {
     pub(crate) engine_offers: Arc<crate::engines::Offers>,
     /// The models and efforts each account's Claude Code offers.
     pub(crate) claude_models: crate::claude_models::ClaudeLists,
+    /// Each account's Codex.
+    pub(crate) codex: Arc<crate::codex::Accounts>,
     pub(crate) endpoints: Endpoints,
     /// The Claude Manager sign-in.
     pub(crate) auth: Arc<crate::auth::Auth>,
@@ -180,6 +182,7 @@ pub(crate) struct DaemonParts {
     pub(crate) proxy_cores: Arc<crate::proxy_core::ProxyCores>,
     pub(crate) guest_browser: Arc<crate::guest_browser::GuestBrowser>,
     pub(crate) regions: Arc<crate::region::Regions>,
+    pub(crate) codex: Arc<crate::codex::Accounts>,
     pub(crate) recovered_from_crash: bool,
     /// The previous daemon stopped running accounts for an update.
     pub(crate) stopped_for_update: bool,
@@ -315,6 +318,7 @@ impl Daemon {
             events: parts.events.clone(),
             team: Arc::clone(&team),
             linux: Arc::clone(&accounts) as Arc<dyn crate::team::Linux>,
+            codex: Arc::clone(&parts.codex) as Arc<dyn crate::codex::CodexAccounts>,
             data: parts.paths.data_dir().to_owned(),
             language: {
                 let preferences = parts.preferences.subscribe();
@@ -442,6 +446,7 @@ impl Daemon {
             authorizations,
             engine_offers: parts.engine_offers,
             claude_models: crate::claude_models::ClaudeLists::default(),
+            codex: parts.codex,
             logins: parts.logins,
             engine_places: parts.engine_places,
             endpoints: parts.endpoints,
@@ -477,16 +482,36 @@ impl Daemon {
             closing,
         });
         daemon.regions.bind(&daemon);
+        daemon.codex.bind(&daemon);
         daemon.chat_archive.bind(Arc::downgrade(&daemon));
+        let opener = Arc::new(crate::chat::handle::DaemonOpener {
+            daemon: Arc::downgrade(&daemon),
+        });
+        let claude = crate::chat::runners::DaemonStarter::new(opener.clone());
+        let accounts_of = Arc::downgrade(&daemon);
+        let servers = crate::mcp::codex::Servers::new(
+            Arc::clone(&daemon.mcp),
+            daemon.codex.clone(),
+            Box::new(move |id| {
+                accounts_of
+                    .upgrade()?
+                    .instances
+                    .get(id)?
+                    .account()?
+                    .mcp_bridge()
+            }),
+        );
+        let codex =
+            crate::chat::codex::CodexStarter::new(opener, daemon.codex.clone(), Arc::new(servers));
         daemon
             .chat
-            .use_starter(Arc::new(crate::chat::runners::DaemonStarter::new(
-                Arc::new(crate::chat::handle::DaemonOpener {
-                    daemon: Arc::downgrade(&daemon),
-                }),
+            .use_starter(Arc::new(crate::chat::by_provider::ByProvider::new(
+                Arc::new(claude),
+                Arc::new(codex),
             )));
         accounts.bind(Arc::downgrade(&daemon));
         daemon.mcp.bind_crew(Arc::clone(&daemon.crew));
+        daemon.mcp.bind_chats(&daemon.chat);
         daemon.mcp.bind_ssh(Arc::clone(&daemon.ssh_servers));
         daemon
             .claude_reports

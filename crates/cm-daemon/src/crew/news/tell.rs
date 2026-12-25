@@ -2,6 +2,7 @@
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
+use cm_model::Provider;
 use cm_proto::{CrewQuestionKind, CrewQuestionTo, CrewReportCard, CrewTaskState};
 use jiff::Timestamp;
 
@@ -230,6 +231,14 @@ impl Crew {
                     );
                 }
             }
+            let left_to_user: HashMap<String, Provider> = state
+                .goals
+                .values()
+                .filter_map(|goal| {
+                    let project = state.project(&goal.project)?;
+                    Some((goal.id.clone(), project.left_to_user(worker)?))
+                })
+                .collect();
             let Some(found) = state.workers.get_mut(&sign_in) else {
                 return;
             };
@@ -263,6 +272,8 @@ impl Crew {
                         why: found.detail.clone(),
                         family: sign_in.family.clone(),
                         others: others.remove(&goal).unwrap_or_default(),
+                        // Only a limit has it wait for that: trouble gets around nothing.
+                        left_to_user: left_to_user.get(&goal).copied().filter(|_| resting),
                     };
                     (goal, news)
                 })

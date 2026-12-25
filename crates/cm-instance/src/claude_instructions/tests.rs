@@ -3,6 +3,24 @@ use super::*;
 const HOME: &str = "/home/george";
 const PATH: &str = "/home/george/.claude/CLAUDE.md";
 
+// Claude Code's file, for all tests but those of Codex's at the end.
+
+fn parse_read(stdout: &[u8]) -> Result<Instructions> {
+    super::parse_read(Provider::Claude, stdout)
+}
+
+fn parse_write(stdout: &[u8], content: String) -> Result<Instructions> {
+    super::parse_write(Provider::Claude, stdout, content)
+}
+
+fn request(content: &str, expected: Option<&str>) -> Result<Bytes> {
+    super::request(Provider::Claude, content, expected)
+}
+
+fn command(operation: &str) -> String {
+    super::command(Provider::Claude, operation)
+}
+
 fn answer(header: &str, body: &[u8]) -> Vec<u8> {
     let mut stdout = header.as_bytes().to_vec();
     stdout.push(b'\n');
@@ -51,7 +69,7 @@ fn rejects_files_that_are_not_text_or_too_large() {
             "{error:?}"
         );
     }
-    let huge = vec![b'a'; MAX_CLAUDE_INSTRUCTIONS_BYTES + 1];
+    let huge = vec![b'a'; MAX_INSTRUCTIONS_BYTES + 1];
     let error = parse_read(&answer(
         r#"{"state":"present","home":"/home/george"}"#,
         &huge,
@@ -79,10 +97,7 @@ fn maps_refusals_to_their_errors() {
                     assert_eq!((path.as_str(), reason), (PATH, expected));
                 }
                 (None, InstanceError::InstructionsTooLarge { path, limit }) => {
-                    assert_eq!(
-                        (path.as_str(), limit),
-                        (PATH, MAX_CLAUDE_INSTRUCTIONS_BYTES)
-                    );
+                    assert_eq!((path.as_str(), limit), (PATH, MAX_INSTRUCTIONS_BYTES));
                 }
                 (_, other) => panic!("{reason}: {other:?}"),
             }
@@ -157,9 +172,9 @@ fn builds_requests_only_for_valid_content_and_revisions() {
         format!("{{\"expected\":\"{expected}\"}}\n").into_bytes()
     );
 
-    assert!(request(&"a".repeat(MAX_CLAUDE_INSTRUCTIONS_BYTES), None).is_ok());
+    assert!(request(&"a".repeat(MAX_INSTRUCTIONS_BYTES), None).is_ok());
     assert!(matches!(
-        request(&"a".repeat(MAX_CLAUDE_INSTRUCTIONS_BYTES + 1), None),
+        request(&"a".repeat(MAX_INSTRUCTIONS_BYTES + 1), None),
         Err(InstanceError::InstructionsTooLarge { .. })
     ));
     assert!(matches!(
@@ -184,8 +199,44 @@ fn the_helper_runs_as_the_user_without_following_links() {
     assert!(SCRIPT.contains("os.rename("));
     assert!(SCRIPT.contains(&format!(
         "MAX_BYTES = {} * 1024",
-        MAX_CLAUDE_INSTRUCTIONS_BYTES / 1024
+        MAX_INSTRUCTIONS_BYTES / 1024
     )));
     assert!(command("read").starts_with("python3 -I -c '"));
     assert!(command("write").ends_with(" write"));
+}
+
+#[test]
+fn codex_has_a_file_of_its_own() {
+    const AGENTS: &str = "/home/george/.codex/AGENTS.md";
+    let of = Provider::Codex;
+
+    let missing = answer(r#"{"state":"missing","home":"/home/george"}"#, b"");
+    assert_eq!(super::parse_read(of, &missing).unwrap().path, AGENTS);
+    let present = answer(r#"{"state":"present","home":"/home/george"}"#, b"rules");
+    let present = super::parse_read(of, &present).unwrap();
+    assert_eq!(present.path, AGENTS);
+    assert_eq!(present.content.as_deref(), Some("rules"));
+
+    let saved = answer(r#"{"state":"saved","home":"/home/george"}"#, b"");
+    let saved = super::parse_write(of, &saved, "new".to_owned()).unwrap();
+    assert_eq!(saved.path, AGENTS);
+    let changed = answer(r#"{"state":"changed","home":"/home/george"}"#, b"");
+    let changed = super::parse_write(of, &changed, "new".to_owned()).unwrap_err();
+    assert!(matches!(changed, InstanceError::InstructionsChanged { path } if path == AGENTS));
+
+    let large = super::request(of, &"a".repeat(MAX_INSTRUCTIONS_BYTES + 1), None).unwrap_err();
+    assert_eq!(
+        large.to_string(),
+        "~/.codex/AGENTS.md is larger than 262144 bytes"
+    );
+}
+
+#[test]
+fn the_helper_knows_both_files_by_the_same_names() {
+    for of in Provider::ALL {
+        let (folder, name) = file(of).split_once('/').unwrap();
+        let entry = format!(r#""{of}": ("{folder}", "{name}")"#);
+        assert!(SCRIPT.contains(&entry), "{entry}");
+        assert!(super::command(of, "read").ends_with(&format!(" {of} read")));
+    }
 }

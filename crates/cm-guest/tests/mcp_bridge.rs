@@ -45,14 +45,24 @@ fn bridge_in(
     arguments: &[&str],
     session: Option<&str>,
 ) -> TestResult<Child> {
+    let session = session.map(|session| ("CLAUDE_CODE_SESSION_ID", session));
+    bridge_with(home, cwd, arguments, session.as_slice())
+}
+
+/// Like [`bridge`], with these variables, of which it gets no others from the test's own.
+fn bridge_with(
+    home: &Path,
+    cwd: &Path,
+    arguments: &[&str],
+    variables: &[(&str, &str)],
+) -> TestResult<Child> {
     let mut command = Command::new("python3");
-    match session {
-        Some(session) => command.env("CLAUDE_CODE_SESSION_ID", session),
-        None => command.env_remove("CLAUDE_CODE_SESSION_ID"),
-    };
     command
         .arg(script())
         .args(arguments)
+        .env_remove("CLAUDE_CODE_SESSION_ID")
+        .env_remove("CM_CONVERSATION")
+        .envs(variables.iter().copied())
         .env("HOME", home)
         .current_dir(cwd)
         .stdin(Stdio::piped())
@@ -378,6 +388,49 @@ fn the_host_hears_which_claude_code_asked() -> TestResult {
         hub.send(json!({"reject": open["open"], "reason": "done"}))?;
         wait(&mut client)?;
     }
+    assert!(hub.stop()?.success());
+    Ok(())
+}
+
+/// Codex starts the servers of all its conversations itself, so its pid says nothing.
+#[test]
+fn the_host_hears_which_conversation_of_codex_asked() -> TestResult {
+    if !has_python() {
+        return Ok(());
+    }
+    let home = tempfile::tempdir()?;
+    let mut hub = Hub::start(home.path())?;
+    let connect = ["connect", "builtin:ssh"];
+    for shown in [
+        "7C2F4E1A-0B3D-4E5F-8A9B-1C2D3E4F5A6B",
+        "8c2f4e1a-0b3d-4e5f-8a9b-1c2d3e4f5a6b",
+    ] {
+        let variables = [("CM_CONVERSATION", shown)];
+        let mut client = bridge_with(home.path(), home.path(), &connect, &variables)?;
+        let open = hub.output.json()?;
+        let expected = json!({
+            "pid": std::process::id(),
+            "conversation": shown.to_ascii_lowercase(),
+        });
+        assert_eq!(open["caller"], expected);
+        hub.send(json!({"reject": open["open"], "reason": "done"}))?;
+        wait(&mut client)?;
+    }
+
+    let variables = [("CM_CONVERSATION", "none of ours; rm -rf /")];
+    let mut client = bridge_with(home.path(), home.path(), &connect, &variables)?;
+    let open = hub.output.json()?;
+    assert_eq!(open["caller"], json!({ "pid": std::process::id() }));
+    hub.send(json!({"reject": open["open"], "reason": "done"}))?;
+    wait(&mut client)?;
+
+    // Of the servers `codex` in a terminal has: all of its conversations would count as one.
+    let variables = [("CM_CONVERSATION", "any")];
+    let mut client = bridge_with(home.path(), home.path(), &connect, &variables)?;
+    let open = hub.output.json()?;
+    assert_eq!(open.get("caller"), None);
+    hub.send(json!({"reject": open["open"], "reason": "done"}))?;
+    wait(&mut client)?;
     assert!(hub.stop()?.success());
     Ok(())
 }

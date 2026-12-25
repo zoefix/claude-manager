@@ -23,6 +23,7 @@ import type {
 import { crewOf } from './crew';
 import { noteEngines } from './crew/engines';
 import type { MockInstance } from './fixtures';
+import { fromUrl } from './fromUrl';
 import type { MockRuntime } from './runtime';
 import { CHROME_NOT_INSTALLED } from './signIns';
 
@@ -138,12 +139,6 @@ function statusOf(engines: ClaudeEngines): Partial<InstanceStatus> {
     signedInFromDesktop: isDesktops || undefined,
     signInEnded: cli.state === 'ended' || undefined,
   };
-}
-
-function fromUrl<T extends string>(name: string, known: readonly T[]): T | null {
-  if (!import.meta.env.DEV || typeof window === 'undefined') return null;
-  const value = new URLSearchParams(window.location.search).get(name);
-  return known.find((each) => each === value) ?? null;
 }
 
 const REFUSALS = {

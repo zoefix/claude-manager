@@ -16,6 +16,7 @@ mod claude_code;
 mod claude_instructions;
 mod clock;
 mod cloud_init;
+mod codex;
 mod cold_cache;
 mod connect;
 mod conversation_dirs;
@@ -85,13 +86,13 @@ pub use account::{
 pub use account_copy::{preserve_copied_network_identity, recorded_network_mac};
 pub use activity::{ActivityCounts, ActivityGuard};
 pub use archive_export::{
-    ExportGate, ExportPhase, ExportProgress, ExportedDisk, export_found_damaged_disk,
-    export_space_needed,
+    ExportFound, ExportGate, ExportPhase, ExportProgress, ExportedDisk, clear_worker_leftovers,
+    export_found_damaged_disk, export_space_needed,
 };
 pub use attachments::{FOLDER as ATTACHMENTS_FOLDER, space_needed as attachment_space_needed};
 pub use builds::{SHELL_PREFIX as BUILD_SHELL_PREFIX, session_settings as build_guard_settings};
 pub use claude_code::ClaudeCodeState;
-pub use claude_instructions::{ClaudeInstructions, MAX_CLAUDE_INSTRUCTIONS_BYTES};
+pub use claude_instructions::{Instructions, MAX_INSTRUCTIONS_BYTES};
 pub use clock::{HostClockWatch, HostResumed};
 pub use cm_guest::assets::{MCP_ACCOUNT, MCP_BRIDGE, MCP_FILES, MCP_REGISTRATION, SESSION_SYNC};
 pub use cm_guest::{
@@ -100,6 +101,7 @@ pub use cm_guest::{
 pub use cm_netstack::{
     ConnectError, LookupError, NetStack, ProxyAuth, ProxyConfig, ProxyHealth, ProxyKind,
 };
+pub use codex::{CodexError, CodexInstall};
 pub use conversation_files::{RemovedConversationFiles, StoppedConversation};
 pub use conversation_list::{
     KnownTranscript, ListedTranscript, MAX_LISTED_TRANSCRIPTS, TranscriptFile, TranscriptListing,

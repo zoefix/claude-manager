@@ -2,6 +2,7 @@ import type { TFunction } from 'i18next';
 import { showToast } from '@/ui/Toast';
 import { showChatPane } from '../chatActions';
 import { useChatStore } from '../chatStore';
+import { hasTabTerminal } from '../tabProvider';
 import { withView } from '../viewer/daemonState';
 import { changeDaemonChat } from '../viewer/daemonStore';
 import { type ChatViewState, clearViewTasks, revealViewTasks } from '../viewer/viewState';
@@ -69,8 +70,8 @@ export function pendingStop(tabId: string, taskId: string): Promise<StopResult> 
 
 /**
  * Stops a background task from its row. When the CLI says no, or says nothing, a toast tells why
- * and offers `/tasks` in the terminal, once however often the row asked. A conversation that is
- * over by then has no terminal here to go to.
+ * and offers `/tasks` in the terminal, where there is one, once however often the row asked. A
+ * conversation that is over by then has no terminal here to go to.
  */
 export function stopFromPanel(tabId: string, taskId: string, t: TFunction): Promise<StopResult> {
   const key = stopKey(tabId, taskId);
@@ -84,16 +85,19 @@ export function stopFromPanel(tabId: string, taskId: string, t: TFunction): Prom
         const reason =
           result.status === 'failed' ? result.reason.trim().slice(0, STOP_REASON_CHARS) : '';
         const isOver = isOverHere(tabId);
+        const hasTerminal = hasTabTerminal(tabId);
+        const lead = hasTerminal ? 'chat.tasks.stopFailedLead' : 'codex.chat.tasks.stopFailedLead';
         showToast({
           title: t('chat.tasks.stopFailed'),
-          description: reason || (isOver ? undefined : t('chat.tasks.stopFailedLead')),
+          description: reason || (isOver ? undefined : t(lead)),
           tone: 'warn',
-          action: isOver
-            ? undefined
-            : {
-                label: t('chat.tasks.stopInTerminal'),
-                onAction: () => void openTasksInTerminal(tabId),
-              },
+          action:
+            isOver || !hasTerminal
+              ? undefined
+              : {
+                  label: t('chat.tasks.stopInTerminal'),
+                  onAction: () => void openTasksInTerminal(tabId),
+                },
         });
       }
       return result;

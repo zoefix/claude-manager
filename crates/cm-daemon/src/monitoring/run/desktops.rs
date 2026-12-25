@@ -6,7 +6,7 @@
 //! are dropped here (`owners.rs`).
 
 use cm_instance::ClaudeSignIn;
-use cm_model::InstanceId;
+use cm_model::{InstanceId, Provider};
 use cm_proto::{InstanceState, InstanceStatus};
 use tokio::time::Instant;
 
@@ -21,6 +21,9 @@ impl Monitor {
     /// account: `None` until Linux was read.
     fn desktop_account(&self, id: InstanceId) -> Option<Option<String>> {
         let handle = self.daemon.instances.get(id)?;
+        if !handle.has(Provider::Claude) {
+            return Some(None);
+        }
         let signed_in = handle.account()?.last_signed_in()?;
         let own = list::normalize(&signed_in.email);
         Some(

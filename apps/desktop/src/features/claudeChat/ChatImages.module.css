@@ -102,7 +102,9 @@
   }
 }
 
-.failed {
+/* Says what is the matter in the picture's place: `failed` is pressed for another try. */
+.failed,
+.asleep {
   display: inline-flex;
   align-items: center;
   gap: 6px;

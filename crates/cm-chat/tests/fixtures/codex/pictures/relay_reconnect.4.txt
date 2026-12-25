@@ -1,0 +1,11 @@
+replying · mode default · model gpt-5.5 · effort unknown
+user "a long answer"
+says "w0 w1 w2 w3 w4 w5 w6 w7 w8 w9 w10 w11 w12 w13 w14 w15 w16 w17 w18 w19 w20 w21 w22 w23 w24 " … " w112 w113 w114 w115 w116 w117 w118 w119" (489 characters)
+end done
+user "write it"
+tool Bash done "echo yes > asked.txt" · given "{\"command\":\"echo yes > asked.txt\"}" · gave "" · a command's
+says "written"
+end done
+user "a long command"
+tool Bash running "echo x > begun.txt; sleep 33.1" · given "{\"command\":\"echo x > begun.txt; sleep 33.1\"}"
+usage 18 of 258400 tokens

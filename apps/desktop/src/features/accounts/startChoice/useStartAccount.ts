@@ -3,6 +3,7 @@ import { useNavigate } from '@tanstack/react-router';
 import { useMemo } from 'react';
 import { useDialogs } from '@/app/dialogs';
 import { getUiPreferences, type StartSide } from '@/app/uiPreferences';
+import { offersDesktopApp } from '@/features/claudeChat/provider';
 import { useDaemon, useHost } from '@/ipc/DaemonProvider';
 import { desktopAppFor } from '@/ipc/desktopApp';
 import { queryKeys } from '@/ipc/queryKeys';
@@ -18,9 +19,10 @@ type Report = (error: unknown) => void;
 
 /**
  * Starting an account because the person pressed Start: it opens the side the account
- * remembers, or asks which. Where 桌面版 can't show, and for an account already on its way,
- * Start only boots its sandbox, as it always has. Starts made for something else (a conversation,
- * a 協作 task, Restart) go straight to the daemon and never come here.
+ * remembers, or asks which. Where 桌面版 can't show, for an account whose agents have none, and
+ * for one already on its way, Start only boots its sandbox, as it always has. Starts made for
+ * something else (a conversation, a 協作 task, Restart) go straight to the daemon and never come
+ * here.
  */
 export function useStartAccount() {
   const client = useDaemon();
@@ -58,7 +60,8 @@ export function useStartAccount() {
       // The account as it is now: a notice or toast may have been showing for a while.
       const instances = queries.getQueryData<InstanceView[]>(queryKeys.instances);
       const view = instances?.find((candidate) => candidate.instance.id === id) ?? given;
-      if (isActive(view.status.state) || !bridge.isSupported) {
+      const hasSides = bridge.isSupported && offersDesktopApp(view.instance);
+      if (isActive(view.status.state) || !hasSides) {
         boot(view, report);
         return;
       }

@@ -10,7 +10,7 @@ use cm_store::{CrewHandbookRecord, CrewMemberRecord, CrewProjectRecord, TeamWork
 use super::Project;
 use super::settings;
 use super::validate::fitting_avatar;
-use crate::crew::board::record::{from_json, from_word, json};
+use crate::crew::board::record::{from_json, from_word, json, kept_worker};
 
 pub(in crate::crew) fn project(record: CrewProjectRecord, handbook: CrewHandbookRecord) -> Project {
     let mut view = CrewProject {
@@ -35,6 +35,7 @@ pub(in crate::crew) fn project(record: CrewProjectRecord, handbook: CrewHandbook
         default_verifier: None,
         news_minutes: DEFAULT_CREW_NEWS_MINUTES,
         max_watches: DEFAULT_CREW_WATCHES,
+        switch_codex_accounts: false,
         created_at: record.created_at,
         updated_at: record.updated_at,
     };
@@ -57,10 +58,7 @@ fn member(record: CrewMemberRecord) -> CrewMember {
             .unwrap_or_else(|| fitting_avatar(&record.name, record.is_lead)),
         id: record.id,
         name: record.name,
-        worker: match record.worker {
-            TeamWorkerRecord::Account(id) => TeamMemberRef::Account(id),
-            TeamWorkerRecord::Agent(id) => TeamMemberRef::Agent(id),
-        },
+        worker: kept_worker(record.worker),
         worker_name: record.worker_name,
         is_lead: record.is_lead,
         model: record.model,
@@ -106,7 +104,10 @@ pub(in crate::crew) fn member_record(member: &CrewMember) -> CrewMemberRecord {
         avatar: json(&member.avatar),
         worker: match &member.worker {
             TeamMemberRef::Account(id) => TeamWorkerRecord::Account(*id),
+            TeamMemberRef::Codex(id) => TeamWorkerRecord::Codex(*id),
             TeamMemberRef::Agent(id) => TeamWorkerRecord::Agent(id.clone()),
+            // No card is of one (`check_worker`), and the store has no such agent.
+            TeamMemberRef::Unknown => TeamWorkerRecord::Agent(String::new()),
         },
         worker_name: member.worker_name.clone(),
         is_lead: member.is_lead,

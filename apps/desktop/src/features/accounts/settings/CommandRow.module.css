@@ -1,0 +1,18 @@
+.commands {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px 12px;
+  max-width: 400px;
+}
+
+.command {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Side by side, each button is closer to what it copies than to the next command. */
+.command:not(:only-child) {
+  gap: 4px;
+}

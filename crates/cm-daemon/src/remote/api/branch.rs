@@ -14,8 +14,9 @@ use super::acts::open_or_phone;
 use super::chats::{BranchWay, BranchedDraft, ModeFor, PhoneBranch};
 use super::deferred::{audited, starting};
 use super::gate::{self, Action};
-use super::session::{Session, allowed_now};
+use super::session::{Session, allowed_now, given_now};
 use super::shown;
+use super::whose::knows_codex;
 use super::work::Job;
 use crate::remote::service::Answer;
 
@@ -70,7 +71,7 @@ impl Session {
     pub(super) fn serve_branch(&mut self, branch: BranchChat) -> Result<ApiResponse, ApiError> {
         let chats = Arc::clone(&self.shared.chats);
         let shared = Arc::clone(&self.shared);
-        let allowed = Arc::clone(&self.allowed);
+        let (allowed, given) = (Arc::clone(&self.allowed), Arc::clone(&self.given));
         let (keep, phone) = (self.keep.clone(), self.phone);
         let key = (
             phone,
@@ -90,6 +91,11 @@ impl Session {
                     return Err(ApiError::Unsupported {
                         what: "crew".to_owned(),
                     });
+                }
+                // A phone whose words may not go there could say nothing in what it went on to.
+                let given = given_now(&given);
+                if !knows_codex(&given) {
+                    gate::check_reader(&given, chats.provider_of(&chat).await)?;
                 }
                 let confirmed = branch.confirm_dangerous;
                 let mode_for: ModeFor =

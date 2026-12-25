@@ -1,13 +1,14 @@
 import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
+import { meterSentence } from '@/features/quota/barWords';
+import { barsOf, cardWindows } from '@/features/quota/quotaBars';
 import type { CrewDigestQuota } from '@/ipc/types';
 import { useFormat } from '@/lib/useFormat';
 import { Button } from '@/ui/Button';
-import { meterSentence } from '../lineup/quota/barWords';
 import { CardQuota } from '../lineup/quota/CardQuota';
-import { barsOf, cardWindows } from '../lineup/quota/quotaBars';
 import { useStartAnyway } from '../lineup/useStartAnyway';
 import { workerKey } from '../model/workers';
+import { WorkerName } from '../people/WorkerName';
 import { useWhen } from '../useWhen';
 import styles from './Daily.module.css';
 
@@ -38,7 +39,7 @@ export function DigestQuota({ quota, now }: { quota: readonly CrewDigestQuota[];
           return (
             <li key={workerKey(each.worker)} className={styles.worker}>
               <div className={styles.workerHead}>
-                <span className={styles.workerName}>{each.name}</span>
+                <WorkerName worker={each.worker} name={each.name} className={styles.workerName} />
                 {each.holdsNewStarts && (
                   <Button
                     size="small"

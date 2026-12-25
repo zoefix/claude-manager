@@ -62,7 +62,7 @@ pub(super) async fn call(
                 serde_json::from_value(arguments).map_err(|error| invalid_arguments(&error))?;
             let to = ask.to.unwrap_or(CrewQuestionTo::Lead);
             let command = ask.command.map(|command| (command, ask.summary));
-            crew.take_question(task, &ask.question, ask.options, to, command)
+            crew.take_question(task, &ask.question, ask.options, to, None, command)
                 .await
         }
         "report" => {
@@ -111,15 +111,17 @@ pub(crate) fn for_person(report: String) -> String {
 }
 
 impl Crew {
-    /// The member asks; the task waits for the answer. With `command` and its summary, whether
-    /// it may run it: one approved until the task closes, a script approved in the goal as it is
-    /// now, or one a rule covers is approved at once.
+    /// The member asks; the task waits for the answer. `kind`: what its program itself waits
+    /// for. With `command` and its summary, whether it may run it: one approved until the task
+    /// closes, a script approved in the goal as it is now, or one a rule covers is approved at
+    /// once.
     pub(in crate::crew) async fn take_question(
         self: &Arc<Self>,
         id: &str,
         question: &str,
         options: Vec<String>,
         to: CrewQuestionTo,
+        kind: Option<CrewQuestionKind>,
         command: Option<(String, Option<String>)>,
     ) -> Result<Value, ApiError> {
         let text = validate::text("question", question, MAX_CREW_MESSAGE_BYTES)?;
@@ -187,7 +189,7 @@ impl Crew {
             options,
             to,
             at: Timestamp::now(),
-            kind: command.as_ref().map(|_| CrewQuestionKind::Command),
+            kind: command.as_ref().map(|_| CrewQuestionKind::Command).or(kind),
             command,
             summary,
             passed_on: None,

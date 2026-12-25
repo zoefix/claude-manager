@@ -166,6 +166,37 @@ async fn deleting_needs_every_switch_a_running_account_and_the_persons_word() {
     );
 }
 
+/// `codex exec` is at work in it in a terminal of the account's, which nothing here ends.
+#[tokio::test(start_paused = true)]
+async fn one_a_terminal_works_in_is_not_deleted_with_the_persons_word_either() {
+    let mut api = connected().await;
+    fill(&api);
+    api.switches(true, true).await;
+    api.lists.refuse_deletes(Some(in_use("terminal")));
+    for stop in [false, true] {
+        let delete = json!({"chat": chat(4), "confirm": true, "stop": stop});
+        assert_eq!(
+            api.call("list.delete", delete).await,
+            Err(ApiError::ChatOpen {
+                place: OpenPlace::Terminal,
+                account: None
+            })
+        );
+    }
+}
+
+/// As with Codex, which has a fork's past in the conversation it was made from.
+#[tokio::test(start_paused = true)]
+async fn a_phone_hears_that_one_is_only_off_the_list_for_now() {
+    let mut api = connected().await;
+    fill(&api);
+    api.switches(true, true).await;
+    api.lists.fork_all();
+    let delete = json!({"chat": chat(4), "confirm": true});
+    let deleted = api.call("list.delete", delete).await.unwrap();
+    assert_eq!(deleted, json!({"removed": 0, "isKeptForForks": true}));
+}
+
 #[tokio::test(start_paused = true)]
 async fn a_phone_that_only_looks_reads_the_list_but_changes_nothing() {
     let mut api = connected().await;

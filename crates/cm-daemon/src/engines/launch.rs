@@ -77,7 +77,7 @@ pub(crate) async fn decide(
         use_engine(engine, ClaudeEngine::Cli, false);
         return Ok(EngineLaunch::default());
     }
-    let account = instance.slot.command();
+    let account = instance.command();
     let sign_ins = match read.await {
         Ok(sign_ins) => sign_ins,
         // Its own sign-in starts as ever; only another one has to be sure.

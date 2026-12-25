@@ -54,16 +54,13 @@
     "thisComputerHint": "无需选择文件夹，适合排查电脑问题这类小任务；文件放在这个账号自己的文件夹",
     "thisComputerShort": "无需选择文件夹，适合排查问题等小任务",
     "newTab": "新建对话或 Shell",
-    "newClaudeTab": "新建 Claude 对话",
-    "newClaudeTabOnThisComputer": "在这台电脑上新建 Claude 对话",
     "onThisComputer": "在这台电脑上",
     "newShellTab": "新建 Shell",
     "reopenClosed": "重新打开上次关闭的对话",
     "chooseFolder": "选择文件夹…",
     "recentFolders": "最近使用的文件夹",
-    "claudeTab": "Claude，{folder}",
     "shellTab": "Shell，{folder}",
-    "claudeNamedTab": "{title}，Claude，{place}",
+    "terminalTab": "终端，{folder}",
     "close": "关闭",
     "closeOthers": "关闭其他",
     "starting": "正在启动",
@@ -71,12 +68,10 @@
     "failed": "无法打开",
     "cliSessions": "终端中还有 {count, plural, one {# 个会话} other {# 个会话}}",
     "cliSessionsTitle": "在终端中运行",
-    "sessionKindClaude": "Claude",
     "sessionKindShell": "Shell",
     "startedAgo": "{time}开始",
-    "claudeWorktreeTab": "Claude，{folder}，worktree {name}",
     "worktreeTitle": "文件夹：{folder}\n分支：{branch}\n路径：{path}",
-    "newClaudeWorktreeTab": "新建 Claude 对话（Worktree）",
+    "newWorktreeTab": "新建 {name} 对话（Worktree）",
     "worktrees": "Worktree…",
     "hidePanel": "隐藏对话列表",
     "showPanel": "显示对话列表",
@@ -136,6 +131,7 @@
     "delete": {
       "title": "要删除“{title}”吗？",
       "body": "将永久删除这段对话的记录，以及它的子代理记录、文件检查点和待办清单，无法恢复。同步到其他账号或这台电脑的，也会一起消失。",
+      "bodyRecord": "会删掉这段对话的记录和它的子代理记录，之后找不回来。这台电脑上留着的那一份也会一起删掉。",
       "running": "它正在这个标签页运行，会先结束再删除，标签页也会关闭。",
       "subSessions": "它的 {count, plural, other {# 个子对话}}是各自独立的对话，不会一起删除，会留在列表中。",
       "worktree": "Worktree 及其中的文件会保留。",
@@ -143,10 +139,13 @@
       "confirmRunning": "结束并删除",
       "deleting": "正在删除…",
       "done": "已删除“{title}”",
+      "kept": "“{title}”还没有真的删掉",
+      "keptLead": "它还有分出去的对话在用，先从列表拿掉，等那些也删了再一起删。",
       "inUse": {
         "thisComputer": "这段对话正在这台电脑的 Claude Code 中打开。请先在那里结束它，再删除。",
         "account": "这段对话正在“{name}”中打开。请先在那个账号结束它，再删除。",
-        "linux": "这段对话还在这个账号的其他地方运行，例如终端。要结束它并删除吗？"
+        "linux": "这段对话还在这个账号的其他地方运行，例如终端。要结束它并删除吗？",
+        "terminal": "这段对话正在终端里运行。请等它跑完，再删除。"
       }
     }
   },
@@ -199,14 +198,14 @@
     "stepPending": "{step}，未开始"
   },
   "setup": {
-    "title": "正在为 {name} 安装 Claude Code",
+    "title": "正在为 {name} 安装 {program}",
     "duration": "约需 1～3 分钟",
     "steps": "安装步骤",
     "linuxStarted": "沙箱已启动",
     "step": {
       "system": "准备系统",
       "packages": "安装必要的软件包",
-      "claudeCode": "下载并安装 Claude Code"
+      "agent": "下载并安装 {program}"
     },
     "retrying": "上次安装未完成，正在重试…",
     "versionUnavailable": "Claude Code 没有 {version} 这个版本，请改选其他版本或最新版。",
@@ -223,7 +222,7 @@
     }
   },
   "chat": {
-    "region": "Claude 对话",
+    "region": "{name} 对话",
     "placeholder": "想做什么，尽管说",
     "suggestion": {
       "key": "Tab",
@@ -247,6 +246,8 @@
     "paneLabel": "显示方式",
     "paneChat": "对话",
     "paneTerminal": "终端",
+    "goOnInTerminal": "在终端里继续",
+    "backToChat": "回到对话",
     "showTerminal": "在终端中查看",
     "shellNote": "这里不会执行 {mark} 命令，会当成一句话发给 Claude。要执行，请到终端输入。",
     "jumpToLatest": "跳到最新",
@@ -263,7 +264,7 @@
     "turnStopped": "已停止本轮。",
     "turnStoppedTasks": "已停止本轮。还有 {count} 个后台任务在运行。",
     "turnStoppedForYou": "先回你，再接着做",
-    "turnInterrupted": "上一轮意外中断，没有做完。要接着做，发一条消息告诉 Claude。",
+    "turnInterrupted": "上一轮意外中断，没有做完。要接着做，发一条消息告诉 {name}。",
     "turnNotStarted": "有一条消息发出后，Claude 没有及时开始回答。请到终端查看：如果文字还在输入框里，按回车就能发送。",
     "turnError": "本轮因出错而结束",
     "submitFailed": "消息未发送",
@@ -297,7 +298,16 @@
     "stopped": {
       "title": "已停止",
       "afterStart": "启动账号后能看更早的",
-      "afterContinue": "继续后能看更早的"
+      "afterContinue": "继续后能看更早的",
+      "afterBringBack": "拿回来后能看更早的",
+      "notKept": "更早的没有留下来",
+      "notKeptHere": "更早的没有留在这台电脑上，启动账号后能看",
+      "kept": "看到的是留在这台电脑上的内容，到 {time} 为止",
+      "past": "这段对话没有在进行",
+      "archived": "这段对话已经从列表拿掉",
+      "bringBack": "拿回来",
+      "missing": "{name} 那边已经没有这段对话的记录",
+      "readOnly": "只能看，不能接着聊"
     },
     "thinking": "思考过程",
     "thinkingLive": "思考中…",
@@ -320,7 +330,7 @@
       "title": "允许使用 {tool} 吗？",
       "titleTarget": "允许 {tool}：{target}？",
       "denyWithReason": "拒绝并说明原因",
-      "reasonLabel": "告诉 Claude 拒绝的原因",
+      "reasonLabel": "告诉 {name} 拒绝的原因",
       "reasonPlaceholder": "可选，例如：先别动这个文件",
       "denySend": "拒绝",
       "position": "{current}/{total}",
@@ -343,16 +353,22 @@
       "subjectSeparator": "、"
     },
     "question": {
-      "label": "Claude 的问题",
+      "label": "{name} 的问题",
+      "inPassing": "{name} 没有停下来等你，想好了再回答就行。",
       "submit": "提交",
       "skip": "跳过",
       "other": "其他",
       "otherLabel": "“{question}”的其他答案",
+      "answerLabel": "“{question}”的答案",
       "otherPlaceholder": "输入你的答案",
+      "secretNote": "你输入的内容不会显示在对话里，但 {name} 会收到，并留在它自己的记录里。",
+      "showAnswer": "显示答案",
+      "hideAnswer": "隐藏答案",
+      "answered": "已回答",
       "dismissed": "已跳过此问题"
     },
     "planApproval": {
-      "title": "Claude 想按这个计划开始",
+      "title": "{name} 想按这个计划开始",
       "approve": "开始执行",
       "keepPlanning": "继续规划",
       "approved": "已批准计划。",
@@ -364,7 +380,7 @@
       "recordMode": "之后使用“{mode}”",
       "modeFailed": "计划已批准，但未能切换到“{mode}”。请用输入框下方的模式菜单切换。",
       "keepWithNote": "继续规划并说明",
-      "noteLabel": "告诉 Claude 要改什么",
+      "noteLabel": "告诉 {name} 要改什么",
       "notePlaceholder": "可选，例如：把第 2 步拆小一点"
     },
     "image": {
@@ -393,13 +409,14 @@
       "saved": "图片已保存",
       "saveFailed": "图片保存失败，请重试。",
       "unavailable": "无法读取此图片，点击重试",
+      "asleep": "启动账号后能看",
       "broken": "这张图片无法显示，文件可能已损坏或不完整。"
     },
     "picture": {
       "open": "打开图片",
-      "changed": "Claude 读过之后，这个文件又改过。这是它现在的样子。",
+      "changed": "{name} 读过之后，这个文件又改过。这是它现在的样子。",
       "notSharedTitle": "图片不在共享文件夹中",
-      "notShared": "它只存在于 {name} 的沙箱中，这里无法打开。让 Claude 把它保存到共享文件夹并重新读取一次，即可在这里打开。",
+      "notShared": "它只存在于 {name} 的沙箱中，这里无法打开。让 {agent} 把它保存到共享文件夹并重新读取一次，即可在这里打开。",
       "tooLarge": "图片超过 64 MB，无法在这里打开。",
       "notPicture": "这个文件已不是可以显示的图片，无法在这里打开。",
       "unreadable": "无法读取这张图片。它可能还没从 iCloud 下载完，或正被别的程序使用，也可能没有读取权限。"
@@ -423,7 +440,7 @@
       "linux": "沙箱隔离",
       "hostTag": "Mac 原生性能",
       "linuxTag": "一般性能",
-      "hostDetail": "编译和测试交给这台 Mac 运行，沙箱只运行 Claude",
+      "hostDetail": "编译和测试交给这台 Mac 运行，沙箱只运行对话",
       "linuxDetail": "编译和测试全部留在沙箱里，不占用这台 Mac",
       "about": "{tag}，{detail}",
       "changedHost": "已切换为硬件加速：编译和测试交给这台 Mac",
@@ -431,7 +448,7 @@
       "failed": "未能切换编译位置",
       "windows": {
         "hostTag": "Windows 原生性能",
-        "hostDetail": "编译和测试交给这台电脑运行，沙箱只运行 Claude",
+        "hostDetail": "编译和测试交给这台电脑运行，沙箱只运行对话",
         "linuxDetail": "编译和测试全部留在沙箱里，不占用这台电脑",
         "changedHost": "已切换为硬件加速：编译和测试交给这台电脑",
         "changedLinux": "已切换为沙箱隔离：编译和测试留在沙箱里"
@@ -589,6 +606,7 @@
       "runningOnHost": "正在电脑上运行 {what}",
       "startedOnHost": "在电脑上开始运行 {what}",
       "started": "开始运行 {what}",
+      "heldBack": "拦下了命令",
       "waiting": "等 {what} 跑完",
       "waited": "等 {what} 跑完",
       "looking": "正在看进度",
@@ -671,7 +689,7 @@
       "partial": "此对话较长，这里只显示最近的部分。",
       "previewFailed": "无法读取此对话的内容。",
       "showEarlier": "显示更早的内容",
-      "resumeFailed": "无法读取此对话之前的内容，但 Claude 仍然记得。",
+      "resumeFailed": "无法读取此对话之前的内容，但 {name} 仍然记得。",
       "resumePartial": "此对话较长，上方只显示最近的部分。",
       "loading": "正在读取对话",
       "past": {
@@ -682,6 +700,11 @@
         "unreadDetail": "正在自动重试，读到后会直接显示在这里。也可以先在终端里看。",
         "nothing": "没有读到之前的对话",
         "nothingDetail": "这里显示不出以前的内容，可以在终端里看。",
+        "asleep": "之前的内容还在沙箱里",
+        "asleepDetail": "启动账号后就看得到。",
+        "gone": "这里没有可以看的内容",
+        "archivedDetail": "拿回来之后就看得到。",
+        "missingDetail": "这台电脑上没有留下这段对话的内容。",
         "cut": "更早的内容太多，这里不再显示，可以到终端看。",
         "retry": "再试",
         "terminal": "到终端看"
@@ -743,6 +766,7 @@
       "result": "结果",
       "output": "输出",
       "noOutput": "暂无输出。",
+      "unreadable": "现在读不到它的输出。",
       "noDetails": "CLI 没有提供更多信息。",
       "exitCode": "退出代码 {code}",
       "exitCodeNote": "退出代码 {code}：{note}",
@@ -769,7 +793,11 @@
       "forkReplyHint": "在新标签页中从这条回复继续；原对话保持不变。",
       "rewindTitle": "要回退到这条消息吗？",
       "rewindBody": "Claude 会重启，{count, plural, one {正在运行的后台任务} other {正在运行的 # 个后台任务}}将会停止。原对话仍可在历史对话中找到。",
+      "rewindStops": "{count, plural, one {正在运行的后台任务} other {正在运行的 # 个后台任务}}将会停止。原来的对话会留在列表里。",
       "rewindConfirm": "回退",
+      "forkRunningTitle": "把正在进行的这一轮也带过去？",
+      "forkRunningBody": "新对话会带上这一轮到目前为止的内容，然后停在那里；原来的对话照常做下去。",
+      "forkRunningConfirm": "分出新对话",
       "failed": "无法从这条消息分出对话",
       "failedLead": "原对话没有任何改动。",
       "notSaved": "这条消息尚未保存，请稍后再试。"
@@ -813,10 +841,11 @@
         "baseFreshUnknown": "从默认起点开始",
         "baseFreshUnknownDetail": "远程仓库的默认分支；没有远程仓库时为当前分支",
         "baseFreshDetail": "远程仓库的默认分支，也是 Claude Code 的默认设置",
+        "baseFreshPlainDetail": "远程仓库的默认分支",
         "baseHead": "从当前分支开始",
         "baseHeadDetail": "{branch}，包括尚未推送的提交",
         "branchPreview": "分支名为 worktree-{name}",
-        "branchPreviewAuto": "分支名为 worktree- 加上 Claude Code 自动取的名称",
+        "branchPreviewAuto": "分支名为 worktree- 加上自动取的名称",
         "inWorktree": "此对话在 worktree {name} 中进行",
         "launchFailed": "无法创建 worktree：{reason}",
         "launchFailedUnknown": "无法创建 worktree，Claude Code 没有说明原因。",
@@ -840,6 +869,7 @@
         "clean": "无更改",
         "unknown": "状态未知",
         "collab": "协作",
+        "kept": "{name} 自己开的",
         "noBranch": "没有分支",
         "resume": "继续对话",
         "newChat": "新建对话",
@@ -850,6 +880,7 @@
         "copyPath": "复制路径",
         "remove": "移除…",
         "removeInUse": "有标签页或程序正在使用，无法移除",
+        "removeKept": "{name} 自己开的，不能在这里移除",
         "noSession": "此 worktree 中还没有对话",
         "removeTitle": "要移除“{name}”吗？",
         "removeBody": "此 worktree 中还有 {work}。移除后，其中的文件和分支 {branch} 都会被删除。此操作无法撤销。",
@@ -933,6 +964,8 @@
       "discarded": "已删除等待中的消息",
       "sent": "排队中的消息已发送",
       "titleAsking": "{count, plural, other {# 条等待中}} · 回答上面的问题后发送",
+      "titleChoosing": "{count, plural, other {# 条等待中}} · 在终端里选好后发送",
+      "titleStarting": "{count, plural, other {# 条等待中}} · {program} 开始后发送",
       "imagesLost": "有 {count, plural, other {# 张图片}}没能取回，请重新添加。",
       "endLost": "只取回了这条消息开头的 2000 个字，后面的没能取回。"
     },
@@ -945,6 +978,10 @@
       "files": "仅文件",
       "filesDetail": "在终端中还原，对话保持现状",
       "limit": "只会还原 Claude 用编辑工具改过的文件；仅由命令（例如 rm、mv、sed）改动的文件不会还原。",
+      "alone": "对话",
+      "aloneDetail": "下一条消息会放回输入框，原来的对话会留在列表里",
+      "alonePlanDetail": "计划会重新等你批准，原来的对话会留在列表里",
+      "filesStay": "文件不会跟着回退：在这之后改过的文件保持现状。",
       "handoverTitle": "在终端中还原文件",
       "handoverBody": "接下来会切换到终端并打开 /rewind 菜单。请选择“{prompt}”这条消息，再选择 Restore code。如果菜单中没有 Restore code，说明这之后没有可以还原的文件更改。",
       "handoverConfirm": "前往终端",
@@ -1117,9 +1154,9 @@
     "recovery": {
       "rebuilding": {
         "runnerFailed": "后台服务处理这段对话时出错，正在重新连接…",
-        "bridgeEnded": "与 Claude Code 的连接中断了，正在重新连接…",
-        "claudeEnded": "Claude Code 意外退出了，正在重新启动…",
-        "startFailed": "Claude Code 没能启动，正在重试…",
+        "bridgeEnded": "与 {program} 的连接中断了，正在重新连接…",
+        "claudeEnded": "{program} 意外退出了，正在重新启动…",
+        "startFailed": "{program} 没能启动，正在重试…",
         "unknown": "对话中断了，正在重新连接…"
       },
       "rebuildingHint": "可以照常输入，连接后就会发送。",
@@ -1127,11 +1164,15 @@
       "stopped": "{cause}，对话接连中断 {attempt, plural, other {# 次}}，已停止自动重新连接。",
       "cause": {
         "runnerFailed": "后台服务出错",
-        "bridgeEnded": "与 Claude Code 的连接中断",
-        "claudeEnded": "Claude Code 意外退出",
-        "startFailed": "Claude Code 无法启动",
+        "bridgeEnded": "与 {program} 的连接中断",
+        "claudeEnded": "{program} 意外退出",
+        "startFailed": "{program} 无法启动",
         "unknown": "原因不明"
       }
+    },
+    "noTools": {
+      "what": "电脑太忙，这段对话没接上 Claude Manager 的工具。",
+      "hint": "等电脑没那么忙了，关掉这段对话再打开，就会接上。"
     },
     "recordGone": {
       "title": "找不到这段对话的记录",
@@ -1153,6 +1194,18 @@
       "failed": "没能关闭菜单。请打开终端，在那里按 Esc。"
     },
     "inTerminal": "Claude Code 正在终端里问一个这里看不到的问题。",
+    "startPrompt": {
+      "trust": {
+        "what": "{program} 停在终端里，等你选要不要信任这个文件夹。",
+        "hint": "选好后会自动回到这里，现在发的消息到时会自动发送。",
+        "action": "去终端里选"
+      },
+      "unread": {
+        "what": "{program} 停在终端里，还没有开始。",
+        "hint": "打开看看它在等什么。开始后会自动回到这里，现在发的消息到时会自动发送。",
+        "action": "打开终端看看"
+      }
+    },
     "markdown": {
       "taskDone": "已完成",
       "taskOpen": "未完成"
@@ -1183,24 +1236,33 @@
         "weeklySonnet": "Sonnet 的每周额度用完了",
         "other": "额度用完了"
       },
+      "named": {
+        "fiveHour": "{name} 的 5 小时额度用完了",
+        "weekly": "{name} 的每周额度用完了",
+        "weeklyOpus": "Opus 的每周额度用完了",
+        "weeklySonnet": "Sonnet 的每周额度用完了",
+        "other": "{name} 的额度用完了"
+      },
       "until": "{used}，{time} 恢复",
+      "stopped": "{name} 现在用不了",
       "kept": "{count, plural, other {# 条}}消息先留着，不会自动发送",
       "reset": "现在可以发送了",
       "unsent": "{count, plural, other {# 条}}消息还没有发送，再发一条时会一起发送。不要的先撤回或删除。",
-      "sendNowHint": "不等额度恢复，现在就发送"
+      "sendNowHint": "不等额度恢复，现在就发送",
+      "tryNowHint": "现在就发送，再试一次"
     },
     "turnFailed": {
-      "overloaded": "Claude 的服务器现在太忙，这一轮没有做完。",
-      "server": "Claude 的服务器出了问题，这一轮没有做完。",
-      "busy": "Claude 的服务器暂时限制了请求（不是你的额度用完），这一轮没有做完。",
-      "network": "与 Claude 的连接出了问题，这一轮没有做完。",
-      "certificate": "这个网络用了 Claude Code 不信任的证书，连不上 Claude，这一轮没有做完。",
-      "signIn": "Claude 的登录失效了，要重新登录才能接着做。",
-      "signedIn": "因为 Claude 的登录失效，这一轮没有做完。",
+      "overloaded": "{name} 的服务器现在太忙，这一轮没有做完。",
+      "server": "{name} 的服务器出了问题，这一轮没有做完。",
+      "busy": "{name} 的服务器暂时限制了请求（不是你的额度用完），这一轮没有做完。",
+      "network": "与 {name} 的连接出了问题，这一轮没有做完。",
+      "certificate": "这个网络用了 {program} 不信任的证书，连不上 {name}，这一轮没有做完。",
+      "signIn": "{name} 的登录失效了，要重新登录才能接着做。",
+      "signedIn": "因为 {name} 的登录失效，这一轮没有做完。",
       "signInAgain": "登录",
       "credit": "账号的余额不足，充值后才能接着做。",
       "overLength": "内容超过了 Claude 一次能读的长度，这一轮没有做完。发送 /compact 压缩对话，或把消息写短一些，再试一次。",
-      "messageTooLong": "这条消息连同附件超过了 Claude 一次能读的长度，这一轮没有做完。请写短一些，或少放一些附件，再发一次。",
+      "messageTooLong": "这条消息连同附件超过了 {name} 一次能读的长度，这一轮没有做完。请写短一些，或少放一些附件，再发一次。",
       "tooLong": "这段对话太长，已经接不下去了。请新开一段对话再继续。",
       "goOnHint": "按“继续”接着做，不会把你的话再发一遍。",
       "goOnWords": "继续"

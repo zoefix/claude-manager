@@ -3,7 +3,6 @@ import { ErrorNotice } from '@/features/errors/ErrorNotice';
 import type { InstanceView } from '@/ipc/types';
 import { SettingsGroup } from '@/ui/SettingsGroup';
 import { ResourceFields } from '../ResourceFields';
-import { ClaudeVersionGroup } from './ClaudeVersionGroup';
 import { EnvironmentSettings } from './EnvironmentSettings';
 import styles from './sections.module.css';
 import { TaskEngineGroup } from './TaskEngineGroup';
@@ -25,7 +24,6 @@ export function LinuxSection({ view }: { view: InstanceView }) {
         />
       </SettingsGroup>
       {update.error && <ErrorNotice error={update.error} instanceId={id} />}
-      <ClaudeVersionGroup view={view} />
       <EnvironmentSettings view={view} />
     </div>
   );

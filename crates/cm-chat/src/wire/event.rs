@@ -106,6 +106,10 @@ pub enum BridgeEvent {
     TaskOutput {
         task: String,
         text: String,
+        /// There is nothing to read, its file gone or never named: `text` is empty and says
+        /// nothing of what the task wrote.
+        #[serde(skip_serializing_if = "is_false")]
+        is_unreadable: bool,
     },
     /// A person's prompt is now in the session file, under this id.
     UserRef {

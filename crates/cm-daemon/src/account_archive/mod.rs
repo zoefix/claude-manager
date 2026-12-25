@@ -13,6 +13,8 @@ mod browser_paths;
 #[cfg(test)]
 mod cipher_tests;
 mod codec;
+#[cfg(test)]
+mod codex_tests;
 mod commit;
 mod configuration;
 #[cfg(test)]
@@ -50,6 +52,7 @@ mod workspace;
 use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 
+use cm_instance::ExportFound;
 use cm_model::BackupPassword;
 use cm_proto::{
     AccountArchiveCreated, AccountArchiveImported, AccountArchiveSummary, ApiError,
@@ -59,7 +62,7 @@ use cm_proto::{
 use tokio::sync::{Semaphore, SemaphorePermit};
 use tokio_util::sync::CancellationToken;
 
-use self::error::{ArchiveError, Context, Role};
+use self::error::{ArchiveError, Context, Role, export_failure};
 use self::files::Source;
 use self::folders::{AccountFolders, OwnFolders};
 use self::progress::Progress;
@@ -222,6 +225,7 @@ async fn create_stopped(
     let preparation_account = folders.dir.clone();
     let known_places = daemon.disk_locations.all();
     let staging = leftovers::staging(daemon.paths.data_dir());
+    let notes = staging.clone();
     let prepared = tokio::task::spawn_blocking(move || {
         files::cancelled(&preparation_token)?;
         preparation_folders.refuse(&preparation_path)?;
@@ -241,7 +245,7 @@ async fn create_stopped(
         // A disk that goes away meanwhile fails in many ways, none of which says so.
         folders.check().await?;
     }
-    let linux = prepared.map_err(ApiError::from)?;
+    let linux = prepared.map_err(export_failure)?;
     if linux.is_none() {
         folders.check_never_started().await?;
     }
@@ -252,7 +256,7 @@ async fn create_stopped(
             let copied = copy_linux(
                 &daemon,
                 &folders,
-                id,
+                &params,
                 workspace.path(),
                 disk_path,
                 &token,
@@ -289,6 +293,7 @@ async fn create_stopped(
             cost,
             &token,
             &progress,
+            &notes,
         )?;
         Ok::<_, ArchiveError>(manifest.summary())
     })
@@ -298,7 +303,7 @@ async fn create_stopped(
         folders.check().await?;
     }
     let summary = written.map_err(|error| {
-        let error = ApiError::from(error);
+        let error = export_failure(error);
         if error.code == ErrorCode::BackupFileExists {
             error.with_param("path", &params.path)
         } else {
@@ -317,17 +322,20 @@ async fn create_stopped(
 async fn copy_linux(
     daemon: &Daemon,
     folders: &AccountFolders,
-    id: cm_model::InstanceId,
+    params: &CreateAccountArchive,
     workspace: &Path,
     disk_path: PathBuf,
     token: &CancellationToken,
     progress: &Progress,
 ) -> Result<(files::DiskOverride, Option<String>), ApiError> {
     let copies = daemon.auth.copies();
-    let gate = |email: Option<&str>| email.is_none_or(|email| !copies.is_restricted(email));
+    let gate = |found: ExportFound<'_>| match found {
+        ExportFound::ClaudeSignIn(email) => email.is_none_or(|email| !copies.is_restricted(email)),
+        ExportFound::CodexWorktrees(_) => params.without_codex_worktrees,
+    };
     let account = daemon
         .instances
-        .get(id)
+        .get(params.instance_id)
         .and_then(|handle| handle.account().cloned())
         .ok_or_else(|| {
             ApiError::new(
@@ -362,7 +370,7 @@ async fn copy_linux(
         folders.check().await?;
     }
     let exported = exported?;
-    let original = original.map_err(ApiError::from)?;
+    let original = original.map_err(export_failure)?;
     if exported.path != workspace.join("output/disk.img") {
         return Err(ApiError::internal("unexpected isolated export disk path"));
     }
@@ -596,10 +604,13 @@ async fn import_with(
             daemon.events.publish(Event::ProxyChanged(proxy));
         }
         daemon.instances.spawn(instance.clone());
+        if instance.has_codex {
+            daemon.codex.came_in_a_copy(&daemon, instance.id);
+        }
         daemon.ports.rules_added();
         // The next sync registers it with the server.
         daemon.auth.accounts_changed();
-        crate::shortcuts::account_added(&daemon, instance.slot).await;
+        crate::shortcuts::account_changed(&daemon, instance.slot).await;
         // An imported account starts without SSH access, whatever its source had.
         crate::ssh_access::accounts_changed(&daemon).await;
         daemon.events.publish(Event::InstanceChanged(Box::new(

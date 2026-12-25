@@ -9,6 +9,7 @@ use std::io::{Cursor, Read};
 use std::sync::Arc;
 
 use bytes::Bytes;
+use cm_instance::MCP_BRIDGE;
 use cm_proto::Event;
 use serde_json::{Value, json};
 use tokio::sync::mpsc;

@@ -9,18 +9,21 @@
 //! with the switches as they are when the work runs.
 
 use cm_chat_proto::{
-    Card, CardAnswer, CardAsk, ChatAction, ChatCommand, ChatControls, PermissionDecision,
-    PermissionModeId, PlanDecision, QuestionAnswer, is_slash_command,
+    Capability, Card, CardAnswer, CardAsk, ChatAction, ChatCommand, ChatControls,
+    PermissionDecision, PermissionModeId, PlanDecision, QuestionAnswer, is_slash_command,
 };
+use cm_model::Provider;
 use cm_remote::api::{
-    ApiError, Method, Missing, PhoneCapabilities, SeenDigest, check_in_mode, check_start_mode,
-    limits, mode_needs_answer, mode_needs_full_access,
+    ApiError, Method, Missing, NOT_HOSTED, PhoneCapabilities, SeenDigest, check_in_mode,
+    check_start_mode, limits, mode_needs_answer, mode_needs_full_access,
 };
 use sha2::{Digest, Sha256};
 
 use super::chats::{ChatState, Checked};
 use super::deferred::starting;
-pub(crate) use super::given::{check_given, check_slash};
+pub(crate) use super::given::{
+    check_card, check_given, check_message, check_reader, check_slash, check_words,
+};
 use super::notes::Notified;
 
 /// What a phone's action counts as in the audit log, by its code there.
@@ -338,7 +341,9 @@ pub(crate) fn check_command(
         })
     };
     match &command.action {
-        ChatAction::Send { text, .. } => check_slash(text),
+        ChatAction::Send { text, .. } => {
+            check_message(state.map_or(Provider::Claude, |state| state.provider), text)
+        }
         ChatAction::Stop => Ok(()),
         ChatAction::SetModel { model } => {
             if live()?
@@ -429,7 +434,12 @@ fn check_answer(
             what: Missing::Card,
         });
     };
-    if !waiting.card.ask.is_answerable_away() {
+    // As its engine takes answers; whether this phone may give this one, [`check_card`] told.
+    let is_taken = match state.provider {
+        Provider::Claude => waiting.card.ask.is_answerable_away(),
+        Provider::Codex => waiting.card.ask.is_answerable_by(&[Capability::Codex]),
+    };
+    if !is_taken {
         return Err(unsupported("card"));
     }
     // A card this phone was notified of is answered only as it was then, however the phone
@@ -465,7 +475,7 @@ fn check_answer(
             }
         }
         (
-            CardAsk::Question { questions },
+            CardAsk::Question { questions, .. },
             CardAnswer::Question {
                 answers,
                 is_skipped,
@@ -498,7 +508,10 @@ fn check_answer(
         // Start or skip: the sub-session rules check the start again as it is carried out.
         (CardAsk::SubSession { .. }, CardAnswer::SubSession { .. }) => Ok(()),
         // To the terminal, where Claude Code asks it again: any card it can answer there.
-        (_, CardAnswer::Terminal) => Ok(()),
+        (_, CardAnswer::Terminal) => match state.provider {
+            Provider::Claude => Ok(()),
+            Provider::Codex => Err(unsupported(NOT_HOSTED)),
+        },
         _ => Err(invalid("answer")),
     }
 }

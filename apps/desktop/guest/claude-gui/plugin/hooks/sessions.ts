@@ -2,7 +2,9 @@
 // Claude Manager lists under it. The app opens them, puts the start to the person first unless
 // they asked for one, tells this conversation each time one finishes a turn, carries messages to
 // them, and switches their model and effort when the person asks for that. The plugin checks what
-// the model gave and puts it to the view, nothing more.
+// the model gave and puts it to the view, nothing more. In an account with another agent beside
+// Claude a sub-session can be with that one: the app says which there are, in the words the tool
+// gives, and without them the tools are what they always were.
 import type { EngineInterface } from 'claude-code';
 import { whileInView } from './attention.ts';
 import { call, cutText, freshStreak } from './channel.ts';
@@ -29,12 +31,26 @@ const MAX_NAME_CHARS = 100;
 const MAX_EFFORTS = 16;
 /** How a switch came out there, both parts of it, Claude Code's own words included. */
 const MAX_SAID_CHARS = 800;
+/** What the app says of the account's agents: the tool's own words before it stay whole. */
+const MAX_ABOUT_CHARS = 2400;
+const MAX_AGENTS = 8;
+const AGENT_WORD = /^[a-z][a-z0-9_-]{0,19}$/;
+const OWN_AGENT = 'claude';
 
 let isOffered = false;
 
-const START_DESCRIPTION =
-  'Starts a sub-session: a new, separate Claude Code conversation in this same account, which ' +
-  'the person sees in the Claude Manager sidebar nested under this conversation and can open, ' +
+/** Whom a sub-session can be with, by the words `agent` takes, and what the app says of them. */
+interface Agents {
+  words: string[];
+  about: string;
+}
+/** Null while Claude is the only agent of the account, and the tools say nothing of any. */
+let agents: Agents | null = null;
+
+const startDescription = (about: string | undefined) =>
+  `Starts a sub-session: a new, separate ${about ? '' : 'Claude Code '}conversation in this same ` +
+  'account, which the person sees in the Claude Manager sidebar nested under this conversation ' +
+  'and can open, ' +
   'talk to and stop like any other. It starts from the task (prompt) and the background you give ' +
   'it (context), since it sees nothing of this conversation, and works on its own; each time it ' +
   'finishes a turn, a short report of its last reply comes back here as a message. This ' +
@@ -45,7 +61,8 @@ const START_DESCRIPTION =
   'returns a result). Set person_asked to true only when the ' +
   "person's latest message explicitly asked to start a separate session or split the work off. " +
   'Even then Claude Manager starts at most one at once for that message, and none at once in a ' +
-  'sub-session; otherwise the person is asked first and the call waits for their answer.';
+  'sub-session; otherwise the person is asked first and the call waits for their answer.' +
+  (about ? ` ${about}` : '');
 
 const SWITCH_DESCRIPTION =
   'Switches the model, the effort or both of sub-sessions this conversation started that are ' +
@@ -56,11 +73,35 @@ const SWITCH_DESCRIPTION =
   "account's model menu, the efforts each takes, and what every sub-session runs on now. Claude " +
   'Code keeps what it is switched to as the default for new conversations of this account too.';
 
-/** Offers the model the sub-session tools, listed as `mcp__cm__start_session` and so on. */
-export async function offerSessionTools($: EngineInterface) {
+/** What the app says of the account's agents, as it gives it; anything else is none. */
+function agentsOf(value: unknown): Agents | null {
+  const { agents: given, about } = (value ?? {}) as { agents?: unknown; about?: unknown };
+  if (!Array.isArray(given) || given.length === 0 || given.length > MAX_AGENTS) return null;
+  const words = given.filter((word): word is string => AGENT_WORD.test(String(word)));
+  const said = line(about, MAX_ABOUT_CHARS);
+  return words.length === given.length && said ? { words, about: said } : null;
+}
+
+/** The app says whose agents the account has, before the tools are offered. */
+export function noteAgents(value: unknown) {
+  agents = agentsOf(value);
+}
+
+/**
+ * It says so again, as one was signed in to, added or taken away. The tool is registered anew only
+ * where its words change: the model reads its tools whole again after that.
+ */
+export async function changeAgents($: EngineInterface, value: unknown) {
+  const changed = agentsOf(value);
+  if (JSON.stringify(changed) === JSON.stringify(agents)) return;
+  agents = changed;
+  if (isOffered) await offerStart($);
+}
+
+async function offerStart($: EngineInterface) {
   await $.tool.register({
     name: 'start_session',
-    description: START_DESCRIPTION,
+    description: startDescription(agents?.about),
     isDeferred: false,
     inputSchema: {
       type: 'object',
@@ -94,6 +135,13 @@ export async function offerSessionTools($: EngineInterface) {
           type: 'string',
           description: "Absolute folder to work in; this conversation's folder when left out.",
         },
+        ...(agents && {
+          agent: {
+            type: 'string',
+            enum: agents.words,
+            description: 'Whose agent it is with; the one this conversation is with when left out.',
+          },
+        }),
         person_asked: {
           type: 'boolean',
           description:
@@ -102,6 +150,11 @@ export async function offerSessionTools($: EngineInterface) {
       },
     },
   });
+}
+
+/** Offers the model the sub-session tools, listed as `mcp__cm__start_session` and so on. */
+export async function offerSessionTools($: EngineInterface) {
+  await offerStart($);
   await $.tool.register({
     name: 'send_to_session',
     description:
@@ -302,6 +355,11 @@ async function start(
   if (input.folder !== undefined && (typeof input.folder !== 'string' || !isFolder(input.folder))) {
     return { deny: 'folder must be an absolute path without "..".' };
   }
+  const known = agents?.words ?? [OWN_AGENT];
+  const agent = known.find((word) => word === input.agent);
+  if (typeof input.agent === 'string' && agent === undefined) {
+    return { deny: `agent must be one this account has: ${known.join(', ')}.` };
+  }
   const answer = await askApp(
     $,
     {
@@ -314,6 +372,7 @@ async function start(
         worktree: input.worktree === true,
         folder: typeof input.folder === 'string' ? input.folder : null,
         isAsked: input.person_asked === true,
+        ...(agents && agent ? { agent } : {}),
       },
     },
     signal,
@@ -323,10 +382,12 @@ async function start(
     const id = quoted(said.id, MAX_ID_CHARS);
     const folder = quoted(said.folder, MAX_FOLDER_CHARS);
     const where = said.worktree === true ? ', in a new git worktree of it' : '';
+    const whose = line(said.agent, MAX_NAME_CHARS);
     const notes = notesFolder(said.notes);
     return {
       result:
         `Started the sub-session "${quoted(said.title, MAX_TITLE_CHARS) || title}" (id ${id}) ` +
+        `${whose ? `with ${whose} ` : ''}` +
         `in ${folder}${where}. It works on its own, and the person sees it under this ` +
         'conversation. Each time it finishes a turn, a short report of its last reply comes ' +
         'back here as a message; there is no need to wait or check on it. Reach it with ' +
@@ -369,6 +430,14 @@ async function send(
   const said = answer.answers ?? {};
   if (answer.decision !== 'allow') return refusal(answer, 'The message could not be sent.');
   const title = quoted(said.title, MAX_TITLE_CHARS);
+  if (said.outcome === 'held') {
+    return {
+      result:
+        `Held for "${title}": the two of you have gone back and forth many times with no word ` +
+        'from the person, so your message waits until they let you go on. A card asks them now. ' +
+        'End your turn here, and do not send it again.',
+    };
+  }
   return {
     result:
       said.outcome === 'delivered'
@@ -407,17 +476,18 @@ function modelLine(row: Row): string[] {
 async function list($: EngineInterface, signal: AbortSignal): Promise<Reply> {
   const answer = await askApp($, { kind: 'sessions', tool: LIST_TOOL, input: {} }, signal);
   if (answer.decision !== 'allow') return refusal(answer, 'The sub-sessions could not be listed.');
-  const { sessions, own, models, notes: given } = answer.answers ?? {};
+  const { sessions, own, models, notes: given, agents: standing } = answer.answers ?? {};
   const rows = rowsOf(sessions, MAX_LISTED).flatMap((row) => {
     const id = line(row.id, MAX_ID_CHARS);
     if (!id) return [];
+    const whose = line(row.agent, MAX_NAME_CHARS);
     const on = runsOn(row);
     const where = quoted(row.folder, MAX_FOLDER_CHARS);
     const worktree = line(row.worktree, MAX_TITLE_CHARS);
     const switched = line(row.switch, MAX_SAID_CHARS);
     return [
       `- ${id}: "${quoted(row.title, MAX_TITLE_CHARS)}" — ${quoted(row.status, MAX_STATUS_CHARS)}` +
-        `${on ? `, ${on}` : ''}${where ? `, in ${where}` : ''}` +
+        `${whose ? `, with ${whose}` : ''}${on ? `, ${on}` : ''}${where ? `, in ${where}` : ''}` +
         `${worktree ? ` (worktree ${worktree})` : ''}${switched ? `; asked to switch: ${switched}` : ''}`,
     ];
   });
@@ -438,6 +508,8 @@ async function list($: EngineInterface, signal: AbortSignal): Promise<Reply> {
       `Shared notes folder for this group of sessions (outside the repository): ${notes}`,
     );
   }
+  const whom = line(standing, MAX_ABOUT_CHARS);
+  if (whom) listed.push(whom);
   return { result: listed.join('\n') };
 }
 

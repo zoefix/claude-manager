@@ -56,6 +56,7 @@ class NotesCase(unittest.TestCase):
         ):
             patcher.start()
             self.addCleanup(patcher.stop)
+        os.environ.pop("CODEX_HOME", None)
 
     def mode(self, *parts):
         return stat.S_IMODE(os.lstat(os.path.join(self.root, *parts)).st_mode)
@@ -222,6 +223,36 @@ class SweepTest(NotesCase):
                 for name in os.listdir(os.path.join(self.config, "projects")):
                     os.unlink(os.path.join(self.config, "projects", name, f"{key}.jsonl"))
                 os.unlink(os.path.join(self.root, ".swept"))
+
+    def record(self, key, *folder, home=None):
+        """A conversation's record, as Codex names it."""
+        folder = os.path.join(home or os.path.join(self.home, ".codex"), *folder)
+        os.makedirs(folder, exist_ok=True)
+        with open(os.path.join(folder, f"rollout-2026-12-20T10-00-00-{key}.jsonl"), "w", encoding="utf-8"):
+            pass
+
+    def test_keeps_a_group_with_a_conversation_codex_has_a_record_of(self):
+        keys = [f"019b4c1e-0000-7000-8000-00000000000{index}" for index in range(4)]
+        self.record(keys[0], "sessions", "2026", "12", "20")
+        self.record(keys[1], "archived_sessions")
+        # As it is named once a turn was taken back.
+        self.record(f"{keys[2]}_019b4c1e-0000-7000-8000-000000000009", "sessions", "2026", "12", "20")
+        paths = [self.orphan(key, key) for key in keys]
+
+        self.assertIs(sweep(self.later), True)
+
+        self.assertEqual([os.path.isdir(path) for path in paths], [True, True, True, False])
+
+    def test_looks_for_codexs_records_also_where_it_was_told_to_keep_them(self):
+        keys = [f"019b4c1e-0000-7000-8000-00000000000{index}" for index in range(3)]
+        self.record(keys[0], "sessions", "2026", "12", "20", home=self.outside)
+        self.record(keys[1], "sessions", "2026", "12", "20")
+        paths = [self.orphan(key, key) for key in keys]
+
+        with mock.patch.dict(os.environ, {"CODEX_HOME": self.outside}):
+            self.assertIs(sweep(self.later), True)
+
+        self.assertEqual([os.path.isdir(path) for path in paths], [True, True, False])
 
     def test_keeps_a_group_that_changed_lately(self):
         path = self.orphan()

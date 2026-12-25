@@ -1,6 +1,7 @@
 // Test support for the chat tabs' conversations in the mock: opens a tab the way the app does (a
 // host, then `chat.start`), watches its conversation and folds what it hears into what the view
 // would show, and watches its terminal the way the pane does, attaching again after a relaunch.
+import { saidProvider } from '@/features/claudeChat/provider';
 import type {
   ChatAction,
   ChatControls,
@@ -8,6 +9,7 @@ import type {
   ChatItem,
   ChatRef,
   ChatStatus,
+  KeptCopy,
   QueuedMessage,
   StartChat,
   StreamEvent,
@@ -41,6 +43,7 @@ export async function openTab(
     instance,
     cwd: folder,
     record: { v: 2, tab: { id: nextKey('tab'), order: 0, title: 'app' } },
+    ...saidProvider(options.provider),
   });
   const started = await client.call('chat.start', {
     instance,
@@ -62,6 +65,8 @@ export class TabWatch {
   controls: ChatControls | null = null;
   queue: QueuedMessage[] = [];
   earlier: string | undefined;
+  /** What it shows comes from what the computer kept of the conversation. */
+  kept: KeptCopy | undefined;
   viewer: string | null = null;
   desktops = 0;
   cli: string | undefined;
@@ -86,6 +91,7 @@ export class TabWatch {
             this.controls = opened.controls;
             this.queue = opened.queue;
             this.earlier = opened.earlier;
+            this.kept = opened.kept;
           } else if (opened.kind === 'events') {
             for (const event of opened.events) this.take(event);
           }

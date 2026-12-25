@@ -114,7 +114,7 @@ export function HostCard() {
         </span>
         <Track percent={cpu ?? 0} />
         <span className={styles.figure} data-short="" aria-hidden="true">
-          {cpu === null ? DASH : t('crewLineup.quota.percent', { percent: cpu })}
+          {cpu === null ? DASH : t('quota.percent', { percent: cpu })}
         </span>
       </Meter>
 

@@ -1,0 +1,38 @@
+.about {
+  display: grid;
+  gap: 12px;
+  /* No line starts with a small kana or a long-vowel mark. */
+  line-break: strict;
+  text-wrap: pretty;
+}
+
+/* Whose work, and what becomes of it: the duties line up beside what is said of them. */
+.does {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 8px 14px;
+  margin: 0;
+}
+
+.does dt {
+  color: var(--color-text);
+  font-weight: var(--weight-medium);
+}
+
+.does dd {
+  margin: 0;
+}
+
+/* What the choice may cost is set apart, to be read before it is made. */
+.terms {
+  padding: 10px 12px;
+  border-radius: var(--radius-field);
+  background: var(--color-sheet-group);
+  color: var(--color-text);
+}
+
+@media (prefers-contrast: more) {
+  .terms {
+    box-shadow: inset 0 0 0 1px var(--color-border);
+  }
+}

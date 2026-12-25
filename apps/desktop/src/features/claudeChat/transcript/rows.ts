@@ -54,6 +54,12 @@ function leavesNoRow(item: ChatItem): boolean {
   return !(item.state === 'allowed' && item.summary);
 }
 
+/** The person's yes to a plan of Codex's, where the plan's own row above it says as much. */
+function isSaidByPlan(item: ChatItem, before: ChatItem | undefined): boolean {
+  if (item.kind !== 'notice' || item.code !== 'codex_plan_go_ahead') return false;
+  return before?.kind === 'request' && before.request === 'plan' && before.state === 'allowed';
+}
+
 type OpenGroup = GroupRow & { entries: ToolEntry[]; tools: ToolItem[]; jobs?: Map<string, string> };
 
 /** Adds a call to its row, with the name of the background command it asks after, if that is known. */
@@ -81,8 +87,12 @@ export function groupRows(items: readonly ChatItem[], crewCards = false): readon
   let group: OpenGroup | null = null;
   let tasks: { kind: 'tasks'; id: string; tools: ToolItem[] } | null = null;
   let held: ThinkingItem[] = [];
+  let before: ChatItem | undefined;
   for (const each of items) {
-    if (leavesNoRow(each)) continue;
+    const isSaid = isSaidByPlan(each, before);
+    // The turn that came to the plan ends between the two.
+    if (each.kind !== 'turn_summary') before = each;
+    if (isSaid || leavesNoRow(each)) continue;
     const item = each.kind === 'tool' ? moved.settled(each) : each;
     if (item.kind === 'thinking') {
       held.push(item);

@@ -46,8 +46,12 @@ mod records_moving_served;
 mod recovery_load;
 #[path = "chat_runner/recovery_served.rs"]
 mod recovery_served;
+#[path = "chat_runner/recovery_stopped_served.rs"]
+mod recovery_stopped_served;
 #[path = "chat_runner/recovery_support.rs"]
 mod recovery_support;
+#[path = "chat_runner/refused_served.rs"]
+mod refused_served;
 #[path = "chat_runner/relaunch.rs"]
 mod relaunch;
 #[path = "chat_runner/screen.rs"]
@@ -70,5 +74,7 @@ mod succession_served;
 mod support;
 #[path = "chat_runner/through.rs"]
 mod through;
+#[path = "chat_runner/tools_served.rs"]
+mod tools_served;
 #[path = "chat_runner/trust.rs"]
 mod trust;

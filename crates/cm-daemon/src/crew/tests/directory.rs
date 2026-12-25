@@ -220,6 +220,7 @@ async fn a_name_or_a_folder_is_needed() {
             name: None,
             folders: Vec::new(),
             lead: None,
+            lead_provider: None,
         })
         .await;
     assert!(nothing.is_err());

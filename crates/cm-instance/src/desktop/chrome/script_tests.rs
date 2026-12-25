@@ -484,6 +484,12 @@ fn both_installers_at_once_leave_whole_files() {
         crate::desktop::PACKAGES.join(" ")
     );
     scratch.set_up_repository();
+    for claudes in [
+        crate::desktop::script::KEYRING_PATH,
+        crate::desktop::script::LIST_PATH,
+    ] {
+        scratch.write(claudes, "as an installation leaves it\n");
+    }
     let claude = crate::desktop::script::install(
         scratch.root().to_str().unwrap(),
         &Hashes {

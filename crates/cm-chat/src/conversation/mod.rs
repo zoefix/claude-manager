@@ -18,44 +18,46 @@ mod desktop_view;
 mod effects;
 mod emit;
 mod events;
-mod fit;
+pub(crate) mod fit;
 mod history;
 mod input;
 mod interest;
-mod items;
-mod keys;
-mod limit;
+pub(crate) mod items;
+pub(crate) mod keys;
+pub(crate) mod limit;
 mod log;
 mod mcp_reconnect;
-mod memory;
+pub(crate) mod memory;
 mod menu;
 mod modes;
+pub(crate) mod own_card;
 mod plan;
 mod print;
-mod queue;
+pub(crate) mod queue;
 mod reach;
 mod relaunch;
 mod restore;
 mod screen;
 mod send_state;
-mod status;
+pub(crate) mod status;
 mod switch;
 mod task_stop;
-mod tasks;
-mod text;
+pub(crate) mod tasks;
+pub(crate) mod text;
 mod timers;
-mod tools;
-mod turn;
-mod typing;
+pub(crate) mod tools;
+pub(crate) mod turn;
+pub(crate) mod typing;
 mod ultracode;
 mod unrecorded;
-mod view;
+pub(crate) mod view;
 mod wanted;
 
 use cm_chat_proto::Timestamp;
 use cm_chat_proto::desktop::DesktopUsageLimit;
 use cm_chat_proto::{
     ChatControls, ChatEndReason, ChatItem, ChatRef, ChatStatus, ItemBody, QueuedMessage,
+    TerminalPrompt,
 };
 
 pub use desktop::{Announcements, Desktop, OrgStatus, SessionModes, UltracodeReply};
@@ -69,6 +71,7 @@ pub use input::{
 };
 pub use interest::{Interest, ScreenFact};
 pub use log::{Log, Page};
+pub use own_card::{OWN_CARD, OwnCard};
 pub use print::TextPrint;
 pub use restore::{WaitingMessage, WithdrawnKey};
 pub use send_state::SendState;
@@ -168,6 +171,9 @@ pub struct Conversation {
     attention: Option<Attention>,
     /// A dialog the chat would not answer waits in the terminal.
     is_dialog_waiting: bool,
+    /// The CLI asks in the terminal whether to trust the folder, or stays there at something that
+    /// could not be read; its plugin runs only then.
+    trust: Option<TerminalPrompt>,
     menu: Option<menu::Menu>,
     /// The queue's entry a menu closed with Esc turned away, which goes again in a moment.
     menu_resend: Option<String>,
@@ -232,6 +238,7 @@ impl Conversation {
             phase: Phase::Starting,
             attention: None,
             is_dialog_waiting: false,
+            trust: None,
             menu: None,
             menu_resend: None,
             plan_follow: None,
@@ -294,6 +301,10 @@ impl Conversation {
             }
             Input::Fact(fact) => {
                 self.on_fact(fact);
+                None
+            }
+            Input::OwnCard(own) => {
+                self.on_own_card(own);
                 None
             }
         };

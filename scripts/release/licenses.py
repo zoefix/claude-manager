@@ -1,7 +1,7 @@
 """Writes THIRD-PARTY-LICENSES.txt: the license texts of QEMU and everything linked into it, of
 the Rust crates compiled into the programs Claude Manager ships, of the Rust standard library and
 musl libc, and of the npm packages the interface bundles, after Claude Manager's own LICENSE and
-NOTICE.
+NOTICE. The end is Codex, which is not in the app: an account's Linux downloads it.
 
 Python's standard library only, and offline: it reads `cargo metadata` and `cargo tree` (both
 --frozen), the crate sources Cargo downloaded, apps/desktop/node_modules, the Rust toolchain's
@@ -405,6 +405,21 @@ def npm_authors(manifest):
     return [author] if isinstance(author, str) else []
 
 
+# ---- what an account's Linux downloads ----
+
+
+def codex(root):
+    """Codex as THIRD-PARTY-NOTICES.md has it: scripts/codex/bump.py keeps its release and its
+    NOTICE there."""
+    section = re.search(r"^### OpenAI Codex\n.*?(?=^##)", read_text(root / "THIRD-PARTY-NOTICES.md"), re.S | re.M)
+    release = section and re.search(r"<(https://\S+/rust-v([^>\s]+))>", section[0])
+    notice = section and re.search(r"^```text\n(.*?)\n```$", section[0], re.S | re.M)
+    if not release or not notice:
+        raise Failure("has no release or no NOTICE in THIRD-PARTY-NOTICES.md")
+    files = [("LICENSE", standard_text("Apache-2.0")), ("NOTICE", notice[1])]
+    return Package("download", "OpenAI Codex", release[2], "Apache-2.0", release[1], files)
+
+
 # ---- the file ----
 
 
@@ -446,6 +461,8 @@ def render(root, sections):
         "The other software the app includes (Xray-core, the Linux packages) ships with its own",
         "license files; THIRD-PARTY-NOTICES.md in the source repository lists it:",
         "https://github.com/zoefix/claude-manager/blob/main/THIRD-PARTY-NOTICES.md\n",
+        "The last section before the shared texts is not part of the app: an account's Linux downloads",
+        "it from its maker.\n",
         heading("Claude Manager"),
     ]
     for name, text in own:
@@ -502,10 +519,12 @@ def generate(root, output, qemu_cache):
     rust = rust_packages(root, problems)
     npm = npm_packages(root / "apps/desktop", problems)
     tools = checked(lambda: toolchain(root), "the Rust toolchain", problems) or []
+    downloaded = checked(lambda: [codex(root)], "OpenAI Codex", problems) or []
     if problems:
         raise Failure("cannot list every license:\n  " + "\n  ".join(problems))
     text = render(root, [("QEMU and what is linked into it", qemu), ("Rust toolchain", tools),
-                         ("Rust crates", rust), ("npm packages", npm)])
+                         ("Rust crates", rust), ("npm packages", npm),
+                         ("Downloaded by an account's Linux, not part of the app", downloaded)])
     temporary = output.with_name(f".{output.name}.tmp")
     temporary.write_text(text, encoding="utf-8")
     os.replace(temporary, output)

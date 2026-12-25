@@ -3,8 +3,9 @@ import { i18n } from '@/i18n';
 import type { DiskMoveReading } from '@/ipc/diskMoves';
 import type { DiskMoveStage, InstanceView } from '@/ipc/types';
 import { StageClock } from '@/lib/stageClock';
-import { sampleInstance } from '@/test/fixtures';
+import { codexAlone, codexBeside, sampleInstance } from '@/test/fixtures';
 import {
+  commandOf,
   isActive,
   isBusy,
   isOutOfReach,
@@ -49,6 +50,15 @@ function detail(stage: DiskMoveStage, reading?: Partial<DiskMoveReading>): strin
   };
   return statusDetail(view, context);
 }
+
+describe('what an account goes by', () => {
+  it('is its number, after the agent a new conversation there is with', () => {
+    const personal = sampleInstance('personal');
+    expect(commandOf(personal)).toBe('claude2');
+    expect(commandOf(codexBeside(personal))).toBe('claude2');
+    expect(commandOf(codexAlone(personal))).toBe('codex2');
+  });
+});
 
 describe('an account whose sandbox is being moved', () => {
   it('is on its way, neither up nor for anyone to press', () => {

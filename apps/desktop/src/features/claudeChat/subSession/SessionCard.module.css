@@ -149,17 +149,33 @@ div.record {
   color: var(--cc-text);
 }
 
+/* Whose agent it is with, after its name: as high as the line, and never broken. */
+.recordWith {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  margin-inline-start: 3px;
+  font-size: 12px;
+  vertical-align: top;
+  white-space: nowrap;
+}
+
 .record[data-state="skipped"] .recordName,
 .record[data-state="refused"] .recordName {
   color: var(--cc-text-secondary);
 }
 
+/* As high as the line whether there is a way in or not, its button level with the words. */
 .recordEnd {
   display: inline-flex;
   flex: none;
   align-items: center;
   gap: 6px;
   min-height: 20px;
+}
+
+.recordEnd > button {
+  margin-block: -2px;
 }
 
 .closed {
@@ -199,7 +215,10 @@ div.record {
 
 /* Never squeezed by the names beside it: they take another line, or are cut short. */
 .reportTitle {
+  display: flex;
   flex: 1 0 auto;
+  align-items: center;
+  gap: 6px;
 }
 
 /* As high as the title's line, so the card keeps its height when a tab opens or closes. */
@@ -217,12 +236,20 @@ div.record {
   max-width: 100%;
 }
 
-.linkName {
+.linkName,
+.closedName {
   min-width: 0;
   max-width: 180px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* Where the way there stood while its tab was open, and as high. */
+.closedName {
+  padding: 3px 6px;
+  color: var(--cc-text-faint);
+  font-weight: 400;
 }
 
 .reportBody {
@@ -232,6 +259,31 @@ div.record {
   font-size: 13px;
   -webkit-user-select: text;
   user-select: text;
+}
+
+.reportBody > * + * {
+  margin-top: 12px;
+}
+
+.part {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+/* How its turn ended, over what it said last. */
+.partSaid {
+  min-width: 0;
+  margin: 0;
+  color: var(--cc-text-muted);
+  line-height: 20px;
+  overflow-wrap: anywhere;
+}
+
+/* Never copied along with what is seen. */
+.asTold {
+  -webkit-user-select: none;
+  user-select: none;
 }
 
 /* Folded, a long report shows its first lines and fades out under them. */

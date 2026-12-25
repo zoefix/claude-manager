@@ -2,8 +2,6 @@
 //! writes its program and `init` once it runs (`BridgeOpened`), starts `claude` when the engine
 //! asks, and tells the engine when either ends or the account stops. The tap says how they fare.
 
-use std::time::Duration;
-
 use cm_chat::conversation::{Fact, Input, WaitingMessage};
 use cm_proto::chat::{PermissionModeId, Timestamp};
 use cm_proto::{ChatHostRole, ExitStatus};
@@ -14,21 +12,23 @@ use super::{RoleLink, RoleSpec, Runner, std_now};
 use crate::chat::launch::{self, random_hex};
 use crate::chat::recovery::Breakage;
 use crate::chat::worktree::WorktreeFollow;
-use crate::chat::worktree_paths::is_worktree;
+use crate::chat::worktree_paths::is_surely_worktree;
 use crate::chat_host::{DEFAULT_SIZE, TapRole, clamp_size};
 use crate::engines::{EngineUse, SessionEngine};
 
 /// What is kept of a terminal whose `claude` would not start.
 const LAST_WORDS_ROWS: usize = 40;
 const MAX_LAST_WORDS: usize = 2048;
-/// How long a folder may take to say whether a worktree is still there.
-const WORKTREE_LOOK: Duration = Duration::from_secs(2);
 
 impl Runner {
     pub(super) async fn open_bridge(&mut self) {
         // A rebuild that waited for its turn opens nothing once the conversation is over.
         if self.config.rebuild.is_some() && (self.conversation.is_ended() || self.is_done) {
             self.hold = None;
+            return;
+        }
+        // Nor in an account somebody stopped meanwhile, which stays stopped.
+        if self.end_with_account() {
             return;
         }
         let spec = RoleSpec {
@@ -57,18 +57,25 @@ impl Runner {
                 }
                 self.is_bridge_told = true;
                 self.feed(Input::Fact(Fact::BridgeExited)).await;
+                self.hold = None;
+                // Nothing ever ran in it, so nothing ends it: it says why, and the next try gets
+                // another.
+                if self.host.lock().roles().next().is_none() {
+                    self.host.refuse_bridge(error);
+                }
             }
         }
-        // The bridge's role now keeps the host.
-        self.hold = None;
     }
 
-    /// The bridge runs: its program, then `init` with a token only the daemon knows.
-    fn greet(&mut self) {
+    /// The bridge runs: its program, then `init` with a token only the daemon knows, and whom a
+    /// sub-session of the conversation can be with, for the tools its plugin offers.
+    async fn greet(&mut self) {
         let Some(bridge) = &self.bridge else {
             return;
         };
         self.is_greeted = true;
+        // Its role now keeps the host.
+        self.hold = None;
         let program = cm_chat::wire::encode_source(crate::chat::guest::bridge_source());
         let token = SecretString::from(random_hex(32));
         // A plugin's conversation gets none of the account's plugins.
@@ -90,6 +97,13 @@ impl Runner {
             }
             _ => tracing::error!(host = %self.host.id, "could not write a bridge's program"),
         }
+        // Neither a team's nor a plugin's starts any.
+        if self.config.owned.is_none()
+            && self.config.launch.plugin.is_none()
+            && let Some(agents) = self.opener.session_agents(&self.host).await
+        {
+            self.write_bridge(&agents);
+        }
     }
 
     /// What the tap says changed, in order: the bridge's lines, its end; the terminal's output,
@@ -109,6 +123,8 @@ impl Runner {
         if tap.is_account_stopping && !self.is_account_told {
             self.is_account_told = true;
             self.feed(Input::Fact(Fact::AccountStopping)).await;
+            // Nothing is opened in it any more: a rebuild lets the host end too.
+            self.hold = None;
         }
         if tap.is_ending && self.bridge_at.take().is_some() {
             self.feed(Input::Fact(Fact::ProgramExited { is_failure: false }))
@@ -123,13 +139,19 @@ impl Runner {
         });
         if let Some(role) = bridge {
             if role.state == TapRole::Running && !self.is_greeted {
-                self.greet();
+                self.greet().await;
                 self.feed(Input::Fact(Fact::BridgeOpened)).await;
             }
             self.read_lines(role.next).await;
             if role.state.is_over() && !self.is_bridge_told {
                 // Every line it wrote was read: the host keeps none of them in memory past it.
                 self.host.tap.forget_lines(role.generation);
+                // Held still when the bridge never ran, the host ends with the account if that is
+                // why, else with its bridge.
+                if self.end_with_account() {
+                    return;
+                }
+                self.hold = None;
                 if self.break_off(Breakage::BridgeEnded) {
                     return;
                 }
@@ -260,8 +282,7 @@ impl Runner {
         let Some(path) = self.config.made_worktree.clone() else {
             return;
         };
-        let look = tokio::task::spawn_blocking(move || is_worktree(&path));
-        if let Ok(Ok(true)) = tokio::time::timeout(WORKTREE_LOOK, look).await {
+        if is_surely_worktree(path).await {
             return;
         }
         tracing::info!(host = %self.host.id, "the worktree a conversation started in is not found; it starts in another");
@@ -332,7 +353,7 @@ impl Runner {
                 if let Some(start) = &mut self.lead_start {
                     start.opened(tokio::time::Instant::now());
                 }
-                self.plugin_terminal_opened();
+                self.start_prompt_opened();
             }
             Err(error) => {
                 tracing::warn!(host = %self.host.id, code = %error.code, "could not start a chat's claude");
@@ -377,9 +398,11 @@ impl Runner {
         };
         // The model and effort a viewer picked go on with the conversation, as in a rebuild.
         let choice = LaunchChoice {
+            provider: self.config.launch.provider,
             mode: Some(mode),
             model: self.picked_model.clone(),
             effort: self.effort.clone(),
+            tier: None,
             worktree,
             engine: self.config.launch.engine,
             last_engine: self.config.launch.last_engine,

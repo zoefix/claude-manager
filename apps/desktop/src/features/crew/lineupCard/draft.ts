@@ -1,7 +1,7 @@
 // A lineup as the person edits it on its card: who does each proposed card and how many at once,
 // cards taken out or added, and what `crew.applyLineup` is sent.
 import type { CrewLineup, CrewMember, NewCrewMember, TeamMemberRef } from '@/ipc/types';
-import { workerKey } from '../model/workers';
+import { hasEngines, workerKey } from '../model/workers';
 
 export interface DraftCard {
   /** Stable while the card is edited. */
@@ -44,16 +44,20 @@ function change(
   };
 }
 
-/** Someone else does it: choices that were the other's own go when they are of another kind. */
+/**
+ * Someone else does it: choices that were the other's own go when they are of another kind, and
+ * whose sign-in to work with where there is none to choose.
+ */
 export function withWorker(
   draft: LineupDraft,
   key: string,
   worker: TeamMemberRef,
   keepsChoices: boolean,
 ): LineupDraft {
-  return change(draft, key, ({ model, effort, tier, ...rest }) => ({
+  return change(draft, key, ({ model, effort, tier, engine, ...rest }) => ({
     ...rest,
     worker,
+    ...(engine && hasEngines(worker) ? { engine } : {}),
     ...(keepsChoices
       ? {
           ...(model ? { model } : {}),

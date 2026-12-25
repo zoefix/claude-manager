@@ -65,7 +65,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError, Weak};
 use std::time::Duration;
 
-use cm_model::{InstanceId, Language};
+use cm_model::{InstanceId, Language, Provider};
 use cm_proto::{ApiError, ClaudeEngine, CrewClosedHow, CrewTask, Event, Removed, TeamMemberRef};
 use jiff::{SignedDuration, Timestamp};
 use tokio_util::sync::CancellationToken;
@@ -79,6 +79,7 @@ use self::goals::Goal;
 use self::lead_port::LeadSteps;
 use self::workers::{SignIn, Worker};
 use crate::chat::Left;
+use crate::codex::CodexAccounts;
 use crate::daemon::Daemon;
 use crate::events::EventBus;
 use crate::store_handle::StoreHandle;
@@ -90,8 +91,8 @@ pub(crate) use self::asks::notice::ASK_CALL;
 pub(crate) use self::grants::LeadAdmission;
 pub(crate) use self::tools::member::for_person as report_for_person;
 pub(crate) use self::tools::{
-    LEAD_ALLOW_RULE, LEAD_SERVER_NAME, LEAD_SERVER_PREFIX, TASK_ALLOW_RULE, TASK_SERVER_NAME,
-    TASK_SERVER_PREFIX, serve_lead, serve_task,
+    LEAD_ALLOW_RULE, LEAD_SERVER_NAME, LEAD_SERVER_PREFIX, OwnTools, TASK_ALLOW_RULE,
+    TASK_SERVER_NAME, TASK_SERVER_PREFIX, serve_lead, serve_task,
 };
 pub(crate) use self::workers::AgentReading;
 
@@ -185,8 +186,10 @@ struct State {
     second_windows: HashMap<cm_model::InstanceId, Vec<cm_proto::TeamQuotaReading>>,
     /// How the accounts' engines stand.
     linux: Option<Arc<dyn Linux>>,
-    /// Accounts' and agents' names as they are now.
+    /// What the crew calls the accounts' agents and those of this computer, as they are now.
     names: HashMap<TeamMemberRef, String>,
+    /// The accounts' own names.
+    accounts: HashMap<InstanceId, String>,
     agents: HashMap<String, AgentReading>,
     paused: Option<Timestamp>,
     /// The plugin that paused all work; none: the person did.
@@ -211,6 +214,22 @@ impl State {
     fn worker_name(&self, worker: &TeamMemberRef) -> Option<String> {
         self.names.get(worker).cloned()
     }
+
+    /// The account's own name, whichever of its agents works.
+    fn account_name(&self, account: InstanceId) -> Option<String> {
+        self.accounts.get(&account).cloned()
+    }
+
+    /// Whose agent `worker` is, for words that give the account's own name: nothing is said of
+    /// an account that has Claude alone.
+    fn provider_said(&self, worker: &TeamMemberRef) -> Option<Provider> {
+        let (account, provider) = (worker.account()?, worker.provider()?);
+        let has_other = Provider::ALL.into_iter().any(|other| {
+            let other = TeamMemberRef::of(account, other);
+            other != *worker && self.names.contains_key(&other)
+        });
+        (has_other || !provider.is_claude()).then_some(provider)
+    }
 }
 
 /// What the crew needs of the daemon.
@@ -220,6 +239,7 @@ pub(crate) struct Setup {
     /// The old implementation's leaf code: worktree turns, agent checks, usage readings.
     pub(crate) team: Arc<Team>,
     pub(crate) linux: Arc<dyn Linux>,
+    pub(crate) codex: Arc<dyn CodexAccounts>,
     /// The daemon's data folder.
     pub(crate) data: PathBuf,
     pub(crate) language: Box<dyn Fn() -> Language + Send + Sync>,
@@ -231,6 +251,7 @@ pub(crate) struct Crew {
     events: EventBus,
     team: Arc<Team>,
     linux: Arc<dyn Linux>,
+    codex: workers::Codex,
     repos: Arc<dyn Repos>,
     /// `<data>/teams`: members' pictures, tasks' transcripts.
     pictures: PathBuf,
@@ -305,6 +326,7 @@ impl Crew {
             events: setup.events,
             team: setup.team,
             linux: Arc::clone(&setup.linux),
+            codex: workers::Codex::new(setup.codex),
             repos,
             pictures: setup.data.join("teams"),
             language: setup.language,
@@ -403,6 +425,11 @@ impl Crew {
     /// The worker's name as it is now, while it is there.
     pub(crate) fn name_of(&self, worker: &TeamMemberRef) -> Option<String> {
         self.state().worker_name(worker)
+    }
+
+    /// The account's own name, whichever of its providers works.
+    pub(crate) fn account_name(&self, account: InstanceId) -> Option<String> {
+        self.state().account_name(account)
     }
 
     /// Which of its sign-ins an account works with itself, once its Linux was read.

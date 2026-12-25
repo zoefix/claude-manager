@@ -27,6 +27,11 @@ export interface EngineSignInRequest {
   onDone?: () => void;
 }
 
+export interface CodexSignInRequest {
+  instanceId: InstanceId;
+  onDone?: () => void;
+}
+
 /** The folder the person chose, and the shared one that now holds it. */
 export interface SharedFolder {
   path: string;
@@ -57,7 +62,12 @@ export type DialogRequest =
       /** Hears what was shared, or null once it is away without, also for another dialog. */
       onEnd?: (shared: SharedFolder | null) => void;
     }
-  | { kind: 'proxyEditor'; proxyId?: ProxyId }
+  | {
+      kind: 'proxyEditor';
+      proxyId?: ProxyId;
+      /** Nothing is stored for it on this computer: opens at what has to be entered again. */
+      isNotStored?: boolean;
+    }
   | { kind: 'sshServerEditor'; serverId?: SshServerId }
   /** The hosts of `~/.ssh/config`, to register several at once. */
   | { kind: 'sshImport' }
@@ -75,6 +85,8 @@ export type DialogRequest =
   | { kind: 'hypervisor'; step: 'enable' | 'restart' }
   /** Signing Claude Code in to one of an account's engines (docs/engines.md). */
   | ({ kind: 'engineSignIn' } & EngineSignInRequest)
+  /** Signing an account's Codex in, through OpenAI's page. */
+  | ({ kind: 'codexSignIn' } & CodexSignInRequest)
   /** A stopped account the person starts: 桌面版 or 終端機版. */
   | { kind: 'startChoice'; instanceId: InstanceId }
   /**

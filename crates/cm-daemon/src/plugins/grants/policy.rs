@@ -39,6 +39,7 @@ const REFUSED_METHODS: &[&str] = &[
     "system.reset",
     "instance.stopAll",
     "instance.delete",
+    "instance.removeProvider",
     // Paths on this computer.
     "browser.openFile",
     "folder.add",

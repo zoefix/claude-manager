@@ -1,8 +1,8 @@
 //! The fake guest: a russh server that recognises the scripts cm-instance
 //! sends (the new disk's identity, assets, mounts, clock, time zone and locale,
 //! cloud-init, provisioning, local SSH keys, poweroff, the export worker's
-//! copier), the Claude Code installer and a few session commands. Nothing is
-//! ever executed on the host.
+//! copier), the Claude Code installer, our MCP programs and a few session
+//! commands. Nothing is ever executed on the host.
 
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
@@ -12,12 +12,14 @@ use base64::Engine;
 use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
 use russh::keys::PublicKey;
 use russh::server::{self, Auth, ChannelOpenHandle, Msg, Session};
-use russh::{Channel, ChannelId, Sig};
+use russh::{Channel, ChannelId, Disconnect, Sig};
 use tokio::io::DuplexStream;
 use uuid::Uuid;
 
+use super::fake_codex::FakeCodex;
 use super::fake_query_helper::FakeHelper;
 use super::fake_vm::FakeVm;
+use super::guest_mcp::McpProgram;
 use super::guest_scripts::{self, Reply, STEP_DELAY};
 use crate::InstalledPlugin;
 
@@ -33,7 +35,10 @@ pub struct GuestOs {
     /// The next N disk initializers fail, as when one of Linux's tools refuses the new disk.
     pub disk_identity_failures: u32,
     pub assets_installed: bool,
+    /// Recorded as set up, Claude Code included.
     pub provisioned: bool,
+    /// Recorded as set up for an account without Claude.
+    pub provisioned_without_claude: bool,
     /// The next N package installations from Debian fail.
     pub package_failures: u32,
     /// The next N installations of the bundled packages fail (an unexpected base image).
@@ -78,6 +83,8 @@ pub struct GuestOs {
     pub commands: Vec<String>,
     /// What `~/.claude.json` says the account is signed in with.
     pub signed_in_email: Option<String>,
+    /// Folders of `codex --worktree` with files in them, as the export worker counts them.
+    pub codex_worktrees: u32,
     /// That address is only Claude Code's copy of Claude Desktop's: it has no sign-in of its own.
     pub is_sign_in_copied: bool,
     /// The account Claude Desktop's Code tab last recorded.
@@ -86,6 +93,8 @@ pub struct GuestOs {
     pub second_email: Option<String>,
     /// `claude auth login` waits for somebody to agree on the official page, and nobody does.
     pub sign_ins_wait: bool,
+    /// `claude` stays open, as in a terminal, until it is told to end.
+    pub claudes_stay: bool,
     /// What the watcher last told of those; `None` until it looked.
     pub desktop_account_told: Option<(Option<String>, Option<String>)>,
     /// The version `claude --version` prints (`2.1.327`); the latest the fake knows, 2.1.999,
@@ -177,6 +186,10 @@ pub struct GuestOs {
     pub chrome_update_time: Duration,
     /// Claude Desktop's packages are installed.
     pub is_claude_desktop_installed: bool,
+    /// Its repository is gone, as after a removal.
+    pub is_claude_desktop_unlisted: bool,
+    /// How long installing Claude Desktop takes, when longer than any other step.
+    pub claude_desktop_install_time: Duration,
     /// As `chrome_files`, for Claude Desktop.
     pub claude_desktop_files: Option<String>,
     /// A day went by since apt last looked for a newer Claude Desktop.
@@ -187,6 +200,15 @@ pub struct GuestOs {
     pub claude_desktop_update_failures: u32,
     /// How long asking whether Claude Desktop is there takes.
     pub claude_desktop_status_delay: Duration,
+    /// The next N removals of Claude Desktop fail, as while another apt is busy.
+    pub claude_desktop_removal_failures: u32,
+    /// What each removal of Claude Code was told (`only_ends`, `deletes_records`, …).
+    pub claude_removals: Vec<BTreeMap<String, String>>,
+    /// The next N removals of Claude Code stop half-way.
+    pub claude_removal_failures: u32,
+    /// `~/.claude` is a link to another folder.
+    pub is_claude_folder_linked: bool,
+    pub codex: FakeCodex,
 }
 
 impl GuestOs {
@@ -247,6 +269,7 @@ pub async fn serve(vm: Arc<FakeVm>, io: DuplexStream) {
         waiting: HashMap::new(),
         copying: HashMap::new(),
         helpers: HashMap::new(),
+        mcp: HashMap::new(),
         desktops: HashMap::new(),
     };
     if let Ok(session) = server::run_stream(config, io, handler).await {
@@ -273,6 +296,8 @@ struct FakeGuest {
     copying: HashMap<ChannelId, String>,
     /// Sessions running the conversation query helper.
     helpers: HashMap<ChannelId, FakeHelper>,
+    /// Sessions running one of our MCP programs, until their input ends.
+    mcp: HashMap<ChannelId, McpProgram>,
     /// Desktop sessions, which end some time after their input does, and whether each is
     /// Google Chrome's.
     desktops: HashMap<ChannelId, bool>,
@@ -295,6 +320,14 @@ impl FakeGuest {
         if crate::guest_queries::is_helper(argv) {
             return self.start_helper(channel, session);
         }
+        if let Some(program) = McpProgram::start(argv, &self.vm.user) {
+            let greeting = program.greeting();
+            self.mcp.insert(channel, program);
+            if !greeting.is_empty() {
+                session.data(channel, greeting.to_vec())?;
+            }
+            return Ok(());
+        }
         let is_installer =
             argv.len() == 3 && argv[0] == "sh" && argv[2].contains("claude.ai/install.sh");
         if is_installer {
@@ -313,6 +346,10 @@ impl FakeGuest {
                 if argv.get(1).is_some_and(|word| word == "auth")
                     && self.vm.os.lock().unwrap().sign_ins_wait =>
             {
+                self.waiting.insert(channel, ());
+                Ok(())
+            }
+            Some("claude") if self.vm.os.lock().unwrap().claudes_stay => {
                 self.waiting.insert(channel, ());
                 Ok(())
             }
@@ -591,6 +628,11 @@ impl server::Handler for FakeGuest {
             if !written.is_empty() {
                 session.data(channel, written)?;
             }
+        } else if let Some(program) = self.mcp.get(&channel) {
+            let written = program.hear(data);
+            if !written.is_empty() {
+                session.data(channel, written)?;
+            }
         } else if let Some(script) = self.scripts.get_mut(&channel) {
             script.input.extend_from_slice(data);
         } else if self.waiting.contains_key(&channel) && data.contains(&0x03) {
@@ -614,6 +656,9 @@ impl server::Handler for FakeGuest {
         // The query helper ends when its stdin does.
         if self.end_helper(channel) {
             return finish(session, channel, b"", Some(0));
+        }
+        if let Some(program) = self.mcp.remove(&channel) {
+            return finish(session, channel, program.end().as_bytes(), Some(0));
         }
         if self.desktops.contains_key(&channel) {
             let (ignores, delay) = {
@@ -657,6 +702,11 @@ impl server::Handler for FakeGuest {
             tokio::spawn(async move {
                 let _ = handle.data(channel, reply.stdout.into_bytes()).await;
                 tokio::time::sleep(reply.delay).await;
+                if reply.loses_connection {
+                    let (reason, none) = (Disconnect::ConnectionLost, String::new());
+                    let _ = handle.disconnect(reason, none.clone(), none).await;
+                    return;
+                }
                 let _ = handle.exit_status_request(channel, reply.code).await;
                 let _ = handle.eof(channel).await;
                 let _ = handle.close(channel).await;
@@ -680,6 +730,7 @@ impl server::Handler for FakeGuest {
         _session: &mut Session,
     ) -> Result<(), Self::Error> {
         self.end_helper(channel);
+        self.mcp.remove(&channel);
         if let Some(is_chrome) = self.desktops.remove(&channel) {
             self.vm.os.lock().unwrap().end_desktop(is_chrome);
         }
@@ -699,7 +750,10 @@ impl server::Handler for FakeGuest {
             .signals
             .push(format!("{signal:?}"));
         self.copying.remove(&channel);
-        if self.waiting.remove(&channel).is_some() || self.end_helper(channel) {
+        if self.waiting.remove(&channel).is_some()
+            || self.mcp.remove(&channel).is_some()
+            || self.end_helper(channel)
+        {
             session.exit_signal_request(channel, signal, false, "", "")?;
             session.eof(channel)?;
             session.close(channel)?;

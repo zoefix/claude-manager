@@ -41,6 +41,7 @@ fn step_of(step: &Step) -> DesktopTaskStep {
         output: cut_bytes(&step.output, DESKTOP_STEP_OUTPUT_BYTES).to_owned(),
         started_at: step.started_at,
         is_blocked: step.is_blocked,
+        is_refused: step.is_refused,
         ended_at: step.ended_at,
     }
 }
@@ -91,10 +92,14 @@ fn task_of(task: &Task, is_lean: bool, is_stopping: bool) -> DesktopTask {
 
 /// The tasks, oldest first, within `room` bytes of JSON; `stopping` names those a stop is on
 /// its way for.
-pub(crate) fn desktop_tasks(tasks: &[Task], room: usize, stopping: &[&str]) -> Vec<DesktopTask> {
+pub(crate) fn desktop_tasks<'a>(
+    tasks: impl IntoIterator<Item = &'a Task, IntoIter: DoubleEndedIterator>,
+    room: usize,
+    stopping: &[&str],
+) -> Vec<DesktopTask> {
     let mut left = room;
     let mut kept = Vec::new();
-    for task in tasks.iter().rev() {
+    for task in tasks.into_iter().rev() {
         let is_stopping = stopping.contains(&task.id.as_str());
         let whole = task_of(task, false, is_stopping);
         let size = encoded_len(&whole).unwrap_or(usize::MAX);

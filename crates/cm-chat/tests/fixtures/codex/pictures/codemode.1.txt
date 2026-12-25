@@ -1,0 +1,25 @@
+idle · mode default · model gpt-6.2-sol · effort unknown
+user "two commands from one program"
+tool Bash done "echo second" · given "{\"command\":\"echo second\"}" · gave "second\n" · a command's
+card Bash "echo second" · because "如果选「始终允许」：以后开头是「echo second」的命令都不再问，也不受 Codex 自己的限制（能改这个账号能改的任何文件，也能联网），对这个账号的所有 Codex 对话都有效。" · or always rule user "echo second" · in full "echo second\n\ncwd: /home/lab/work" → allow by desktop
+tool Bash done "echo first" · given "{\"command\":\"echo first\"}" · gave "first\n" · a command's
+card Bash "echo first" · because "如果选「始终允许」：以后开头是「echo first」的命令都不再问，也不受 Codex 自己的限制（能改这个账号能改的任何文件，也能联网），对这个账号的所有 Codex 对话都有效。" · or always rule user "echo first" · in full "echo first\n\ncwd: /home/lab/work" → allow by desktop
+says "went on"
+end done · tokens 22 in 14 out 0/0 cache
+user "a file change"
+tool Write done "made.txt" · /home/lab/work/made.txt +1 -0 [created] · given "{\"content\":\"one\\n\",\"file_path\":\"/home/lab/work/made.txt\"}" · gave "" · a patch "+one" [new file]
+card Write "made.txt" · in full "/home/lab/work/made.txt\n（新文件）\n@@ -0,0 +1,1 @@\n+one" → allow by desktop
+says "went on"
+end done · tokens 22 in 14 out 0/0 cache · /home/lab/work/made.txt +1 -0 [created]
+user "an MCP tool"
+tool mcp__notes__look done · given "{\"name\":\"one\"}" · gave "note one: hello"
+says "went on"
+end done · tokens 22 in 14 out 0/0 cache
+user "a program that fails"
+says "went on"
+end done · tokens 22 in 14 out 0/0 cache
+user "the names a program can call"
+says "went on"
+end done · tokens 22 in 14 out 0/0 cache
+mcp notes connected
+usage 18 of 475000 tokens

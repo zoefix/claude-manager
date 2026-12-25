@@ -166,6 +166,8 @@ pub mod notice {
     pub const SUBMIT_FAILED: &str = "submit_failed";
     /// The terminal's box would not take a message; [`DETAIL`] is `draft` or `dialog`.
     pub const SUBMIT_BLOCKED: &str = "submit_blocked";
+    /// An image of a message could not go along, so the message waits for the person. Codex's
+    /// engine says which of them it was, [`IMAGE`] from 1 of [`IMAGES`], and why ([`REASON`]).
     pub const IMAGE_FAILED: &str = "image_failed";
     /// A message entered into the terminal started no turn, and the CLI told nothing of it;
     /// [`DETAIL`] is how it begins.
@@ -180,6 +182,9 @@ pub mod notice {
     pub const ENGINE_SWITCH_FAILED: &str = "engine_switch_failed";
     pub const MODEL_REREAD: &str = "model_reread";
     pub const EFFORT_REREAD: &str = "effort_reread";
+    /// The person's yes to a plan of Codex's, whose official words nobody is shown; [`REF`] is
+    /// the `ref` that message has.
+    pub const PLAN_GO_AHEAD: &str = "codex_plan_go_ahead";
 
     pub const DETAIL: &str = "detail";
     pub const LOST: &str = "lost";
@@ -193,6 +198,14 @@ pub mod notice {
     /// and lines too long to read.
     pub const SKIPPED_BYTES: &str = "skippedBytes";
     pub const SKIPPED_LINES: &str = "skippedLines";
+    pub const IMAGE: &str = "image";
+    pub const IMAGES: &str = "images";
+    /// Why an image did not go: its `format`, its `size`, it is `gone` from the daemon, or the
+    /// account's Linux had no `storage` for it.
+    pub const REASON: &str = "reason";
+    /// The `ref` of the person's message a notice stands for; only a viewer with `terminal` gets
+    /// it.
+    pub const REF: &str = "ref";
 }
 
 /// An image of a message: its id for `chat.image`, and a small preview.

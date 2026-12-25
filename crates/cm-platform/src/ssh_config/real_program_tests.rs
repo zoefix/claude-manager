@@ -15,10 +15,9 @@ const SYSTEM_SSH: &str = "/usr/bin/ssh";
 const AWKWARD_FOLDER: &str = "it's a \"test\" of $HOME `id` 100%h %% back\\slash #;&|<>(){}[]*?~!";
 
 fn managed_config(program: &Path) -> String {
-    let hosts = [
-        host("claude1", &program.to_string_lossy()),
-        host("claude2", "/opt/cm"),
-    ];
+    let mut second = host("claude2", "/opt/cm");
+    second.names.push("codex2".to_owned());
+    let hosts = [host("claude1", &program.to_string_lossy()), second];
     let entries = host_section::check(&hosts, Platform::Unix).unwrap();
     host_section::config(&entries, "claude-manager.d")
 }
@@ -149,6 +148,16 @@ fn this_computers_ssh_reads_the_sections_as_written() {
             .lines()
             .any(|line| line == format!("proxycommand \"/opt/cm\" ssh-proxy {INSTANCE}"))
     );
+    // Newer ones print the name they were asked for as well.
+    let asked = |settings: &str| -> Vec<String> {
+        let is_name = |line: &&str| !line.starts_with("host ");
+        settings
+            .lines()
+            .filter(is_name)
+            .map(str::to_owned)
+            .collect()
+    };
+    assert_eq!(asked(&settings("codex2")), asked(&second));
     let other = settings("example.com");
     assert!(other.lines().any(|line| line == "hostname example.com"));
     assert!(!other.contains("claude-manager"), "{other}");

@@ -91,6 +91,14 @@ function worktree(name: string, change: Partial<WorktreeRow> = {}): WorktreeRow 
 
 const FIX = worktree('fix-login', { changes: 3, ahead: 2, lastActiveAt: NOW - 2 * MINUTE });
 const BENCH = worktree('bench-cache', { ahead: 0, lastActiveAt: NOW - 26 * 60 * MINUTE });
+const TIDY = worktree('tidy-docs', { provider: 'codex' });
+/** As `codex --worktree` makes one for itself. */
+const CODEXS = worktree('8f5e', {
+  path: '/home/me/.codex/worktrees/8f5e/app',
+  branch: null,
+  provider: 'codex',
+  keeper: 'codex',
+});
 const COLLAB = worktree('cm-work-12', {
   branch: 'cm/work/12',
   lastActiveAt: null,
@@ -191,6 +199,15 @@ describe('the lists under the greeting', () => {
     renderWithProviders(<ChatLists tabId={TAB} />);
     expect(await screen.findByText('Conversation 1')).toBeInTheDocument();
     expect(screen.queryByRole('tablist')).toBeNull();
+  });
+
+  it('are the same in a tab with Codex', async () => {
+    act(() => useTerminalStore.getState().updateTab(TAB, { provider: 'codex' }));
+    seed({ rows: [FIX, BENCH], segment: 'worktrees' });
+    renderWithProviders(<ChatLists tabId={TAB} />);
+    const worktrees = await screen.findByRole('tab', { name: 'Worktree 2' });
+    expect(worktrees).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByText('fix-login')).toBeInTheDocument();
   });
 
   it('get two tabs once there are worktrees, and the arrows move between them', async () => {
@@ -390,6 +407,28 @@ describe('what a row does', () => {
     expect(resumeWorktree).toHaveBeenCalledExactlyOnceWith(TAB, FIX, { fork: true });
   });
 
+  it('says whom the last conversation is with where the account has two agents', async () => {
+    const connection = createMockConnection({ live: false, latency: 0 });
+    connection.scenarios.codex.play(SLOT, 'signedIn');
+    seed({ rows: [FIX, TIDY, COLLAB] });
+    await list(false, connection);
+    const named = await screen.findByRole('button', { name: 'tidy-docs，Codex，接回對話' });
+    expect(named).toHaveTextContent('Codex');
+    expect(screen.getByRole('button', { name: 'fix-login，Claude，接回對話' })).toBeEnabled();
+    // Nobody has spoken there yet.
+    expect(rowOf('cm-work-12')).not.toHaveTextContent(/Claude|Codex/);
+  });
+
+  it('takes up one with Codex at once, which more than one program can have open', async () => {
+    const connection = createMockConnection({ live: false, latency: 0 });
+    const call = vi.spyOn(connection.client, 'call');
+    seed({ rows: [TIDY] });
+    const { user } = await list(false, connection);
+    await user.click(within(rowOf('tidy-docs')).getByRole('button', { name: '接回對話' }));
+    expect(resumeWorktree).toHaveBeenCalledExactlyOnceWith(TAB, TIDY, {});
+    expect(call.mock.calls.map(([method]) => method)).not.toContain('conversations.inUse');
+  });
+
   it('shows that it is looking while nobody has said yet where its conversation is', async () => {
     const connection = createMockConnection({ live: false, latency: 0 });
     const real = connection.client.call.bind(connection.client);
@@ -444,6 +483,25 @@ describe('what a row does', () => {
     act(() => useTerminalStore.getState().activateTab(SLOT, TAB));
     await user.click(row.getByRole('button', { name: 'fix-login，前往分頁' }));
     expect(useTerminalStore.getState().active[SLOT]).toBe(OTHER);
+  });
+
+  it('only goes on in one an agent keeps for itself, and leaves it alone', async () => {
+    seed({ rows: [CODEXS] });
+    const { user } = await list();
+    expect(statusOf('8f5e')).toBe('Codex 自己開的 · 乾淨');
+    const row = within(rowOf('8f5e'));
+    expect(row.queryByRole('button', { name: '開新對話' })).toBeNull();
+    await user.click(row.getByRole('button', { name: '8f5e，接回對話' }));
+    expect(resumeWorktree).toHaveBeenCalledExactlyOnceWith(TAB, CODEXS, {});
+
+    await user.click(row.getByRole('button', { name: '更多動作' }));
+    const items = await screen.findAllByRole('menuitem');
+    expect(items.map((item) => item.textContent)).toEqual([
+      '在終端機開啟',
+      '複製路徑',
+      '移除…Codex 自己開的，不能在這裡移除',
+    ]);
+    expect(items[2]).toHaveAttribute('aria-disabled', 'true');
   });
 
   it('starts nothing in a worktree whose name cannot go on a command line', async () => {

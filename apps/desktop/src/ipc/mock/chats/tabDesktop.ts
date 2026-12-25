@@ -1,22 +1,52 @@
 // A chat tab's desktop frame and its `chat.desktopCommand`s in the preview: refreshes are taken
 // and the frame comes again, fast mode and the output style answer as the developer page's
-// switches say (their outcomes in the frame), Ultracode turns on and off. There are no tasks,
-// menus or requests of the app's to act on.
-import type { ApiError, ChatDesktop, ChatDesktopCommand, ChatRef, ClaudeEngine } from '@/gen/proto';
+// switches say (their outcomes in the frame), Ultracode turns on and off. Codex takes another speed
+// at once and what waits as it works, and its commands that go on can be stopped; there are no
+// other tasks, menus or requests of the app's to act on.
+import type {
+  ApiError,
+  ChatDesktop,
+  ChatDesktopCommand,
+  ChatRef,
+  ClaudeEngine,
+  DesktopAction,
+} from '@/gen/proto';
 import { apiError, DaemonError } from '../../errors';
 import type { MockChatSwitches } from '../chatSwitches';
 import { MOCK_LATEST_CLAUDE_VERSION } from '../claudeVersion';
 import type { MockRuntime } from '../runtime';
-import { FAST_REFUSAL, noteOutcome, outputStylesOf, STYLE_LOCKED, tabFrame } from './desktopFrame';
+import { cardEntries } from './codexCards';
+import { setTier, speedsOf } from './codexSpeeds';
+import { endTask, runningTask } from './codexTasks';
+import {
+  codexFrame,
+  FAST_REFUSAL,
+  noteOutcome,
+  outputStylesOf,
+  STYLE_LOCKED,
+  tabFrame,
+} from './desktopFrame';
 import type { TabChat } from './tabChat';
 
 /** How long the CLI takes to answer a command the daemon typed. */
 const ANSWER_MS = 300;
+/** What a conversation with Codex has nothing of. */
+const CLAUDE_ONLY: readonly DesktopAction['kind'][] = [
+  'setFast',
+  'setOutputStyle',
+  'setUltracode',
+  'setEngine',
+  'answerAppRequest',
+];
+/** And what only one with Codex has. */
+const CODEX_ONLY: readonly DesktopAction['kind'][] = ['setTier', 'tellNow'];
 
 export class TabDesktop {
   constructor(
     private readonly runtime: MockRuntime,
     private readonly switches: MockChatSwitches,
+    /** What waits goes to Codex while it works. */
+    private readonly tellNow: (tab: TabChat) => void,
     private readonly engines: {
       engineFor(instance: string, choice: ClaudeEngine | undefined): ClaudeEngine;
       refusal(instance: string, choice: ClaudeEngine | undefined): ApiError | null;
@@ -30,6 +60,15 @@ export class TabDesktop {
   /** The frame once its `claude` said hello; null before. */
   frame(tab: TabChat, chat: ChatRef = tab.chat): ChatDesktop | null {
     if (!tab.isReady) return null;
+    if (tab.provider === 'codex') {
+      const frame = codexFrame(chat, tab.launch.cwd, speedsOf(tab), {
+        cards: cardEntries(tab.cards),
+        tasks: tab.tasks,
+        outcomes: tab.settings.outcomes,
+      });
+      const since = tab.turn?.order === 'compact' ? tab.status.turnStartedAt : undefined;
+      return since ? { ...frame, compactingSince: since } : frame;
+    }
     const frame = tabFrame(
       chat,
       this.cliOf(tab),
@@ -54,6 +93,13 @@ export class TabDesktop {
         apiError('busy', 'the conversation is not ready', { reason: 'notReady' }),
       );
     }
+    const isCodex = tab.provider === 'codex';
+    if (isCodex && action.kind === 'closeMenu') return null;
+    if ((isCodex ? CLAUDE_ONLY : CODEX_ONLY).includes(action.kind)) {
+      throw new DaemonError(
+        apiError('invalid_request', 'the session does not offer that', { reason: 'notOffered' }),
+      );
+    }
     switch (action.kind) {
       case 'refresh':
       case 'reconnectMcp':
@@ -74,8 +120,22 @@ export class TabDesktop {
       case 'setEngine':
         this.setEngine(tab, action.engine);
         return null;
-      case 'stopTask':
-        throw new DaemonError(apiError('not_found', 'no such task'));
+      case 'setTier':
+        setTier(tab, action.tier);
+        this.show(tab);
+        return null;
+      case 'tellNow':
+        this.tellNow(tab);
+        return null;
+      case 'stopTask': {
+        const task = runningTask(tab, action.task);
+        if (!task) throw new DaemonError(apiError('not_found', 'no such task'));
+        this.later(tab, () => {
+          endTask(tab, runningTask(tab, task.id) ?? task, this.runtime.timestamp());
+          noteOutcome(tab.settings, { key, action: 'stopTask', result: 'done' });
+        });
+        return null;
+      }
       case 'closeMenu':
         throw new DaemonError(apiError('not_found', 'no menu holds the terminal'));
       default:

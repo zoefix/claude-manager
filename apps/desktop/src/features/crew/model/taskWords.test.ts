@@ -5,12 +5,14 @@ import type {
   CrewClosedHow,
   CrewMember,
   CrewProblem,
+  CrewQuestionKind,
   CrewStopReason,
   CrewTask,
   CrewTaskState,
   CrewWait,
   CrewWorker,
   PluginActor,
+  TeamMemberRef,
 } from '@/ipc/types';
 import { rowLine, taskLine, type WordContext, waitWords } from './taskWords';
 
@@ -161,12 +163,30 @@ describe('a task that waits', () => {
   it.each<[CrewProblem | undefined, string]>([
     ['signed_out', 'Codex 要重新登入'],
     ['program_missing', '找不到 Codex 的程式'],
-    ['version_not_allowed', 'Codex 的組織不允許這個版本'],
+    ['version_not_allowed', '組織不允許 Codex 用這個版本'],
     ['cannot_start', 'Codex 啟動不了'],
     [undefined, 'Codex 現在不能用'],
   ])('a worker that is unavailable (%s) says 「%s」', (problem, words) => {
     const gone: CrewWorker = { ...worker, state: 'unavailable', ...(problem ? { problem } : {}) };
     expect(line(waits({ reason: 'resting' }), { workerOf: () => gone })).toBe(words);
+  });
+
+  it.each<[CrewProblem | undefined, string]>([
+    ['signed_out', 'Work 的 Codex 要重新登入'],
+    ['needs_authorization', 'Work 的 Codex 要授權一次'],
+    ['program_missing', '找不到 Work 的 Codex 的程式'],
+    ['version_not_allowed', '組織不允許 Work 的 Codex 用這個版本'],
+    ['cannot_start', 'Work 的 Codex 啟動不了'],
+    ['org_settings', 'Work 的 Codex 載入不了組織要求的設定'],
+    [undefined, 'Work 的 Codex 現在不能用'],
+  ])('says which of its account’s two is unavailable (%s): 「%s」', (problem, words) => {
+    const gone: CrewWorker = { ...worker, state: 'unavailable', ...(problem ? { problem } : {}) };
+    const says = (of: TeamMemberRef, workerName: string) =>
+      line(waits({ reason: 'resting' }, { worker: of, workerName }), { workerOf: () => gone });
+    // Whether or not the account has the other one too, which its name tells.
+    expect(says({ codex: 'a1' }, 'Work · Codex')).toBe(words);
+    expect(says({ codex: 'a1' }, 'Work')).toBe(words);
+    expect(says({ account: 'a1' }, 'Work')).toBe(words.replace('Codex', 'Claude'));
   });
 
   it('reads the same for several that share a row', () => {
@@ -177,6 +197,59 @@ describe('a task that waits', () => {
 
   it('is the person’s when only they can unblock it', () => {
     expect(tone(waits({ reason: 'resting' }, { next: 'you' }))).toBe('you');
+  });
+});
+
+describe('a task that waits, right beside who does it', () => {
+  const NAMES = { memberName: '串接', worker: { codex: 'a1' }, workerName: 'Work · Codex' };
+  const beside = (wait: CrewWait, patch: Partial<CrewTask> = {}, more: Partial<WordContext> = {}) =>
+    line(task('waiting', { wait, ...NAMES, ...patch }), { isBesideName: true, ...more });
+
+  it.each<[CrewWait, string]>([
+    [{ reason: 'seat' }, '等它有空'],
+    [{ reason: 'resting', until: AT }, '休息到 14:30'],
+    [{ reason: 'resting' }, '休息中'],
+    [{ reason: 'memory' }, '記憶體不夠，空出來就開始'],
+    [{ reason: 'memory', short: 'linux' }, '記憶體不夠，可在帳號設定調高'],
+    [{ reason: 'memory', short: 'connections' }, 'MCP 連線滿了，空出來就開始'],
+    [{ reason: 'folder' }, '還不能用專案的資料夾'],
+    [{ reason: 'quota' }, '額度快用完了'],
+    [{ reason: 'quota', until: AT }, '額度快用完了，14:30 恢復'],
+  ])('names nobody again: %j says 「%s」', (wait, words) => {
+    expect(beside(wait)).toBe(words);
+  });
+
+  it('nor who holds its member', () => {
+    const memberOf = () => ({ ...member, isHeld: true });
+    expect(beside({ reason: 'seat' }, {}, { memberOf })).toBe('已暫停');
+    const heldBy = () => ({ ...member, isHeld: true, heldBy: TIDY });
+    expect(beside({ reason: 'seat' }, {}, { memberOf: heldBy })).toBe('已被插件「Tidy」暫停');
+  });
+
+  it('says which agent has to sign in where the name does not', () => {
+    const workerOf = (): CrewWorker => ({ ...worker, state: 'unavailable', problem: 'signed_out' });
+    const says = (patch: Partial<CrewTask>) => beside({ reason: 'resting' }, patch, { workerOf });
+    expect(says({})).toBe('要重新登入');
+    expect(says({ workerName: 'Work' })).toBe('Codex 要重新登入');
+    expect(says({ worker: { account: 'a1' }, workerName: 'Work' })).toBe('Claude 要重新登入');
+    expect(says({ worker: { agent: 'a1cx' }, workerName: 'Codex' })).toBe('要重新登入');
+  });
+
+  it.each(['zh-CN', 'ja', 'en'])('has words of its own for each in %s', (language) => {
+    const say = i18n.getFixedT(language);
+    const waits: CrewWait[] = [
+      { reason: 'seat' },
+      { reason: 'resting', until: AT },
+      { reason: 'memory', short: 'linux' },
+      { reason: 'memory', short: 'connections' },
+      { reason: 'folder' },
+      { reason: 'quota' },
+      { reason: 'quota', until: AT },
+    ];
+    const here = context({ isBesideName: true });
+    const said = waits.map((wait) => taskLine(task('waiting', { wait, ...NAMES }), here, say).text);
+    for (const words of said) expect(words).not.toMatch(/Work|Codex|串接|[{}]|beside/i);
+    expect(new Set(said).size).toBe(said.length);
   });
 });
 
@@ -198,6 +271,28 @@ describe('a task that asks', () => {
     const leads = task('asking', { next: 'lead', question: { ...question, to: 'lead' } });
     expect(taskLine(leads, context(), t, true).text).toBe('等駕駛員回答');
   });
+
+  it.each<[CrewQuestionKind, TeamMemberRef, 'you' | 'lead', string]>([
+    ['question', { codex: 'a1' }, 'you', '在對話裡問了一件事，等你回答'],
+    // Only the person can answer it, whoever it was put to.
+    ['question', { codex: 'a1' }, 'lead', '在對話裡問了一件事，等你回答'],
+    ['terminal', { codex: 'a1' }, 'you', '在對話裡問了一件事，等你回答'],
+    ['terminal', { account: 'a1' }, 'you', '在它的終端機裡等你'],
+  ])('says where the program itself asks: %s, %o, to %s', (kind, worker, to, words) => {
+    expect(line(task('asking', { next: to, worker, question: { ...question, to, kind } }))).toBe(
+      words,
+    );
+  });
+
+  it.each([
+    ['zh-CN', '在对话里问了一件事，等你回答'],
+    ['en', 'Has a question for you in its conversation'],
+    ['ja', '会話の中で質問があり、あなたの回答を待っています'],
+  ])('says in %s too that it asks in its conversation', (language, words) => {
+    const asked = { ...question, to: 'you', kind: 'question' } as const;
+    const asks = task('asking', { next: 'you', worker: { codex: 'a1' }, question: asked });
+    expect(taskLine(asks, context(), i18n.getFixedT(language)).text).toBe(words);
+  });
 });
 
 describe('a task that stopped', () => {
@@ -217,6 +312,18 @@ describe('a task that stopped', () => {
     const yours = task('stopped', { next: 'you', stop: { reason } });
     expect(line(yours)).toBe(`${words}，等你處理`);
     expect(tone(yours)).toBe('you');
+  });
+
+  it('says whose sign-in ended where that stopped it', () => {
+    const stop = { reason: 'error', cause: 'signed_out' } as const;
+    const of = (patch: Partial<CrewTask>) => task('stopped', { next: 'lead', stop, ...patch });
+    const codex = of({ worker: { codex: 'a1' }, workerName: 'Work · Codex' });
+    expect(line(codex)).toBe('Work 的 Codex 要重新登入');
+    expect(line(codex, { isBesideName: true })).toBe('要重新登入');
+    const claude = of({ worker: { account: 'a1' }, workerName: 'Work' });
+    expect(line(claude)).toBe('Work 的 Claude 要重新登入');
+    expect(line(claude, { isBesideName: true })).toBe('Claude 要重新登入');
+    expect(line(of({}))).toBe('Codex 要重新登入');
   });
 
   it('says it stopped when nothing says why', () => {

@@ -3,7 +3,7 @@
 
 use std::fmt;
 
-use cm_chat_proto::{ChatNeed, ChatRef, ConversationState, InstanceId, Timestamp};
+use cm_chat_proto::{ChatNeed, ChatRef, ConversationState, InstanceId, Provider, Timestamp};
 use serde::{Deserialize, Serialize};
 
 use crate::api::lenient::or_unknown;
@@ -168,14 +168,17 @@ impl fmt::Debug for ListProject {
 #[serde(rename_all = "camelCase")]
 pub struct ListChat {
     pub chat: ChatRef,
+    /// Whose agent it is with; absent for Claude.
+    #[serde(default, skip_serializing_if = "Provider::is_claude")]
+    pub provider: Provider,
     /// [`ListProject::id`] of its folder.
     pub project: String,
     /// The session it hangs under, at any depth: the computer took out links that would go
     /// round. Sub-sessions stay under it in the order they started, then its running tasks.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub parent: Option<String>,
-    /// As the computer's rules choose it: the person's own, then one given with `/rename`, the
-    /// one it was started with as a sub-session, Claude Code's, its first message, then
+    /// As the computer's rules choose it: the person's own, then one given with `/rename` or in
+    /// Codex, the one it was started with as a sub-session, Claude Code's, its first message, then
     /// 「貼上的內容」 or where it works, worded in the phone's language.
     pub title: String,
     #[serde(default, deserialize_with = "or_unknown")]
@@ -244,6 +247,7 @@ impl fmt::Debug for ListChat {
         formatter
             .debug_struct("ListChat")
             .field("chat", &self.chat)
+            .field("provider", &self.provider)
             .field("project", &self.project)
             .field("parent", &self.parent)
             .field("title", &Length(self.title.len()))
@@ -267,7 +271,7 @@ impl fmt::Debug for ListChat {
 pub enum ListTitleFrom {
     /// The person gave it, on the computer or a phone.
     Custom,
-    /// Claude Code's: given with `/rename`, or one it made up.
+    /// The program's: given with `/rename`, one Claude Code made up, or the name Codex has for it.
     Claude,
     /// The one it was started with as a sub-session.
     Given,

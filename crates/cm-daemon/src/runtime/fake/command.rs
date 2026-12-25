@@ -3,7 +3,7 @@
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
-use cm_model::Instance;
+use cm_model::{Instance, Provider};
 use cm_proto::Program;
 
 use crate::region::todays_name;
@@ -14,6 +14,10 @@ const DEFAULT_TERM: &str = "xterm-256color";
 /// Stands in for Claude Code: prints the `CLAUDE_CODE_*` variables it got, as assignments in
 /// front, then its arguments, and exits.
 const FAKE_CLAUDE: &str = r#"env | sort | while IFS= read -r variable; do case $variable in CLAUDE_CODE_*) printf '%s ' "$variable" ;; esac; done; printf 'fake claude'; for argument in "$@"; do printf ' %s' "$argument"; done; printf '\n'"#;
+
+/// Stands in for Codex's own program where the account has Codex: prints its arguments, and exits.
+const FAKE_CODEX: &str =
+    r#"printf 'fake codex'; for argument in "$@"; do printf ' %s' "$argument"; done; printf '\n'"#;
 
 /// The task's `task` server, for a scripted `claude`.
 const SCRIPTED_TASK_SERVER: &str = "FAKE_CLAUDE_TASK_SERVER";
@@ -83,6 +87,13 @@ pub(super) fn prepare(
                 };
             let argv = program.into_iter().chain(launch.args).collect();
             (argv, env)
+        }
+        Program::Shell { argv: Some(argv) }
+            if instance.has_codex && request.program.provider() == Some(Provider::Codex) =>
+        {
+            let stand_in = ["/bin/sh", "-c", FAKE_CODEX].map(str::to_owned);
+            let argv = stand_in.into_iter().chain(argv.iter().cloned()).collect();
+            (argv, Vec::new())
         }
         Program::Shell { argv: Some(argv) } if !argv.is_empty() => (argv.clone(), Vec::new()),
         Program::Shell { .. } => (vec![login_shell()], Vec::new()),
@@ -178,7 +189,12 @@ mod tests {
     #[test]
     fn resolves_programs_like_a_shell() {
         let cwd = Path::new("/");
-        assert_eq!(resolve("sh", cwd), Ok(PathBuf::from("/bin/sh")));
+        let shell = if cfg!(target_os = "linux") {
+            "/usr/bin/sh"
+        } else {
+            "/bin/sh"
+        };
+        assert_eq!(resolve("sh", cwd), Ok(PathBuf::from(shell)));
         assert_eq!(resolve("/bin/sh", cwd), Ok(PathBuf::from("/bin/sh")));
         assert_eq!(resolve("no-such-program-x", cwd), Err(Unrunnable::NotFound));
         assert_eq!(resolve("/etc/hosts", cwd), Err(Unrunnable::NotExecutable));

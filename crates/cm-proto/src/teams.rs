@@ -1,7 +1,8 @@
 //! Who a member of a project (`docs/crew.md`) is, how it looks, and who did something.
 
-use cm_model::InstanceId;
-use serde::{Deserialize, Serialize};
+use cm_model::{InstanceId, Provider};
+use serde::de::{self, IgnoredAny, MapAccess, Visitor};
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 /// Most folders one project has.
 pub const MAX_TEAM_FOLDERS: usize = 16;
@@ -182,24 +183,110 @@ pub enum TeamRoleAvatar {
     Image { version: String },
 }
 
-/// One worker: an account (Claude Code in its Linux) or an agent
-/// on this computer (`HostAgent::id`). On the wire `{"account": "<uuid>"}` or
-/// `{"agent": "a7k2"}`.
-#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+/// One worker: an account's Claude (Claude Code in its Linux), an account's Codex (OpenAI's, in
+/// the same Linux) or an agent on this computer (`HostAgent::id`). On the wire
+/// `{"account": "<uuid>"}`, `{"codex": "<uuid>"}` or `{"agent": "a7k2"}`. An account with both is
+/// two workers, each with tasks and usage of its own.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "snake_case")]
 pub enum TeamMemberRef {
+    /// The account's Claude.
     Account(InstanceId),
+    /// The account's Codex.
+    Codex(InstanceId),
     Agent(String),
+    /// A kind this build does not know: only read, so that one new worker fails no whole answer,
+    /// and passed on as an object, as the others are.
+    #[cfg_attr(feature = "ts", ts(skip))]
+    #[serde(serialize_with = "nothing")]
+    Unknown,
 }
 
 impl TeamMemberRef {
-    /// How the store names it: `account:<uuid>` or `agent:<id>` (as `team_jobs.avoid_worker`).
+    /// How the store names it: `account:<uuid>`, `account:<uuid>#codex` or `agent:<id>` (as
+    /// `crew_tasks.worker`).
     pub fn key(&self) -> String {
         match self {
             Self::Account(id) => format!("account:{id}"),
+            Self::Codex(id) => format!("account:{id}#codex"),
             Self::Agent(id) => format!("agent:{id}"),
+            Self::Unknown => "unknown".to_owned(),
         }
+    }
+
+    /// The account in whose Linux it works, whichever of the account's two it is; `None` for what
+    /// runs on this computer itself.
+    pub fn account(&self) -> Option<InstanceId> {
+        match self {
+            Self::Account(id) | Self::Codex(id) => Some(*id),
+            Self::Agent(_) | Self::Unknown => None,
+        }
+    }
+
+    /// The account's `provider`, as a worker.
+    pub fn of(account: InstanceId, provider: Provider) -> Self {
+        match provider {
+            Provider::Claude => Self::Account(account),
+            Provider::Codex => Self::Codex(account),
+        }
+    }
+
+    /// Which of an account's two it is; `None` for what runs on this computer itself.
+    pub fn provider(&self) -> Option<Provider> {
+        match self {
+            Self::Account(_) => Some(Provider::Claude),
+            Self::Codex(_) => Some(Provider::Codex),
+            Self::Agent(_) | Self::Unknown => None,
+        }
+    }
+}
+
+fn nothing<S: Serializer>(serializer: S) -> Result<S::Ok, S::Error> {
+    serializer.serialize_unit()
+}
+
+impl<'de> Deserialize<'de> for TeamMemberRef {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        deserializer.deserialize_any(WorkerVisitor)
+    }
+}
+
+struct WorkerVisitor;
+
+impl<'de> Visitor<'de> for WorkerVisitor {
+    type Value = TeamMemberRef;
+
+    fn expecting(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("a worker under its kind: account, codex or agent")
+    }
+
+    fn visit_str<E: de::Error>(self, kind: &str) -> Result<Self::Value, E> {
+        match kind {
+            "account" | "codex" | "agent" => {
+                Err(E::invalid_type(de::Unexpected::UnitVariant, &self))
+            }
+            _ => Ok(TeamMemberRef::Unknown),
+        }
+    }
+
+    fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Self::Value, A::Error> {
+        let Some(kind) = map.next_key::<String>()? else {
+            return Err(de::Error::invalid_length(0, &self));
+        };
+        let worker = match kind.as_str() {
+            "account" => TeamMemberRef::Account(map.next_value()?),
+            "codex" => TeamMemberRef::Codex(map.next_value()?),
+            "agent" => TeamMemberRef::Agent(map.next_value()?),
+            _ => {
+                map.next_value::<IgnoredAny>()?;
+                TeamMemberRef::Unknown
+            }
+        };
+        if map.next_key::<IgnoredAny>()?.is_some() {
+            return Err(de::Error::invalid_length(2, &self));
+        }
+        Ok(worker)
     }
 }
 
@@ -208,8 +295,17 @@ impl TeamMemberRef {
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct TeamMemberName {
+    #[serde(deserialize_with = "of_a_known_kind")]
     pub worker: TeamMemberRef,
     pub name: String,
+}
+
+/// Whatever holds a name is read by [`crate::lenient`], which leaves out what it cannot read.
+fn of_a_known_kind<'de, D: Deserializer<'de>>(deserializer: D) -> Result<TeamMemberRef, D::Error> {
+    match TeamMemberRef::deserialize(deserializer)? {
+        TeamMemberRef::Unknown => Err(de::Error::custom("a worker of a kind not known here")),
+        worker => Ok(worker),
+    }
 }
 
 /// `crew.memberImage`: a member's picture, `null` when its avatar is not one.
@@ -282,6 +378,91 @@ mod tests {
             assert!(!is_team_id(id), "{id}");
         }
         assert!(!is_role_id("../etc"));
+    }
+
+    #[test]
+    fn a_worker_is_read_as_it_was_written() {
+        let account = InstanceId::generate();
+        for (worker, wire, key) in [
+            (
+                TeamMemberRef::Account(account),
+                format!(r#"{{"account":"{account}"}}"#),
+                format!("account:{account}"),
+            ),
+            (
+                TeamMemberRef::Codex(account),
+                format!(r#"{{"codex":"{account}"}}"#),
+                format!("account:{account}#codex"),
+            ),
+            (
+                TeamMemberRef::Agent("a7k2".to_owned()),
+                r#"{"agent":"a7k2"}"#.to_owned(),
+                "agent:a7k2".to_owned(),
+            ),
+        ] {
+            assert_eq!(serde_json::to_string(&worker).unwrap(), wire);
+            assert_eq!(
+                serde_json::from_str::<TeamMemberRef>(&wire).unwrap(),
+                worker
+            );
+            assert_eq!(worker.key(), key);
+        }
+    }
+
+    #[test]
+    fn an_accounts_two_are_one_linux() {
+        let account = InstanceId::generate();
+        for provider in Provider::ALL {
+            let worker = TeamMemberRef::of(account, provider);
+            assert_eq!(worker.account(), Some(account));
+            assert_eq!(worker.provider(), Some(provider));
+        }
+        let agent = TeamMemberRef::Agent("a7k2".to_owned());
+        assert_eq!((agent.account(), agent.provider()), (None, None));
+    }
+
+    /// A window of an earlier version reads what else a later daemon says, and its page is given
+    /// an object for it.
+    #[test]
+    fn a_worker_of_a_later_version_fails_no_whole_answer() {
+        #[derive(Debug, Deserialize)]
+        struct Holder {
+            worker: TeamMemberRef,
+        }
+        let read = |worker: &str| {
+            serde_json::from_str::<Holder>(&format!(r#"{{"worker":{worker}}}"#))
+                .map(|holder| holder.worker)
+        };
+        for later in [
+            r#"{"robot":{"id":[1,2]}}"#,
+            r#""robot""#,
+            r#"{"unknown":null}"#,
+        ] {
+            let worker = read(later).unwrap();
+            assert_eq!(worker, TeamMemberRef::Unknown, "{later}");
+            assert_eq!(
+                serde_json::to_string(&worker).unwrap(),
+                r#"{"unknown":null}"#
+            );
+            // Where it is named besides, that is left out whole.
+            let named = format!(r#"{{"worker":{later},"name":"Work"}}"#);
+            assert!(
+                serde_json::from_str::<TeamMemberName>(&named).is_err(),
+                "{later}"
+            );
+        }
+        for broken in [
+            r#"{"account":"nobody"}"#,
+            r#"{"codex":7}"#,
+            r#"{"agent":null}"#,
+            r#"{"agent":"a7k2","robot":1}"#,
+            r#""account""#,
+            "{}",
+            "7",
+            "null",
+        ] {
+            assert!(read(broken).is_err(), "{broken}");
+        }
     }
 
     #[test]

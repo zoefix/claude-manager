@@ -49,6 +49,43 @@ describe('a lead that nearly used up its usage with no one to take over', () => 
     expect(said('ja')?.description).toMatch(/^パイロットの週間枠を 95% 使用、/);
   });
 
+  it.each([
+    [
+      'zh-TW',
+      'Work · Codex 的每週額度已用 95%，用完後這個目標會等它恢復；加一張 Claude 的駕駛員卡就能接著做',
+    ],
+    [
+      'zh-CN',
+      'Work · Codex 的每周额度已用 95%，用完后这个目标会等它恢复；加一张 Claude 的驾驶员卡就能接着做',
+    ],
+    [
+      'en',
+      'Work · Codex has used 95% of its weekly usage, and once it runs out the goal waits for the reset: add a Claude pilot card to keep going',
+    ],
+    [
+      'ja',
+      'Work · Codex の週間枠を 95% 使用、使い切るとこのゴールはリセットまで待ちます。Claude のパイロットカードを追加すると続けられます',
+    ],
+  ])('names no other Codex to take over from Codex, in %s', (language, description) => {
+    const weekly = notice({
+      title: 'Sign-in',
+      name: 'Work · Codex',
+      window: 'weekly',
+      percent: '95',
+      provider: 'codex',
+    });
+    const toast = leadNoticeToast(weekly, i18n.getFixedT(language), now, language);
+    expect(toast?.description).toBe(description);
+  });
+
+  it('says the same of Claude, whether the notice says whose agent leads or leaves it out', () => {
+    const t = i18n.getFixedT('en');
+    const params = { title: 'Sign-in', name: 'Work', window: 'weekly', percent: '95' };
+    const said = leadNoticeToast(notice({ ...params, provider: 'claude' }), t, now, 'en');
+    expect(said).toEqual(leadNoticeToast(notice(params), t, now, 'en'));
+    expect(said?.description).toMatch(/no other pilot card can take over/);
+  });
+
   it('is only about a lead', () => {
     const t = i18n.getFixedT('zh-TW');
     const quota = { code: 'crew_quota_nearly_full', instance: null } as Notice;

@@ -23,7 +23,9 @@ describe('the one-time word on conversation sync', () => {
     const { user, unmount } = renderWithProviders(<ConversationSyncNotice />, { connection });
     const dialog = await screen.findByRole('dialog', { name: '對話現在會跟著你走' });
     expect(within(dialog).getAllByRole('listitem')).toHaveLength(3);
-    expect(within(dialog).getByText(/已預設開啟：各帳號和這台 Mac 上的 Claude Code/)).toBeVisible();
+    expect(
+      within(dialog).getByText(/已預設開啟：.+各帳號和這台 Mac 上的 Claude Code 共用/),
+    ).toBeVisible();
     expect(within(dialog).getByText(/設定 › 對話/)).toBeVisible();
     const done = within(dialog).getByRole('button', { name: '知道了' });
     expect(done).toHaveFocus();

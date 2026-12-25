@@ -15,12 +15,13 @@ use tokio::time::Instant;
 use super::push::subject_of;
 use super::push_prefs::prefs_of;
 use super::{Actor, Internal};
-use crate::remote::api::ChatState;
+use crate::remote::api::Chats;
 use crate::remote::list::words::Language;
 use crate::remote::live::build::{PhoneView, summarize};
 use crate::remote::live::inputs::{LiveInputs, Sources, complete, gather, prepare};
 use crate::remote::live::pace::{Said, Step};
 use crate::remote::live::send::{LiveAnswer, LiveRefusal, LiveSubmission, MAX_LIVE_PHONES};
+use crate::remote::live::stretch::Stretch;
 use crate::remote::live::{TAKEN_FOR, UNSUPPORTED_FOR};
 use crate::remote::push::collapse;
 use crate::remote::push::crew::Subject;
@@ -28,6 +29,9 @@ use crate::remote::secrets::PhoneId;
 
 /// The platform of the phones that have a Live Activity.
 const IOS: &str = "ios";
+
+/// What summaries say, and the conversations among it that are read first.
+type Prepared = (LiveInputs, Vec<Option<ChatRef>>);
 
 /// One iPhone the summaries go to.
 struct Target {
@@ -99,6 +103,8 @@ impl Actor {
             }
         }
         let crew = self.shared.crews.view().ok();
+        let accounts = self.shared.machine.known().unwrap_or_default();
+        let is_split = accounts.iter().any(|account| !account.has_claude);
         let sources = Sources {
             entries: &self.pushes.entries,
             desk: self.desk.as_ref(),
@@ -108,9 +114,21 @@ impl Actor {
             languages: &languages,
             chat_tag: &chat_tag,
             crew_tag: &crew_tag,
+            is_told_to_all: false,
+        };
+        let told_to_all = Sources {
+            is_told_to_all: true,
+            ..sources
         };
         let mut stretch = std::mem::take(&mut self.live.stretch);
-        let ranked = gather(&sources, &mut stretch, now, wall_seconds());
+        // Until there was such an account, one phone was told what any other was.
+        let before = self.live.stretch_told_to_all.take();
+        let mut stretch_told_to_all = is_split.then(|| before.unwrap_or_else(|| stretch.clone()));
+        let wall = wall_seconds();
+        let ranked = gather(&sources, &mut stretch, now, wall);
+        let ranked_told_to_all = stretch_told_to_all
+            .as_mut()
+            .map(|stretch| gather(&told_to_all, stretch, now, wall));
         let said = Said {
             active: !ranked.is_empty(),
             urgent: ranked.iter().any(|item| item.is_you),
@@ -122,11 +140,17 @@ impl Actor {
                 is_grace: false,
             } => {
                 let name = crate::remote::computer_name(&self.shared.machine.name());
-                Some((prepare(ranked, &sources, &stretch, name), always))
+                let is_told_less = targets.iter().any(|target| !target.view.knows_codex);
+                let less = ranked_told_to_all
+                    .filter(|_| is_told_less)
+                    .zip(stretch_told_to_all.as_ref())
+                    .map(|(ranked, stretch)| prepare(ranked, &told_to_all, stretch, &name));
+                Some((prepare(ranked, &sources, &stretch, &name), less, always))
             }
             _ => None,
         };
         self.live.stretch = stretch;
+        self.live.stretch_told_to_all = stretch_told_to_all;
         match (step, prepared) {
             (Step::Done, _) => self.say_live(LivePhase::Done),
             (
@@ -146,48 +170,31 @@ impl Actor {
                     None => self.live.pace.sent(now, said),
                 }
             }
-            (_, Some(((inputs, reads), always))) => self.read_live(inputs, reads, said, always),
+            (_, Some((all, less, always))) => self.read_live(all, less, said, always),
             _ => {}
         }
     }
 
-    /// Reads where the listed conversations stand, then sends.
-    fn read_live(
-        &mut self,
-        inputs: LiveInputs,
-        reads: Vec<Option<ChatRef>>,
-        said: Said,
-        always: bool,
-    ) {
+    /// Reads where the listed conversations stand, then sends; `less` is what phones are told
+    /// that do not hear of every account, where that is less.
+    fn read_live(&mut self, all: Prepared, less: Option<Prepared>, said: Said, always: bool) {
         self.live.reading();
         let chats = Arc::clone(&self.shared.chats);
         let internal = self.internal.clone();
         tokio::spawn(async move {
-            let mut states = Vec::with_capacity(reads.len());
-            for chat in reads {
-                let state = match chat {
-                    Some(chat) => chats.current(&chat).await,
-                    None => None,
-                };
-                states.push(state);
+            let mut inputs = read(chats.as_ref(), all).await;
+            if let Some(less) = less {
+                inputs.told_to_all = Some(Box::new(read(chats.as_ref(), less).await));
             }
             let _ = internal.send(Internal::LiveRead {
                 inputs: Box::new(inputs),
-                states,
                 said,
                 always,
             });
         });
     }
 
-    pub(super) fn on_live_read(
-        &mut self,
-        mut inputs: LiveInputs,
-        states: &[Option<ChatState>],
-        said: Said,
-        always: bool,
-    ) {
-        complete(&mut inputs, states);
+    pub(super) fn on_live_read(&mut self, inputs: LiveInputs, said: Said, always: bool) {
         if self.may_send_live() {
             let now = Instant::now();
             self.send_live(&inputs, said, always, now);
@@ -203,14 +210,11 @@ impl Actor {
         if !self.may_send_live() || !self.live.pace.said().active {
             return;
         }
-        let inputs = LiveInputs {
-            phase,
-            name: crate::remote::computer_name(&self.shared.machine.name()),
-            items: Vec::new(),
-            others: 0,
-            done: self.live.stretch.done(),
-            finished: self.live.stretch.finished().cloned(),
-        };
+        let name = crate::remote::computer_name(&self.shared.machine.name());
+        let quiet = |stretch: &Stretch| LiveInputs::quiet(phase, &name, stretch);
+        let mut inputs = quiet(&self.live.stretch);
+        let less = self.live.stretch_told_to_all.as_ref();
+        inputs.told_to_all = less.map(|stretch| Box::new(quiet(stretch)));
         self.send_live(&inputs, Said::default(), true, Instant::now());
         self.live.last = None;
     }
@@ -229,21 +233,42 @@ impl Actor {
             return;
         }
         let wall = wall_seconds();
+        // Phones that do not hear of every account go on their own: the server ends an activity
+        // once nothing works that its phone is told of.
+        let less = inputs.told_to_all.as_deref().map(LiveInputs::said);
         let mut phones = Vec::with_capacity(targets.len());
+        let mut told_less = Vec::new();
         for target in &targets {
             let Some(summary) = summaries.get(&target.phone) else {
                 continue;
             };
+            // What works is of an account this phone does not hear of: that nothing does it is
+            // told once, and no activity is begun to say so.
+            let was_quiet = match self.live.sent.get(&target.phone) {
+                Some(sent) => sent.p != LivePhase::Run,
+                None => said.active,
+            };
+            if summary.p != LivePhase::Run && was_quiet {
+                continue;
+            }
             let mut sealed = summary.clone();
             sealed.t = wall;
+            let told = if less.is_some() && !target.view.knows_codex {
+                &mut told_less
+            } else {
+                &mut phones
+            };
             match target.key.seal(computer, &sealed) {
-                Ok(state) => phones.push((target.device, Some(state))),
+                Ok(state) => told.push((target.device, Some(state))),
                 Err(error) => tracing::warn!(%error, "a live activity summary could not be sealed"),
             }
         }
         self.live.sent = summaries;
         self.live.pace.sent(now, said);
         self.submit_live(said, phones);
+        if let Some(less) = less {
+            self.submit_live(less, told_less);
+        }
     }
 
     fn send_live_removals(&mut self) {
@@ -339,6 +364,7 @@ impl Actor {
                     view: PhoneView {
                         language: Language::of(Some(&prefs.language)),
                         is_detailed: prefs.is_detailed,
+                        knows_codex: self.knows_codex(*phone),
                         capabilities,
                         cards: self.live.cards.of(*phone),
                     },
@@ -346,6 +372,19 @@ impl Actor {
             })
             .collect()
     }
+}
+
+/// `inputs` with where its conversations stand.
+async fn read(chats: &dyn Chats, (mut inputs, reads): Prepared) -> LiveInputs {
+    let mut states = Vec::with_capacity(reads.len());
+    for chat in reads {
+        states.push(match chat {
+            Some(chat) => chats.current(&chat).await,
+            None => None,
+        });
+    }
+    complete(&mut inputs, &states);
+    inputs
 }
 
 fn wall_seconds() -> u64 {

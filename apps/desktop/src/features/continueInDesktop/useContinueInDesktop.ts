@@ -7,6 +7,7 @@ import { desktopStatusesOf } from '@/features/accounts/desktop/desktopStatuses';
 import { describeAccountError } from '@/features/accounts/hiddenProxy';
 import { useCantStart } from '@/features/accounts/useAccountStatus';
 import { endedTabHolding } from '@/features/claudeChat/history/historyActions';
+import { offersDesktopApp } from '@/features/claudeChat/provider';
 import { useTerminalStore } from '@/features/terminal/terminalStore';
 import { currentLanguage, i18n } from '@/i18n';
 import { useDaemon, useHost } from '@/ipc/DaemonProvider';
@@ -21,7 +22,7 @@ import { forgetPhone } from './phoneSince';
 import { problemText } from './problems';
 
 export interface ContinueInDesktop {
-  /** Whether this computer can show Claude Desktop at all. */
+  /** Whether this computer can show Claude Desktop, and the account has one, at all. */
   isSupported: boolean;
   /** Why the account can't open it now; undefined when it can. */
   blocked: string | undefined;
@@ -77,7 +78,7 @@ export function useContinueInDesktop(view: InstanceView): ContinueInDesktop {
     [client, bridge, statuses, dialogs, view],
   );
   return {
-    isSupported: bridge.isSupported,
+    isSupported: bridge.isSupported && offersDesktopApp(view.instance),
     blocked: isLeaving ? t('startChoice.unavailable.busy') : isUp ? undefined : cantStart,
     start,
   };

@@ -1,0 +1,4 @@
+replying · mode bypass · model gpt-5.5 · effort unknown
+user "go"
+notice codex_retrying · detail "Reconnecting... waiting for network" · state "retrying" · in words "连线断了，Codex 正在重试（Reconnecting... waiting for network）"
+usage ? of ? tokens · five_hour 64% · seven_day 41%

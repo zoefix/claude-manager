@@ -5,6 +5,7 @@
 
 use cm_chat::conversation::{SwitchPart, SwitchReport, SwitchStanding};
 use cm_chat_proto::ModelChoice;
+use cm_model::Provider;
 use cm_proto::{
     SubSessionSwitch, SubSessionSwitchOutcome as Outcome, SubSessionSwitchReason as Reason,
     claude_model_name,
@@ -26,6 +27,18 @@ pub(super) const NOT_ASKED: &str = "Not switched: the person did not ask for it 
      their own.";
 pub(super) const NONE_OPEN: &str = "Not switched: this conversation has no open sub-sessions. One \
      that is closed goes on with the model it had; the person can switch it once it is open again.";
+
+pub(super) const NONE_OF_ITS_OWN: &str = "Not switched: the open sub-sessions of this \
+     conversation are with another agent, which has models of its own. The person can switch one \
+     in that conversation itself.";
+
+/// A sub-session with another agent than the conversation that asks: the menu is not its own.
+pub(super) fn of_another(agent: Provider) -> String {
+    format!(
+        "not switched: it is with {}, which has models of its own; the person can switch it there",
+        agent.name()
+    )
+}
 
 /// `opus` and `opus[1m]` name the same model: the brackets ask for its long context.
 fn plain(name: &str) -> String {

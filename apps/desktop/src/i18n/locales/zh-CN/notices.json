@@ -79,7 +79,6 @@
         "notMoved": "沙箱没有搬过去",
         "notStarted": "在新位置没能启动"
       },
-      "signIn": "需要重新登录 Claude",
       "filesLow": "打开的文件快到上限了",
       "quota": {
         "reached": {
@@ -101,6 +100,27 @@
           "fiveHour": "5 小时额度快用完了",
           "weekly": "每周额度快用完了",
           "other": "额度快用完了"
+        },
+        "named": {
+          "reached": {
+            "fiveHour": "{name} 的 5 小时额度用完了",
+            "weekly": "{name} 的每周额度用完了",
+            "other": "{name} 的额度用完了"
+          },
+          "restored": {
+            "fiveHour": "{name} 的 5 小时额度恢复了",
+            "weekly": "{name} 的每周额度恢复了",
+            "other": "{name} 的额度恢复了"
+          },
+          "nearlyFull": {
+            "fiveHour": "{name} 的 5 小时额度快用完了",
+            "weekly": "{name} 的每周额度快用完了",
+            "other": "{name} 的额度快用完了"
+          }
+        },
+        "workspace": {
+          "reached": "{name}：公司或工作区的上限到了",
+          "restored": "{name}：公司或工作区的上限解除了"
         }
       },
       "down": {
@@ -110,7 +130,16 @@
         "version_not_allowed": "组织不允许这个版本",
         "cannot_start": "启动不了",
         "org_settings": "加载不了组织要求的设置",
-        "plain": "现在不能工作"
+        "plain": "现在不能工作",
+        "named": {
+          "signed_out": "需要重新登录 {name}",
+          "needs_authorization": "{name} 要授权一次才能做事",
+          "program_missing": "找不到 {name} 的程序",
+          "version_not_allowed": "组织不允许这个版本的 {name}",
+          "cannot_start": "{name} 启动不了",
+          "org_settings": "{name} 加载不了组织要求的设置",
+          "plain": "{name} 现在不能工作"
+        }
       },
       "hidden": {
         "needsYou": "需要你",
@@ -135,6 +164,14 @@
         "notHere": "队列已合并，这台电脑还接不上"
       }
     },
+    "line": {
+      "reached": {
+        "fiveHour": "{name} 5 小时额度已满，{time} 恢复",
+        "weekly": "{name} 每周额度已满，{time} 恢复",
+        "other": "{name} 额度已满，{time} 恢复"
+      },
+      "asks": "有问题问你：{question}"
+    },
     "say": {
       "advice": {
         "yes": "驾驶员建议允许",
@@ -143,6 +180,7 @@
       },
       "handIn": "会以你的身份在这台电脑上运行：",
       "worktree": "会在新的 worktree 里进行",
+      "withAgent": "交给 {agent}",
       "queue": {
         "byHand": "这里查不到这个队列的进度，合并了或被退回，请到任务里标记",
         "notHere": "常见原因是还没 pull，会自己再试"
@@ -175,6 +213,13 @@
       "filesMost": "打开最多的是 {programs}",
       "join": "，",
       "goal": "{count, plural, other {# 个任务都结束了}}"
+    },
+    "exchanges": {
+      "asked": "{from} 和 {to} 在“{title}”里已经来回 {count} 次，中间没有人说话，所以先停下来了。要让它们继续吗？",
+      "goOn": "继续",
+      "goOnAbout": "再让它们来回 {count} 次",
+      "stopHere": "停在这里",
+      "stopHereAbout": "还没发出的那一句先留着；你在其中一段里说了话，它们才会接着来回"
     },
     "due": {
       "soon": "期限 {time}，快到了",
@@ -222,13 +267,27 @@
         "limit": "没能开始：这段对话开着的子对话已达上限",
         "account": "没能开始：这个账号开着的子对话已达上限",
         "busy": "没能开始：这个账号同时进行的任务已达你设置的上限",
-        "rate": "没能开始：Claude 在这几分钟内要求开的子对话太多了",
+        "rate": "没能开始：这几分钟内要求开的子对话太多了",
         "depth": "没能开始：子对话不能再往下嵌套",
         "repo": "没能开始：这个文件夹没有含提交的 git 仓库",
         "closed": "没能开始：这段对话已经关闭",
         "chatLimit": "没能开始：同时进行的对话已达上限",
+        "providerMissing": "没能开始：这个账号没有对方那一家",
+        "notInstalled": "没能开始：对方还没安装好",
+        "signedOut": "没能开始：对方还没登录",
+        "serverFailed": "没能开始：对方没能启动",
+        "noWorktree": "没能开始：对方还不能在新的 worktree 中开始",
+        "nearLimit": "没能开始：对方的用量快到上限了",
         "unknown": "没能开始，请到 App 里看看",
         "unsure": "不确定有没有开始，请到 App 里看看"
+      },
+      "startOf": {
+        "providerMissing": "没能开始：这个账号没有 {agent}",
+        "notInstalled": "没能开始：{agent} 还没安装好",
+        "signedOut": "没能开始：{agent} 还没登录",
+        "serverFailed": "没能开始：{agent} 没能启动",
+        "noWorktree": "没能开始：{agent} 还不能在新的 worktree 中开始",
+        "nearLimit": "没能开始：{agent} 的用量快到上限了"
       },
       "paused": {
         "merge": "全部工作暂停中，先恢复再合并",

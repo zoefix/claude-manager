@@ -1,4 +1,5 @@
 import { type RefObject, useLayoutEffect, useState } from 'react';
+import { markShortOfRoom } from '@/lib/useShortOfRoom';
 
 /**
  * How much of the meters the header has room for, most first: words and lines, icons and lines,
@@ -13,7 +14,8 @@ const SLACK = 16;
 /**
  * Picks the richest density that leaves the account's name and badges whole. Each try sets the
  * capsule's `data-density` and measures, so the header settles in one frame; it tries again
- * whenever the header or anything else in it changes size.
+ * whenever the header or anything else in it changes size. Only once the meters are gone is
+ * anything beside the name to give way: the titles are marked `data-short` then.
  */
 export function useMeterDensity(
   header: RefObject<HTMLElement | null>,
@@ -23,22 +25,19 @@ export function useMeterDensity(
 
   useLayoutEffect(() => {
     const root = header.current;
-    if (!isShown || !root) return;
+    if (!root) return;
     const settle = () => {
       const capsule = root.querySelector<HTMLElement>('[data-meter-capsule]');
       const identity = root.querySelector<HTMLElement>('[data-header-identity]');
       const titles = root.querySelector<HTMLElement>('[data-header-titles]');
-      if (!capsule || !identity || !titles) return;
-      const room = () =>
-        identity.getBoundingClientRect().right -
-        (titles.getBoundingClientRect().left + titles.scrollWidth);
-      for (const candidate of METER_DENSITIES) {
-        capsule.dataset.density = candidate;
-        if (candidate === 'none' || room() >= SLACK) {
-          setDensity(candidate);
-          return;
-        }
+      if (!identity || !titles) return;
+      titles.removeAttribute('data-short');
+      if (isShown && capsule) {
+        const richest = richestIn(capsule, identity, titles);
+        setDensity(richest);
+        if (richest !== 'none') return;
       }
+      markShortOfRoom(titles);
     };
     settle();
     const observer = new ResizeObserver(settle);
@@ -53,4 +52,15 @@ export function useMeterDensity(
   }, [header, isShown]);
 
   return density;
+}
+
+function richestIn(capsule: HTMLElement, identity: HTMLElement, titles: HTMLElement): MeterDensity {
+  const room = () =>
+    identity.getBoundingClientRect().right -
+    (titles.getBoundingClientRect().left + titles.scrollWidth);
+  const fits = (candidate: MeterDensity) => {
+    capsule.dataset.density = candidate;
+    return candidate === 'none' || room() >= SLACK;
+  };
+  return METER_DENSITIES.find(fits) ?? 'none';
 }

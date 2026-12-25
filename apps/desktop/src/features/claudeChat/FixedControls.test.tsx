@@ -1,9 +1,10 @@
-import { screen } from '@testing-library/react';
+import { act, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { holdChatHost, releaseChatHost } from '@/features/terminal/chatHosts';
 import { fakeClient, liveHost } from '@/features/terminal/heldTestKit';
 import { renderWithProviders } from '@/test/renderWithProviders';
 import { showChat } from './chatTestKit';
+import { FixedControls } from './FixedControls';
 import { PromptFooter } from './PromptFooter';
 
 vi.mock('./chatActions', () => ({
@@ -39,6 +40,19 @@ it('shows the model, effort and mode of a plugin’s conversation as they are, n
   expect(screen.getByRole('img', { name: '模型：Sonnet 5.5 Medium' })).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: /手動核准/ })).toBeNull();
   expect(screen.queryByRole('button', { name: /Sonnet 5\.5/ })).toBeNull();
+});
+
+it('says what its marks stand for where the row has no room for the words', async () => {
+  const { user } = renderWithProviders(<FixedControls tabId={TAB} isModelFolded isModeFolded />);
+  const hintOf = async (name: string) => {
+    const control = await screen.findByRole('img', { name });
+    await user.tab();
+    act(() => control.focus());
+    await waitFor(() => expect(control).toHaveAttribute('aria-describedby'));
+    return document.getElementById(control.getAttribute('aria-describedby') ?? '')?.textContent;
+  };
+  expect(await hintOf('模型：Sonnet 5.5 Medium')).toContain('模型 · Sonnet 5.5 Medium');
+  expect(await hintOf('權限模式：手動核准')).toContain('權限模式 · 手動核准');
 });
 
 it('leaves the mode out until the CLI’s own is known', async () => {

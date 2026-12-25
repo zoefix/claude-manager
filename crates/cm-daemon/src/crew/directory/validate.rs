@@ -177,7 +177,7 @@ pub(in crate::crew) fn member(
             format!("a member runs 1 to {MAX_CREW_SEATS} tasks at once"),
         ));
     }
-    if new.is_lead && matches!(new.worker, TeamMemberRef::Agent(_)) {
+    if new.is_lead && new.worker.account().is_none() {
         return Err(invalid(
             "isLead",
             "lead_account",
@@ -191,11 +191,11 @@ pub(in crate::crew) fn member(
             "a pilot does not verify: mark a card that does tasks",
         ));
     }
-    if new.engine.is_some() && matches!(new.worker, TeamMemberRef::Agent(_)) {
+    if new.engine.is_some() && !matches!(new.worker, TeamMemberRef::Account(_)) {
         return Err(invalid(
             "engine",
             "engine_account",
-            "only an account has a choice of sign-in",
+            "only an account's Claude has a choice of sign-in",
         ));
     }
     let note = match new.note.as_deref().map(str::trim) {

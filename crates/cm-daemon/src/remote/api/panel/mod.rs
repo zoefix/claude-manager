@@ -14,6 +14,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use cm_chat_proto::desktop::DesktopRefresh;
 use cm_chat_proto::{Capability, ChatRef};
+use cm_model::Provider;
 use cm_remote::Message;
 use cm_remote::api::{
     ApiError, ApiResponse, ChatPanel, Done, GetChatPanel, Method, PanelChanges, PanelPart,
@@ -28,6 +29,7 @@ use super::events::message_len;
 use super::gate;
 use super::session::{Given, Session, allowed_now, given_now};
 use super::shown::Sight;
+use super::whose::knows_codex;
 use super::work::Job;
 use crate::remote::service::Answer;
 
@@ -64,6 +66,24 @@ impl Panels {
             Sight::Full
         } else {
             Sight::Lines
+        }
+    }
+
+    /// `chat`'s panel as it stands, as this phone gets it.
+    async fn read(&self, chat: &ChatRef) -> ChatPanel {
+        let desktop = self.chats.desktop(chat).await;
+        let provider = match desktop {
+            Some(_) => self.chats.provider_of(chat).await,
+            // An empty panel, whoever it was with.
+            None => Provider::Claude,
+        };
+        let panel = panel_of(chat.clone(), provider, desktop, self.sight());
+        if knows_codex(&given_now(&self.given)) {
+            return panel;
+        }
+        ChatPanel {
+            modes: panel.modes.without_codex(),
+            ..panel
         }
     }
 
@@ -175,8 +195,7 @@ impl Session {
             gate::still_allowed(&allowed_now(&allowed), Method::ChatPanel)?;
             let panel = {
                 let _turn = panels.turn.lock().await;
-                let desktop = panels.chats.desktop(&get.chat).await;
-                panels.gave(panel_of(get.chat, desktop, panels.sight()))
+                panels.gave(panels.read(&get.chat).await)
             };
             panels.told.notify_one();
             Ok(Answer::ready(ApiResponse::ChatPanel(panel)))

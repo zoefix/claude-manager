@@ -65,10 +65,11 @@ windows_prerequisites() {
         lack "the Windows runtime signing key at $windows_key, a private file (600)"
 }
 
-# Checks what building <target>… needs; a build stops listing whatever is missing.
+# Checks what building <target>… needs; a build stops listing whatever is missing, --check adds
+# it to what it found before.
 prerequisites() {
     local target
-    lacking=()
+    ((checking)) || lacking=()
     for target in "$@"; do
         case $target in
             macos-arm64) macos_prerequisites ;;
@@ -86,7 +87,7 @@ prerequisites() {
 # without building or changing anything. Exits 1 when something is missing.
 check_only() {
     local target login
-    checking=1
+    checking=1 lacking=()
     say "Checking what this Mac needs to release ${*}"
     have python3
     if [[ ! -x $openssl ]] || ! "$openssl" version 2>/dev/null | grep -q '^OpenSSL 3'; then
@@ -98,11 +99,14 @@ check_only() {
     have gh "to publish on GitHub"
     have curl
     if command -v gh >/dev/null 2>&1; then
-        login="$(github_value user .login)"
-        if [[ -z $login ]] || ! github_writer "$login"; then
+        if ! login="$(github_value user .login)"; then
+            say "  note: GitHub did not answer, so who gh is signed in as could not be checked"
+        elif [[ -z $login ]] || ! github_writer "$login"; then
             say "  note: gh is signed in as ${login:-no one}; publishing on GitHub needs one of ${github_identities[*]} (docs/release.md 〈金鑰與身分〉)"
         fi
     fi
+    # Never missing: the release the app goes with keeps working.
+    say "  note: $(python3 -I "$root/scripts/codex/bump.py" --behind 2>&1 | tail -n 1)"
     if ((${#lacking[@]} == 0)); then
         say "This Mac has everything a release of ${*} needs."
         return 0

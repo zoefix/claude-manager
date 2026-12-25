@@ -91,10 +91,14 @@ pub(crate) async fn create(
         return Err(ApiError::invalid_request("the folder path is too long"));
     }
     let instance = resolve::instance(daemon, &params.instance).await?;
+    let provider = params.provider.unwrap_or(instance.default_provider());
+    if !instance.has(provider) {
+        return Err(cm_proto::provider::missing(provider));
+    }
     let cwd = folders::require_shared(daemon, &instance, &params.cwd).await?;
     daemon
         .chat_hosts
-        .create(instance.id, cwd, params.record, app_version)
+        .create(instance.id, provider, cwd, params.record, app_version)
         .await
 }
 

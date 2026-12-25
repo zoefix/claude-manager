@@ -31,7 +31,7 @@ function open(which: MockEngineCase, prepare?: (connection: MockConnection) => v
 }
 
 const rowOf = async (engine: 'cli' | 'desktop') => {
-  await screen.findByRole('heading', { name: /^對話引擎/ });
+  await screen.findByRole('heading', { name: '登入' });
   const found = document.querySelector<HTMLElement>(`[data-engine="${engine}"]`);
   if (!found) throw new Error(`no row for ${engine}`);
   return within(found);

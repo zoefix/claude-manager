@@ -1,0 +1,7 @@
+idle · mode bypass · model gpt-6.2-sol · effort unknown
+user "go"
+tool Bash stopped "sleep 33.2" · given "{\"command\":\"sleep 33.2\"}" · gave ""
+tool+ Bash stopped "sleep 33.1" · given "{\"command\":\"sleep 33.1\"}" · gave ""
+notice turn_stopped
+end stopped · tokens 11 in 7 out 0/0 cache
+usage 18 of 475000 tokens

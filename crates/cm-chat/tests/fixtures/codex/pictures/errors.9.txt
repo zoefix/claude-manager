@@ -1,0 +1,6 @@
+failed · mode bypass · model gpt-5.5 · effort unknown
+user "go"
+notice codex_retrying · detail "Reconnecting... 2/2" · state "over"
+notice turn_error · detail "Internal server error · We’re currently experiencing high demand, which may cause temporary errors."
+end error
+usage ? of ? tokens · five_hour 64% · seven_day 41%

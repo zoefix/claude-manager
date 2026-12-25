@@ -24,6 +24,7 @@ pub struct DesktopOutcome {
 pub enum DesktopOutcomeAction {
     SetUltracode,
     SetFast,
+    SetTier,
     SetOutputStyle,
     StopTask,
     ReconnectMcp,

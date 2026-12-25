@@ -14,6 +14,11 @@ Options:
       --proxy <PROXY>
           Proxy server for all of the account's traffic (name or id)
 
+      --with <PROVIDER>
+          What the account is to have: Claude, Codex, or both by giving this twice. Only Claude if it isn't given
+          
+          [possible values: claude, codex]
+
       --cpus <CPUS>
           Number of virtual CPUs
 

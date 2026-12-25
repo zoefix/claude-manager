@@ -158,6 +158,8 @@ pub(super) struct Request<'a> {
     pub(super) fingerprint: Option<&'a str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) enabled: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) local: Option<&'a str>,
 }
 
 impl<'a> Request<'a> {
@@ -170,6 +172,17 @@ impl<'a> Request<'a> {
             key: None,
             fingerprint: None,
             enabled: None,
+            local: None,
+        }
+    }
+
+    /// Only what a session gets that works in the first of `folders`, those above it following,
+    /// and has the local scope of `local`, one of them.
+    pub(super) fn session(folders: &'a [String], local: &'a str) -> Self {
+        Self {
+            operation: "session",
+            local: Some(local),
+            ..Self::scan(folders)
         }
     }
 }

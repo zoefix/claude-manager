@@ -134,6 +134,7 @@ allowed![
     app::app_ready,
     app::app_quit_heard,
     menu_bar::menu_can_reopen,
+    menu_bar::menu_new_tab,
     streams::terminal_open,
     streams::terminal_write,
     streams::terminal_image,

@@ -17,6 +17,7 @@ use super::worktree::{
     ListWorktrees, NewWorktree, RemoveWorktree, WorktreeBase, WorktreeStatusQuery,
 };
 use crate::api::codec::{DecodeError, PhoneRequest, parse};
+use crate::api::codex::require_codex;
 use crate::api::error::ApiError;
 use crate::api::granted::Granted;
 use crate::api::limits::{
@@ -156,6 +157,10 @@ impl PhoneRequest for RefreshChatPanel {
 
 impl PhoneRequest for ChangeChatSetting {
     fn parse(body: &[u8]) -> Result<Self, DecodeError> {
+        Self::parse_granted(body, &Granted::none())
+    }
+
+    fn parse_granted(body: &[u8], granted: &Granted) -> Result<Self, DecodeError> {
         let change: Self = parse_about_chat(body)?;
         check_chat(&change.chat)?;
         check_key("key", &change.key)?;
@@ -168,6 +173,11 @@ impl PhoneRequest for ChangeChatSetting {
             }
             ChatSettingAction::ReconnectMcp { server } => {
                 check_line("server", server, MAX_MCP_SERVER_CHARS)?;
+            }
+            ChatSettingAction::Tier { tier } => {
+                require_codex(granted)?;
+                tier.as_deref()
+                    .map_or(Ok(()), |tier| check_line("tier", tier, MAX_ID_CHARS))?;
             }
         }
         Ok(change)

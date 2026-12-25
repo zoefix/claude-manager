@@ -1,11 +1,14 @@
-import { FolderOpen, GitBranch, Laptop, Plus, Sparkle, SquareTerminal, Undo2 } from 'lucide-react';
+import { FolderOpen, GitBranch, Laptop, Plus, SquareTerminal, Undo2 } from 'lucide-react';
 import { MenuTrigger } from 'react-aria-components';
 import { useTranslation } from 'react-i18next';
 import { SHORTCUTS } from '@/app/shortcuts';
 import { isCopyBlocked } from '@/features/accounts/copyRestriction';
 import { useCantStart } from '@/features/accounts/useAccountStatus';
+import { ProviderIcon } from '@/features/claudeChat/ProviderIcon';
+import { canDo, providerName } from '@/features/claudeChat/provider';
 import { projectKey } from '@/features/sidebar/projectPaths';
 import { NewTabLabel } from '@/features/workspace/NewTabLabel';
+import { useOfferedProviders } from '@/features/workspace/useOfferedProviders';
 import { useOpenTab } from '@/features/workspace/useOpenTab';
 import type { InstanceView } from '@/ipc/types';
 import { baseName, parentPath, tildePath } from '@/lib/paths';
@@ -21,13 +24,17 @@ export interface NewTabMenuProps {
 /**
  * The ＋ button: a Claude or shell tab or a worktree in the current folder, which the first item
  * names, the conversation closed last, then a new one somewhere else: on "This computer", in
- * another folder, or in a recent one.
+ * another folder, or in a recent one. An account with Codex too offers a chat with either, and a
+ * worktree for either; the keys are beside the one they open, whom the person chose last in that
+ * folder.
  */
 export function NewTabMenu({ view, reopen = null }: NewTabMenuProps) {
   const { t } = useTranslation();
   const tabs = useOpenTab(view);
   const cantStart = useCantStart(view);
-  const { current, defaultFolder } = tabs;
+  const { current, defaultFolder, usual } = tabs;
+  const offered = useOfferedProviders(view, usual);
+  const inWorktrees = offered.filter((provider) => canDo(provider, 'worktree'));
   const project = current.kind === 'project' ? current.path : null;
   // What does not open where the first item does says where it goes.
   const elsewhere = project === null && defaultFolder ? defaultFolder : undefined;
@@ -44,27 +51,33 @@ export function NewTabMenu({ view, reopen = null }: NewTabMenuProps) {
       <IconButton label={t('tabs.newTab')} icon={<Plus />} size="small" />
       <Menu placement="bottom start" aria-label={t('tabs.newTab')}>
         <MenuSection>
-          <MenuItem
-            id="claude"
-            icon={<Sparkle />}
-            shortcut={SHORTCUTS.claudeTab.display}
-            textValue={t('tabs.newClaudeTab')}
-            onAction={() => tabs.openDefault('claude')}
-          >
-            <NewTabLabel tabs={tabs} folder={project}>
-              {t('tabs.newClaudeTab')}
-            </NewTabLabel>
-          </MenuItem>
-          <MenuItem
-            id="claudeWorktree"
-            icon={<GitBranch />}
-            textValue={t('tabs.newClaudeWorktreeTab')}
-            onAction={tabs.openWorktree}
-          >
-            <NewTabLabel tabs={tabs} folder={elsewhere}>
-              {t('tabs.newClaudeWorktreeTab')}
-            </NewTabLabel>
-          </MenuItem>
+          {offered.map((provider) => (
+            <MenuItem
+              key={provider}
+              id={provider}
+              icon={<ProviderIcon provider={provider} />}
+              shortcut={provider === usual ? SHORTCUTS.claudeTab.display : undefined}
+              textValue={t('codex.chat.newTab', { name: providerName(provider) })}
+              onAction={() => tabs.openDefault('claude', provider)}
+            >
+              <NewTabLabel tabs={tabs} folder={project}>
+                {t('codex.chat.newTab', { name: providerName(provider) })}
+              </NewTabLabel>
+            </MenuItem>
+          ))}
+          {inWorktrees.map((provider) => (
+            <MenuItem
+              key={`${provider}Worktree`}
+              id={`${provider}Worktree`}
+              icon={<GitBranch />}
+              textValue={t('tabs.newWorktreeTab', { name: providerName(provider) })}
+              onAction={() => tabs.openWorktree(provider)}
+            >
+              <NewTabLabel tabs={tabs} folder={elsewhere}>
+                {t('tabs.newWorktreeTab', { name: providerName(provider) })}
+              </NewTabLabel>
+            </MenuItem>
+          ))}
           <MenuItem
             id="shell"
             icon={<SquareTerminal />}
@@ -93,7 +106,9 @@ export function NewTabMenu({ view, reopen = null }: NewTabMenuProps) {
             <MenuItem
               id="thisComputer"
               icon={<Laptop />}
-              aria-label={t('tabs.newClaudeTabOnThisComputer')}
+              aria-label={t('codex.chat.newTabOnThisComputer', {
+                name: providerName(tabs.usualAtHome),
+              })}
               onAction={tabs.openThisComputer}
             >
               {t('tabs.onThisComputer')}
@@ -106,16 +121,18 @@ export function NewTabMenu({ view, reopen = null }: NewTabMenuProps) {
           >
             {t('tabs.chooseFolder')}
           </MenuItem>
-          <MenuItem
-            id="worktrees"
-            icon={<GitBranch />}
-            textValue={t('tabs.worktrees')}
-            onAction={tabs.showWorktrees}
-          >
-            <NewTabLabel tabs={tabs} folder={elsewhere}>
-              {t('tabs.worktrees')}
-            </NewTabLabel>
-          </MenuItem>
+          {inWorktrees.length > 0 && (
+            <MenuItem
+              id="worktrees"
+              icon={<GitBranch />}
+              textValue={t('tabs.worktrees')}
+              onAction={tabs.showWorktrees}
+            >
+              <NewTabLabel tabs={tabs} folder={elsewhere}>
+                {t('tabs.worktrees')}
+              </NewTabLabel>
+            </MenuItem>
+          )}
         </MenuSection>
         {recent.length > 0 && (
           <>

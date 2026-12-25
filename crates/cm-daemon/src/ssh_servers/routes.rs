@@ -139,7 +139,11 @@ impl SshServers {
         let (proxy, upstream) = match tokio::time::timeout(PROXY_READ_LIMIT, loading).await {
             Ok(Ok(loaded)) => loaded,
             Ok(Err(error)) if error.code == cm_proto::ErrorCode::NotFound => return Err(missing()),
-            Ok(Err(error)) if error.code == cm_proto::ErrorCode::KeychainFailed => {
+            // With a reason it says what to do; without one the keychain did not answer.
+            Ok(Err(error))
+                if error.code == cm_proto::ErrorCode::KeychainFailed
+                    && error.param("reason").is_none() =>
+            {
                 return Err(unreadable());
             }
             Ok(Err(error)) => return Err(Refusal::from_api(error)),

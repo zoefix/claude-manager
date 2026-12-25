@@ -64,7 +64,7 @@ impl Room {
         };
         let program = match task.worker {
             TeamMemberRef::Agent(_) => AGENT_MEMORY,
-            TeamMemberRef::Account(_) => 0,
+            TeamMemberRef::Account(_) | TeamMemberRef::Codex(_) | TeamMemberRef::Unknown => 0,
         };
         self.boots(task)
             .filter(|(account, _)| booted.insert(*account))
@@ -74,10 +74,7 @@ impl Room {
     /// The accounts whose Linux a start on the task boots, and what that takes: its worker's,
     /// and the one that makes its place.
     fn boots(&self, task: &Task) -> impl Iterator<Item = (InstanceId, u64)> {
-        let worker = match task.worker {
-            TeamMemberRef::Account(account) => Some(account),
-            TeamMemberRef::Agent(_) => None,
-        };
+        let worker = task.worker.account();
         let git = self.git.get(&task.goal).copied();
         worker
             .into_iter()
@@ -91,9 +88,7 @@ impl Room {
 
     /// What only the person gives the task's account.
     fn wider_for(&self, task: &Task) -> Option<CrewWait> {
-        let TeamMemberRef::Account(account) = task.worker else {
-            return None;
-        };
+        let account = task.worker.account()?;
         let wider = self.wider.get(&(task.goal.clone(), account))?;
         Some(CrewWait {
             wider: Some(wider.clone()),
@@ -122,16 +117,16 @@ impl Room {
         worker: &TeamMemberRef,
         starting: usize,
     ) -> Option<CrewShortage> {
-        let fits = match worker {
-            TeamMemberRef::Agent(_) => self.host.admits_agent(),
-            TeamMemberRef::Account(account) => {
-                let room = self.accounts.get(account).copied().unwrap_or_default();
+        let fits = match worker.account() {
+            None => self.host.admits_agent(),
+            Some(account) => {
+                let room = self.accounts.get(&account).copied().unwrap_or_default();
                 match room_hold(room.capacity, room.connections, starting) {
                     Some(TeamRestReason::ConnectionsFull) => {
                         return Some(CrewShortage::Connections);
                     }
                     Some(_) => return Some(CrewShortage::Linux),
-                    None => self.host.admits_account(*account, room.boot),
+                    None => self.host.admits_account(account, room.boot),
                 }
             }
         };
@@ -195,10 +190,13 @@ pub(super) fn decide(
             *capacities.entry(capacity).or_default() += 1;
         }
     }
-    let mut starting: HashMap<&TeamMemberRef, usize> = HashMap::new();
+    // In each account's Linux, of both that work there.
+    let mut starting: HashMap<InstanceId, usize> = HashMap::new();
     let mut decisions = Vec::with_capacity(waiting.len());
     for task in waiting {
-        let started = starting.get(&task.worker).copied().unwrap_or(0);
+        let account = task.worker.account();
+        let started = account.and_then(|account| starting.get(&account).copied());
+        let started = started.unwrap_or(0);
         let sign_in = state.sign_in(task);
         let wait = wait_of(state, task, &seats, &capacities, rests.get(&sign_in))
             .or_else(|| {
@@ -242,7 +240,9 @@ pub(super) fn decide(
                 *capacities.entry(capacity).or_default() += 1;
             }
             if task.usable_run().is_none() {
-                *starting.entry(&task.worker).or_default() += 1;
+                if let Some(account) = account {
+                    *starting.entry(account).or_default() += 1;
+                }
                 room.took(task);
             }
         }
@@ -335,7 +335,7 @@ fn wait_of(
 }
 
 /// The tasks it depends on that are not merged, accepted or kept, nor let go of while handed in.
-fn missing(state: &State, task: &Task) -> Vec<String> {
+pub(super) fn missing(state: &State, task: &Task) -> Vec<String> {
     let mut seen = HashSet::new();
     task.depends_on
         .iter()

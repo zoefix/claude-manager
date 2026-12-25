@@ -12,7 +12,7 @@ import { provideDesktopApp } from '@/ipc/desktopApp';
 import { apiError } from '@/ipc/errors';
 import { createMockConnection, type MockConnection } from '@/ipc/mock';
 import type { InstanceView } from '@/ipc/types';
-import { ids, sampleInstance } from '@/test/fixtures';
+import { codexAlone, ids, sampleInstance } from '@/test/fixtures';
 import { renderWithProviders } from '@/test/renderWithProviders';
 import { toastQueue } from '@/ui/Toast';
 import { setProjectOpen, useSidebarStore } from './sidebarStore';
@@ -83,6 +83,13 @@ describe('going on in Claude Desktop from the list', () => {
       }),
     );
     expect(toastQueue.visibleToasts).toEqual([]);
+    unmount();
+  });
+
+  it('is not there for what is left of one once the account has no Claude', async () => {
+    const { menu, action, unmount } = await openMenu(/^首頁載入速度/, connect(), codexAlone(work));
+    expect(within(menu).getAllByRole('menuitem').length).toBeGreaterThan(0);
+    expect(action).toBeNull();
     unmount();
   });
 

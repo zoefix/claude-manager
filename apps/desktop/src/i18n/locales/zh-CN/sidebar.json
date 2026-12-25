@@ -44,6 +44,7 @@
       "linuxOnly": "仅在沙箱中：{path}",
       "linuxOnlyShort": "仅在沙箱中",
       "new": "在这里开始新对话",
+      "newWith": "在这里新建 {name} 对话",
       "newShell": "在这里打开 Shell",
       "moveUp": "上移",
       "moveDown": "下移",
@@ -53,7 +54,7 @@
     },
     "linuxOnly": {
       "title": "这段对话只在账号的沙箱中",
-      "body": "它的文件夹没有从这台电脑共享，只能在沙箱的终端里用 claude --resume 继续。",
+      "body": "它的文件夹没有从这台电脑共享，只能在沙箱的终端里用 {command} 继续。",
       "copy": "复制命令"
     },
     "menu": {
@@ -86,7 +87,7 @@
     "filter": {
       "label": "筛选对话",
       "showHeadless": "显示后台对话",
-      "headlessHint": "以 claude -p 运行的对话，例如脚本",
+      "headlessHint": "以 {commands} 运行的对话，例如脚本",
       "hidden": "当前隐藏 {count, plural, other {# 个}}",
       "onlyHeadless": "这里只有后台对话（{count, plural, other {# 个}}），当前已隐藏。"
     },
@@ -109,10 +110,13 @@
     "bulk": {
       "open": "开启全部对话",
       "openCount": "开启全部对话，共 {count} 个",
+      "openWith": "开启 {name} 对话，共 {count} 个",
       "close": "关闭全部对话",
       "closeCount": "关闭全部对话，共 {count} 个",
+      "closeWith": "关闭 {name} 对话，共 {count} 个",
       "stop": "停止开启对话",
       "stopCount": "停止开启对话，已开 {done} 个，共 {total} 个",
+      "all": "全部",
       "why": {
         "allOpen": "都已经开着",
         "cannotOpen": "没有可以开启的对话",
@@ -126,8 +130,11 @@
       },
       "ask": {
         "title": "要开启 {count, plural, other {# 个对话}}吗？",
+        "titleWith": "要开启 {count, plural, other {# 个 {name} 对话}}吗？",
         "titleElsewhere": "{count, plural, other {# 个对话}}正在别处开着",
         "each": "每个对话都会运行一个 Claude Code 程序，占用一些内存。它们会一个接一个地开启，中途可以停下。",
+        "eachWith": "每个和 {name} 的对话都会运行一个 {program} 程序，占用一些内存。对话会一个接一个地开启，中途可以停下。",
+        "inTurn": "对话会一个接一个地开启，中途可以停下。",
         "start": "“{name}”的沙箱没有在运行，会先启动它，可能要等一会儿。",
         "takeOver": "另外 {count, plural, other {# 个}}正在别处开着，在这里也继续",
         "interleaved": "同时在两个地方续写，内容会交错在一起。",
@@ -139,6 +146,7 @@
       "end": {
         "opened": "已开启 {count, plural, other {# 个对话}}",
         "allOpen": "“{name}”的对话都已经开着",
+        "allOpenWith": "“{name}”里的 {agent} 对话都已经开着",
         "failed": "{count, plural, other {# 个对话}}没能开启",
         "names": "没能开启的：{names}。",
         "slow": "等了两分钟还没启动好的：{names}。",
@@ -151,11 +159,13 @@
         "raise": "可在账号设置调高内存。",
         "accountDown": "“{name}”的沙箱停了",
         "accountFailed": "“{name}”的沙箱没能启动",
+        "signIn": "{agent} 需要登录",
         "tally": "{opened, plural, =0 {一个都没有开启，还有 {left} 个。} other {已开启 # 个，还有 {left} 个没有开启。}}",
         "rest": "其余 {count, plural, other {# 个}}已经开启。"
       },
       "closing": {
         "title": "要关闭 {count, plural, other {# 个对话}}吗？",
+        "titleWith": "要关闭 {count, plural, other {# 个 {name} 对话}}吗？",
         "titleOthers": "要关闭另外 {count, plural, other {# 个标签页}}吗？",
         "busy": "其中 {count, plural, other {# 个}}还有事没做完：",
         "busyOthers": "其中 {count, plural, other {# 个}}还有事没做完：",

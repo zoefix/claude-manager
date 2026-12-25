@@ -13,11 +13,12 @@ import type { ModelChoice } from '../modelCatalog';
 export const MORE_ROW = ':more-models';
 const ID_ROW = ':model-id';
 
-/** 「更多模型」: the earlier models, and any other by its id. */
+/** 「更多模型」: the earlier models, and any other by its id where one may be given. */
 export function MoreModels({
   rows,
   current,
   stateOf,
+  canNameId,
   onPick,
   onNameId,
 }: {
@@ -26,12 +27,14 @@ export function MoreModels({
   current: ModelChoice | null;
   /** Null for a model given by its id. */
   stateOf: (row: ModelChoice | null) => RowState;
+  canNameId: boolean;
   onPick: (value: string) => void;
   onNameId: () => void;
 }) {
   const { t } = useTranslation();
   const isListed = current === null || rows.some((row) => row.value === current.value);
   const shown = isListed ? rows : [current, ...rows];
+  if (shown.length === 0 && !canNameId) return null;
   return (
     <SubmenuTrigger>
       <ChatMenuItem id={MORE_ROW} label={t('chat.model.more')} current={current?.name} />
@@ -50,8 +53,10 @@ export function MoreModels({
           {shown.map((row) => (
             <ChatMenuItem key={row.value} id={row.value} label={row.name} {...stateOf(row)} />
           ))}
-          {shown.length > 0 && <ChatMenuSeparator />}
-          <ChatMenuItem id={ID_ROW} label={t('chat.model.byId')} {...stateOf(null)} />
+          {canNameId && shown.length > 0 && <ChatMenuSeparator />}
+          {canNameId && (
+            <ChatMenuItem id={ID_ROW} label={t('chat.model.byId')} {...stateOf(null)} />
+          )}
         </Menu>
       </ChatPopover>
     </SubmenuTrigger>

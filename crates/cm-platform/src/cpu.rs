@@ -1,6 +1,7 @@
 //! How busy this computer's processors are as a whole, for the lineup's "this computer"
 //! reading (`host.usage`): `host_statistics(HOST_CPU_LOAD_INFO)` on a Mac, `GetSystemTimes` on
-//! Windows. One system call per reading, so it can be asked every few seconds.
+//! Windows, `/proc/stat` on Linux. One system call per reading, so it can be asked every few
+//! seconds.
 
 use std::io;
 
@@ -38,7 +39,11 @@ pub fn cpu_times() -> io::Result<CpuTimes> {
 #[path = "windows/cpu.rs"]
 mod system;
 
-#[cfg(not(windows))]
+#[cfg(target_os = "linux")]
+#[path = "linux/cpu.rs"]
+mod system;
+
+#[cfg(target_os = "macos")]
 #[allow(unsafe_code)]
 mod system {
     use std::io;
@@ -191,7 +196,7 @@ mod tests {
         assert_eq!(idle_only.percent_since(&earlier), Some(0.0));
     }
 
-    #[cfg(not(windows))]
+    #[cfg(target_os = "macos")]
     #[test]
     fn wrapped_kernel_counters_keep_growing() {
         let mut kept = None;

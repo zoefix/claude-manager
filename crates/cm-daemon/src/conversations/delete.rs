@@ -1,18 +1,20 @@
 //! `conversations.delete`: a conversation goes for good, with everything that belongs to it
 //! alone — its checkpoints, environment, tasks and todos in the account's Linux, its record and
-//! folder on this computer (`removal`), the title, pin and sub-session links the app kept, and
-//! its place in the last list Linux gave (`index::forget`). It must not be open anywhere: this
-//! computer's own Claude Code and other accounts are never ended from here, and the account's
-//! own Linux only when the person agreed to it. A place that cannot say whether it has the
-//! conversation open counts as having it open.
+//! folder on this computer (`removal`), the title, pin and sub-session links the app kept, what
+//! waited to go into it (`chat::sub_sessions`), and its place in the last list Linux gave
+//! (`index::forget`). It must not be open anywhere: this computer's own Claude Code and other
+//! accounts are never ended from here, and the account's own Linux only when the person agreed to
+//! it. A place that cannot say whether it has the conversation open counts as having it open.
 //!
 //! Linux goes first and records go last on each side, so a failure leaves the conversation in
 //! the list and deleting it again finishes.
+//!
+//! One with Codex is deleted by Codex (`codex`).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use cm_instance::{ConversationMount, ConversationStatus};
-use cm_model::InstanceId;
+use cm_model::{InstanceId, Provider};
 use cm_proto::{ApiError, ConversationDeleted, DeleteConversation, ErrorCode, InstanceState};
 
 use super::labels::{changed, checked_session};
@@ -69,9 +71,15 @@ pub(crate) async fn delete(
     let (true, Some(account)) = (is_running, account) else {
         return Err(
             ApiError::new(ErrorCode::InstanceNotRunning, "Linux is not running")
-                .with_param("account", instance.slot.command()),
+                .with_param("account", instance.command()),
         );
     };
+    match daemon.chat.provider_of(id, &session).await {
+        // Those that Claude left there are looked at again once the account has it back.
+        Provider::Claude => cm_proto::provider::require(&instance, Provider::Claude)?,
+        Provider::Codex => return super::codex::delete(daemon, id, session, params.stop).await,
+    }
+    let session = daemon.chat.id_now(id, session);
 
     let mut open = open_elsewhere(daemon, id, &session).await;
     // The daemon's own runner, or Claude Desktop, may have it before Claude Code says so in Linux.
@@ -152,6 +160,7 @@ pub(crate) async fn delete(
             .call(move |store| store.forget_conversation(id, &session))
             .await?
     };
+    super::between::forget(daemon, id, HashSet::from([session.clone()])).await;
     if forgotten {
         changed(daemon, id).await?;
     }
@@ -165,12 +174,15 @@ pub(crate) async fn delete(
         return Err(ApiError::not_found("conversation", &session));
     }
     tracing::info!(instance = %id, on_host, in_linux = in_linux.removed, "deleted a conversation");
-    Ok(ConversationDeleted { removed })
+    Ok(ConversationDeleted {
+        removed,
+        is_kept_for_forks: false,
+    })
 }
 
 /// Whether the daemon's runner still runs `live`'s conversation, rather than keeping it ended
 /// for whoever looks at it.
-fn runs(live: &crate::chat::Live) -> bool {
+pub(super) fn runs(live: &crate::chat::Live) -> bool {
     !matches!(
         live.runner.status().borrow().status.state,
         cm_proto::chat::ConversationState::Finished | cm_proto::chat::ConversationState::Failed
@@ -262,7 +274,7 @@ pub(super) async fn open_elsewhere(daemon: &Daemon, id: InstanceId, session: &st
 }
 
 /// A place could not say whether it has the conversation open; what asks waits for it.
-pub(super) fn unsure(place: &str, name: Option<&str>) -> ApiError {
+pub(crate) fn unsure(place: &str, name: Option<&str>) -> ApiError {
     let error = ApiError::new(
         ErrorCode::GuestUnreachable,
         "could not tell whether the conversation is open there; try again in a moment",

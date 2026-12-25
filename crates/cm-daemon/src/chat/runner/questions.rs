@@ -168,6 +168,7 @@ mod tests {
         event(BridgeEvent::TaskOutput {
             task: task.into(),
             text: "done".into(),
+            is_unreadable: false,
         })
     }
 

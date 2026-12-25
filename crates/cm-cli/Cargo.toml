@@ -59,3 +59,4 @@ windows-sys = { workspace = true, features = [
 # These integration fixtures execute POSIX shells and signals.
 cm-daemon = { workspace = true, features = ["fake"] }
 portable-pty.workspace = true
+rusqlite.workspace = true

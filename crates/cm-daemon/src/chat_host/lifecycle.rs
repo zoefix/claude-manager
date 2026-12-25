@@ -4,7 +4,7 @@
 
 use cm_proto::{
     ApiError, BootPhase, ChatHostDetachReason, ChatHostEndedBy, ChatHostRole, ChatHostRoleState,
-    ChatHostWait, ErrorCode, ExitStatus, NoticeCode, StreamEvent,
+    ChatHostWait, ErrorCode, ExitStatus, Notice, NoticeCode, StreamEvent,
 };
 use std::time::Duration;
 
@@ -277,19 +277,24 @@ impl Host {
         self.publish(&state);
     }
 
-    /// Ends the host when no role starts or runs, letting go of what it kept.
+    /// Ends the host when no role starts or runs, letting go of what it kept. One whose runner
+    /// has a seat stays, as one that ran nothing yet does, until something ends it.
     pub(crate) fn settle(&self, state: &mut HostState) {
         if !state.is_live() || state.holds > 0 || state.roles().any(Role::is_active) {
             return;
         }
         let has_started = state.roles().next().is_some();
-        if !has_started && state.ending.is_none() {
+        if state.ending.is_none() && (!has_started || self.tap.has_seat()) {
             return;
         }
         state.ended = Some(state.ending.unwrap_or(ChatHostEndedBy::Exited));
         state.ended_at = Some(jiff::Timestamp::now());
         let ended = state.ended;
         self.tap.change(|tap| tap.ended = ended);
+        // Its conversation does not come back by itself any more.
+        if state.is_rebuilding() {
+            state.recovery = None;
+        }
         state.terminal_exited_at = None;
         state.idle_since = None;
         state.turns = super::turns::Turns::default();
@@ -309,18 +314,39 @@ impl Host {
             .collect()
     }
 
-    /// The account stopped, for a host none of whose programs run in it, as the scripted runners'
-    /// of the `fake` build: it ends as one whose programs ended with the account does.
-    #[cfg(all(feature = "fake", unix))]
+    /// The account stopped, for a host none of whose programs run in it to say so: one whose
+    /// conversation waits to be taken up again, or a scripted runner's of the `fake` build. It
+    /// ends as one whose programs ended with the account does.
     pub(crate) fn account_ended(&self, code: NoticeCode) {
+        self.tap.change(|tap| tap.is_account_stopping = true);
         let mut state = self.lock();
         if !state.is_live() {
             return;
         }
+        state.tell_parked(&Notice::new(code, Some(self.instance)));
         state.ending.get_or_insert(ended_by(code));
         self.settle(&mut state);
         state.refresh_idle();
         self.publish(&state);
+    }
+
+    /// The terminal's program was not started, for such a host.
+    #[cfg(all(feature = "fake", unix))]
+    pub(crate) fn never_started(&self, error: ApiError) {
+        let role = ChatHostRole::Terminal;
+        let Ok(size) = super::screen::TerminalSize::try_from(super::DEFAULT_SIZE) else {
+            return;
+        };
+        let reserved = self.reserve(Reservation {
+            role,
+            log: NewLog::Terminal(Box::new(TerminalLog::new(size))),
+            clipboard: false,
+            accepts_images: false,
+            viewer_id: None,
+        });
+        if let Ok(reserved) = reserved {
+            self.session_ended(role, reserved.generation, Outcome::Failed(error), None);
+        }
     }
 
     /// The idle rule: nobody watched and nothing worked for `limit`, the account's idle time.

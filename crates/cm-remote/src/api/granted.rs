@@ -5,7 +5,7 @@
 
 use cm_chat_proto::{Capability, ChatHelloReply};
 
-use super::computer::{ComputerInfo, PhoneFeature};
+use super::computer::{Account, ComputerInfo, PhoneFeature};
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Granted {
@@ -60,22 +60,35 @@ impl Granted {
     pub fn chat_rights(&self) -> Vec<Capability> {
         let mut rights = Capability::V1.to_vec();
         rights.extend(self.chat.iter().copied());
+        if self.has_feature(PhoneFeature::Codex) {
+            rights.push(Capability::Codex);
+        }
         rights
     }
 
     /// `info` as this session is told it: of the chat capabilities beyond version 1 and of the
-    /// features, only those given; never one no phone may have.
+    /// features, only those given; never one no phone may have. Without `codex`, nothing of it.
     pub(crate) fn tell(&self, info: &mut ComputerInfo) {
         let ChatHelloReply { capabilities, .. } = &mut info.chat;
         capabilities.retain(|capability| {
             Capability::V1.contains(capability) || self.chat.contains(capability)
         });
         info.features.clone_from(&self.features);
+        if !self.has_feature(PhoneFeature::Codex) {
+            let accounts = std::mem::take(&mut info.accounts);
+            info.accounts = accounts
+                .into_iter()
+                .filter_map(Account::without_codex)
+                .collect();
+        }
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use serde_json::json;
+
+    use super::super::codex::CodexStanding;
     use super::*;
 
     #[test]
@@ -103,5 +116,52 @@ mod tests {
         assert!(granted.chat_rights().contains(&Capability::Images));
         assert!(!granted.chat_rights().contains(&Capability::Terminal));
         assert_eq!(Granted::none().chat_rights(), Capability::V1);
+    }
+
+    #[test]
+    fn a_session_given_codex_talks_with_it() {
+        let given = |asked: &[PhoneFeature], served: &[PhoneFeature]| {
+            Granted::new(&[Capability::Codex], &[Capability::Codex], asked, served)
+                .chat_rights()
+                .contains(&Capability::Codex)
+        };
+        assert!(given(&[PhoneFeature::Codex], &[PhoneFeature::Codex]));
+        assert!(!given(&[], &[PhoneFeature::Codex]), "not by its hello");
+        assert!(
+            !given(&[PhoneFeature::Codex], &[]),
+            "not of an older computer"
+        );
+    }
+
+    /// Without `codex`, an account that has both is told as it was before, and one that has
+    /// nothing else not at all.
+    #[test]
+    fn an_accounts_codex_is_told_only_to_a_session_given_it() {
+        let claude: Account = serde_json::from_value(json!({
+            "id": "0192d3a4-7e5f-7c1b-9d2e-3f4a5b6c7d8e", "name": "Work", "colorIndex": 1,
+        }))
+        .unwrap();
+        let both = Account {
+            codex: Some(CodexStanding::Ready),
+            ..claude.clone()
+        };
+        let alone = Account {
+            has_claude: false,
+            ..both.clone()
+        };
+        let accounts = vec![claude.clone(), both, alone];
+        let told = |granted: &Granted| {
+            let mut info: ComputerInfo = serde_json::from_value(json!({
+                "name": "Studio", "platform": "mac", "appVersion": "0.1.72",
+                "chat": { "protocol": 1, "minProtocol": 1, "capabilities": [] },
+            }))
+            .unwrap();
+            info.accounts.clone_from(&accounts);
+            granted.tell(&mut info);
+            info.accounts
+        };
+        assert_eq!(told(&Granted::none()), [claude.clone(), claude.clone()]);
+        let codex = [PhoneFeature::Codex];
+        assert_eq!(told(&Granted::new(&[], &[], &codex, &codex)), accounts);
     }
 }

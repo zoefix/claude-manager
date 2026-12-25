@@ -10,7 +10,15 @@ import type {
   OpenAccountArchive,
 } from '../types';
 import { copyRestricted, isExportRestricted, type MockSeatArchive } from './copyRestriction';
+import { fromUrl } from './fromUrl';
 import type { MockRuntime } from './runtime';
+
+/**
+ * What of its Codex keeps an account from being exported just so: `worktrees` that would stay
+ * behind, until the person agrees, or a sign-in in its Linux's `keyring`.
+ */
+export const MOCK_CODEX_STAYS = ['worktrees', 'keyring'] as const;
+export type MockCodexStays = (typeof MOCK_CODEX_STAYS)[number];
 
 const GB = 1024 ** 3;
 /** The daemon reports at most four times a second. */
@@ -48,8 +56,12 @@ export class MockArchives {
   private running: { operation: string; cancel: () => void } | null = null;
   /** Where files picked from now on are refused for holding a company seat. */
   seatArchive: MockSeatArchive = null;
+  /** `?codexStays=worktrees` in the preview. */
+  codexStays: MockCodexStays | null;
 
-  constructor(private readonly runtime: MockRuntime) {}
+  constructor(private readonly runtime: MockRuntime) {
+    this.codexStays = fromUrl('codexStays', MOCK_CODEX_STAYS);
+  }
 
   handlers(): Partial<Record<MethodName, (params: never) => unknown>> {
     return {
@@ -70,7 +82,20 @@ export class MockArchives {
       throw new DaemonError(copyRestricted('the account is signed in to a company seat'));
     };
     refusal();
-    await this.run(params.operation, EXPORT);
+    const [preparing, ...rest] = EXPORT;
+    if (preparing) await this.run(params.operation, [preparing], EXPORT);
+    if (this.codexStays === 'keyring') {
+      throw new DaemonError(
+        apiError('codex_sign_in_in_keyring', 'Codex keeps its sign-in in the keyring of the Linux'),
+      );
+    }
+    if (this.codexStays === 'worktrees' && !params.withoutCodexWorktrees) {
+      const count = { count: '3' };
+      throw new DaemonError(
+        apiError('codex_worktrees_left_out', 'a copy leaves 3 worktrees of Codex behind', count),
+      );
+    }
+    await this.run(params.operation, rest, EXPORT);
     // The worker reads the seat off the disk too; what it packed is thrown away.
     refusal();
     return {
@@ -103,7 +128,9 @@ export class MockArchives {
   }
 
   private summary(path: string): AccountArchiveSummary {
-    const instance = this.runtime.state.instances[0]?.instance;
+    const { instances } = this.runtime.state;
+    // One with Codex, where there is any: such a copy says more.
+    const instance = (instances.find((each) => each.instance.hasCodex) ?? instances[0])?.instance;
     return {
       schema: 3,
       platform: 'macos',
@@ -120,12 +147,14 @@ export class MockArchives {
       includesBrowser: false,
       conversationScope: 'excluded',
       externalFolders: [],
+      hasClaude: instance?.hasClaude ?? true,
+      hasCodex: instance?.hasCodex ?? false,
     };
   }
 
   /** Reports each step as the daemon would; a cancel ends it with `cancelled`. */
-  private run(operation: string | undefined, steps: Step[]): Promise<void> {
-    const stages = steps.map((step) => step.stage);
+  private run(operation: string | undefined, steps: Step[], all = steps): Promise<void> {
+    const stages = all.map((step) => step.stage);
     const live = this.runtime.options.live;
     return new Promise((resolve, reject) => {
       let index = 0;

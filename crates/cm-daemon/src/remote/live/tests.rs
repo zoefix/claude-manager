@@ -2,11 +2,15 @@
 //! they go, what each says to a phone that shows detail and one that does not, what its need
 //! offers, and the server's refusals.
 
+mod codex_allow;
+
 use std::sync::Arc;
 use std::time::Duration;
 
-use cm_chat_proto::{ChatRef, ConversationState, PermissionModeId};
-use cm_remote::api::SeenDigest;
+use cm_chat_proto::{
+    ChatListEntry, ChatRef, ConversationState, InstanceId, PermissionModeId, Provider,
+};
+use cm_remote::api::{Account, CodexStanding, SeenDigest};
 use cm_remote::live::{
     LIVE_ACT_ALLOW, LIVE_ACT_DENY, LiveItemKind, LiveItemState, LiveKey, LiveNeedKind, LivePhase,
     LiveStepKind, LiveSummary,
@@ -18,6 +22,7 @@ use super::send::{LiveRefusal, LiveSubmission};
 use crate::remote::api::ChatChange;
 use crate::remote::push::Desk;
 use crate::remote::testing::chats::{chat, entry, live};
+use crate::remote::testing::machine::work;
 use crate::remote::tests::api::{Api, connected_at, permission};
 
 const TURN_STARTED: i64 = 1_765_399_000;
@@ -246,6 +251,136 @@ async fn done_goes_once_twenty_seconds_after_the_last_item_went() {
     assert_eq!(summary.f.as_deref(), Some("Fix login"));
     api.idle(Duration::from_secs(30 * 60)).await;
     assert_eq!(api.lives().len(), 2, "and then nothing");
+}
+
+/// What works in an account with Codex alone begins no activity on a phone that does not hear of
+/// such an account; what works beside it does, without it.
+#[tokio::test(start_paused = true)]
+async fn an_account_with_codex_alone_works_only_for_a_phone_that_knows_it() {
+    for (feature, hears) in [("crew2", false), ("codex", true)] {
+        let mut api = detailed().await;
+        let alone = Account {
+            has_claude: false,
+            codex: Some(CodexStanding::Ready),
+            ..work()
+        };
+        api.machine.have(vec![alone]);
+        api.call(
+            "computer.get",
+            json!({"chat": {"protocol": 1}, "features": [feature]}),
+        )
+        .await
+        .unwrap();
+        api.replies("Reading the tests");
+        api.idle(Duration::from_secs(2)).await;
+        let is_told = api
+            .lives()
+            .iter()
+            .any(|submission| !submission.phones.is_empty());
+        assert_eq!(is_told, hears, "{feature}");
+
+        // Claude moves in, and what works is told to both.
+        api.machine.have(vec![work()]);
+        api.says("Running the tests");
+        api.idle(Duration::from_secs(20)).await;
+        let summary = api.last_summary();
+        assert_eq!((summary.p, summary.i.len()), (LivePhase::Run, 1));
+    }
+}
+
+/// Claude works, and beside it an account with Codex alone: on a phone that does not hear of that
+/// account the activity ends with Claude's work, however long the other goes on.
+#[tokio::test(start_paused = true)]
+async fn an_older_phone_is_told_that_claude_is_done_while_codex_alone_goes_on() {
+    for (feature, hears) in [("crew2", false), ("codex", true)] {
+        let mut api = detailed().await;
+        let alone = Account {
+            id: InstanceId::from(uuid::Uuid::from_bytes([0xb2; 16])),
+            has_claude: false,
+            codex: Some(CodexStanding::Ready),
+            ..work()
+        };
+        let mut beside = entry(ConversationState::Replying, false);
+        beside.chat.instance = alone.id;
+        beside.provider = Provider::Codex;
+        api.machine.have(vec![work(), alone]);
+        api.call(
+            "computer.get",
+            json!({"chat": {"protocol": 1}, "features": [feature]}),
+        )
+        .await
+        .unwrap();
+        let tell_beside = |api: &Api, state| {
+            let entry = ChatListEntry {
+                state,
+                ..beside.clone()
+            };
+            api.chats.tell(ChatChange::Listed(Box::new(entry)));
+        };
+        let last = |api: &Api| {
+            let last = api.lives().pop().expect("a submission");
+            let summary = api.summary(&last);
+            ((last.active, last.urgent), summary.p, summary.i.len())
+        };
+        api.replies("Reading the tests");
+        tell_beside(&api, ConversationState::Replying);
+        api.idle(Duration::from_secs(20)).await;
+        let both = if hears { 2 } else { 1 };
+        assert_eq!(last(&api), ((true, false), LivePhase::Run, both));
+
+        // Codex waits for the person: that is urgent where the phone reads of it.
+        tell_beside(&api, ConversationState::NeedsApproval);
+        api.idle(Duration::from_secs(20)).await;
+        assert_eq!(last(&api), ((true, hears), LivePhase::Run, both));
+
+        api.tell(ConversationState::Idle, true);
+        api.idle(Duration::from_secs(40)).await;
+        let goes_on = ((true, true), LivePhase::Run, 1);
+        let is_done = ((false, false), LivePhase::Done, 0);
+        assert_eq!(last(&api), if hears { goes_on } else { is_done });
+        let told = api.lives().len();
+        api.idle(Duration::from_secs(25 * 60)).await;
+        let heartbeats = if hears { 2 } else { 0 };
+        assert_eq!(api.lives().len(), told + heartbeats, "{feature}");
+
+        tell_beside(&api, ConversationState::Idle);
+        api.idle(Duration::from_secs(40)).await;
+        assert_eq!(last(&api), is_done);
+        let ends = usize::from(hears);
+        assert_eq!(api.lives().len(), told + heartbeats + ends, "said once");
+    }
+}
+
+/// The lock screen names who asks; one that does not know Codex goes on as it did.
+#[tokio::test(start_paused = true)]
+async fn what_codex_asks_is_said_to_be_its_own_to_a_phone_that_knows_it() {
+    // Its folder is news to an app that does not know that a command of Codex's names it.
+    let both = LIVE_ACT_ALLOW | LIVE_ACT_DENY;
+    for (feature, provider, act) in [
+        ("crew2", Provider::Claude, LIVE_ACT_DENY),
+        ("codex", Provider::Codex, both),
+    ] {
+        let mut api = detailed().await;
+        api.call(
+            "computer.get",
+            json!({"chat": {"protocol": 1}, "features": [feature]}),
+        )
+        .await
+        .unwrap();
+        let mut state = live(PermissionModeId::Default);
+        state.provider = cm_model::Provider::Codex;
+        state.status.state = ConversationState::NeedsApproval;
+        let asked = format!("pnpm test\n\ncwd: {}", state.folder);
+        state.cards = vec![permission("request-1", &asked)];
+        api.chats.set(chat(), state);
+        let mut asks = entry(ConversationState::NeedsApproval, false);
+        asks.provider = Provider::Codex;
+        api.chats.tell(ChatChange::Listed(Box::new(asks)));
+        api.idle(Duration::from_secs(8)).await;
+        let need = api.last_summary().y.expect("a need");
+        assert_eq!((need.k, need.pv), (LiveNeedKind::Approval, provider));
+        assert_eq!(need.act, act, "{feature}");
+    }
 }
 
 #[tokio::test(start_paused = true)]

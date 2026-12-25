@@ -44,6 +44,15 @@
   line-height: 18px;
 }
 
+/* The daemon's own words: a name in them may be long, and what a yes brings about stands out. */
+.description[data-line] {
+  overflow-wrap: anywhere;
+}
+
+.description[data-telling] {
+  color: var(--cc-text);
+}
+
 /* All the call was given, never cut here: it scrolls instead, and the keyboard can scroll it. */
 .details {
   min-width: 0;

@@ -1,6 +1,9 @@
 import { CircleArrowUp } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useShallow } from 'zustand/react/shallow';
+import { providerName } from '@/features/claudeChat/provider';
+import { useTerminalStore } from '@/features/terminal/terminalStore';
 import { AlertDialog } from '@/ui/AlertDialog';
 import { Button } from '@/ui/Button';
 import type { ChatInProgress } from './chatsInProgress';
@@ -89,6 +92,11 @@ function ChatsConfirm({
   onWait,
 }: InstallConfirmDialogProps & { listed: readonly ListedChat[] }) {
   const { t } = useTranslation();
+  const agents = useTerminalStore(
+    useShallow(({ tabs }) => [
+      ...new Set(listed.map(({ tabId }) => providerName(tabs[tabId]?.provider))),
+    ]),
+  );
   const isWorking = chats.some((chat) => chat.work === 'working');
   // Once offered, the choice stays: a button never leaves from under the pointer.
   const [offersWait, setOffersWait] = useState(isWorking);
@@ -133,7 +141,13 @@ function ChatsConfirm({
       </p>
       <InProgressChats chats={listed} />
       {isAsked && (
-        <p>{t(canWait ? 'appUpdate.confirmWaitingSkipped' : 'appUpdate.confirmWaitingLost')}</p>
+        <p>
+          {canWait
+            ? t(`appUpdate.confirmWaitingSkipped${agents.length > 1 ? 'Both' : ''}`, {
+                name: agents[0],
+              })
+            : t('appUpdate.confirmWaitingLost')}
+        </p>
       )}
       {canWait && isRequired && (
         <p>{t('appUpdate.confirmRequiredLimit', { minutes: REQUIRED_WAIT_LIMIT_MS / 60_000 })}</p>

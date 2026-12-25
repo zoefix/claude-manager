@@ -164,6 +164,28 @@ fn keeps_a_background_task_going_past_the_end_of_its_turn_and_ends_it_on_its_own
 }
 
 #[test]
+fn keeps_what_a_task_wrote_when_a_later_look_finds_nothing_to_read() {
+    let mut harness = Harness::started();
+    harness.lines(background());
+    harness.lines(vec![
+        event(json!({ "kind": "task_output", "task": "bash_7", "text": "step 1" })),
+        event(json!({ "kind": "task_output", "task": "bash_7", "text": "", "isUnreadable": true })),
+    ]);
+    assert_eq!(tasks(&harness).remove(0).result, "step 1");
+}
+
+#[test]
+fn keeps_what_a_task_ended_with_when_a_look_from_before_comes_in_late() {
+    let mut harness = Harness::started();
+    harness.lines(background());
+    harness.lines(vec![
+        task_end("bash_7", Some("b"), "failed", "", "step 1\nstep 2: failed"),
+        event(json!({ "kind": "task_output", "task": "bash_7", "text": "step 1" })),
+    ]);
+    assert_eq!(tasks(&harness).remove(0).result, "step 1\nstep 2: failed");
+}
+
+#[test]
 fn settles_a_subagent_the_turn_was_waiting_for_when_the_turn_ends_without_it() {
     let mut harness = Harness::started();
     harness.lines(vec![

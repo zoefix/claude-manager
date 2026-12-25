@@ -126,7 +126,7 @@ async fn detail_page(
                     let total = u32::try_from(own.len()).unwrap_or(u32::MAX);
                     (piece, total, is_more)
                 }
-                Err(error) => return Err(to_phone_of_a_read(&error)),
+                Err(error) => return Err(to_phone_of_a_read(&error, query.chat.instance)),
             }
         }
         None => {

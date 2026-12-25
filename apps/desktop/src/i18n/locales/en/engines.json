@@ -1,6 +1,5 @@
 {
   "engine": {
-    "title": "Conversation engine",
     "aboutLabel": "About the conversation engine",
     "about": {
       "what": "Which sign-in conversations and collaboration work with.",

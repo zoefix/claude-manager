@@ -201,5 +201,17 @@ async fn a_question_is_answered_by_its_request_or_by_the_event_that_answers_its_
     let replies = output.await.unwrap().unwrap().replies;
     assert_eq!(replies.len(), 1);
     assert!(replies[0].to_string().contains("built"), "{replies:?}");
+
+    // Nothing left to read is an answer too, told as that, and ends the wait.
+    let output = ask(json!({"type": "read_task_output", "task": "bash_9"}));
+    commands_until(&served.run.bridge(&host), |command| {
+        command["task"] == "bash_9"
+    })
+    .await;
+    let gone = json!({"kind": "task_output", "task": "bash_9", "text": "", "isUnreadable": true});
+    served.run.say(&host, &[event(gone.clone())]);
+    let replies = output.await.unwrap().unwrap().replies;
+    assert_eq!(replies.len(), 1);
+    assert_eq!(replies[0]["event"], gone);
     served.stop().await;
 }

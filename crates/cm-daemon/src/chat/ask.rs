@@ -7,9 +7,12 @@
 use cm_chat::wire::{
     BridgeCommand, BridgeEvent, BridgeMessage, CopyMode, HistoryMessage, WorktreeMessage,
 };
+use cm_model::Provider;
+use cm_proto::chat::ChatRef;
 use cm_proto::chat::limits::encoded_len;
 use cm_proto::chat_desktop::{AskChat, ChatAskAnswer, ChatQuestion, CopySessionMode};
 use cm_proto::{ApiError, ErrorCode, MAX_ASK_ANSWER_BYTES};
+use serde_json::json;
 
 use tokio::sync::Semaphore;
 
@@ -28,12 +31,48 @@ impl ChatService {
             return Err(super::unsupported());
         }
         check(ask.validate())?;
+        if let ChatQuestion::ReadSubagent { item } = &ask.question {
+            return self.subagent(&ask.chat, item).await;
+        }
         let live = self.live(&ask.chat)?;
         // An account's list of its conversations leaves the teams' out, as `chat.list` does.
         let hidden = self.hidden.all();
         let own = ask.chat.session.as_str();
         let hides = |session: &str| session != own && hidden.contains(session);
-        put(&live.asks, live.runner.as_ref(), ask.question, &hides).await
+        // What the daemon knows more of than the bridge.
+        let list = match &ask.question {
+            ChatQuestion::ListSessions {} => match live.host.provider {
+                Provider::Claude => None,
+                Provider::Codex => Some(self.codex_sessions(&live).await?),
+            },
+            ChatQuestion::ListWorktrees { .. } => {
+                Some(self.ask_live(&live, ask.question.clone()).await?)
+            }
+            _ => None,
+        };
+        let Some(list) = list else {
+            return put(&live.asks, live.runner.as_ref(), ask.question, &hides).await;
+        };
+        let list =
+            serde_json::to_value(without_hidden(list, &hides)).map_err(crate::errors::api)?;
+        Ok(ChatAskAnswer {
+            replies: vec![list],
+        })
+    }
+
+    /// What the subagent did that item `item` started: read as the past is, so that nobody has
+    /// to have the conversation open.
+    async fn subagent(&self, chat: &ChatRef, item: &str) -> Result<ChatAskAnswer, ApiError> {
+        let chat = self.resolve(chat);
+        let found = self.find(&chat);
+        let task = match self.whose(&chat, &found).await {
+            Provider::Codex => self.codex_subagent(&chat, item).await?,
+            // Claude Code's are in its record, which has no tasks.
+            Provider::Claude => return Err(super::unsupported()),
+        };
+        Ok(ChatAskAnswer {
+            replies: vec![json!({ "type": "subagent", "task": task })],
+        })
     }
 }
 
@@ -122,6 +161,7 @@ fn asked(refusal: AskRefused) -> ApiError {
             busy("the conversation's bridge is not running").with_param("reason", "notReady")
         }
         AskRefused::Busy => busy("too many questions wait for the bridge"),
+        AskRefused::Unsupported => super::unsupported(),
         AskRefused::Gone(_) => super::service::ended(),
     }
 }
@@ -158,6 +198,8 @@ pub(super) fn command(question: ChatQuestion, request_id: String) -> BridgeComma
             index,
         },
         ChatQuestion::ReadTaskOutput { task } => BridgeCommand::ReadTaskOutput { task },
+        // Never put to a bridge (`ChatService::ask`).
+        ChatQuestion::ReadSubagent { item } => BridgeCommand::ReadTaskOutput { task: item },
         ChatQuestion::CopySession { id, at, mode } => BridgeCommand::CopySession {
             request_id,
             id,

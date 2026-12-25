@@ -166,6 +166,7 @@ fn call(detail: Option<ToolDetail>) -> ToolCall {
         target: Some("auth.rs".to_owned()),
         state: ToolState::Done,
         is_blocked: false,
+        is_refused: false,
         file_change: Some(FileChange {
             path: "/w/src/auth.rs".to_owned(),
             added: 2,

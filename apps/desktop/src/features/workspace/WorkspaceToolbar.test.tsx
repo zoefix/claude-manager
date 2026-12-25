@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { unplugged } from '@/features/accounts/disk/missingDiskTestKit';
 import { useAccountActions } from '@/features/accounts/useAccountActions';
 import type { InstanceView } from '@/ipc/types';
-import { sampleInstance } from '@/test/fixtures';
+import { codexAlone, codexBeside, sampleInstance } from '@/test/fixtures';
 import { renderWithProviders } from '@/test/renderWithProviders';
 import { useOpenTab } from './useOpenTab';
 import { WorkspaceToolbar } from './WorkspaceToolbar';
@@ -61,6 +61,36 @@ describe('the workspace header', () => {
     const off = items.filter((item) => item.getAttribute('aria-disabled') === 'true');
     // Restart, a new conversation and a new terminal; it can still be shared with or deleted.
     expect(off).toHaveLength(3);
+    unmount();
+  });
+
+  it.each([
+    ['its one command', sampleInstance('work'), ['claude1']],
+    ['the command of each agent', codexBeside(sampleInstance('work')), ['claude1', 'codex1']],
+    ['Codex’s where it is alone', codexAlone(sampleInstance('work')), ['codex1']],
+  ])('says %s beside the name', async (_, view, commands) => {
+    const { container, unmount } = renderWithProviders(<Toolbar view={view} />);
+    await screen.findByRole('button', { name: '更多動作' });
+    const titles = container.querySelector('[data-header-titles]');
+    const said = [...(titles?.querySelectorAll('span') ?? [])].map((each) => each.textContent);
+    expect(said.filter((each) => /^(claude|codex)\d+$/.test(each ?? ''))).toEqual(commands);
+    unmount();
+  });
+
+  it.each([
+    ['its one command', sampleInstance('work'), ['複製指令']],
+    [
+      'the command of each agent',
+      codexBeside(sampleInstance('work')),
+      ['複製 claude1', '複製 codex1'],
+    ],
+    ['Codex’s where it is alone', codexAlone(sampleInstance('work')), ['複製指令']],
+  ])('copies %s from its menu', async (_, view, offered) => {
+    const { user, unmount } = renderWithProviders(<Toolbar view={view} />);
+    await user.click(await screen.findByRole('button', { name: '更多動作' }));
+    const items = await screen.findAllByRole('menuitem');
+    const copies = items.map((item) => item.textContent).filter((name) => name?.startsWith('複製'));
+    expect(copies).toEqual(offered);
     unmount();
   });
 });

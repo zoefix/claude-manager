@@ -175,6 +175,7 @@ async fn knows_the_session_a_tab_on_the_apps_engine_runs() {
     let made = hosts
         .create(
             instance,
+            cm_model::Provider::Claude,
             "/Users/someone/app".into(),
             ChatRecord(json!({"v": 1})),
             "0.1.41".into(),
@@ -257,6 +258,7 @@ async fn knows_the_session_an_apps_claude_was_started_to_take_up() {
     let made = hosts
         .create(
             instance,
+            cm_model::Provider::Claude,
             "/Users/someone/app".into(),
             ChatRecord(json!({"v": 1})),
             "0.1.41".into(),
@@ -338,6 +340,7 @@ async fn new_host(hosts: &ChatHosts) -> Result<ChatHost, ApiError> {
     hosts
         .create(
             InstanceId::generate(),
+            cm_model::Provider::Claude,
             "/Users/someone/app".into(),
             ChatRecord(json!({"v": 1})),
             "0.1.41".into(),
@@ -454,6 +457,7 @@ async fn the_crews_and_plugins_hosts_take_none_of_the_persons_places() {
         hosts
             .create(
                 InstanceId::generate(),
+                cm_model::Provider::Claude,
                 "/Users/someone/app".into(),
                 record,
                 "0.1.41".into(),

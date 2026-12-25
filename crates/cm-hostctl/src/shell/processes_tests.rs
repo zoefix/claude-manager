@@ -280,4 +280,6 @@ async fn detached_commands_are_recorded_and_left_running() {
     assert!(!is_gone(job.pid), "a detached job outlives the connection");
     jobs.signal(&job.id, JobSignal::Kill).unwrap();
     until(|| is_gone(job.pid).then_some(())).await;
+    processes.forget_detached(job.pid);
+    assert!(record(&folder, &job.id).is_none());
 }

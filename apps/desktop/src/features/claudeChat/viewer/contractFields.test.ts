@@ -147,6 +147,15 @@ describe('a sub-session’s start card', () => {
     });
   });
 
+  it('reads as on its way once nobody is asked any more, before anything came of it', () => {
+    const log = new DaemonLog();
+    log.add('request-1', { kind: 'card', ask, state: answered(true) });
+    const [item] = shown(log).items;
+    expect(item).toMatchObject({ request: 'session', state: 'allowed', input: { title: 'Docs' } });
+    expect(item).not.toHaveProperty('input.session');
+    expect(item).not.toHaveProperty('input.refusal');
+  });
+
   it('reads as started once it names its session, and as refused or skipped without one', () => {
     const session = '7c9e6679-7425-40de-944b-e07fc1f90ae7';
     const log = new DaemonLog();

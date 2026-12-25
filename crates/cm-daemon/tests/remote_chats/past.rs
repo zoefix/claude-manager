@@ -117,6 +117,7 @@ async fn a_conversation_taken_up_again_at_the_computer_shows_its_past_there_and_
             instance: chat["instance"].as_str().unwrap().into(),
             cwd: run.project.path().to_str().unwrap().into(),
             record: ChatRecord(json!({"v": 2})),
+            provider: None,
         })
         .await
         .unwrap();

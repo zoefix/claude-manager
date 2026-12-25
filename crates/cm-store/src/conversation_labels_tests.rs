@@ -25,6 +25,8 @@ fn account(store: &mut Store, name: &str) -> InstanceId {
             sync_host_sessions: false,
             claude_version: None,
             disk_location: None,
+            has_claude: true,
+            has_codex: false,
             created_at: Timestamp::UNIX_EPOCH,
         })
         .unwrap();
@@ -199,4 +201,75 @@ fn unknown_accounts_and_too_many_labels_are_refused() {
     store
         .set_conversation_title(work, FIRST, Some("fits now"), at(5))
         .unwrap();
+}
+
+#[test]
+fn a_label_goes_along_when_its_conversation_goes_by_another_id() {
+    let mut store = Store::open_in_memory().unwrap();
+    let work = account(&mut store, "Work");
+    let home = account(&mut store, "Home");
+    for id in [work, home] {
+        store
+            .set_conversation_title(id, FIRST, Some("Fix the login"), at(1))
+            .unwrap();
+    }
+    store
+        .set_conversation_pinned(work, FIRST, true, at(2))
+        .unwrap();
+    store
+        .set_conversation_pinned(work, THIRD, true, at(3))
+        .unwrap();
+    assert!(
+        store
+            .carry_conversation_label(work, FIRST, SECOND, at(4))
+            .unwrap()
+    );
+    // It keeps its place among those that are pinned.
+    let pinned = |session: &str, title: Option<&str>, millis| ConversationLabelRecord {
+        session: session.into(),
+        title: title.map(str::to_owned),
+        pinned_at: Some(at(millis)),
+    };
+    assert_eq!(
+        store.conversation_labels(work).unwrap(),
+        [
+            pinned(SECOND, Some("Fix the login"), 2),
+            pinned(THIRD, None, 3)
+        ]
+    );
+    assert!(
+        !store
+            .carry_conversation_label(work, FIRST, SECOND, at(5))
+            .unwrap(),
+        "nothing is left of it"
+    );
+    assert_eq!(store.conversation_labels(home).unwrap()[0].session, FIRST);
+}
+
+#[test]
+fn what_the_other_id_was_given_already_stays() {
+    let mut store = Store::open_in_memory().unwrap();
+    let work = account(&mut store, "Work");
+    store
+        .set_conversation_title(work, FIRST, Some("Before"), at(1))
+        .unwrap();
+    store
+        .set_conversation_pinned(work, FIRST, true, at(2))
+        .unwrap();
+    store
+        .set_conversation_title(work, SECOND, Some("Since"), at(3))
+        .unwrap();
+    assert!(
+        store
+            .carry_conversation_label(work, FIRST, SECOND, at(4))
+            .unwrap()
+    );
+    assert_eq!(
+        store.conversation_labels(work).unwrap(),
+        [ConversationLabelRecord {
+            session: SECOND.into(),
+            title: Some("Since".into()),
+            pinned_at: Some(at(2)),
+        }]
+    );
 }

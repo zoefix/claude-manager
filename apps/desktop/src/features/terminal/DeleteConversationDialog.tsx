@@ -1,6 +1,7 @@
 import { Trash } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { rewindsOf, type SaidProvider } from '@/features/claudeChat/provider';
 import { useTabWorktree } from '@/features/claudeChat/worktree/worktreeStore';
 import { dismissMove } from '@/features/continueInDesktop/moveFlow';
 import { moveKey } from '@/features/continueInDesktop/moves';
@@ -23,6 +24,8 @@ export interface DeleteConversationDialogProps {
   isInWorktree?: boolean;
   title: string;
   session: string;
+  /** Whose agent it is with; left out for Claude. */
+  provider?: SaidProvider;
   /** Sub-sessions open under it, which are conversations of their own. */
   subSessions: number;
   onOpenChange(isOpen: boolean): void;
@@ -36,6 +39,7 @@ export function isRunningHere(tab: Pick<TerminalTab, 'phase'>): boolean {
 type InUseKey =
   | 'tabs.delete.inUse.thisComputer'
   | 'tabs.delete.inUse.account'
+  | 'tabs.delete.inUse.terminal'
   | 'tabs.delete.inUse.linux';
 
 /** What the dialog says when the daemon finds the conversation open; null for other errors. */
@@ -46,6 +50,8 @@ export function inUseKey(error: ApiError): InUseKey | null {
       return 'tabs.delete.inUse.thisComputer';
     case 'account':
       return 'tabs.delete.inUse.account';
+    case 'terminal':
+      return 'tabs.delete.inUse.terminal';
     default:
       return 'tabs.delete.inUse.linux';
   }
@@ -54,7 +60,9 @@ export function inUseKey(error: ApiError): InUseKey | null {
 /**
  * Asks before a conversation goes for good, saying what goes with it and what stays. One that
  * runs in this tab is ended first; one open anywhere else is never ended from here, except
- * elsewhere in this account's own Linux after the person agrees.
+ * elsewhere in this account's own Linux after the person agrees. One that a terminal's command
+ * works in cannot be ended from here at all, only waited for. One that others were forked from
+ * may only be off the list until those are gone too, which is said then.
  */
 export function DeleteConversationDialog({
   view,
@@ -62,6 +70,7 @@ export function DeleteConversationDialog({
   isInWorktree = false,
   title,
   session,
+  provider,
   subSessions,
   onOpenChange,
 }: DeleteConversationDialogProps) {
@@ -72,8 +81,11 @@ export function DeleteConversationDialog({
   const [isPending, setPending] = useState(false);
   const isRunning = tab !== null && isRunningHere(tab);
   const inUse = error ? inUseKey(error) : null;
+  const place = inUse && error?.params?.place;
   // Elsewhere in this account's Linux it can be ended too, once the person says so.
-  const mayStop = isRunning || error?.params?.place === 'linux';
+  const mayStop = (isRunning && place !== 'terminal') || place === 'linux';
+  // One that can take files back keeps them, and its to-dos, beside the record.
+  const hasMoreThanRecords = rewindsOf(provider).includes('files');
 
   const remove = async () => {
     setPending(true);
@@ -82,7 +94,7 @@ export function DeleteConversationDialog({
     const leave = () => dismissMove(moveKey(view.instance.id, session));
     if (mayStop) leave();
     try {
-      await client.call('conversations.delete', {
+      const { isKeptForForks } = await client.call('conversations.delete', {
         instance: view.instance.id,
         session,
         stop: mayStop,
@@ -91,7 +103,15 @@ export function DeleteConversationDialog({
       if (tab) closeTab(tab.id);
       forgetDeletedSession(session);
       onOpenChange(false);
-      showToast({ title: t('tabs.delete.done', { title }), tone: 'success' });
+      showToast(
+        isKeptForForks
+          ? {
+              title: t('tabs.delete.kept', { title }),
+              description: t('tabs.delete.keptLead'),
+              tone: 'neutral',
+            }
+          : { title: t('tabs.delete.done', { title }), tone: 'success' },
+      );
     } catch (failure) {
       setError(toApiError(failure));
     } finally {
@@ -117,7 +137,7 @@ export function DeleteConversationDialog({
         </>
       )}
     >
-      <p>{t('tabs.delete.body')}</p>
+      <p>{t(hasMoreThanRecords ? 'tabs.delete.body' : 'tabs.delete.bodyRecord')}</p>
       {isRunning && <p>{t('tabs.delete.running')}</p>}
       {subSessions > 0 && <p>{t('tabs.delete.subSessions', { count: subSessions })}</p>}
       {(worktree || isInWorktree) && <p>{t('tabs.delete.worktree')}</p>}

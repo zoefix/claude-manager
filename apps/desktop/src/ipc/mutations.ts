@@ -44,12 +44,24 @@ function isOutdated(list: readonly InstanceView[] | undefined, { instance }: Ins
   return later > 0 || (later === 0 && shown.isTimezoneSettled && !instance.isTimezoneSettled);
 }
 
+/** What a listed account does comes by events alone: they may be newer than the answer. */
+function withShownStatus(list: readonly InstanceView[] | undefined, view: InstanceView) {
+  const shown = list?.find(({ instance }) => instance.id === view.instance.id);
+  return shown ? { ...view, status: shown.status } : view;
+}
+
 /**
  * Mutations that return an entity write it into the cache right away, so a view can
  * navigate to it before the matching event arrives.
  */
 export function useInstanceMutation<
-  M extends 'instance.create' | 'instance.update' | 'instance.setAvatar' | 'instance.clearAvatar',
+  M extends
+    | 'instance.create'
+    | 'instance.update'
+    | 'instance.setAvatar'
+    | 'instance.clearAvatar'
+    | 'instance.addProvider'
+    | 'instance.removeProvider',
 >(method: M, options: Options<M> = {}) {
   const queryClient = useQueryClient();
   return useDaemonMutation(method, {
@@ -57,7 +69,7 @@ export function useInstanceMutation<
     onSuccess(result, ...rest) {
       const view = result as InstanceView;
       queryClient.setQueryData<InstanceView[]>(queryKeys.instances, (list) =>
-        isOutdated(list, view) ? list : upsertInstance(list, view),
+        isOutdated(list, view) ? list : upsertInstance(list, withShownStatus(list, view)),
       );
       return options.onSuccess?.(result, ...rest);
     },

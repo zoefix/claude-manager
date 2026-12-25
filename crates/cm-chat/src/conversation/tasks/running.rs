@@ -41,6 +41,7 @@ fn latest_step(step: &Step) -> DesktopTaskStep {
         output: String::new(),
         started_at: step.started_at,
         is_blocked: step.is_blocked,
+        is_refused: step.is_refused,
         ended_at: step.ended_at,
     }
 }
@@ -62,9 +63,11 @@ fn running_task(task: &Task) -> DesktopRunningTask {
 }
 
 /// The running tasks, oldest first: the newest [`RUNNING_TASKS`] of them.
-pub(crate) fn running_tasks(tasks: &[Task]) -> Vec<DesktopRunningTask> {
+pub(crate) fn running_tasks<'a>(
+    tasks: impl IntoIterator<Item = &'a Task>,
+) -> Vec<DesktopRunningTask> {
     let running: Vec<&Task> = tasks
-        .iter()
+        .into_iter()
         .filter(|task| task.state == TaskState::Running)
         .collect();
     let from = running.len().saturating_sub(RUNNING_TASKS);

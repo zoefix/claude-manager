@@ -4,12 +4,14 @@
 use std::time::Duration;
 
 use cm_chat::conversation::{SessionWorktree, SwitchReport, WithdrawnKey};
+use cm_model::Provider;
 use cm_proto::TtySize;
 use cm_proto::chat::desktop::DesktopUsageLimit;
 use cm_proto::chat::{ChatImage, ClaudeEngine, PermissionModeId};
 use serde::{Deserialize, Serialize};
 
 use crate::chat::recovery::{Breakage, RecoveryPolicy};
+use crate::mcp::codex::ConversationToken;
 
 /// How `claude` starts, by Claude Code's session id in lower case.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -78,12 +80,20 @@ pub(crate) struct WorktreeLaunch {
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct LaunchChoice {
+    /// Whom the conversation is with, for good: whose starter starts it
+    /// (`crate::chat::by_provider`). Left out for Claude, so that one kept before reads as Claude's.
+    #[serde(default, skip_serializing_if = "Provider::is_claude")]
+    pub(crate) provider: Provider,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) mode: Option<PermissionModeId>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) model: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) effort: Option<String>,
+    /// The speed chosen for it, the standard one too (`STANDARD_TIER`); only a conversation with
+    /// Codex has any to choose from.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) tier: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) worktree: Option<WorktreeLaunch>,
     /// Whose sign-in it works with; `None` follows the account's setting.
@@ -119,6 +129,10 @@ pub(crate) struct SavedMessage {
     /// It goes only once the person sends it again.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub(crate) is_held: bool,
+    /// Codex's server was given it, and has not said yet that the model read it: it may have it
+    /// still, as it goes on when only its relay ends. Never so with Claude.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) is_handed: bool,
 }
 
 /// A conversation started again after something ended under it (stage2.md, 執行者當掉後的重建).
@@ -149,10 +163,21 @@ pub(crate) struct RunnerConfig {
     pub(crate) parent: Option<String>,
     /// Claude opened it itself: it counts toward the account's task limit while it runs.
     pub(crate) is_sub_session: bool,
+    /// A conversation with another agent started it, maybe in a folder Claude Code was never in:
+    /// the person is told where Claude Code asks whether to trust that (`runner::start_prompt`).
+    pub(crate) tells_trust: bool,
     /// Messages to send once `claude` can take them, oldest first: a restart's queue.
     pub(crate) queue: Vec<SavedMessage>,
     /// The used-up limit they are kept for: then they go once the person sends them.
     pub(crate) limit: Option<DesktopUsageLimit>,
+    /// The turn Codex ran as the conversation broke or ended, by its server's id.
+    pub(crate) running_turn: Option<String>,
+    /// The id Codex's server gave a new conversation before any turn of it was heard: one may
+    /// have begun there all the same.
+    pub(crate) named: Option<String>,
+    /// What the MCP programs of a conversation with Codex show, to say whose they are; none
+    /// before one was opened.
+    pub(crate) mcp_token: Option<ConversationToken>,
     /// Another model or effort its opener asked for, which a restart came before.
     pub(crate) switch: Option<SwitchReport>,
     /// Messages taken back before the restart, by their keys.
@@ -160,6 +185,8 @@ pub(crate) struct RunnerConfig {
     pub(crate) is_unseen: bool,
     /// The last turn of the conversation it takes up did not finish.
     pub(crate) is_turn_unfinished: bool,
+    /// The person has the conversation back that Codex has in its archive, before it opens.
+    pub(crate) brings_back: bool,
     /// The sessions the host ran before this one, oldest first.
     pub(crate) chain: Vec<String>,
     /// How what ends under the conversation is rebuilt.
@@ -240,16 +267,34 @@ impl RunnerConfig {
             size: None,
             parent: None,
             is_sub_session: false,
+            tells_trust: false,
             queue: Vec::new(),
             limit: None,
+            running_turn: None,
+            named: None,
+            mcp_token: None,
             switch: None,
             withdrawn: Vec::new(),
             is_unseen: false,
             is_turn_unfinished: false,
+            brings_back: false,
             chain: Vec::new(),
             recovery: RecoveryPolicy::default(),
             rebuild: None,
             owned: None,
+        }
+    }
+
+    /// Whether the conversation begins under a stand-in's id, its own known only once its
+    /// program names it: a fork's, and a new one's with Codex, which names every conversation
+    /// itself.
+    pub(crate) fn has_stand_in(&self) -> bool {
+        match self.start {
+            LaunchStart::Fork { .. } => true,
+            LaunchStart::New { .. } => {
+                self.launch.provider == Provider::Codex && self.named.is_none()
+            }
+            LaunchStart::Resume { .. } => false,
         }
     }
 

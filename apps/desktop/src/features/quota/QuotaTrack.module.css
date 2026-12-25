@@ -1,0 +1,73 @@
+/* The share used slides in from the left (transform only), so a new reading glides. */
+.track {
+  --_used: 0%;
+  display: block;
+  flex: 1;
+  min-width: 0;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 999px;
+}
+
+.fill {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--_fill);
+  transform: translateX(calc(var(--_used) - 100%));
+  transition:
+    transform var(--duration-panel) var(--ease),
+    background-color var(--duration-panel) var(--ease),
+    opacity var(--duration-panel) var(--ease);
+}
+
+/* The colors weigh nothing: a page with greys of its own gives the track a class that says them. */
+:where(.track) {
+  --_fill: var(--color-text-tertiary);
+  background: var(--color-border);
+}
+
+:where(.track[data-tone="warn"]) {
+  --_fill: var(--color-warn-dot);
+}
+
+:where(.track[data-tone="full"]) {
+  --_fill: var(--color-danger-dot);
+}
+
+/* An hour-old reading still shows where it was, faintly and in grey: more may be used since. */
+:where(.track[data-stale]) {
+  --_fill: var(--color-text-tertiary);
+}
+
+.track[data-stale] .fill {
+  opacity: 0.45;
+}
+
+.track[data-reset] .fill {
+  opacity: 0;
+}
+
+/* With less motion a new reading lands where it is; only its color and fade still ease. */
+@media (prefers-reduced-motion: reduce) {
+  .fill {
+    transition:
+      background-color var(--duration-fade) var(--ease),
+      opacity var(--duration-fade) var(--ease);
+  }
+}
+
+@media (prefers-contrast: more) {
+  :where(.track) {
+    background: var(--color-border-strong);
+  }
+
+  :where(.track[data-tone="ok"]:not([data-stale])) {
+    --_fill: var(--color-text-secondary);
+  }
+
+  .track[data-stale]:not([data-reset]) .fill {
+    opacity: 0.7;
+  }
+}

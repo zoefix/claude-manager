@@ -85,19 +85,22 @@ Linux：Claude Code ─ cm-mcp connect builtin:hostctl ─ hub ─┐
 - 租約屬於一條連線（帳號名稱加程序編號）：同一帳號的兩個工作階段也輪流使用。
 - 動作進行中每 5 秒續期，結束時再續一次，之後保留 20 秒。期間其他連線的動作最多等 30 秒，逾時收到「帳號 X 正在使用滑鼠鍵盤」的錯誤。
 - 截圖、介面結構、`ui_act`、`app_quit` 與指令不受影響。
-- 檔案損毀或讀不到內容時視為沒有租約；daemon 每次啟動清空 `run/`。
+- 檔案損毀或讀不到內容時視為沒有租約；daemon 每次啟動清空 `run/`（只留建置名額的資料夾，見下）。
 - 目的：協作（`docs/crew.md`）時，多個帳號同時測試也不會點進彼此的操作中途。
 
 **建置排隊與較低優先順序（2026-11-19）**
 - 編譯、測試、安裝套件預設在這台電腦上跑（`docs/host-builds.md`）。哪些指令算「重」由 `cm_model::heavy_command::is_heavy` 判斷（Mac 用 POSIX 語法、Windows 用 PowerShell 語法），規則與 Linux 裡的建置攔截共用 `table.json`。
 - 重的指令以較低優先順序執行（`run` 與 `job_start`，含 `detached`）：Mac 以 `/usr/bin/nice -n 10` 啟動 shell（`nice` 直接 exec，程序編號、程序群組與結束方式不變）；Windows 一般指令啟動後立即設成 `BELOW_NORMAL_PRIORITY_CLASS`（`cm_platform::spawn_child` 會覆蓋建立旗標），脫離的指令直接放在建立旗標。之後啟動的子程序都繼承。輕的指令維持一般優先順序。
-- 所有帳號共用 2 個建置名額：daemon 以 `--build-slots <資料夾>/run/host-builds` 交給每條連線。名額是 `slot-1.lock`、`slot-2.lock` 的獨佔檔案鎖（`try_lock`），持有的程式結束或當掉時由作業系統釋放；持有者記在 `slot-N.json`（Windows 的鎖會擋住讀取，所以不放在鎖檔裡），讀不到時當成「不明的帳號」。資料夾無法使用時，重的指令回錯誤，不會不排隊就執行。
+- 所有帳號共用 2 個建置名額：daemon 以 `--build-slots <資料夾>/run/host-builds` 交給每條連線。名額是 `slot-1.lock`、`slot-2.lock` 的獨佔檔案鎖（`try_lock`），持有的程式結束或當掉時由作業系統釋放；持有者記在 `slot-N.json`（Windows 的鎖會擋住讀取，所以不放在鎖檔裡），讀不到時當成「不明的帳號」。資料夾無法使用時，重的指令回錯誤，不會不排隊就執行。daemon 重新啟動時留下這個資料夾，因為脫離的建置可能還拿著名額；裡面只留上述的檔名，別的東西與連結照舊清掉。
 - **先到先得（2026-12-05）**：拿不到名額就在同一個資料夾取號（`ticket-N.lock`＋`ticket-N.json`，`next-ticket` 發號；看或改隊伍時短暫持有 `queue.lock`），只有排在最前面的能拿空出來的名額，新來的不能插隊。排隊中的每 500 ms 回來看一次，超過 15 秒沒回來的（程式卡住）不再擋住後面；取消呼叫或程式結束時離開隊伍。紀錄有帳號、持有者、連線編號、工作資料夾、指令開頭（第一個重的步驟，最多 80 字，像密碼的參數與網址帳密遮掉）與開始時間。daemon 讀同一組檔案（`mcp/host_jobs/queue.rs`）給協作的「機器與作業」。
 - 等名額另有上限，`run` 與 `job_start` 都最多 10 分鐘（`build_slots::WAIT`），Claude 取消呼叫時停止等待；還是沒有名額就回錯誤，列出正在建置的帳號（前面還有人排隊時另說明依先後順序、仍排在幾個建置後面），說明指令沒有開始。
 - `run`：`timeout_ms` 從拿到名額、開始執行時才算（2026-12-02 起；之前等名額的時間也算在裡面，排很久的建置還沒開始就逾時）；等過時結果第一行註明等了多久、不算在時限裡。名額保留到指令結束（逾時則等整個程序群組結束）。
-- `job_start`：重的一般工作的名額保留到工作結束、被 `job_signal` 結束或連線結束。`detached: true`、`app_launch`，以及會一直跑的開發伺服器與監看程式（`heavy_command::keeps_running`：`npm run dev`、`cargo watch`、沒有 `build` 的 `vite` 等）不占名額，仍以較低優先順序執行。
-- shell 結束就算建置結束：留在程序群組裡的背景程序（例如 Gradle daemon）不占名額，照舊跟著連線結束。
-- 工具說明與 MCP `instructions` 告訴 Claude：建置在這台電腦以較低優先順序執行、所有帳號同時最多兩個、可能要等；長的建置用 `job_start` 加 `job_read`；`cwd` 可以用共用資料夾的 Linux 路徑。
+- `job_start`：重的工作的名額保留到工作結束、被 `job_signal` 結束或連線結束；`detached: true` 的同樣先排隊、同樣占名額，只是不隨連線結束（見下一點）。`app_launch`，以及會一直跑的開發伺服器與監看程式（`heavy_command::keeps_running`：`npm run dev`、`cargo watch`、沒有 `build` 的 `vite` 等）不占名額，仍以較低優先順序執行。
+- **脫離的建置自己拿著名額（2026-12-24）**：排隊的是這條連線，所以連線在排到之前結束，就離開隊伍、指令不會開始。排到之後，名額交給執行指令的那層外殼（〈程序的生命週期〉），連線結束、daemon 重新啟動都不影響；外殼一結束（正常、失敗、被結束）作業系統就放掉名額。它不會自己逾時，卡住時以 `job_signal` 結束。
+  - Mac：`flock` 屬於開啟的檔案，鎖住的檔案直接當成外殼的標準輸入交過去，中間沒有空檔。外殼不把它傳給指令，所以指令留下的背景程序不占名額。
+  - Windows：`LockFileEx` 屬於上鎖的程序，交不過去，由外殼自己鎖。它準備好時在 log 旁放一個 `.slot` 檔並反覆嘗試上鎖；`cm-hostctl` 拿著 `queue.lock`（這時別人排不進來），在那個檔寫下名額給它、放開名額，看到那個檔不在了才放開隊伍。外殼鎖到以後先把那個檔改名，改成了才執行指令。外殼 60 秒內沒有準備好，或 5 秒內沒有接到，`cm-hostctl` 就刪掉那個檔、結束外殼，並回報指令沒有開始，附上 log 的結尾（log 隨後刪掉）。改名與刪除只有一邊會成功；只有那個檔被別的程式（例如防毒軟體）占著、5 秒內刪不掉時，外殼還可能在被結束之前接到名額，指令會跑一下就被結束。`cm-hostctl` 在交出去以前消失時，外殼鎖得到也讀不到那句話，就不執行指令。
+- 工作的外殼結束就算建置結束：留下的背景程序（例如 Gradle daemon）不占名額；一般工作的照舊跟著連線結束，脫離的照舊留著。
+- 工具說明與 MCP `instructions` 告訴 Claude：建置在這台電腦以較低優先順序執行、所有帳號同時最多兩個、可能要等；長的建置用 `job_start` 加 `job_read`，工作階段結束後還要繼續的加 `detached: true`；`cwd` 可以用共用資料夾的 Linux 路徑。
 - 尚未在 Windows 實機執行，只有編譯與 clippy。
 
 ### App
@@ -120,10 +123,11 @@ Linux：Claude Code ─ cm-mcp connect builtin:hostctl ─ hub ─┐
 既有橋接在連線結束後約 5 秒結束整個程序群組（Mac）或整個 Job（Windows）。內建伺服器改成：
 
 - `run` 與一般的 `job_start`：跟著連線結束（工作階段結束、「全部停止」、停止帳號、daemon 結束）。
-- `app_launch` 與 `job_start` 加 `detached: true`：脫離連線，Claude 工作階段結束後仍在執行（就像使用者自己開的 App）。
+- `app_launch` 與 `job_start` 加 `detached: true`：脫離連線，Claude 工作階段結束後仍在執行（就像使用者自己開的 App）。脫離的建置要先排到名額才開始，排隊時還屬於這條連線（〈建置排隊與較低優先順序〉）。
   - Mac：以新的 session 啟動（`setsid`），不在 `cm-hostctl` 的程序群組裡；`.app` 經 LaunchServices 開啟。
   - Windows：daemon 以 `cm_platform::spawn_child_allowing_breakaway` 啟動 `cm-hostctl`，它的 Job 帶 `JOB_OBJECT_LIMIT_BREAKAWAY_OK`；脫離的程序以 `CREATE_BREAKAWAY_FROM_JOB` 啟動。一般指令不另建 Job（否則 PowerShell 一結束，它用 `Start-Process` 開的 App 就跟著被關），所以都留在 `cm-hostctl` 的 Job 裡，連線結束時一起結束。
 - 脫離的程序由 `cm-hostctl` 記在帳號的狀態資料夾，之後的連線也能用 `job_list` 列出、`job_signal` 結束。脫離的指令由一層外殼啟動，指令結束時把結束碼寫到 log 旁的 `.exit` 檔，連線結束後也寫得到。
+- 脫離的指令記下來以後才放手（建置在 Windows 上也是這時才拿到名額）：清單寫不進去就結束剛啟動的指令並回報，不會留下沒有人找得到的。清單由同一帳號的工作階段輪流改（`detached.lock`），最多 50 筆，滿了只刪已經結束的。
 - `job_signal` 要求停下的工作記著「是要求停的」（脫離的另在 log 旁留一個 `.stop` 檔，之後的連線也知道）：它在 30 秒內以 0 以外的結束碼結束時說 `stopped (exit code N)`，不當成失敗；沒有理會、過了更久才自己失敗的是 `exited with code N`，自己以 0 結束的照舊是 `exited with code 0`，被訊號結束的是 `killed by signal N`，脫離的被強制結束、來不及寫下結束碼的是 `ended`。Windows 沒有訊號，被停掉的只剩結束碼，靠這個記號才分得出來。
 
 怎麼停（2026-12-05）：

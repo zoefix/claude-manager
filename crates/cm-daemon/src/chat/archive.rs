@@ -10,23 +10,32 @@
 //! the same rules, read here for the chat service). Listed for every account, a library folder
 //! several of them see is read once, and what is in it says which accounts see it
 //! (`owners.rs`).
+//!
+//! A conversation with Codex has no such record: the list has those the account's Codex listed
+//! last, from the database.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock, Weak};
 use std::time::Duration;
 
 use async_trait::async_trait;
+use cm_chat_proto::SubSessionRefusal;
 use cm_conversations::history::{Ask, FarError, HistoryError, LinuxOnly, ListSource, Storage};
 use cm_conversations::{HEAD_SCAN, Judge, Registered, Rules, Verdict};
+use cm_model::Provider;
 use cm_proto::chat::{ChatListEntry, ChatRef, InstanceId};
-use cm_proto::{ApiError, ErrorCode, InstanceState, InstanceTarget};
+use cm_proto::{ApiError, ClaudeEngine, ErrorCode, InstanceState, InstanceTarget, TeamMemberRef};
+use cm_store::CodexThreadRecord;
+use tokio::sync::broadcast;
 
 use super::owners::{Sharing, share_out, sharers};
 pub(crate) use super::record_lookup::RecordPlace;
 use super::record_lookup::{Records, here, records_in};
 use super::refusals::unknown_chat;
 use super::session_owner::{self, Taker};
+use super::sub_sessions::{NearLimit, codex_problem};
+use crate::codex::{CodexAccounts, kept};
 use crate::daemon::Daemon;
 
 const MAX_FOLDERS: usize = 10_000;
@@ -57,6 +66,16 @@ pub(crate) enum Location {
     Nowhere,
 }
 
+/// Where the past of a conversation with Codex is.
+pub(crate) struct CodexSource {
+    /// Whom the official history is asked of.
+    pub(crate) accounts: Arc<dyn CodexAccounts>,
+    /// The account's own folder, with what the daemon kept of it (`crate::codex::kept`).
+    pub(crate) folder: PathBuf,
+    /// As the account's Codex listed it last.
+    pub(crate) listed: Option<CodexThreadRecord>,
+}
+
 /// What Claude's own work at once may be in an account, and what holds a place in it now.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(crate) struct TaskLoad {
@@ -85,6 +104,9 @@ pub(crate) trait Archive: Send + Sync {
     async fn parent_of(&self, _instance: cm_model::InstanceId, _session: &str) -> Option<String> {
         None
     }
+    /// The conversation that went by `former` goes by `session` from now on: the title and the
+    /// pin the person gave it go along.
+    async fn carry_label(&self, _instance: cm_model::InstanceId, _former: &str, _session: &str) {}
     async fn recent(
         &self,
         instance: Option<InstanceId>,
@@ -101,6 +123,56 @@ pub(crate) trait Archive: Send + Sync {
     /// place, or can't be reached.
     async fn check_ready(&self, _instance: cm_model::InstanceId) -> Result<(), ApiError> {
         Ok(())
+    }
+    /// Whom `instance` has, Claude first: a new conversation is with the first unless it names
+    /// another.
+    async fn providers(&self, _instance: cm_model::InstanceId) -> Vec<Provider> {
+        vec![Provider::Claude]
+    }
+    /// Why no conversation can start with `provider`, which `instance` has, as last seen; none
+    /// where one can, or nobody looked yet.
+    fn agent_problem(
+        &self,
+        _instance: cm_model::InstanceId,
+        _provider: Provider,
+    ) -> Option<SubSessionRefusal> {
+        None
+    }
+    /// Whether `instance`'s `provider` has nearly used up its limits, for Claude those of the
+    /// sign-in that `engine` works with, the account's own choice for none.
+    fn near_limit(
+        &self,
+        _instance: cm_model::InstanceId,
+        _provider: Provider,
+        _engine: Option<ClaudeEngine>,
+    ) -> Option<NearLimit> {
+        None
+    }
+    /// Every account for which [`Self::agent_problem`] may say something else from now on. Of
+    /// Claude's own sign-in nobody is told: a conversation that asks looks.
+    fn agent_changes(&self) -> Option<broadcast::Receiver<cm_model::InstanceId>> {
+        None
+    }
+    /// Whether `session` is one of `instance`'s conversations with Codex: one that it opened or
+    /// made here lately, as last listed, or as kept.
+    async fn is_codex_thread(&self, _instance: cm_model::InstanceId, _session: &str) -> bool {
+        false
+    }
+    /// All of `instance`'s conversations with Codex, as last listed: archived ones too, the last
+    /// spoken in first.
+    async fn codex_threads(
+        &self,
+        _instance: cm_model::InstanceId,
+    ) -> Result<Vec<CodexThreadRecord>, ApiError> {
+        Ok(Vec::new())
+    }
+    /// Where the past of `session`, a conversation with `instance`'s Codex, is read.
+    async fn codex_source(
+        &self,
+        _instance: cm_model::InstanceId,
+        _session: &str,
+    ) -> Result<CodexSource, ApiError> {
+        Err(unknown_chat())
     }
     /// Where a conversation of `instance`'s may start for `folder`: a folder shared with it, as
     /// `chatHost.create` checks; the canonical path.
@@ -221,6 +293,7 @@ async fn source(daemon: &Daemon, id: cm_model::InstanceId) -> Result<(ListSource
         list.linux_only = index
             .conversations
             .into_iter()
+            .filter(|found| found.provider.is_claude())
             .map(|found| LinuxOnly {
                 title: found.title.or(found.prompt).unwrap_or_default(),
                 session: found.session,
@@ -232,6 +305,54 @@ async fn source(daemon: &Daemon, id: cm_model::InstanceId) -> Result<(ListSource
             .collect();
     }
     Ok((list, is_running))
+}
+
+/// The account's conversations with Codex, each where `rules` list its folder.
+async fn with_codex(
+    daemon: &Daemon,
+    id: cm_model::InstanceId,
+    rules: &Rules,
+) -> Result<Vec<LinuxOnly>, ApiError> {
+    let threads = daemon
+        .store
+        .call(move |store| store.codex_threads(id))
+        .await?;
+    let listed = threads.into_iter().filter(|thread| !thread.is_archived);
+    Ok(listed.map(|thread| placed(thread, rules)).collect())
+}
+
+/// One of them, as its Codex listed it last; an archived one too.
+async fn codex_thread(
+    daemon: &Daemon,
+    id: cm_model::InstanceId,
+    session: &str,
+) -> Result<Option<CodexThreadRecord>, ApiError> {
+    let thread = session.to_owned();
+    daemon
+        .store
+        .call(move |store| store.codex_thread(id, &thread))
+        .await
+}
+
+fn place_of(thread: &CodexThreadRecord, rules: &Rules) -> RecordPlace {
+    let place = rules.place(&thread.cwd);
+    RecordPlace {
+        cwd: place.cwd,
+        project: place.project,
+        worktree: place.worktree,
+    }
+}
+
+fn placed(thread: CodexThreadRecord, rules: &Rules) -> LinuxOnly {
+    let place = rules.place(&thread.cwd);
+    LinuxOnly {
+        title: thread.title.or(thread.preview).unwrap_or_default(),
+        session: thread.thread,
+        project: place.project,
+        worktree: place.worktree,
+        updated_at: thread.updated_at,
+        is_headless: thread.is_headless,
+    }
 }
 
 fn subfolders(root: &Path) -> Vec<(String, PathBuf)> {
@@ -288,7 +409,7 @@ fn verdict(project: &Path, judge: &Judge<'_>, folder: usize) -> Option<Verdict> 
 /// its own disk has till then may be an old copy.
 async fn is_yet_to_join(daemon: &Daemon, id: cm_model::InstanceId) -> Result<bool, ApiError> {
     let instance = crate::resolve::instance(daemon, &id.to_string()).await?;
-    let is_wanted = daemon.preferences.borrow().conversation_sync && instance.sync_host_sessions;
+    let is_wanted = daemon.preferences.borrow().conversation_sync && instance.syncs_conversations();
     let mount = daemon
         .instances
         .get(id)
@@ -336,7 +457,7 @@ impl Archive for DaemonArchive {
             .and_then(|instance| instance.task_limit);
         TaskLoad {
             limit,
-            load: daemon.team.sub_session_count(instance),
+            load: daemon.team.sub_session_count(instance) + daemon.crew.working_in(instance),
         }
     }
 
@@ -352,6 +473,16 @@ impl Archive for DaemonArchive {
         };
         if let Err(error) = crate::conversations::link(&daemon, params).await {
             tracing::warn!(code = ?error.code, "a sub-session could not be linked to its conversation");
+        }
+    }
+
+    async fn carry_label(&self, instance: cm_model::InstanceId, former: &str, session: &str) {
+        let Ok(daemon) = self.daemon() else {
+            return;
+        };
+        let carried = crate::conversations::carry_label(&daemon, instance, former, session);
+        if let Err(error) = carried.await {
+            tracing::warn!(%instance, code = %error.code, "a conversation got its id without the title or the pin it had");
         }
     }
 
@@ -388,9 +519,13 @@ impl Archive for DaemonArchive {
         let mut sources = Vec::new();
         let mut up = Vec::new();
         let mut links = Vec::new();
+        let mut codexs = HashSet::new();
         for id in &ids {
             let id = *id;
-            let (listed, is_running) = source(&daemon, id).await?;
+            let (mut listed, is_running) = source(&daemon, id).await?;
+            let with_codex = with_codex(&daemon, id, &listed.rules).await?;
+            codexs.extend(with_codex.iter().map(|thread| thread.session.clone()));
+            listed.linux_only.extend(with_codex);
             sources.push(listed);
             if is_running {
                 up.push(InstanceId::from(id.as_uuid()));
@@ -440,6 +575,10 @@ impl Archive for DaemonArchive {
                 .iter()
                 .find(|(_, session, _)| *session == entry.chat.session)
                 .map(|(_, _, parent)| parent.clone());
+            if codexs.contains(&entry.chat.session) {
+                entry.provider = cm_proto::chat::Provider::Codex;
+                entry.is_linux_only = false;
+            }
         }
         let shared = seen_by
             .into_iter()
@@ -510,6 +649,110 @@ impl Archive for DaemonArchive {
         crate::disk_locations::check_ready(&*self.daemon()?, instance).await
     }
 
+    async fn providers(&self, instance: cm_model::InstanceId) -> Vec<Provider> {
+        let found = match self.daemon() {
+            Ok(daemon) => crate::resolve::instance(&daemon, &instance.to_string()).await,
+            Err(error) => Err(error),
+        };
+        match found {
+            Ok(account) => Provider::ALL
+                .into_iter()
+                .filter(|provider| account.has(*provider))
+                .collect(),
+            // What starts there says why it can't.
+            Err(_) => vec![Provider::Claude],
+        }
+    }
+
+    fn agent_problem(
+        &self,
+        instance: cm_model::InstanceId,
+        provider: Provider,
+    ) -> Option<SubSessionRefusal> {
+        let daemon = self.daemon().ok()?;
+        match provider {
+            // One that is not installed yet is waited for, as for any conversation with it.
+            Provider::Claude => {
+                let handle = daemon.instances.get(instance)?;
+                let problem = handle.engine_standing(None).problem;
+                problem.map(|_| SubSessionRefusal::SignedOut)
+            }
+            Provider::Codex => match daemon.codex.status(instance) {
+                Some(status) => codex_problem(&status),
+                None => Some(SubSessionRefusal::NotInstalled),
+            },
+        }
+    }
+
+    fn near_limit(
+        &self,
+        instance: cm_model::InstanceId,
+        provider: Provider,
+        engine: Option<ClaudeEngine>,
+    ) -> Option<NearLimit> {
+        let daemon = self.daemon().ok()?;
+        let worker = match provider {
+            Provider::Claude => TeamMemberRef::Account(instance),
+            Provider::Codex => {
+                daemon.codex.need_quota(instance);
+                TeamMemberRef::Codex(instance)
+            }
+        };
+        NearLimit::of(daemon.crew.nearly_full(&worker, engine))
+    }
+
+    fn agent_changes(&self) -> Option<broadcast::Receiver<cm_model::InstanceId>> {
+        Some(self.daemon().ok()?.codex.changes())
+    }
+
+    async fn is_codex_thread(&self, instance: cm_model::InstanceId, session: &str) -> bool {
+        let Ok(daemon) = self.daemon() else {
+            return false;
+        };
+        if daemon.codex.has_named(instance, session) {
+            return true;
+        }
+        let thread = session.to_owned();
+        let listed = daemon
+            .store
+            .call(move |store| store.is_codex_thread(instance, &thread))
+            .await;
+        let is_listed = listed.unwrap_or_else(|error| {
+            tracing::warn!(%instance, code = %error.code, "could not tell whether a conversation is with Codex");
+            false
+        });
+        if is_listed {
+            return true;
+        }
+        let (folder, thread) = (daemon.paths.instance_dir(instance), session.to_owned());
+        let is_kept = move || kept::standing(&folder, &thread).is_some();
+        tokio::task::spawn_blocking(is_kept).await.unwrap_or(false)
+    }
+
+    async fn codex_threads(
+        &self,
+        instance: cm_model::InstanceId,
+    ) -> Result<Vec<CodexThreadRecord>, ApiError> {
+        let daemon = self.daemon()?;
+        daemon
+            .store
+            .call(move |store| store.codex_threads(instance))
+            .await
+    }
+
+    async fn codex_source(
+        &self,
+        instance: cm_model::InstanceId,
+        session: &str,
+    ) -> Result<CodexSource, ApiError> {
+        let daemon = self.daemon()?;
+        Ok(CodexSource {
+            accounts: Arc::clone(&daemon.codex) as Arc<dyn CodexAccounts>,
+            folder: daemon.paths.instance_dir(instance),
+            listed: codex_thread(&daemon, instance, session).await?,
+        })
+    }
+
     async fn start_folder(
         &self,
         instance: cm_model::InstanceId,
@@ -537,7 +780,13 @@ impl Archive for DaemonArchive {
         instance: cm_model::InstanceId,
         session: &str,
     ) -> Result<Option<RecordPlace>, ApiError> {
-        super::record_lookup::record_place(&*self.daemon()?, instance, session).await
+        let daemon = self.daemon()?;
+        let Some(thread) = codex_thread(&daemon, instance, session).await? else {
+            return super::record_lookup::record_place(&daemon, instance, session).await;
+        };
+        let account = crate::resolve::instance(&daemon, &instance.to_string()).await?;
+        let rules = crate::sharing::conversation_rules(&daemon, &account).await?;
+        Ok(Some(place_of(&thread, &rules)))
     }
 
     async fn is_open_in(
@@ -572,5 +821,46 @@ impl Archive for DaemonArchive {
             return Vec::new();
         };
         session_owner::signed_in_as_owner(&daemon, session, takers).await
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use cm_conversations::Folder;
+    use cm_proto::chat::Timestamp;
+    use pretty_assertions::assert_eq;
+
+    use super::*;
+
+    #[test]
+    fn a_conversation_with_codex_is_listed_by_this_computers_name_of_its_folder() {
+        let app = Folder::new("/mnt/cm-host/c/Users/me/app", r"C:\Users\me\app");
+        let rules = Rules::new(vec![app]);
+        let thread = CodexThreadRecord {
+            thread: "01a2a27a-e147-7863-b5d1-9c1962e8cee8".into(),
+            cwd: "/mnt/cm-host/c/Users/me/app/.claude/worktrees/login".into(),
+            title: None,
+            preview: Some("Fix the login page".into()),
+            is_headless: true,
+            is_archived: false,
+            created_at: Timestamp::UNIX_EPOCH,
+            updated_at: Timestamp::UNIX_EPOCH,
+        };
+        let listed = LinuxOnly {
+            session: thread.thread.clone(),
+            title: "Fix the login page".into(),
+            project: r"C:\Users\me\app".into(),
+            worktree: Some("login".into()),
+            updated_at: Timestamp::UNIX_EPOCH,
+            is_headless: true,
+        };
+        // Whoever takes it up starts in the folder that this computer has by that name.
+        let taken_up = RecordPlace {
+            cwd: r"C:\Users\me\app\.claude\worktrees\login".into(),
+            project: r"C:\Users\me\app".into(),
+            worktree: Some("login".into()),
+        };
+        assert_eq!(place_of(&thread, &rules), taken_up);
+        assert_eq!(placed(thread, &rules), listed);
     }
 }

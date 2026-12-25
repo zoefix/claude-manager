@@ -1,17 +1,18 @@
-//! A goal's conversation while a lead's Claude Code runs it: whether it got going, how each
-//! turn ended (a usage limit or a sign-in moves it to the next lead at once), its tasks' news,
-//! the idle rule, archiving, and its lead leaving the lead cards.
+//! A goal's conversation while a lead runs it, with Claude Code or its account's Codex: whether
+//! it got going, how each turn ended (a usage limit or a sign-in moves it to the next lead at
+//! once), its tasks' news, the idle rule, archiving, and its lead leaving the lead cards.
 //!
 //! Only a limit, a sign-in that ended, the lead's card going or being held, or a switch planned
 //! ahead ([`planned`]) moves the goal to another lead. Its program ending because the account or
 //! the daemon stops, or for no reason it says, leaves it idle on the same lead. The person's
 //! messages still waiting in the conversation go along whenever it moves or stops (`pending`),
-//! and what the daemon put in counts as taken only once Claude Code took it ([`deliver`]). A
+//! and what the daemon put in counts as taken only once its program took it ([`deliver`]). A
 //! turn seen over, or a program seen ended, is acted on only once the events before are taken
 //! in (`catch_up`), which say what it answered.
 
 mod again;
 mod anew;
+mod codex;
 mod deliver;
 mod entered;
 mod leave;
@@ -22,7 +23,10 @@ mod turns;
 use std::sync::Arc;
 use std::time::Duration;
 
-use cm_chat_proto::{ChatEvent, ChatEventBody, ConversationState, ItemBody, TurnEndReason, notice};
+use cm_chat_proto::{
+    ChatEvent, ChatEventBody, ChatNeed, ConversationState, ItemBody, TurnEndReason, notice,
+};
+use cm_model::Provider;
 use cm_proto::chat::{ChatRef, OpenChat};
 use cm_proto::{CrewGoalDelay, CrewGoalDelayReason, CrewGoalState, TeamHandoverCause};
 use jiff::Timestamp;
@@ -30,7 +34,6 @@ use tokio::sync::broadcast::error::{RecvError, TryRecvError};
 use tokio::sync::{broadcast, mpsc, oneshot};
 use tokio::time::Instant;
 
-use super::limits;
 use super::pending::{Anew, Handover};
 use super::pick::Lead;
 use super::run::{Command, not_running};
@@ -39,6 +42,7 @@ use super::start::Started;
 use super::{Leads, Slot, account, due, menu};
 use crate::chat::handle::ClaudeStuck;
 use crate::chat::runners::{RunnerEvent, RunnerStatus};
+use crate::crew::engine::{self, Failure};
 use crate::crew::lead_port::LeadUpdate;
 use crate::daemon::Daemon;
 
@@ -64,6 +68,8 @@ pub(super) enum Next {
         /// How long it had.
         ready_within: Duration,
         session: String,
+        /// The turn this cut short, to be gone on with.
+        unfinished: Option<Handover>,
     },
     /// It ends for good.
     End,
@@ -77,7 +83,14 @@ struct Follow<'a> {
     went_live: bool,
     is_turn_on: bool,
     turns_ended: u32,
-    last_error: Option<String>,
+    /// Why the turn under way fails, as its conversation said.
+    failure: Option<Failure>,
+    /// The turn under way was cut off, as its conversation said: nobody stopped it.
+    is_cut_off: bool,
+    /// A turn began, as its conversation said, and it told no end of one since.
+    has_open_turn: bool,
+    /// Its program broke off, and what became of a turn under way was not looked at since.
+    was_out_of_reach: bool,
     /// The next try after a turn that failed on something that passes.
     again: again::Again,
     last_activity: Instant,
@@ -89,7 +102,7 @@ struct Follow<'a> {
     anew_after_turn: Option<Anew>,
     /// `/clear` ran and nothing was said since.
     is_cleared: bool,
-    /// What the daemon put in that Claude Code did not take yet.
+    /// What the daemon put in that its program did not take yet.
     sent: Vec<Sent>,
     /// Pictures on their way in did not attach.
     is_picture_refused: bool,
@@ -117,6 +130,8 @@ struct Follow<'a> {
     events: Option<broadcast::Receiver<RunnerEvent>>,
 }
 
+/// Whether its lead is in a turn, or waits for the person in one. Codex asks about its plan once
+/// the turn that made it is over: it goes on with their yes, so that wait is one too.
 fn is_turn(state: ConversationState) -> bool {
     matches!(
         state,
@@ -175,7 +190,10 @@ pub(super) async fn follow(
         went_live: false,
         is_turn_on: false,
         turns_ended: 0,
-        last_error: None,
+        failure: None,
+        is_cut_off: false,
+        has_open_turn: false,
+        was_out_of_reach: false,
         again,
         last_activity: Instant::now(),
         close_after_turn: false,
@@ -215,7 +233,7 @@ pub(super) async fn follow(
             command = commands.recv() => match command {
                 Some(Command::Interrupt(reply)) if follow.is_starting() => {
                     settled.push(reply);
-                    Some(follow.leave_start().await)
+                    Some(follow.stop_start().await)
                 }
                 command => follow.command(command).await,
             },
@@ -355,6 +373,7 @@ impl Follow<'_> {
 
     async fn interrupt(&mut self) {
         self.is_person_heard = false;
+        self.has_open_turn = false;
         self.forget_cut_short();
         self.forget_heard();
         let Some(daemon) = self.daemon() else {
@@ -377,9 +396,26 @@ impl Follow<'_> {
         self.leads
             .follow_menu(&self.slot, &mut self.menu, need)
             .await;
+        if self.is_out_of_reach(now) {
+            // Begun again, it can be kept from getting going as at a first start.
+            let stuck = now.stuck?;
+            if let Some(next) = self.catch_up().await {
+                return Some(next);
+            }
+            return Some(self.not_ready(stuck).await);
+        }
+        let was_out_of_reach = std::mem::take(&mut self.was_out_of_reach);
+        // What holds it in its terminal before it got going is no turn of it.
+        let is_held =
+            !self.went_live && !now.is_linked && matches!(need, Some(ChatNeed::Terminal { .. }));
+        let state = if is_held {
+            ConversationState::Idle
+        } else {
+            now.status.state
+        };
         let was_on = self.is_turn_on;
-        self.is_turn_on = is_turn(now.status.state);
-        self.turns.follow(now.status.state);
+        self.is_turn_on = is_turn(state);
+        self.turns.follow(state);
         if self.is_turn_on {
             self.last_activity = Instant::now();
             if !was_on {
@@ -400,19 +436,14 @@ impl Follow<'_> {
             });
         }
         // Running once its plugin said `hello`: before that its Claude Code may wait in a
-        // prompt nobody sees, such as the folder trust question.
+        // prompt nobody sees, such as the folder trust question. With Codex, once its account's
+        // server opened the conversation.
         if !self.went_live && now.is_linked {
             self.went_live = true;
             self.delay = None;
             *super::lock(&self.slot.second) = None;
             self.slot.forget_record();
-            self.leads
-                .keep_code_mode(
-                    &self.slot.goal,
-                    &self.chat.session,
-                    self.started.code_mode.is_on,
-                )
-                .await;
+            self.keep_code_mode().await;
             self.update(LeadUpdate {
                 state: Some(CrewGoalState::Running),
                 delay: Some(None),
@@ -439,9 +470,24 @@ impl Follow<'_> {
             if let Some(next) = self.catch_up().await {
                 return Some(next);
             }
+            if was_out_of_reach && self.has_open_turn {
+                self.turn_was_lost();
+            }
             return self.turn_over().await;
         }
         None
+    }
+
+    /// Keeps what the conversation was started with as to Code Mode, which Claude Code alone has.
+    async fn keep_code_mode(&self) {
+        match self.started.lead.provider {
+            Provider::Claude => {
+                let (goal, session) = (&self.slot.goal, &self.chat.session);
+                let is_on = self.started.code_mode.is_on;
+                self.leads.keep_code_mode(goal, session, is_on).await;
+            }
+            Provider::Codex => {}
+        }
     }
 
     /// `/clear` left the goal's conversation for one that has no record until something is said
@@ -468,15 +514,15 @@ impl Follow<'_> {
     }
 
     /// Something was said after a `/clear`, or in a session Claude Code moved on to: the goal goes
-    /// on as that one.
+    /// on as that one. Or Codex named a new conversation, which went by a stand-in until then.
     async fn renamed(&mut self, chat: ChatRef) {
         self.chat = chat.clone();
         if self.went_live {
-            let is_on = self.started.code_mode.is_on;
-            self.leads
-                .keep_code_mode(&self.slot.goal, &chat.session, is_on)
-                .await;
-            self.turns.owes_open_items = true;
+            self.keep_code_mode().await;
+            self.turns.owes_open_items |= match self.started.lead.provider {
+                Provider::Claude => true,
+                Provider::Codex => false,
+            };
         }
         if let Some(daemon) = self.daemon() {
             self.leads
@@ -543,17 +589,30 @@ impl Follow<'_> {
     async fn event(&mut self, event: &ChatEvent) -> Option<Next> {
         let body = &event.body;
         self.hear_note(body);
-        if let ChatEventBody::QueueChanged { queue } = body {
-            self.entered.queued(queue, event.at);
-            self.look_at_pictures(queue).await;
-            return None;
-        }
-        let ChatEventBody::ItemAdded { item } = body else {
-            return None;
+        let item = match body {
+            ChatEventBody::ItemAdded { item } => item,
+            ChatEventBody::QueueChanged { queue } => {
+                self.entered.queued(queue, event.at);
+                self.look_at_pictures(queue).await;
+                return None;
+            }
+            ChatEventBody::StatusChanged { status } => {
+                self.has_open_turn |= status.turn_started_at.is_some();
+                return None;
+            }
+            _ => return None,
         };
         match &item.body {
             ItemBody::Notice { code, params } if code == notice::TURN_ERROR => {
-                self.last_error = params.get(notice::DETAIL).cloned();
+                self.failure = Some(Failure::of(params));
+                None
+            }
+            ItemBody::Notice { code, .. } if code == notice::TURN_INTERRUPTED => {
+                self.is_cut_off = match self.started.lead.provider {
+                    // No end follows it.
+                    Provider::Claude => false,
+                    Provider::Codex => true,
+                };
                 None
             }
             ItemBody::Notice { code, .. } if code == notice::IMAGE_FAILED => {
@@ -561,26 +620,28 @@ impl Follow<'_> {
                 None
             }
             ItemBody::TurnEnd { reason, .. } => {
+                self.has_open_turn = false;
                 let was_heard = std::mem::take(&mut self.is_person_heard) || self.again.owes_answer;
+                let is_cut_off = std::mem::take(&mut self.is_cut_off);
+                let is_stopped = *reason == TurnEndReason::Stopped && !is_cut_off;
                 // The lead's note answers nobody.
-                let is_note = self.is_writing_note() && *reason != TurnEndReason::Stopped;
+                let is_note = self.is_writing_note() && !is_stopped;
                 if was_heard && *reason == TurnEndReason::Done && !is_note {
                     self.leads.core.answered(&self.slot.goal);
                 }
-                let error = self.last_error.take();
-                let trouble = (*reason == TurnEndReason::Error)
-                    .then(|| error.as_deref().and_then(limits::trouble))
-                    .flatten();
-                if let Some(trouble) = trouble {
+                let failure = self.failure.take();
+                let failed = failure.as_ref().filter(|_| *reason == TurnEndReason::Error);
+                if let Some((trouble, until)) = failed.and_then(|failed| self.trouble_of(failed)) {
                     self.settle_begun().await;
-                    return Some(self.ran_into(trouble, error.as_deref()).await);
+                    return Some(self.ran_into(trouble, until).await);
                 }
                 if is_note {
                     self.go_on_after_note(was_heard);
                 } else {
-                    self.plan_to_go_on(*reason, error.as_deref(), was_heard);
+                    let passes = failed.is_some_and(|failed| engine::passes(&failed.words));
+                    self.plan_to_go_on(passes || is_cut_off, was_heard);
                 }
-                if *reason == TurnEndReason::Stopped {
+                if is_stopped {
                     self.stopped().await;
                 }
                 if *reason == TurnEndReason::Done && std::mem::take(&mut self.started.has_note) {

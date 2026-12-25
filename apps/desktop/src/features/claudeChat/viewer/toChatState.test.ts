@@ -290,6 +290,37 @@ describe('the rest of the state', () => {
     expect(shown(log)).toMatchObject({ terminalMenu: false, terminalPrompt: null });
   });
 
+  it('says what the CLI asks before it begins, over which its terminal shows only meanwhile', () => {
+    const log = new DaemonLog();
+    const prompt = {
+      title: 'Is this a project you created or one you trust?',
+      options: [
+        { number: 1, text: 'Yes, I trust this folder', isSelected: true },
+        { number: 2, text: 'No, exit' },
+      ],
+    };
+    const dialog = { kind: 'terminal', reason: 'dialog' } as const;
+    log.status = {
+      state: 'needsAnswer',
+      need: { ...dialog, prompt },
+      isLive: true,
+      turnTokens: 0,
+    };
+    const atStart = { ...VIEW, isAtStart: true };
+    const asked = { startPrompt: prompt, phase: 'active', terminalMenu: false };
+    expect(shown(log)).toMatchObject({ ...asked, pane: 'chat' });
+    expect(shown(log, undefined, atStart)).toMatchObject({ ...asked, pane: 'terminal' });
+    const open = { startPrompt: null, phase: 'active', pane: 'chat' };
+    log.status = { state: 'idle', isLive: true, turnTokens: 0 };
+    expect(shown(log, undefined, atStart)).toMatchObject(open);
+    // Any other dialog waits there with the conversation under way.
+    log.status = { state: 'needsAnswer', need: dialog, isLive: true, turnTokens: 0 };
+    expect(shown(log, undefined, atStart)).toMatchObject(open);
+    // One that nobody could read has no title, and holds it all the same.
+    log.status = { ...log.status, need: { ...dialog, prompt: { title: '' } } };
+    expect(shown(log)).toMatchObject({ startPrompt: { title: '' }, phase: 'active' });
+  });
+
   it('offers a list of ids alone by their names, and reads a mode it does not know as asking', () => {
     const log = new DaemonLog();
     log.controls = {

@@ -1,3 +1,4 @@
+import { commandOf } from '@/features/accounts/accountStatus';
 import type { Methods } from '../methods';
 import type {
   ChatRef,
@@ -8,7 +9,7 @@ import type {
   InstanceId,
   OpenConversation,
 } from '../types';
-import { forgetIndexed, SAMPLE_PINS } from './conversationIndex';
+import { forgetIndexed, hasForks, SAMPLE_PINS } from './conversationIndex';
 import { ids } from './fixtures';
 import type { MockRuntime } from './runtime';
 import { mockSessionId } from './scripts/chatHistory';
@@ -59,6 +60,14 @@ export function isLabelled(runtime: MockRuntime, chat: ChatRef | null): boolean 
   return (
     chat !== null && labelsOf(runtime, chat.instance).some((one) => one.session === chat.session)
   );
+}
+
+/** The title the person gave the conversation. */
+export function titleGiven(
+  runtime: MockRuntime,
+  { instance, session }: ChatRef,
+): string | undefined {
+  return labelsOf(runtime, instance).find((one) => one.session === session)?.title;
 }
 
 function viewOf(runtime: MockRuntime, instance: InstanceId): ConversationLabels {
@@ -280,7 +289,7 @@ export function conversationHandlers(runtime: MockRuntime): Handlers {
       const entry = runtime.findInstance(instance);
       if (entry.status.state.kind !== 'running') {
         runtime.fail('instance_not_running', 'The sandbox is not running', {
-          account: `claude${entry.instance.slot}`,
+          account: commandOf(entry),
         });
       }
       const id = entry.instance.id;
@@ -294,9 +303,10 @@ export function conversationHandlers(runtime: MockRuntime): Handlers {
         );
         runtime.emit({ event: 'conversations.labels', data: viewOf(runtime, id) });
       }
+      const isKeptForForks = hasForks(runtime, id, session);
       forgetIndexed(runtime, id, session);
       // The record, its folder of subagents and tool output, and its checkpoints.
-      return { removed: 3 };
+      return { removed: 3, ...(isKeptForForks ? { isKeptForForks } : {}) };
     },
   };
 }

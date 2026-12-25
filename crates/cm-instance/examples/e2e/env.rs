@@ -111,6 +111,8 @@ impl Env {
             proxy: Some(self.socks.proxy()),
             lan_access: false,
             build_place: Default::default(),
+            has_claude: true,
+            has_codex: false,
             claude_version: None,
             guest_browser: false,
             projects: Vec::new(),

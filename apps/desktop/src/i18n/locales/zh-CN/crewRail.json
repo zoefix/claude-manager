@@ -122,6 +122,8 @@
     "wait": {
       "quota": "{name}的额度快用完了",
       "quotaUntil": "{name}的额度快用完了，{time} 恢复",
+      "quotaBeside": "额度快用完了",
+      "quotaUntilBeside": "额度快用完了，{time} 恢复",
       "chats": "等对话空位",
       "handIn": "等“{title}”交件合并",
       "handInUnknown": "等前面的交件合并",
@@ -148,7 +150,6 @@
         "context_full": "对话太长，接不下去",
         "disk_full": "磁盘空间满了",
         "network": "网络连不上",
-        "signed_out": "账号已登出",
         "open_files": "打开的文件太多",
         "records_not_mounted": "对话文件夹还没连上",
         "disk_moving": "要用的沙箱正在搬到别的位置",
@@ -160,12 +161,14 @@
         "permission": "有个操作要你允许",
         "plan": "计划写好了，等你看",
         "terminal": "在它的终端里等你",
+        "question": "在对话里问了一件事，等你回答",
         "command": "要运行命令，等你批准"
       },
       "lead": {
         "permission": "有个权限问题，等驾驶员处理",
         "plan": "计划写好了，等驾驶员看",
         "terminal": "停在终端里，等驾驶员处理",
+        "question": "在对话里问了一件事，等你回答",
         "command": "要运行命令，等驾驶员决定"
       }
     },

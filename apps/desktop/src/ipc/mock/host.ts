@@ -266,6 +266,7 @@ export function createMockHost({
     async setBadgeCount() {},
     async requestAttention() {},
     async setCanReopen() {},
+    async setNewTab() {},
     async takeNoticePlace() {
       const taken = noticePlace;
       noticePlace = null;

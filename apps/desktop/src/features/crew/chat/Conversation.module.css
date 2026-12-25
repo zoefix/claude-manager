@@ -241,15 +241,26 @@
 }
 
 /*
- * With too little height for the box and what stands over it, once the conversation has gone, the
- * box is the last to give way (claudeChat/Composer.module.css): Send stays in sight.
+ * With too little height for the box and what stands over it, once the conversation has gone, each
+ * gives way only when the one before it cannot any more: what else stands there, the box, down to
+ * its least height (claudeChat/Composer.module.css), and 駕駛員's questions. Send stays in sight.
  */
 .composerSlot > :not(:has([data-field-row])) {
-  flex-shrink: 1000000;
+  flex-shrink: 1e12;
 }
 
 .composerSlot > :has([data-field-row]) {
-  min-height: 0;
+  flex: 0 1e6 content;
+  height: var(--composer-least, auto);
+}
+
+/* With no line of words under it (LeadDelay), it takes some of the room there before they do. */
+.composerSlot > :has([data-field-row]):last-child {
+  height: calc(var(--composer-least) - 8px);
+}
+
+.composerSlot > .asks {
+  flex-shrink: 1;
 }
 
 /* The box sits under the conversation's column, as wide as it. */

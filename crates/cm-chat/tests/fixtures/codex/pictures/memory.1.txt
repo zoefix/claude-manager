@@ -1,0 +1,9 @@
+idle · mode bypass · model gpt-6.2-sol · effort unknown
+user "hi"
+says "hello"
+end done · tokens 11 in 7 out 0/0 cache
+user "work"
+tool Bash done "echo hi; sleep 1" · given "{\"command\":\"echo hi; sleep 1\"}" · gave "hi\n" · a command's
+says "word word word word word word word word word word word word word word word word word word " … " word word word word word word word word" (749 characters)
+end done · tokens 22 in 14 out 0/0 cache
+usage 18 of 475000 tokens

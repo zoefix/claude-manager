@@ -50,6 +50,8 @@ function keyOf(kind: CallKind): string | null {
       return `command ${kind.onHost} ${kind.name}`;
     case 'tool':
       return `tool ${kind.name}`;
+    case 'turnedDown':
+      return `turnedDown ${kind.would} ${kind.would === 'edit' ? '' : kind.name}`;
     default:
       return kind.family;
   }

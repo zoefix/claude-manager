@@ -1,4 +1,4 @@
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import { i18n } from '@/i18n';
 import type { CrewGoalWaiting, CrewGoalWaitReason, CrewGoalWaitWhy } from '@/ipc/types';
 import { delayWords, goalWaitDetail, goalWaitWords } from './goalWords';
@@ -78,6 +78,67 @@ describe('a goal whose lead’s sandbox was too busy to start it', () => {
     const busy = { ...waiting('timed_out'), until: '2026-12-23T05:30:00Z' };
     expect(goalWaitWords(busy, clock, t)).toBe(title);
     expect(goalWaitDetail(busy, clock, t)).toBe(detail);
+  });
+});
+
+describe('a goal an account’s Codex leads', () => {
+  const codex = { worker: { codex: '1' }, name: 'Work · Codex' };
+  const starts = { reason: 'claude' as const, since: '2026-12-05T10:00:00Z' };
+  afterEach(() => i18n.changeLanguage('zh-TW'));
+
+  it.each(['zh-TW', 'zh-CN', 'en', 'ja'])('says nothing of Claude in %s', async (language) => {
+    await i18n.changeLanguage(language);
+    const slow = { ...waiting('timed_out'), worker: codex };
+    for (const words of [
+      goalWaitWords(slow, clock, t),
+      goalWaitDetail(slow, clock, t),
+      goalWaitDetail({ ...slow, why: 'record_not_found' }, clock, t),
+      goalWaitDetail({ ...slow, until: '2026-12-23T05:30:00Z' }, clock, t),
+      delayWords({ delay: starts, lead: codex }, t),
+    ]) {
+      expect(words).toContain('Codex');
+      expect(words).not.toMatch(/Claude|[{}]/);
+    }
+  });
+
+  it('names the program that starts: its lead’s, or that of who takes over', () => {
+    const claude = { worker: { account: '1' }, name: 'Work' };
+    expect(delayWords({ delay: starts, lead: codex }, t)).toBe('Codex 正在啟動…');
+    expect(delayWords({ delay: { ...starts, worker: codex }, lead: claude }, t)).toBe(
+      'Codex 正在啟動…',
+    );
+    expect(delayWords({ delay: starts, lead: claude }, t)).toBe('Claude Code 正在啟動…');
+    expect(delayWords({ delay: starts }, t)).toBe('Claude Code 正在啟動…');
+  });
+});
+
+describe('a goal whose lead cannot work', () => {
+  afterEach(() => i18n.changeLanguage('zh-TW'));
+
+  it.each([
+    ['zh-TW', 'Work 的 Claude 要重新登入', 'Work 的 Codex 要重新登入', '駕駛員要重新登入'],
+    ['zh-CN', 'Work 的 Claude 要重新登录', 'Work 的 Codex 要重新登录', '驾驶员要重新登录'],
+    [
+      'ja',
+      'Work の Claude は再サインインが必要です',
+      'Work の Codex は再サインインが必要です',
+      'パイロットは再サインインが必要です',
+    ],
+    [
+      'en',
+      'Claude in Work needs to sign in again',
+      'Codex in Work needs to sign in again',
+      'Pilot needs to sign in again',
+    ],
+  ])('says in %s which of its account’s two has to sign in', async (language, ...words) => {
+    await i18n.changeLanguage(language);
+    const signedOut = (worker: CrewGoalWaiting['worker']) =>
+      goalWaitWords({ reason: 'signed_out', ...(worker ? { worker } : {}) }, clock, t);
+    expect([
+      signedOut({ worker: { account: '1' }, name: 'Work' }),
+      signedOut({ worker: { codex: '1' }, name: 'Work · Codex' }),
+      signedOut(undefined),
+    ]).toEqual(words);
   });
 });
 

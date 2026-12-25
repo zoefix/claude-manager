@@ -3,10 +3,11 @@
 //! gives it, and nothing here is redacted, so a caller that sends any of it on says what.
 
 use cm_chat::conversation::WaitingMessage;
+use cm_model::Provider;
 use cm_proto::ApiError;
 use cm_proto::chat::{
-    CardAsk, CardState, ChatControls, ChatImage, ChatItem, ChatOpened, ChatRef, ChatStatus,
-    ItemBody, OpenChat, PermissionModeId, QueuedMessage, Timestamp,
+    CardAsk, CardState, CardWords, ChatControls, ChatImage, ChatItem, ChatOpened, ChatRef,
+    ChatStatus, ItemBody, OpenChat, PermissionModeId, QueuedMessage, Timestamp,
 };
 
 use super::last_line::last_line;
@@ -17,7 +18,10 @@ use super::service::{ChatService, Found, gone};
 pub struct ChatNow {
     /// The conversation it is now: after a `/clear` or a fork's naming, the one that goes on.
     pub chat: ChatRef,
+    pub provider: Provider,
     pub title: String,
+    /// The folder it works in, as Linux names it.
+    pub folder: String,
     pub status: ChatStatus,
     pub mode: Option<PermissionModeId>,
     pub model: Option<String>,
@@ -29,7 +33,7 @@ pub struct ChatNow {
     pub settled: Vec<String>,
     /// The queue, oldest first, each message whole.
     pub queued: Vec<QueuedWhole>,
-    /// The last line of Claude's newest words that says anything, plain.
+    /// The last line of the agent's newest words that says anything, plain.
     pub last_line: Option<String>,
     /// Whether any viewer watches it now.
     pub is_watched: bool,
@@ -40,6 +44,8 @@ pub struct ChatNow {
 pub struct WaitingCard {
     pub card: String,
     pub ask: CardAsk,
+    /// What of that is in the computer's own words, by codes.
+    pub words: Vec<CardWords>,
     /// When it came.
     pub since: Timestamp,
 }
@@ -110,7 +116,9 @@ impl ChatService {
             model: snapshot.controls.model.clone(),
             controls: snapshot.controls,
             title: snapshot.title,
+            folder: snapshot.cwd,
             chat: snapshot.chat,
+            provider: live.host.provider,
             status: snapshot.status,
             is_watched,
         })
@@ -150,6 +158,7 @@ pub(super) fn waiting_cards(items: &[ChatItem]) -> Vec<WaitingCard> {
             ItemBody::Card(card) if card.state == CardState::Pending => Some(WaitingCard {
                 card: item.id.clone(),
                 ask: card.ask.clone(),
+                words: card.words.clone(),
                 since: item.at,
             }),
             _ => None,
@@ -197,8 +206,10 @@ mod tests {
         ItemBody::Card(Box::new(cm_proto::chat::Card {
             ask: CardAsk::Question {
                 questions: Vec::new(),
+                is_in_passing: false,
             },
             state,
+            words: Vec::new(),
         }))
     }
 
@@ -224,6 +235,22 @@ mod tests {
         let cut = last_line(&[item("a", "2026-11-21T08:00:00Z", assistant(&long))]).unwrap();
         assert_eq!(cut.chars().count(), cm_proto::chat::limits::MAX_LINE_CHARS);
         assert_eq!(last_line(&[]), None);
+    }
+
+    #[test]
+    fn a_waiting_card_keeps_what_it_says_by_codes() {
+        let words = vec![CardWords {
+            code: Some("codex_card_connects".into()),
+            params: std::collections::BTreeMap::new(),
+            text: "Codex 要连到 example.com。".into(),
+            place: None,
+        }];
+        let mut asked = card(CardState::Pending);
+        if let ItemBody::Card(card) = &mut asked {
+            card.words.clone_from(&words);
+        }
+        let found = waiting_cards(&[item("c1", "2026-11-21T08:00:00Z", asked)]);
+        assert_eq!(found[0].words, words);
     }
 
     #[test]

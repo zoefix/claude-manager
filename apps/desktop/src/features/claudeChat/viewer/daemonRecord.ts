@@ -4,7 +4,7 @@
 // box too: a sub-session's report waits while the box holds words, pictures or files. What an
 // older app kept to hand in on another's behalf (`outbox`) is the daemon's to send now, and is
 // dropped.
-import type { ChatPane } from '../chatModel';
+import type { ChatPane, ChatState } from '../chatModel';
 import { type ComposerDraft, readDraft } from '../draft/draftStore';
 import {
   boundChatRecord,
@@ -74,12 +74,14 @@ export function readDaemonRecord(raw: unknown): ReadRecord {
 /** The chat part of the tab's record as things stand now, within version 1's bounds. */
 export function daemonRecordOf(
   tabId: string,
-  chat: { phase: string; pane: ChatPane; pendingRewind: RewindPoint | null },
+  chat: Pick<ChatState, 'phase' | 'pane' | 'pendingRewind' | 'startPrompt'>,
 ): DaemonChatRecord {
   const draft = readDraft(tabId);
+  // The terminal may show only for as long as it asks something before the conversation begins.
+  const isInPane = chat.phase === 'active' && !chat.startPrompt;
   const bounded = boundChatRecord({
     ...EMPTY_CHAT_RECORD,
-    pane: chat.phase === 'active' ? chat.pane : null,
+    pane: isInPane ? chat.pane : null,
     draft: draft.text,
     rewind: rewindRecord(chat.pendingRewind),
   });

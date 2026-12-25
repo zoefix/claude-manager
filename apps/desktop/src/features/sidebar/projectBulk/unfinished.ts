@@ -7,8 +7,9 @@ import { isDraftKept } from '@/features/claudeChat/draft/keptDrafts';
 import { isTakenOver } from '@/features/claudeChat/pluginChat';
 import { tabActivityOf } from '@/features/claudeChat/tabActivity';
 import { runningCount } from '@/features/claudeChat/tasks/panelTasks';
-import { chatHostOf, isRoleRunning } from '@/features/terminal/chatHosts';
+import { chatHostOf } from '@/features/terminal/chatHosts';
 import { hostRecordOf } from '@/features/terminal/hostRecord';
+import { isConversationRunning } from '@/features/terminal/hostRuns';
 import { useTerminalStore } from '@/features/terminal/terminalStore';
 import type { InstanceId } from '@/ipc/types';
 import { type ConversationNode, isLiveTab, type ShellNode } from '../sidebarTree';
@@ -38,7 +39,7 @@ export const endsAtPrompt = (line: string): boolean => PROMPT.test(line);
  */
 function goesOnWithoutTab(tabId: string): boolean {
   const host = chatHostOf(tabId);
-  if (host?.engine !== 'daemon' || !isRoleRunning(host.terminal)) return false;
+  if (host?.engine !== 'daemon' || !isConversationRunning(host)) return false;
   const record = hostRecordOf(tabId);
   if (record?.origin === 'phone') return true;
   if (!record?.plugin) return false;
@@ -85,11 +86,12 @@ export function unfinishedIn(instance: InstanceId, node: ConversationNode): Unfi
 
 /**
  * Linux does not say what runs in a shell, so its screen has to: null when it waits at its prompt.
- * One whose screen this window never had may run something.
+ * One whose screen this window never had may run something. A conversation that goes on in a
+ * terminal goes on without it too.
  */
 export async function unfinishedInShell(node: ShellNode): Promise<Unfinished | null> {
   const tab = useTerminalStore.getState().tabs[node.tab.id];
-  if (!tab || !isLiveTab(tab)) return null;
+  if (!tab || !isLiveTab(tab) || tab.continues) return null;
   // Loaded already wherever a terminal is (`tabActions.ts`).
   const { readTerminalTail } = await import('@/features/terminal/terminalRegistry');
   if (endsAtPrompt(readTerminalTail(tab.id, 1))) return null;

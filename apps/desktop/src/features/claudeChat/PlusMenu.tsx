@@ -26,7 +26,7 @@ export function PlusMenu({
   /** What that item says, where the picker takes more than photos. */
   imagesLabel?: string;
   onMention: () => void;
-  onSlash?: () => void;
+  onSlash?: (() => void) | undefined;
   /** After a choice that leaves something to type: the caret goes back to the box. */
   onDone: () => void;
   /** What `@` names here, where it is more than files. */

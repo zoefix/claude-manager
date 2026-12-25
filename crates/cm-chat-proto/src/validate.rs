@@ -9,6 +9,7 @@ use crate::event::{CloseChat, OpenChat};
 use crate::id::{ChatRef, is_session_id};
 use crate::limits;
 use crate::list::{ChatImageQuery, ChatItemsQuery, ChatListQuery, ItemTextQuery, MarkChatSeen};
+use crate::provider::Provider;
 use crate::request::{RequestError, ViewerRequest};
 use crate::shape;
 use crate::status::PermissionModeId;
@@ -346,6 +347,9 @@ impl ViewerRequest for StartChat {
             }
             Some(mode) => check_mode("mode", mode)?,
             None => {}
+        }
+        if self.provider == Some(Provider::Unknown) {
+            return Err(RequestError::Unsupported("provider"));
         }
         self.model.as_deref().map_or(Ok(()), check_model)?;
         self.effort.as_deref().map_or(Ok(()), check_level)?;

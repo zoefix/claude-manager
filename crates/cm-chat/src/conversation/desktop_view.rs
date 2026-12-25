@@ -116,6 +116,7 @@ fn modes_of(desktop: &Desktop) -> DesktopModes {
         is_style_list_complete: modes.is_style_list_complete,
         is_style_locked: modes.is_style_locked,
         is_switching_style: modes.is_switching_style,
+        ..DesktopModes::default()
     }
 }
 
@@ -210,6 +211,7 @@ impl Conversation {
                 .map(|command| DesktopSlashCommand {
                     name: command.name.clone(),
                     description: command.description.clone(),
+                    is_skill: false,
                 })
                 .collect(),
             suggestion: desktop.suggestion.clone(),
@@ -238,6 +240,7 @@ impl Conversation {
             usage_limit: self.limit.clone(),
             engine: None,
             account_dialog: None,
+            lacks_tools: false,
         };
         let mut size = encoded_len(&view).unwrap_or(MAX_DESKTOP_BYTES);
         if size + TASKS_ROOM > MAX_DESKTOP_BYTES {
@@ -282,6 +285,7 @@ impl Conversation {
             left -= size + 1;
             cards.push(card);
         }
+        cards.extend(self.items.own_words(left));
         cards
     }
 }

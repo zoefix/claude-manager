@@ -36,12 +36,15 @@ export function ImportAccountArchiveSheet(props: ModalProps) {
   const format = useFormat();
   const host = useHost();
   const cache = useQueryClient();
-  const projectLinksExcluded = isWindows()
-    ? 'accountTransfer.windows.projectLinksExcluded'
-    : 'accountTransfer.projectLinksExcluded';
   const [path, setPath] = useState<string | null>(null);
   const [password, setPassword] = useState('');
   const [summary, setSummary] = useState<AccountArchiveSummary | null>(null);
+  const withCodex = summary?.hasCodex === true;
+  const projectLinksExcluded = withCodex
+    ? 'accountTransfer.codex.projectLinksExcluded'
+    : isWindows()
+      ? 'accountTransfer.windows.projectLinksExcluded'
+      : 'accountTransfer.projectLinksExcluded';
   const [error, setError] = useState<ApiError | null>(null);
   const checking = useArchiveProgress(INSPECT_STAGES);
   const importing = useArchiveProgress(IMPORT_STAGES);
@@ -73,7 +76,7 @@ export function ImportAccountArchiveSheet(props: ModalProps) {
       props.onOpenChange(false);
       showToast({
         title: t('accountTransfer.imported', { name: result.name }),
-        description: t(projectLinksExcluded),
+        description: t(withCodex ? 'accountTransfer.codex.imported' : projectLinksExcluded),
         tone: 'success',
       });
     },
@@ -218,12 +221,19 @@ export function ImportAccountArchiveSheet(props: ModalProps) {
             <SettingsRow label={t('accountTransfer.history')}>
               <span className={styles.value}>
                 {t(
-                  summary.conversationScope === 'excluded'
-                    ? 'accountTransfer.historyExcluded'
-                    : 'accountTransfer.historyLegacy',
+                  summary.conversationScope !== 'excluded'
+                    ? 'accountTransfer.historyLegacy'
+                    : withCodex
+                      ? 'accountTransfer.codex.historyExcluded'
+                      : 'accountTransfer.historyExcluded',
                 )}
               </span>
             </SettingsRow>
+            {withCodex && (
+              <SettingsRow label="Codex">
+                <span className={styles.value}>{t('accountTransfer.codex.signInAgain')}</span>
+              </SettingsRow>
+            )}
           </SettingsGroup>
         )}
         {summary && !pending && <p className={styles.note}>{t(projectLinksExcluded)}</p>}

@@ -7,7 +7,15 @@
 // messages away until it closes (`leadMenus.ts`); a message that tells 駕駛員 to ask something gets
 // a question card (AskUserQuestion), and the turn waits on it.
 import { leadNotesOf } from '@/features/claudeChat/crew/leadNotes';
-import type { CardAnswer, ChatDesktopCommand, ChatImage, ChatItem, ChatStatus } from '@/gen/proto';
+import { takesCommands } from '@/features/claudeChat/provider';
+import type {
+  CardAnswer,
+  ChatDesktopCommand,
+  ChatImage,
+  ChatItem,
+  ChatStatus,
+  Provider,
+} from '@/gen/proto';
 import type {
   ChatWatch,
   ChatWatchHandlers,
@@ -20,6 +28,7 @@ import type { ChatCommand, ChatRef, WatchChatParams } from '../../types';
 import { ChatLog, IDLE } from '../chats/chatLog';
 import { streamReply } from '../chats/chatReply';
 import { openWatch } from '../chats/chatWatch';
+import { sayingProvider } from '../chats/codexStart';
 import { TabImages } from '../chats/tabImages';
 import type { MockRuntime } from '../runtime';
 import { rankFiles } from '../scripts/chatFiles';
@@ -43,6 +52,7 @@ export class MockLeadChats {
   /** What `crew.addImage` took for a goal's messages. */
   readonly images = new TabImages();
   private readonly conversations = new Map<string, Conversation>();
+  private readonly answerListeners = new Set<(session: string) => void>();
   private readonly log: ChatLog;
   private readonly menus: LeadMenus;
   private readonly reach: LeadReach;
@@ -70,6 +80,12 @@ export class MockLeadChats {
     return this.menus.onChange(listener);
   }
 
+  /** Hears whenever the person answered the card a conversation's turn waited on. */
+  onAnswered(listener: (session: string) => void): () => void {
+    this.answerListeners.add(listener);
+    return () => void this.answerListeners.delete(listener);
+  }
+
   /** `chatHost.attach` of a lead's terminal; null for a host of no lead's. */
   attachTerminal(host: string, handlers: TerminalHandlers): HeldTerminalSession | null {
     return this.menus.attach(this.conversations.values(), host, handlers);
@@ -85,8 +101,8 @@ export class MockLeadChats {
    * A goal just started with `text`: its first message waits in the queue, as the daemon's own
    * send, until the lead's Claude Code is up; then it goes in and 駕駛員 answers.
    */
-  start(session: string, text: string, images?: readonly string[]): void {
-    const conversation = madeConversation(session, []);
+  start(session: string, text: string, images?: readonly string[], provider?: Provider): void {
+    const conversation = madeConversation(session, [], provider);
     conversation.isReady = false;
     this.conversations.set(session, conversation);
     this.hear(session, text, images);
@@ -128,8 +144,12 @@ export class MockLeadChats {
   }
 
   /** A conversation the preview holds beside the goals' own, such as a crew task's. */
-  put(session: string, items: ChatItem[], status?: ChatStatus): void {
-    const conversation = madeConversation(session, items);
+  put(session: string, items: ChatItem[], status?: ChatStatus, provider?: Provider): void {
+    const conversation = madeConversation(session, items, provider);
+    const waiting = items.find(
+      ({ body }) => body.kind === 'card' && body.state.state === 'pending',
+    );
+    conversation.asking = waiting?.id ?? null;
     if (status) {
       conversation.status = status;
       conversation.isMember = true;
@@ -194,7 +214,8 @@ export class MockLeadChats {
   watch(params: WatchChatParams, handlers: ChatWatchHandlers): ChatWatch | null {
     const conversation = this.find(params.chat.session);
     if (!conversation) return null;
-    return openWatch(this.runtime, conversation, this.log, params, handlers, {
+    const saying = sayingProvider(conversation.provider, handlers);
+    return openWatch(this.runtime, conversation, this.log, params, saying, {
       viewer: 'main:team',
       chat: () => params.chat,
       title: () => '',
@@ -248,7 +269,7 @@ export class MockLeadChats {
     switch (action.kind) {
       case 'send': {
         // Commands are typed into the terminal, as the daemon types them.
-        if (action.text.startsWith('/')) {
+        if (takesCommands(conversation.provider) && action.text.startsWith('/')) {
           this.menus.type(conversation, action.text);
           return { outcome: 'done' };
         }
@@ -344,6 +365,7 @@ export class MockLeadChats {
     });
     const { need: _answered, ...status } = conversation.status;
     this.log.setStatus(conversation, { ...status, state: 'replying' });
+    for (const listener of this.answerListeners) listener(conversation.session);
     const first = given.kind === 'question' ? given.answers[0] : undefined;
     this.reply(conversation, askAnswered(first?.labels[0] ?? first?.other ?? '—'));
   }

@@ -103,6 +103,8 @@ async fn ensure(daemon: &Daemon, folder: &Path, is_recorded: bool) -> Result<(),
             share_sessions: true,
             sync_host_sessions: is_recorded,
             claude_version: None,
+            has_claude: true,
+            has_codex: false,
         },
     )
     .await?;

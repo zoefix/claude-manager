@@ -3,7 +3,8 @@
 //! (`model::caps`) and its 「同時進行的任務」 leave room, it does not nest too deep, and a worktree
 //! has a repository to come from. The caps count every sub-session still open on automatic, and
 //! only those that have not ended when the person set a number, which also counts 協作's work
-//! (`Census`).
+//! (`Census`). One with another agent needs that agent to be there, signed in and not near its
+//! limits.
 
 use std::path::Path;
 use std::time::Duration;
@@ -12,9 +13,10 @@ use cm_chat::wire::{BridgeCommand, BridgeMessage, RepoState, WorktreeMessage};
 use cm_chat_proto::SubSessionRefusal;
 use tokio::time::Instant;
 
+use super::agents::{Agents, takes_new_worktree};
 use super::family;
 use super::model::{MAX_DEPTH, START_WINDOW, StartRequest, caps};
-use super::refusal::Counts;
+use super::refusal::{Counts, Refused};
 use crate::chat::service::{ChatService, Live};
 
 /// An answer of the parent's plugin slower than this goes without what it would have told.
@@ -112,15 +114,18 @@ pub(super) async fn check(
     service: &ChatService,
     live: &Live,
     request: &StartRequest,
-) -> Result<String, SubSessionRefusal> {
+) -> Result<String, Refused> {
     if live.runner.status().borrow().ended.is_some() {
-        return Err(SubSessionRefusal::Closed);
+        return Err(SubSessionRefusal::Closed.into());
+    }
+    if let Some(refused) = refused_agent(service, live, request).await {
+        return Err(refused);
     }
     let folder = folder_for(service, live, request)
         .await
         .ok_or(SubSessionRefusal::Folder)?;
     if let Some(problem) = census_of(service, live).await.problem() {
-        return Err(problem);
+        return Err(problem.into());
     }
     if request.is_worktree
         && (request.folder.is_none() || plain(&folder) == plain(&live.host.cwd))
@@ -128,9 +133,39 @@ pub(super) async fn check(
             .await
             .is_some_and(|state| state != RepoState::Ready)
     {
-        return Err(SubSessionRefusal::Repo);
+        return Err(SubSessionRefusal::Repo.into());
     }
     Ok(folder)
+}
+
+/// Why none can be with the agent it asks for now. The conversation's own agent runs, so nothing
+/// but a worktree it cannot have speaks against that one.
+async fn refused_agent(
+    service: &ChatService,
+    live: &Live,
+    request: &StartRequest,
+) -> Option<Refused> {
+    let (instance, own) = (live.host.instance, live.host.provider);
+    let provider = request.agent.unwrap_or(own);
+    let no_worktree = (request.is_worktree && !takes_new_worktree(provider))
+        .then(|| Refused::of_agent(provider, SubSessionRefusal::NoWorktree));
+    if provider == own {
+        return no_worktree;
+    }
+    let archive = &*service.surroundings.archive;
+    let agents = Agents::of(archive, instance, own).await;
+    let agents = agents.with_limits(archive, instance);
+    let Some(agent) = agents.all.iter().find(|agent| agent.provider == provider) else {
+        let refusal = SubSessionRefusal::ProviderMissing;
+        return Some(Refused::of_agent(provider, refusal));
+    };
+    match agent.problem {
+        Some(problem) => Some(Refused {
+            resets_at: agent.resets_at,
+            ..Refused::of_agent(provider, problem)
+        }),
+        None => no_worktree,
+    }
 }
 
 /// Where a sub-session works, as this computer names it: a folder Claude names, or else where

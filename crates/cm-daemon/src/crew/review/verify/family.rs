@@ -18,8 +18,11 @@ impl State {
         if let Some(family) = named(model).and_then(of_model) {
             return Some(family);
         }
-        let TeamMemberRef::Agent(agent) = worker else {
-            return Some(Family::Claude);
+        let agent = match worker {
+            TeamMemberRef::Account(_) => return Some(Family::Claude),
+            TeamMemberRef::Codex(_) => return Some(Family::Gpt),
+            TeamMemberRef::Agent(agent) => agent,
+            TeamMemberRef::Unknown => return None,
         };
         let reading = self.agents.get(agent)?;
         let listed = reading.models.iter().find(|model| model.is_default);
@@ -71,5 +74,14 @@ mod tests {
         assert_eq!(of_model("o3"), Some(Family::Gpt));
         assert_eq!(of_model("gemini-2.5-pro"), Some(Family::Gemini));
         assert_eq!(of_model("llama-3"), None);
+    }
+
+    #[test]
+    fn an_accounts_two_workers_are_of_two_families() {
+        let state = State::default();
+        let account = cm_model::InstanceId::generate();
+        let of = |worker: TeamMemberRef| state.family(&worker, None);
+        assert_eq!(of(TeamMemberRef::Account(account)), Some(Family::Claude));
+        assert_eq!(of(TeamMemberRef::Codex(account)), Some(Family::Gpt));
     }
 }

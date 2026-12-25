@@ -61,6 +61,9 @@ pub(crate) struct View {
     /// The phone asked for `crew4` (`docs/crew-board.md`): without it, a board thread for the
     /// person and a wait for an answer read as kinds it does not know.
     pub(crate) crew4: bool,
+    /// The phone was given `codex` (remote.md, Codex): without it, an account's Codex is a worker
+    /// it does not know, told by its name alone.
+    pub(crate) codex: bool,
 }
 
 /// What of 協作 a phone asked for and was given.
@@ -69,6 +72,7 @@ pub(crate) struct Sight {
     pub(crate) crew2: bool,
     pub(crate) crew3: bool,
     pub(crate) crew4: bool,
+    pub(crate) codex: bool,
 }
 
 pub(crate) fn account(id: cm_model::InstanceId) -> InstanceId {
@@ -79,17 +83,12 @@ pub(crate) fn account_from(id: InstanceId) -> cm_model::InstanceId {
     cm_model::InstanceId::from(id.as_uuid())
 }
 
-pub(crate) fn worker(worker: &TeamMemberRef) -> CrewWorkerRef {
-    match worker {
-        TeamMemberRef::Account(id) => CrewWorkerRef::Account(account(*id)),
-        TeamMemberRef::Agent(id) => CrewWorkerRef::Agent(id.clone()),
-    }
-}
-
-/// `None` for a kind this version does not know, which strict reading refused already.
+/// `None` for a kind this version does not know, which strict reading refused already, as it did
+/// an account's Codex from a phone that was not given `codex`.
 pub(crate) fn worker_from(worker: &CrewWorkerRef) -> Option<TeamMemberRef> {
     match worker {
         CrewWorkerRef::Account(id) => Some(TeamMemberRef::Account(account_from(*id))),
+        CrewWorkerRef::Codex(id) => Some(TeamMemberRef::Codex(account_from(*id))),
         CrewWorkerRef::Agent(id) => Some(TeamMemberRef::Agent(id.clone())),
         CrewWorkerRef::Unknown => None,
     }
@@ -123,6 +122,36 @@ impl View {
         self.crew2 = sight.crew2;
         self.crew3 = sight.crew2 && sight.crew3;
         self.crew4 = self.crew3 && sight.crew4;
+        self.codex = sight.codex;
+    }
+
+    /// `worker` as this phone names it.
+    pub(crate) fn worker_ref(&self, worker: &TeamMemberRef) -> CrewWorkerRef {
+        match worker {
+            TeamMemberRef::Account(id) => CrewWorkerRef::Account(account(*id)),
+            TeamMemberRef::Codex(id) if self.codex => CrewWorkerRef::Codex(account(*id)),
+            TeamMemberRef::Agent(id) => CrewWorkerRef::Agent(id.clone()),
+            TeamMemberRef::Codex(_) | TeamMemberRef::Unknown => CrewWorkerRef::Unknown,
+        }
+    }
+
+    /// Whether this phone may open what `worker` said: one without `codex` hears nothing of an
+    /// account that has Codex alone (remote.md, Codex).
+    fn hears_of(&self, worker: &TeamMemberRef) -> bool {
+        match worker {
+            TeamMemberRef::Codex(id) => {
+                let claude = TeamMemberRef::Account(*id);
+                self.codex || self.crew.name_of(&claude).is_some()
+            }
+            TeamMemberRef::Account(_) | TeamMemberRef::Agent(_) | TeamMemberRef::Unknown => true,
+        }
+    }
+
+    fn worker_name(&self, named: &cm_proto::TeamMemberName) -> CrewWorkerName {
+        CrewWorkerName {
+            worker: self.worker_ref(&named.worker),
+            name: name_of(&named.name),
+        }
     }
 
     /// `value` as this phone reads it: made as for `crew3`, then as each older version made it.
@@ -199,17 +228,13 @@ impl View {
     }
 }
 
-fn worker_name(named: &cm_proto::TeamMemberName) -> CrewWorkerName {
-    CrewWorkerName {
-        worker: worker(&named.worker),
-        name: name_of(&named.name),
-    }
-}
-
 fn name_of(name: &str) -> String {
     cm_chat_proto::limits::cut_bytes(name, MAX_NAME_BYTES).to_owned()
 }
 
+#[cfg(all(test, unix))]
+#[path = "codex_tests.rs"]
+mod codex_tests;
 #[cfg(all(test, unix))]
 #[path = "crew2_bytes.rs"]
 mod crew2_bytes;

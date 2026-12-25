@@ -3,7 +3,7 @@ import type { AppRequestDecision } from "./AppRequestDecision";
 import type { ClaudeEngine } from "./ClaudeEngine";
 import type { DesktopRefresh } from "./DesktopRefresh";
 
-export type DesktopAction = { "kind": "setUltracode", isOn: boolean, } | { "kind": "setFast", isOn: boolean, } | { "kind": "setOutputStyle", name: string, } | { "kind": "stopTask", task: string, } | { "kind": "reconnectMcp", server: string, } | { "kind": "closeMenu" } | { "kind": "setEngine", engine?: ClaudeEngine, } | { "kind": "refresh", what: DesktopRefresh, } | { "kind": "answerAppRequest", request: string, decision: AppRequestDecision, 
+export type DesktopAction = { "kind": "setUltracode", isOn: boolean, } | { "kind": "setFast", isOn: boolean, } | { "kind": "setTier", tier: string, } | { "kind": "setOutputStyle", name: string, } | { "kind": "stopTask", task: string, } | { "kind": "tellNow" } | { "kind": "reconnectMcp", server: string, } | { "kind": "closeMenu" } | { "kind": "setEngine", engine?: ClaudeEngine, } | { "kind": "refresh", what: DesktopRefresh, } | { "kind": "answerAppRequest", request: string, decision: AppRequestDecision, 
 /**
  * What the app says, for Claude to read: the sub-sessions, a started one's id.
  */

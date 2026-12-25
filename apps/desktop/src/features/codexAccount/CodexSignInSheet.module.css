@@ -1,0 +1,45 @@
+.who {
+  overflow-wrap: anywhere;
+}
+
+.body {
+  display: grid;
+  align-content: center;
+  min-height: 132px;
+}
+
+.starting {
+  display: grid;
+  place-items: center;
+}
+
+.done {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-width: 0;
+  animation: var(--motion-fade-in);
+}
+
+.done svg:global(.lucide) {
+  flex: none;
+  width: 17px;
+  height: 17px;
+  color: var(--color-ok);
+}
+
+.doneTitle {
+  color: var(--color-text);
+  font-size: var(--text-body);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-body);
+}
+
+.doneWho {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--color-text-tertiary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

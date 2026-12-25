@@ -11,6 +11,7 @@ pub(super) mod validate;
 
 use std::sync::Arc;
 
+use cm_model::Provider;
 use cm_proto::{ApiError, CrewHandbook, CrewMember, CrewProject, Event, TeamMemberRef};
 use jiff::Timestamp;
 
@@ -42,7 +43,7 @@ impl Project {
     pub(super) fn accounts(&self) -> Vec<cm_model::InstanceId> {
         let mut accounts = Vec::new();
         for member in &self.view.members {
-            if let TeamMemberRef::Account(account) = member.worker
+            if let Some(account) = member.worker.account()
                 && !accounts.contains(&account)
             {
                 accounts.push(account);
@@ -50,6 +51,47 @@ impl Project {
         }
         accounts
     }
+
+    /// Whether work goes on with another account's `provider` by itself once one's usage is used
+    /// up, as the person turned on for the project. Claude has no such setting: its goals always
+    /// do (`lead::pick`), and its tasks never.
+    pub(super) fn switches_accounts(&self, provider: Provider) -> bool {
+        match provider {
+            Provider::Claude => false,
+            Provider::Codex => self.view.switch_codex_accounts,
+        }
+    }
+
+    /// Whose agent `worker` is, where what did not start of its goes on with a member's of
+    /// another account by itself once its usage is used up.
+    pub(super) fn goes_on_by_itself(&self, worker: &TeamMemberRef) -> Option<Provider> {
+        let own = worker.provider()?;
+        (self.switches_accounts(own) && self.has_next_account(worker)).then_some(own)
+    }
+
+    /// Whose agent `worker` is, where only the user sends its work to a member's of another
+    /// account then: the crew's words name none of those, and say whose it is to say. OpenAI's
+    /// terms do not let accounts take turns to get around a limit, so that is so of Codex until
+    /// the person turned the above on.
+    pub(super) fn left_to_user(&self, worker: &TeamMemberRef) -> Option<Provider> {
+        let own = worker.provider()?;
+        let is_left = match own {
+            Provider::Claude => false,
+            Provider::Codex => !self.switches_accounts(own),
+        };
+        (is_left && self.has_next_account(worker)).then_some(own)
+    }
+
+    fn has_next_account(&self, worker: &TeamMemberRef) -> bool {
+        let mut members = self.view.members.iter().filter(|card| !card.is_lead);
+        members.any(|card| is_next_account(worker, &card.worker))
+    }
+}
+
+/// Whether `other` is the same provider's agent as `worker`, in another account.
+pub(super) fn is_next_account(worker: &TeamMemberRef, other: &TeamMemberRef) -> bool {
+    let own = worker.provider();
+    own.is_some() && own == other.provider() && worker.account() != other.account()
 }
 
 pub(super) fn project_not_found(project: &str) -> ApiError {
@@ -210,11 +252,14 @@ impl Crew {
         let state = self.state();
         let known = |worker: &TeamMemberRef| state.names.get(worker).map(String::as_str);
         match event {
-            Event::InstanceChanged(view) => {
-                let worker = TeamMemberRef::Account(view.instance.id);
-                known(&worker) != Some(view.instance.name.as_str())
-            }
-            Event::InstanceRemoved(removed) => known(&TeamMemberRef::Account(removed.id)).is_some(),
+            Event::InstanceChanged(view) => Provider::ALL.into_iter().any(|provider| {
+                let account = &view.instance;
+                let name = account.has(provider).then(|| account.worker_name(provider));
+                known(&TeamMemberRef::of(account.id, provider)) != name.as_deref()
+            }),
+            Event::InstanceRemoved(removed) => Provider::ALL
+                .into_iter()
+                .any(|provider| known(&TeamMemberRef::of(removed.id, provider)).is_some()),
             Event::TeamAgents(agents) => {
                 let count = state
                     .names

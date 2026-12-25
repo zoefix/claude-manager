@@ -40,6 +40,7 @@ impl Platform {
 /// An account whose every field is safe to write into SSH's files.
 pub(super) struct Entry<'a> {
     pub alias: &'a str,
+    names: &'a [String],
     user: &'a str,
     instance: String,
     /// The `cm` program as the `ProxyCommand` line spells it, quotes included.
@@ -68,6 +69,13 @@ pub(super) fn check(
         if entries.iter().any(|entry| entry.alias == host.alias) {
             return Err(invalid("alias (used twice)"));
         }
+        if host.names.is_empty() || !host.names.iter().all(|name| is_alias(name)) {
+            return Err(invalid("name"));
+        }
+        let mut taken = entries.iter().flat_map(|entry| entry.names);
+        if taken.any(|name| host.names.contains(name)) {
+            return Err(invalid("name (used twice)"));
+        }
         if !is_user_name(&host.user) {
             return Err(invalid("user name"));
         }
@@ -85,6 +93,7 @@ pub(super) fn check(
         }
         entries.push(Entry {
             alias: &host.alias,
+            names: &host.names,
             user: &host.user,
             instance: host.instance.to_string(),
             program,
@@ -96,22 +105,25 @@ pub(super) fn check(
     Ok(entries)
 }
 
-/// The managed `config`: one section per account, for the folder named `folder` in `~/.ssh`.
+/// The managed `config`: one section for each name of an account, for the folder named `folder`
+/// in `~/.ssh`.
 pub(super) fn config(entries: &[Entry<'_>], folder: &str) -> String {
     let mut text = HEADER.to_owned();
     for entry in entries {
         let Entry {
             alias,
+            names,
             user,
             instance,
             program,
             ..
         } = entry;
-        // Writing to a String cannot fail.
-        let _ = write!(
-            text,
-            "
-Host {alias}
+        for name in *names {
+            // Writing to a String cannot fail.
+            let _ = write!(
+                text,
+                "
+Host {name}
   IgnoreUnknown IdentityAgent,UpdateHostKeys,AddKeysToAgent
   HostName {alias}.claude-manager.invalid
   User {user}
@@ -130,7 +142,8 @@ Host {alias}
   ForwardX11 no
   ClearAllForwardings yes
 "
-        );
+            );
+        }
     }
     text
 }

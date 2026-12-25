@@ -1,6 +1,7 @@
 //! Tasks of 協作 (`docs/crew.md`): what lists show of each, its spec and report apart, and its
 //! history. Nothing here ever reads every task's spec or report.
 
+use cm_model::{InstanceId, Provider};
 use jiff::Timestamp;
 use rusqlite::types::Value;
 use rusqlite::{OptionalExtension, Row, Transaction, params, params_from_iter};
@@ -9,6 +10,7 @@ use crate::Store;
 use crate::convert::{millis, optional_timestamp, timestamp};
 use crate::crew_results::CrewResult;
 use crate::error::StoreError;
+use crate::teams::TeamWorkerRecord;
 
 /// History entries kept per task; the oldest go first.
 pub const MAX_CREW_HISTORY: u32 = 200;
@@ -24,7 +26,7 @@ pub struct CrewTaskRecord {
     pub reference: Option<String>,
     pub member: Option<String>,
     pub member_name: String,
-    /// `account:<uuid>` or `agent:<id>`.
+    /// `account:<uuid>`, `account:<uuid>#codex` or `agent:<id>`.
     pub worker: String,
     pub worker_name: String,
     pub model: Option<String>,
@@ -129,6 +131,27 @@ impl Store {
             .query_map([], task_from_row)?
             .collect::<Result<_, _>>()?;
         Ok(tasks)
+    }
+
+    /// Whether the account's `provider` has a task that is not closed, by its card, or by the
+    /// conversation it goes on in where the card is another worker's by now. One whose card is
+    /// gone goes on only with another member.
+    pub fn has_crew_work(
+        &self,
+        instance: InstanceId,
+        provider: Provider,
+    ) -> Result<bool, StoreError> {
+        let worker = match provider {
+            Provider::Claude => TeamWorkerRecord::Account(instance),
+            Provider::Codex => TeamWorkerRecord::Codex(instance),
+        };
+        Ok(self.conn.query_row(
+            "SELECT EXISTS (SELECT 1 FROM crew_tasks t JOIN crew_members m ON m.id = t.member_id \
+             WHERE t.state <> 'closed' \
+             AND (t.worker = ?3 OR (m.instance_id = ?1 AND m.provider = ?2)))",
+            params![instance.to_string(), provider.as_str(), worker.key()],
+            |row| row.get(0),
+        )?)
     }
 
     /// Closed tasks whose worktree is recorded still and may be cleaned up without asking, those

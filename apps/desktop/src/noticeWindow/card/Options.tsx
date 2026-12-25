@@ -11,6 +11,8 @@ const MOST_LABEL = 200;
 
 export interface OptionsProps {
   question: DeskNoticeQuestion;
+  /** What stands on an option as the person reads it; it is picked by the label it came with. */
+  read: (text: string) => string;
   picked: readonly string[];
   /** The answer is on its way: what was not picked steps back. */
   isDecided: boolean;
@@ -19,7 +21,7 @@ export interface OptionsProps {
 }
 
 /** The answers offered, a row each. Picking one of a single choice answers; checks add up. */
-export function Options({ question, picked, isDecided, isDisabled, onPick }: OptionsProps) {
+export function Options({ question, read, picked, isDecided, isDisabled, onPick }: OptionsProps) {
   const { t } = useTranslation();
   const { options, isMulti } = question;
   return (
@@ -30,7 +32,7 @@ export function Options({ question, picked, isDecided, isDisabled, onPick }: Opt
     >
       {options.map((option, index) => {
         const isPicked = picked.includes(option.label);
-        const detail = plainParagraphs(option.description ?? '', MOST_TEXT);
+        const detail = plainParagraphs(read(option.description ?? ''), MOST_TEXT);
         return (
           <li key={option.label} className={styles.item}>
             <button
@@ -50,7 +52,7 @@ export function Options({ question, picked, isDecided, isDisabled, onPick }: Opt
                 {isMulti || isPicked ? <Check size={12} strokeWidth={3.2} /> : index + 1}
               </span>
               <span className={styles.words}>
-                <span className={styles.label}>{plainLine(option.label, MOST_LABEL)}</span>
+                <span className={styles.label}>{plainLine(read(option.label), MOST_LABEL)}</span>
                 {detail !== '' && (
                   <span className={styles.detail} data-short={isShort(detail) || undefined}>
                     {detail}

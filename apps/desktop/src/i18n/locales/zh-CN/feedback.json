@@ -106,13 +106,13 @@
     },
     "claude": {
       "toast": {
-        "title": "Claude 已发送反馈",
+        "title": "已自动发送一份反馈",
         "description": "{account} · {summary}",
         "view": "查看内容"
       },
       "sheet": {
-        "title": "Claude 发送的反馈",
-        "description": "{account} 的 Claude 于 {time} 直接发送了这份反馈。以下就是开发团队收到的完整内容。",
+        "title": "自动发送的反馈",
+        "description": "{account} 的编程助手于 {time} 直接发送了这份反馈。以下就是开发团队收到的完整内容。",
         "loading": "正在读取反馈…",
         "missing": "这份反馈的副本已不在这台电脑上",
         "account": "账号",
@@ -122,12 +122,12 @@
         "noPreview": "无法显示预览",
         "files": "附带的文件",
         "noFiles": "没有附带日志或诊断数据。",
-        "privacy": "发送前，密码、令牌、代理服务器地址、分享链接和其他人的邮箱都已在这台电脑上移除，包括 Claude 写的文字。截图会按原样发送。",
-        "manage": "管理 Claude 反馈权限"
+        "privacy": "发送前，密码、令牌、代理服务器地址、分享链接和其他人的邮箱都已在这台电脑上移除，包括编程助手写的文字。截图会按原样发送。",
+        "manage": "管理自动反馈的权限"
       },
       "list": {
-        "title": "Claude 自动发送的反馈",
-        "description": "账号里的 Claude 遇到 Claude Manager 本身的问题，或想到改进建议时，会用内置的 cm-feedback 工具直接反馈。",
+        "title": "自动发送的反馈",
+        "description": "账号里的编程助手遇到 Claude Manager 本身的问题，或想到改进建议时，会用内置的 cm-feedback 工具直接反馈。",
         "detail": "{account} · {time} · 反馈编号 {reference}",
         "view": "查看",
         "viewNamed": "查看“{summary}”",

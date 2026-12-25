@@ -1,0 +1,14 @@
+idle · mode bypass · model gpt-6.2-sol · effort unknown
+user "go"
+tool Bash done "echo hello" · given "{\"command\":\"echo hello\"}" · gave "hello\n" · a command's
+says "fine"
+end done · tokens 22 in 14 out 0/0 cache
+user "go"
+tool Bash stopped [refused] "这台 Linux 不编译 (builds run on the host)." · gave "这台 Linux 不编译 (builds run on the host).\nUse host_run instead."
+says "fine"
+end done · tokens 22 in 14 out 0/0 cache
+user "go"
+tool Bash done "echo wrapped; echo say-rewrite" · given "{\"command\":\"echo wrapped; echo say-rewrite\"}" · gave "wrapped\nsay-rewrite\n" · a command's
+says "fine"
+end done · tokens 22 in 14 out 0/0 cache
+usage 18 of 475000 tokens

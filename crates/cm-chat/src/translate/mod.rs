@@ -22,8 +22,8 @@ pub use host_command::{
 pub use label::{answer_from_label, answer_label, label_words};
 pub use limit::used_up_limit;
 pub use sub_session::{
-    MAX_SUB_SESSION_TASK_CHARS, MAX_SUB_SESSION_TITLE_CHARS, SubSessionOutcome, sub_session_ask,
-    title_line,
+    MAX_SUB_SESSION_TASK_CHARS, MAX_SUB_SESSION_TITLE_CHARS, SubSessionOutcome, is_starting,
+    named_agent, starting, sub_session_ask, sub_session_ask_of, title_line,
 };
 pub use tool::{
     ToolOutcome, ToolTarget, ended_call, is_isolation_refusal, started_call, tool_category,

@@ -2,7 +2,9 @@
 // (`permission_suggestions`). Each is checked as the bridge checks it, and one that fails becomes
 // null where it stood, so the index the answer names always points at the CLI's own entry. Only
 // options whose effect this app can state exactly are offered; anything else is left out.
+import { keepsRules, providerName, type SaidProvider } from '../provider';
 import { isRecord } from '../wireValues';
+import { folderName } from './folderName';
 
 const MAX_SUGGESTIONS = 8;
 const MAX_SUGGESTIONS_JSON = 16 * 1024;
@@ -58,10 +60,20 @@ export interface PermissionOption {
   index: number;
   kind: 'rule' | 'mode' | 'directory';
   scope: OptionScope;
-  /** `Bash(npm test)` or `Bash` for a whole tool; a mode id; paths. */
+  /** `Bash(npm test)` or `Bash` for a whole tool; a mode id; paths, as this computer names them. */
   subjects: readonly string[];
-  /** The settings file it is written to; null for this session only. */
+  /** The settings file it is written to; null for this session only, or with a `keeper`. */
   file: string | null;
+  /** The agent that keeps it itself, for all its conversations in the account. */
+  keeper?: string;
+}
+
+/** Where an option that Claude Code would write to `file` is kept with the agent it is offered by. */
+export function keptIn(
+  file: string | null,
+  said: SaidProvider,
+): Pick<PermissionOption, 'file' | 'keeper'> {
+  return file !== null && keepsRules(said) ? { file: null, keeper: providerName(said) } : { file };
 }
 
 function oneOf<T extends string>(value: unknown, allowed: readonly T[]): T | null {
@@ -148,9 +160,14 @@ export function ruleText(rule: PermissionRule): string {
   return rule.ruleContent ? `${rule.toolName}(${rule.ruleContent})` : rule.toolName;
 }
 
-function offered(suggestion: PermissionSuggestion, index: number): PermissionOption | null {
-  const place = SCOPES[suggestion.destination];
-  if (!place) return null;
+function offered(
+  suggestion: PermissionSuggestion,
+  index: number,
+  said: SaidProvider,
+): PermissionOption | null {
+  const known = SCOPES[suggestion.destination];
+  if (!known) return null;
+  const place = { scope: known.scope, ...keptIn(known.file, said) };
   switch (suggestion.type) {
     case 'addRules':
       return suggestion.behavior === 'allow'
@@ -161,7 +178,12 @@ function offered(suggestion: PermissionSuggestion, index: number): PermissionOpt
         ? { index, kind: 'mode', ...place, subjects: [suggestion.mode] }
         : null;
     case 'addDirectories':
-      return { index, kind: 'directory', ...place, subjects: suggestion.directories };
+      return {
+        index,
+        kind: 'directory',
+        ...place,
+        subjects: suggestion.directories.map(folderName),
+      };
     default:
       return null;
   }
@@ -170,9 +192,10 @@ function offered(suggestion: PermissionSuggestion, index: number): PermissionOpt
 /** The options to offer, in the CLI's order; each names its suggestion by index. */
 export function offeredOptions(
   suggestions: readonly (PermissionSuggestion | null)[],
+  said?: SaidProvider,
 ): readonly PermissionOption[] {
   return suggestions.flatMap((suggestion, index) => {
-    const option = suggestion === null ? null : offered(suggestion, index);
+    const option = suggestion === null ? null : offered(suggestion, index, said);
     return option === null ? [] : [option];
   });
 }

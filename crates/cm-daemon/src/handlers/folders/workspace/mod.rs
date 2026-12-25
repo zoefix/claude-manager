@@ -33,7 +33,7 @@ pub(crate) async fn workspace(
 ) -> Result<FolderView, ApiError> {
     let instance = resolve::instance(daemon, &params.instance).await?;
     let id = instance.id;
-    let account = instance.slot.command();
+    let account = instance.command();
     let wanted = name::folder_name(instance.name.as_str(), &account);
     let choosing = daemon.workspaces.lock().await;
     let (workspaces, records) = daemon

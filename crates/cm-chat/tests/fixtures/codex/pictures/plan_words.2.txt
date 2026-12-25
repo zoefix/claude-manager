@@ -1,0 +1,32 @@
+idle · mode default · model gpt-5.5 · effort medium
+user "words before it"
+says "Before.\n"
+says "# Add one\n\n- Write one.txt\n"
+end done
+user "words on both sides"
+says "Before.\nAfter.\n"
+says "# Add two\n\n- Write two.txt\n"
+end done
+user "words behind it"
+says "# Add three\n\n- Write three.txt\n"
+says "After.\n"
+end done
+user "no words"
+says "# Add four\n\n- Write four.txt\n"
+end done
+user "a command between"
+says "Looking.\n"
+tool Bash done "echo looked" · given "{\"command\":\"echo looked\"}" · gave "looked\n" · a command's
+says "Found it.\n"
+says "# Add five\n\n- Write five.txt\n"
+end done
+user "two of them"
+says "First.\n"
+says "# Add six\n\n- Write six.txt\n"
+tool Bash done "echo again" · given "{\"command\":\"echo again\"}" · gave "again\n" · a command's
+says "Better.\n"
+says "# Add seven\n\n- Write seven.txt\n"
+end done
+user "thanks"
+says "Fine."
+end done

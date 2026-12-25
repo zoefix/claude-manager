@@ -1,10 +1,14 @@
 import { act, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { TerminalTab } from '@/features/terminal/terminalStore';
-import type { ChatHostRecovery } from '@/ipc/types';
+import { type TerminalTab, useTerminalStore } from '@/features/terminal/terminalStore';
+import type { ChatHostRecovery, ErrorCode } from '@/ipc/types';
 import { renderWithProviders } from '@/test/renderWithProviders';
 import { useChatStore } from '../chatStore';
 import { showChat } from '../chatTestKit';
+import { createDaemonChat } from '../viewer/daemonState';
+import { feedViewer, putDaemonChat } from '../viewer/daemonStore';
+import { chatRef, DaemonLog } from '../viewer/fixtures/daemonLog';
+import { userBody } from '../viewer/fixtures/messages';
 import { focusStoppedBar, StoppedBar } from './StoppedBar';
 
 const TAB = 'tab';
@@ -50,7 +54,10 @@ async function bar(
 
 const linesOf = (words: HTMLElement) => [...words.children].map((line) => line.textContent);
 
-afterEach(() => useChatStore.setState({ chats: {} }));
+afterEach(() => {
+  useChatStore.setState({ chats: {}, viewers: {} });
+  useTerminalStore.setState({ tabs: {} });
+});
 
 describe('the bar in place of the message box', () => {
   it.each<[string, TerminalTab, Partial<Parameters<typeof StoppedBar>[0]>, string[], string]>([
@@ -81,6 +88,13 @@ describe('the bar in place of the message box', () => {
       ended({ exitCode: 1 }),
       { recovery },
       [STOPPED, 'Claude Code 意外結束，對話接連中斷 3 次，已停止自動重新接上。'],
+      '繼續',
+    ],
+    [
+      'the daemon could not go on with it',
+      ended({ exitCode: 1 }),
+      { failure: '沙箱裡沒有 git' },
+      [STOPPED, '沙箱裡沒有 git'],
       '繼續',
     ],
     [
@@ -156,5 +170,95 @@ describe('the bar in place of the message box', () => {
     expect(typing.element).toHaveFocus();
     typing.unmount();
     expect(focusStoppedBar(TAB)).toBe(false);
+  });
+});
+
+describe('the bar of a conversation its agent keeps, or no longer does', () => {
+  const PAST = '這段對話沒有在進行';
+  const ARCHIVED = '這段對話已經從列表拿掉';
+  const MISSING = 'Codex 那邊已經沒有這段對話的紀錄';
+  const READ_ONLY = '只能看，不能接著聊';
+  const kept = { until: '2026-11-21T08:00:00Z' };
+
+  /** What was read of it: `words`, and why it cannot go on, if that is what `code` says. */
+  function read(words: string | null, code: ErrorCode | null, more = {}): void {
+    const log = new DaemonLog();
+    if (words) log.add('user-1', userBody(words));
+    putDaemonChat(TAB, createDaemonChat(chatRef()));
+    feedViewer(TAB, { kind: 'opened', opened: { ...log.opened(), ...more } });
+    if (code) feedViewer(TAB, { kind: 'refused', code });
+  }
+  const codex = (patch: Partial<TerminalTab> = {}): TerminalTab => {
+    const tab = ended({ provider: 'codex', ...patch });
+    useTerminalStore.setState({ tabs: { [TAB]: tab } });
+    return tab;
+  };
+  const buttonsOf = (element: HTMLElement) =>
+    within(element)
+      .getAllByRole('button')
+      .map((button) => button.textContent);
+
+  it.each<[string, Partial<TerminalTab>, ErrorCode | null, string[], string | null]>([
+    ['it was only opened to be read', { isPast: true }, null, [PAST], '繼續'],
+    ['it was put away', { isPast: true }, 'codex_conversation_archived', [ARCHIVED], '拿回來'],
+    [
+      'it was put away after it ended here',
+      { endedByStop: true },
+      'codex_conversation_archived',
+      [ARCHIVED],
+      '拿回來',
+    ],
+    ['it is gone', { isPast: true }, 'codex_conversation_missing', [MISSING, READ_ONLY], null],
+    [
+      'another window has it, whatever was said of it before',
+      { held: { kind: 'takenOver' } },
+      'codex_conversation_archived',
+      ['已由另一個視窗接手'],
+      '接回',
+    ],
+  ])('says so when %s, with the one way on there is', async (_name, patch, code, lines, way) => {
+    read('hello', code);
+    const { element, words, user, onReopen, onClose, unmount } = await bar(codex(patch));
+    expect(linesOf(words)).toEqual(lines);
+    expect(element).toHaveAccessibleName(lines[0]);
+    expect(buttonsOf(element)).toEqual(way === null ? ['關閉'] : ['關閉', way]);
+    if (way !== null) {
+      await user.click(within(element).getByRole('button', { name: way }));
+      expect(onReopen).toHaveBeenCalledOnce();
+    }
+    await user.click(within(element).getByRole('button', { name: '關閉' }));
+    expect(onClose).toHaveBeenCalledOnce();
+    unmount();
+  });
+
+  it('says up to when it goes, where it is the copy on this computer', async () => {
+    read('hello', null, { kept });
+    const first = await bar(codex({ isPast: true }));
+    const [title, upTo] = linesOf(first.words);
+    expect(title).toBe(PAST);
+    expect(upTo).toMatch(/^看到的是留在這台電腦上的內容，到 11月21日.+ 為止$/);
+    first.unmount();
+    read('hello', 'codex_conversation_missing', { kept });
+    const gone = await bar(codex({ isPast: true }));
+    expect(linesOf(gone.words)).toEqual([MISSING, READ_ONLY, upTo]);
+    gone.unmount();
+  });
+
+  it('does not call it readable, nor say what is seen, where nothing is there', async () => {
+    read(null, 'codex_conversation_missing', { kept });
+    const { words } = await bar(codex({ isPast: true }));
+    expect(linesOf(words)).toEqual([MISSING]);
+  });
+
+  it('promises to send nothing where there is no way on', async () => {
+    read('hello', 'codex_conversation_missing');
+    act(() =>
+      useChatStore.setState(({ chats }) => {
+        const chat = chats[TAB];
+        return chat ? { chats: { ...chats, [TAB]: { ...chat, waiting: [waiting('one')] } } } : {};
+      }),
+    );
+    const { words } = await bar(codex());
+    expect(linesOf(words)).toEqual([MISSING, READ_ONLY]);
   });
 });

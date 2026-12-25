@@ -11,6 +11,7 @@ import type {
   DesktopAction,
   PermissionModeId,
 } from '@/gen/proto';
+import { i18n } from '@/i18n';
 import { toApiError } from '@/ipc/errors';
 import { type ChatItem, isBusy } from '../chatModel';
 import { useChatStore } from '../chatStore';
@@ -23,7 +24,7 @@ import { actionKey, isDisconnected, linkOf, onCurrentChat, whenBack } from './da
 import { addLocalNotice } from './daemonState';
 import { changeDaemonChat } from './daemonStore';
 import { type NotSent, whyNotSent } from './notSent';
-import { questionAnswersOf } from './questionAnswers';
+import { answersShown, questionAnswersOf } from './questionAnswers';
 
 type RequestItem = Extract<ChatItem, { kind: 'request' }>;
 
@@ -265,11 +266,11 @@ export function answerWithOption(
 export function answerQuestion(
   tabId: string,
   itemId: string,
-  label: string,
   answers: Readonly<Record<string, string>>,
 ): void {
   const input = requestOf(tabId, itemId)?.input;
-  useChatStore.getState().setRequest(tabId, itemId, 'allowed', label);
+  const shown = answersShown(input, answers, i18n.t('chat.question.answered'));
+  useChatStore.getState().setRequest(tabId, itemId, 'allowed', shown);
   void answer(tabId, itemId, { kind: 'question', answers: questionAnswersOf(input, answers) });
 }
 

@@ -28,7 +28,7 @@ impl FakeAccount {
         }
         Err(
             ApiError::new(ErrorCode::GuestUnreachable, "Linux refused the time zone")
-                .with_param("account", &self.command),
+                .with_param("account", self.command()),
         )
     }
 

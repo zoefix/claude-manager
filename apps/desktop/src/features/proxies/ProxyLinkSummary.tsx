@@ -13,6 +13,8 @@ export interface ProxyLinkSummaryProps {
   summary: Summary;
   /** A saved proxy: a new link replaces its saved one. */
   editing: boolean;
+  /** The saved one's link is not on this computer. */
+  isNotStored?: boolean;
   size?: 'regular' | 'large';
   /** Drops the link pasted now; absent for the saved one. */
   onRemove?: () => void;
@@ -22,7 +24,13 @@ export interface ProxyLinkSummaryProps {
  * Where the SOCKS5 fields would be: the server a link describes, never its secrets. A link
  * pasted now can be dropped again; a saved one stays with the background service.
  */
-export function ProxyLinkSummary({ summary, editing, size, onRemove }: ProxyLinkSummaryProps) {
+export function ProxyLinkSummary({
+  summary,
+  editing,
+  isNotStored,
+  size,
+  onRemove,
+}: ProxyLinkSummaryProps) {
   const { t } = useTranslation();
   const detail =
     useProxyDetail(summary.detail) ??
@@ -30,6 +38,7 @@ export function ProxyLinkSummary({ summary, editing, size, onRemove }: ProxyLink
   const replacesSaved = editing && summary.isNew;
   let note: string | null = null;
   if (replacesSaved) note = t('proxies.editor.linkReplaced');
+  else if (isNotStored) note = t('proxies.editor.linkNotStored');
   else if (!summary.isNew) {
     note = t(isWindows() ? 'proxies.editor.windows.linkStored' : 'proxies.editor.linkStored');
   }

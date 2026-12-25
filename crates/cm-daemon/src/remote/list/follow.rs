@@ -129,6 +129,7 @@ mod tests {
                 instance: chat_id(account()),
                 session: "s".to_owned(),
             },
+            provider: cm_chat_proto::Provider::Claude,
             title: String::new(),
             project: String::new(),
             worktree: None,

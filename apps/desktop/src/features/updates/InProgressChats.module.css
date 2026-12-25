@@ -40,12 +40,20 @@
 }
 
 .title {
+  display: flex;
   grid-area: title;
-  overflow: hidden;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
   font-size: var(--text-body);
   font-weight: var(--weight-medium);
   line-height: var(--leading-body);
   color: var(--color-text);
+}
+
+.name {
+  min-width: 0;
+  overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }

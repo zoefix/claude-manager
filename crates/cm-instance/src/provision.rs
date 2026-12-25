@@ -9,18 +9,21 @@
 //! installed (`claude_code`).
 //! After a failure, provisioning retries when the proxy turns healthy again
 //! or when a `claude` session asks for it. Shell sessions work meanwhile.
+//!
+//! An account without Claude gets everything but Claude Code, which has a record of its own:
+//! `/var/lib/cm/provisioned` always means that Claude Code is there. When the account gets
+//! Claude while Linux runs, the Claude Code step follows at once.
 
 use std::sync::Arc;
-use std::sync::atomic::Ordering;
 
-use cm_guest::RunOpts;
+use cm_guest::{GuestClient, RunOpts};
 use cm_netstack::ProxyHealth;
 use tokio::sync::watch;
 
 use crate::claude_code;
 use crate::error::{InstanceError, Result, chain, excerpt};
 use crate::install;
-use crate::machine::Machine;
+use crate::machine::{Machine, SetUp};
 use crate::packages;
 use crate::runtime::Inner;
 use crate::state::{InstanceState, ProvisionStep, Provisioning};
@@ -31,25 +34,68 @@ pub(crate) const MARKER_CHECK: &str = "test -f /var/lib/cm/provisioned\n";
 const MARKER_SCRIPT: &str = "install -d -m 0755 /var/lib/cm
 date -u +%Y-%m-%dT%H:%M:%SZ > /var/lib/cm/provisioned
 ";
+pub(crate) const MARKER_CHECK_WITHOUT_CLAUDE: &str =
+    "test -f /var/lib/cm/provisioned-without-claude\n";
+const MARKER_SCRIPT_WITHOUT_CLAUDE: &str = "install -d -m 0755 /var/lib/cm
+date -u +%Y-%m-%dT%H:%M:%SZ > /var/lib/cm/provisioned-without-claude
+";
 
-pub(crate) fn spawn(inner: &Arc<Inner>, machine: &Arc<Machine>) {
+/// Whether Linux is recorded to be set up as far as `wanted`, which this boot then goes by.
+pub(crate) async fn is_recorded(
+    client: &GuestClient,
+    machine: &Machine,
+    wanted: SetUp,
+) -> Result<bool> {
+    let check = match wanted {
+        SetUp::Whole => MARKER_CHECK,
+        SetUp::WithoutClaude | SetUp::Not => MARKER_CHECK_WITHOUT_CLAUDE,
+    };
+    let marker = client.run(check, RunOpts::default()).await?;
+    let is_recorded = marker.status.is_success();
+    if is_recorded {
+        machine.note_set_up(wanted);
+    }
+    Ok(is_recorded)
+}
+
+/// Sees to it for as long as Linux runs: at once when it `is_needed`, and again whenever the
+/// account gets Claude.
+pub(crate) fn spawn(inner: &Arc<Inner>, machine: &Arc<Machine>, is_needed: bool) {
     let inner = Arc::clone(inner);
     let machine = Arc::clone(machine);
     tokio::spawn(async move {
         let tasks = machine.tasks.clone();
         tasks
-            .run_until_cancelled(provision_until_done(&inner, &machine))
+            .run_until_cancelled(keep(&inner, &machine, is_needed))
             .await;
     });
 }
 
+async fn keep(inner: &Arc<Inner>, machine: &Arc<Machine>, is_needed: bool) {
+    if is_needed {
+        provision_until_done(inner, machine).await;
+    }
+    let mut has_claude = inner.has_claude.subscribe();
+    // Its lock is held in here: not to be asked for again.
+    let is_new = |has: &bool| *has && inner.claude_code.borrow().is_none();
+    while has_claude.wait_for(is_new).await.is_ok() {
+        provision_until_done(inner, machine).await;
+    }
+}
+
 async fn provision_until_done(inner: &Arc<Inner>, machine: &Arc<Machine>) {
     let mut health = inner.net.health();
+    let mut has_claude = inner.has_claude.subscribe();
     loop {
-        // A recovery that happens while this attempt runs still triggers the next one.
+        // A recovery that happens while this attempt runs still triggers the next one, and so
+        // does an account that gets Claude or loses it.
         health.borrow_and_update();
+        has_claude.borrow_and_update();
         match provision(inner, machine).await {
+            // It got Claude when everything else was in place.
+            Ok(_) if claude_code::is_missing(inner) => continue,
             Ok(version) => {
+                let version = version.as_deref().unwrap_or("none");
                 tracing::info!(instance = %inner.spec.id, %version, "provisioning finished");
                 set_provisioning(inner, Provisioning::Done);
                 crate::guest_browser::spawn(inner, machine);
@@ -59,7 +105,10 @@ async fn provision_until_done(inner: &Arc<Inner>, machine: &Arc<Machine>) {
             Err(InstanceError::ClaudeVersionUnreleased(version)) => {
                 tracing::warn!(instance = %inner.spec.id, %version, "the pinned Claude Code release does not exist");
                 settle_failed(inner, Provisioning::Unreleased(version));
-                return;
+                if has_claude.changed().await.is_err() {
+                    return;
+                }
+                continue;
             }
             Err(error) => {
                 let message = chain(&error);
@@ -74,12 +123,13 @@ async fn provision_until_done(inner: &Arc<Inner>, machine: &Arc<Machine>) {
         tokio::select! {
             () = turned_healthy(&mut health) => {}
             () = machine.retry_provisioning.notified() => {}
+            _ = has_claude.changed() => {}
         }
     }
 }
 
 /// Resolves on the first change *to* `Healthy` since the receiver was last marked seen.
-async fn turned_healthy(health: &mut watch::Receiver<ProxyHealth>) {
+pub(crate) async fn turned_healthy(health: &mut watch::Receiver<ProxyHealth>) {
     loop {
         if health.changed().await.is_err() {
             return std::future::pending().await;
@@ -90,20 +140,23 @@ async fn turned_healthy(health: &mut watch::Receiver<ProxyHealth>) {
     }
 }
 
-/// Returns the installed Claude Code version.
-async fn provision(inner: &Arc<Inner>, machine: &Machine) -> Result<String> {
-    let is_provisioned = machine.was_set_up.load(Ordering::Acquire);
+/// Returns the installed Claude Code version, `None` for an account without Claude.
+async fn provision(inner: &Arc<Inner>, machine: &Machine) -> Result<Option<String>> {
+    let is_set_up = machine.is_set_up();
+    if is_set_up && !inner.has_claude() {
+        return Ok(None);
+    }
     // Before any guest call: a visible change, even when the attempt fails as the last one did.
     set_provisioning(
         inner,
-        Provisioning::Running(if is_provisioned {
+        Provisioning::Running(if is_set_up {
             ProvisionStep::ClaudeCode
         } else {
             ProvisionStep::System
         }),
     );
     let client = machine.connected_client().await?;
-    if !is_provisioned {
+    if !is_set_up {
         let system = client
             .run(&system_script(&machine.user), RunOpts::sudo())
             .await?;
@@ -121,7 +174,29 @@ async fn provision(inner: &Arc<Inner>, machine: &Machine) -> Result<String> {
         crate::shared_git::keep(inner, machine).await;
     }
 
+    // To the end of it: whoever takes Claude Code out finds neither an installer nor a record
+    // that is only written afterwards.
+    let _turn = inner.claude_turn.lock().await;
+    let version = match set_up_claude_code(inner, machine).await {
+        Ok(version) => Some(version),
+        // Never had it, or lost it meanwhile.
+        Err(InstanceError::NoClaude) => None,
+        Err(error) => return Err(error),
+    };
+    let reached = match version {
+        Some(_) => SetUp::Whole,
+        None => SetUp::WithoutClaude,
+    };
+    record(machine, reached).await?;
+    Ok(version)
+}
+
+/// Installs Claude Code, or switches it to the release the account is held to, and returns its
+/// version.
+async fn set_up_claude_code(inner: &Arc<Inner>, machine: &Machine) -> Result<String> {
+    inner.require_claude()?;
     set_provisioning(inner, Provisioning::Running(ProvisionStep::ClaudeCode));
+    let client = machine.connected_client().await?;
     let pinned = claude_code::pinned(inner);
     // Before installing: Claude Code must not update itself past the release it is held to.
     claude_code::apply_pin(&client, pinned).await?;
@@ -145,19 +220,28 @@ async fn provision(inner: &Arc<Inner>, machine: &Machine) -> Result<String> {
             detail: format!("{pinned} was installed, but claude --version says {version}"),
         });
     }
-    if is_provisioned {
-        return Ok(version);
-    }
+    Ok(version)
+}
 
-    let marker = client.run(MARKER_SCRIPT, RunOpts::sudo()).await?;
+/// Unless Linux has it recorded already.
+async fn record(machine: &Machine, reached: SetUp) -> Result<()> {
+    if machine.set_up() >= reached {
+        return Ok(());
+    }
+    let script = match reached {
+        SetUp::Whole => MARKER_SCRIPT,
+        SetUp::WithoutClaude | SetUp::Not => MARKER_SCRIPT_WITHOUT_CLAUDE,
+    };
+    let client = machine.connected_client().await?;
+    let marker = client.run(script, RunOpts::sudo()).await?;
     if !marker.status.is_success() {
         return Err(InstanceError::GuestCommand {
             action: "recording provisioning",
             detail: excerpt(&marker.stderr_text()),
         });
     }
-    machine.was_set_up.store(true, Ordering::Release);
-    Ok(version)
+    machine.note_set_up(reached);
+    Ok(())
 }
 
 /// Re-checks what cloud-init's `runcmd` does: it never re-runs once a first
@@ -231,13 +315,18 @@ fn set_provisioning(inner: &Inner, next: Provisioning) {
 /// Waits until Claude Code is installed, asking for one retry after a failure.
 pub(crate) async fn wait_done(inner: &Inner) -> Result<()> {
     let mut state = inner.state.subscribe();
+    let mut has_claude = inner.has_claude.subscribe();
     let mut has_retried = false;
     loop {
+        if !*has_claude.borrow_and_update() {
+            return Err(InstanceError::NoClaude);
+        }
         let current = state.borrow_and_update().clone();
         match current {
+            // Without Claude Code it was done before the account got Claude.
             InstanceState::Ready {
                 provisioning: Provisioning::Done,
-            } => return Ok(()),
+            } if !claude_code::is_missing(inner) => return Ok(()),
             InstanceState::Ready {
                 provisioning: Provisioning::Unreleased(version),
             } => return Err(InstanceError::ClaudeVersionUnreleased(version)),
@@ -264,6 +353,7 @@ pub(crate) async fn wait_done(inner: &Inner) -> Result<()> {
         tokio::select! {
             () = inner.shutdown.cancelled() => return Err(InstanceError::ShutDown),
             changed = state.changed() => changed.map_err(|_| InstanceError::ShutDown)?,
+            changed = has_claude.changed() => changed.map_err(|_| InstanceError::ShutDown)?,
         }
     }
 }

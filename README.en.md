@@ -14,7 +14,7 @@
 </p>
 
 <p align="center">
-  Claude Manager lets one Mac or Windows PC use several Claude Code accounts at the same time. Each account runs in its own Linux sandbox, with its own network exit, its own browser, and only the folders you share with it. You can talk with Claude in the app, or type <code>claude1</code> or <code>claude2</code> in any terminal to work as that account.
+  Claude Manager lets one Mac or Windows PC use several AI coding accounts at the same time. Each account runs in its own Linux sandbox, with its own network exit, its own browser, and only the folders you share with it; it can run Claude Code, OpenAI Codex, or both. You can talk with them in the app, or type <code>claude1</code> or <code>codex1</code> in any terminal to work as that account.
 </p>
 
 <p align="center">
@@ -44,7 +44,7 @@
   </picture>
 </p>
 
-> Claude Manager is an independent project. It isn't affiliated with or endorsed by Anthropic. Each account runs unmodified Claude Code, which it installs from Anthropic inside its sandbox, and you sign in to it with your own Claude account.
+> Claude Manager is an independent project. It isn't affiliated with or endorsed by Anthropic or OpenAI. Accounts run unmodified Claude Code and OpenAI Codex, which they install from Anthropic and OpenAI inside their sandboxes, and you sign in with your own Claude or ChatGPT account.
 
 ## Features
 
@@ -55,7 +55,7 @@
         <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/accounts-dark-en.png">
         <img src="docs/images/readme/accounts-light-en.png" width="100%" alt="Accounts overview">
       </picture>
-      <p><b>Accounts and sandboxes</b><br>Every Claude account runs in its own Linux virtual machine, with its files, settings and sign-in kept apart. Start, stop and manage them all from one list.</p>
+      <p><b>Accounts and sandboxes</b><br>Every account runs in its own Linux virtual machine, with Claude Code, OpenAI Codex or both in it. Its files, settings and sign-in are kept apart. Start, stop and manage them all from one list.</p>
     </td>
     <td width="50%" valign="top">
       <picture>
@@ -78,14 +78,14 @@
         <source media="(prefers-color-scheme: dark)" srcset="docs/images/readme/terminal-dark-en.png">
         <img src="docs/images/readme/terminal-light-en.png" width="100%" alt="Claude Code running in an account’s terminal">
       </picture>
-      <p><b>Terminal commands</b><br><code>claude1</code> and <code>claude2</code> open that account's Claude Code in the current folder; <code>cm</code> manages accounts, folders and proxy servers.</p>
+      <p><b>Terminal commands</b><br><code>claude1</code> and <code>codex1</code> open that account's Claude Code or Codex in the current folder; <code>cm</code> manages accounts, folders and proxy servers.</p>
     </td>
   </tr>
 </table>
 
 <table>
   <tr>
-    <td width="50%" valign="top"><b>Claude conversations</b><br>Talk with each account's Claude Code in the app. Tool progress, file changes and permission requests are easy to follow, and the terminal is one click away.</td>
+    <td width="50%" valign="top"><b>Conversations</b><br>Talk with each account's Claude Code and OpenAI Codex in the app. Tool progress, file changes and permission requests are easy to follow, and the terminal is one click away.</td>
     <td width="50%" valign="top"><b>Account browser</b><br>Each account has its own Google Chrome in its Linux, with its own cookies, sign-ins and history, connecting only through the account's network exit.</td>
   </tr>
   <tr>
@@ -93,19 +93,19 @@
     <td valign="top"><b>MCP servers</b><br>See the MCP servers set up on this computer and in each sandbox on one page, and choose which accounts can use each one.</td>
   </tr>
   <tr>
-    <td valign="top"><b>Control this computer</b><br>Claude in an account can run commands, take screenshots, read the interface, click and type on this computer, for building and testing Mac and Windows software. One click stops everything.</td>
+    <td valign="top"><b>Control this computer</b><br>The coding agent in an account can run commands, take screenshots, read the interface, click and type on this computer, for building and testing Mac and Windows software. One click stops everything.</td>
     <td valign="top"><b>SSH servers</b><br>Add a server once and give accounts access; passwords and private keys stay in this computer's keychain.</td>
   </tr>
   <tr>
     <td valign="top"><b>Collaboration</b><br>You talk to the pilot, and it answers at once. Members are cards with a duty: accounts, or Codex, Claude Code and Gemini on this computer, each with its own model and effort; accounts also choose the CLI or Claude Desktop. The pilot names who does what, members work on their own branches, and the pilot merges onto yours, never pushing. Any task's conversation opens beside the pilot's, and you can pause or resume everything.</td>
-    <td valign="top"><b>Conversation sync</b><br>Conversations in shared folders exist once, so any account, or Claude Code on this computer, can pick them up.</td>
+    <td valign="top"><b>Conversation sync</b><br>Conversations with Claude in shared folders exist once, so any account, or Claude Code on this computer, can pick them up.</td>
   </tr>
   <tr>
-    <td valign="top"><b>Share links, backup and transfer</b><br>Publish Claude's pages as links; save encrypted backups of your settings, or move an account to another computer.</td>
+    <td valign="top"><b>Share links, backup and transfer</b><br>Publish pages made in an account as links; save encrypted backups of your settings, or move an account to another computer.</td>
     <td valign="top"><b>Updates</b><br>New versions come from this repository's GitHub Releases and install only after their signature checks out.</td>
   </tr>
   <tr>
-    <td colspan="2" valign="top"><b>Phone remote</b><br>Follow and steer the conversations on this computer from the Agent Manager phone app, end-to-end encrypted. The phone app isn't available for download for now; it will return later.</td>
+    <td colspan="2" valign="top"><b>Phone remote</b><br>Follow and steer the conversations on this computer from the Agent Manager phone app, end-to-end encrypted. On Android, install it from the website's <a href="https://cmc.moe/en/download/">download page</a>; on iPhone, use the TestFlight link on the same page.</td>
   </tr>
 </table>
 
@@ -121,7 +121,7 @@ Download the latest version from [GitHub Releases](https://github.com/zoefix/cla
   <tr>
     <td valign="top">
       <p><a href="https://github.com/zoefix/claude-manager/releases/latest"><code>Claude-Manager-&lt;version&gt;-macos-arm64.zip</code></a></p>
-      <p>Unzip it and move Claude Manager to the Applications folder. The app isn't notarized by Apple yet, so the first time, allow it in <b>System Settings › Privacy &amp; Security</b> (<a href="https://cmc.moe/en/docs/start/install-mac/">how</a>).</p>
+      <p>Unzip it, move Claude Manager to the Applications folder, and open it. The first time, macOS asks whether to open an app downloaded from the internet; choose <b>Open</b> (<a href="https://cmc.moe/en/docs/start/install-mac/">how</a>).</p>
     </td>
     <td valign="top">
       <p><a href="https://github.com/zoefix/claude-manager/releases/latest"><code>Claude-Manager-&lt;version&gt;-windows-x64-setup.exe</code></a></p>
@@ -173,7 +173,7 @@ Intel Macs and Windows on Arm aren't supported. Each running account uses memory
 
 You also need:
 
-- **Claude Code and a Claude account for each account.** Claude Manager runs Claude Code; it doesn't replace it. Each sandbox installs Claude Code from Anthropic, and you sign in to your own Claude account there.
+- **A Claude account for each account, or a ChatGPT account to sign in to Codex with.** Claude Manager runs Claude Code and OpenAI Codex; it doesn't replace them. The sandbox installs them from Anthropic and OpenAI, and you sign in to your own account there.
 - **A Claude Manager sign-in.** Sign in with a code sent to your email, or with GitHub, Google or a passkey through `cmc.moe`. This account service is operated separately and isn't part of this repository.
 - **A proxy server** for each account. Several accounts can share one.
 - **An internet connection**, to sign in, download the Linux base image and get updates.
@@ -227,9 +227,9 @@ A background service, `cm-daemon`, owns all state: settings, accounts, their vir
 
 | Path | What it is |
 |---|---|
-| `apps/desktop` | The desktop app: React interface (`src/`) and Tauri shell (`src-tauri/`, crate `cm-desktop`); `guest/claude-gui` is the Claude Code plugin that connects a session to the app's conversation view. |
+| `apps/desktop` | The desktop app: React interface (`src/`) and Tauri shell (`src-tauri/`, crate `cm-desktop`); `guest/claude-gui` is the Claude Code plugin that connects a session to the app's conversation view, and `guest/codex` the relay to Codex's resident server. |
 | `crates/cm-daemon` | The background service. |
-| `crates/cm-cli` | The `cm` command line tool and the `claudeN` commands. |
+| `crates/cm-cli` | The `cm` command line tool, and the `claudeN` and `codexN` commands. |
 | `crates/cm-client` | Client side of the service's local connection: starts the service when needed, calls, events, streams. |
 | `crates/cm-proto` | The protocol between the service and its clients: framing, methods, events, error codes, TypeScript types. |
 | `crates/cm-model` | Domain types and validation, without I/O. |
@@ -246,12 +246,12 @@ A background service, `cm-daemon`, owns all state: settings, accounts, their vir
 | `crates/cm-guest` | SSH sessions inside each account's Linux, sign-in link handling and mount planning. |
 | `crates/cm-ssh` | SSH client for the servers you add in the app. |
 | `crates/cm-gitguard` | Protects git repositories in shared folders from configuration and hooks a sandbox could plant. |
-| `crates/cm-hostctl` | The built-in MCP server that lets Claude control this computer. |
+| `crates/cm-hostctl` | The built-in MCP server that lets the coding agent in an account control this computer. |
 | `crates/cm-conversations` | How an account's conversations are shared through the conversation library. |
 | `crates/cm-chat`, `cm-chat-proto`, `cm-chat-screen` | The service-side conversation engine, its contract with the app and the phone, and its terminal reader. |
 | `crates/cm-desktop-display`, `cm-desktop-wire` | The display server that shows Claude Desktop's Linux windows on this computer, and its wire format. |
 | `crates/cm-remote` | Pairing and end-to-end encryption between this computer and the phone app. |
-| `scripts/` | Builds of QEMU, Xray-core, firmware and Linux packages, and the release scripts. |
+| `scripts/` | Builds of QEMU, Xray-core, firmware and Linux packages, the release scripts, and the script that changes the version of Codex. |
 | `vendor/russh` | A patched copy of the russh SSH library (see [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)). |
 
 </details>
@@ -262,9 +262,9 @@ The design documents are in [`docs/`](docs/), written in Traditional Chinese. [`
 
 - **Stays on your computer**: each account's sandbox, files, conversations and browser data stay on your computer, and passwords and keys stay in the macOS Keychain or Windows Credential Manager.
 - **Sent to sign you in**: the background service talks to the Claude Manager account service at `cmc.moe` to sign you in and keep you signed in: it sends your email and sign-in codes, the name and picture you set, a random ID for this computer, the app version, platform and interface language, and each account's ID and name.
-- **Only when you use them**: reports you send, pages Claude publishes as share links, and phone remote messages (which are end-to-end encrypted) go through it only when you use those features.
+- **Only when you use them**: reports you send, pages published from an account as share links, and phone remote messages (which are end-to-end encrypted) go through it only when you use those features.
 - **Monitored seats**: if Claude in an account signs in with a Claude seat that the service has registered for monitoring, such as a Team seat from a provider, the app also reports that seat's status and usage, never its conversations or files, and shows a notice in the app ([`docs/monitoring.md`](docs/monitoring.md)).
-- **Never sent**: your conversations, prompts, files and code never go to the account service; each account reaches Anthropic through its own proxy server.
+- **Never sent**: your conversations, prompts, files and code never go to the account service; each account reaches Anthropic and OpenAI through its own proxy server.
 - **From GitHub**: updates and the Linux base image.
 
 See [Privacy and data](https://cmc.moe/en/docs/help/privacy/).
@@ -275,7 +275,7 @@ Please report vulnerabilities privately; see [SECURITY.md](SECURITY.md).
 
 ## Trademarks
 
-Claude Manager is an independent project and is not affiliated with, sponsored by or endorsed by Anthropic. Claude and Claude Code are trademarks of Anthropic, PBC. Other product names and logos shown in the app belong to their owners.
+Claude Manager is an independent project and is not affiliated with, sponsored by or endorsed by Anthropic or OpenAI. Claude and Claude Code are trademarks of Anthropic, PBC. OpenAI, ChatGPT and Codex are trademarks of OpenAI. Other product names and logos shown in the app belong to their owners.
 
 ## License
 

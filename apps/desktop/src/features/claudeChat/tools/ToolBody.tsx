@@ -1,10 +1,11 @@
 import type { ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
 import type { ToolChild } from '../chatModel';
 import { DiffView } from '../DiffView';
 import { shellOf } from '../runs/commandWords';
 import { SwitchResults } from '../subSession/SwitchResults';
 import { isSwitchCall } from '../subSession/switchCall';
-import { isRefused, paramRows } from '../toolActivity';
+import { isRefused, isTurnedDown, paramRows } from '../toolActivity';
 import { BashOutput } from './BashOutput';
 import type { FileDiff } from './diffModel';
 import { OutputBlock } from './OutputBlock';
@@ -12,6 +13,7 @@ import { Refusal } from './Refusal';
 import { SearchResults } from './SearchResults';
 import styles from './ToolBody.module.css';
 import { ToolImage } from './ToolImage';
+import { turnedDownNote } from './turnedDown';
 import { FetchedPage, WebSources } from './WebSources';
 
 const MAX_COMMAND_CHARS = 2000;
@@ -72,6 +74,13 @@ function Params({ input }: { input: unknown }) {
       ))}
     </dl>
   );
+}
+
+/** Above what a call would have done, for one that was turned down. */
+function TurnedDown({ item }: { item: ToolChild }) {
+  const { t } = useTranslation();
+  if (!isTurnedDown(item)) return null;
+  return <p className={styles.about}>{turnedDownNote(item, t)}</p>;
 }
 
 /** What a failed call said. A command's words are its output; any other's are one sentence. */
@@ -172,6 +181,7 @@ export function ToolBody({
   return (
     <div className={styles.body}>
       {isRefusal && <Refusal words={item.output} isExplained={isExplained} />}
+      <TurnedDown item={item} />
       {isBash && <CommandLine input={item.input} isPartAbove={isPartAbove} />}
       {item.state === 'error' && !isRefusal && <Failure item={item} labelledBy={labelledBy} />}
       {rest}
@@ -192,6 +202,7 @@ export function PlainBody({ item, diff }: { item: ToolChild; diff: FileDiff | nu
   return (
     <div className={styles.body} data-compact>
       {isRefusal && <Refusal words={item.output} isExplained={false} isCompact />}
+      <TurnedDown item={item} />
       {item.state === 'error' && !isRefusal && item.output && (
         <div className={styles.error} role="alert">
           {item.output}

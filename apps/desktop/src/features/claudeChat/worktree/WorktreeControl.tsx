@@ -38,10 +38,11 @@ export function WorktreeControl({
   if (cwd !== undefined && isThisComputer(cwd, folders) && !isInWorktree) return null;
   if (canStart) return <WorktreeToggle tabId={tabId} isOpen={isOpen} onOpenChange={onOpenChange} />;
   if (isStarting) {
+    const creating = t('chat.worktree.row.creating');
     return (
-      <span className={styles.starting} role="status">
+      <span className={styles.starting} role="status" title={creating}>
         <Spinner size="small" />
-        <span className={styles.startingLabel}>{t('chat.worktree.row.creating')}</span>
+        <span className={styles.startingLabel}>{creating}</span>
       </span>
     );
   }

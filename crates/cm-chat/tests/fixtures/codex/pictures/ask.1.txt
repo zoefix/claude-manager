@@ -1,0 +1,25 @@
+idle · mode bypass · model gpt-5.5 · effort unknown
+user "ask me"
+says "I could not ask"
+end done · tokens 22 in 14 out 0/0 cache
+user "ask me"
+card asks · Colour: "Which colour?" ["Red (Recommended)", "Blue"] → ["Red (Recommended)"] by desktop
+says "Red it is"
+end done · tokens 22 in 14 out 0/0 cache
+user "ask me twice"
+card asks · Colour: "Which colour?" ["Red (Recommended)", "Blue"] · Size: "Which size?" ["Small", "Large"] → [] and "something greenish", ["Small"] by desktop
+says "Fine"
+end done · tokens 22 in 14 out 0/0 cache
+user "ask again"
+card asks · Colour: "Which colour?" ["Red (Recommended)", "Blue"] → skipped by desktop
+says "No answer then"
+end done · tokens 22 in 14 out 0/0 cache
+user "ask again"
+card asks · Colour: "Which colour?" ["Red (Recommended)", "Blue"] → skipped by desktop
+says "Went on"
+end done · tokens 22 in 14 out 0/0 cache
+user "ask again"
+card asks · Colour: "Which colour?" ["Red (Recommended)", "Blue"] → cancelled
+notice turn_stopped
+end stopped · tokens 11 in 7 out 0/0 cache
+usage 18 of 258400 tokens

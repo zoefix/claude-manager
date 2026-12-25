@@ -23,4 +23,10 @@ describe('canBranchSessions', () => {
     expect(canBranchSessions('2.2.0')).toBe(false);
     expect(canBranchSessions(null)).toBe(false);
   });
+
+  it('goes by no version where the agent makes the copy itself', () => {
+    expect(canBranchSessions(null, 'codex')).toBe(true);
+    expect(canBranchSessions(null, 'claude')).toBe(false);
+    expect(canBranchSessions('2.1.400', 'claude')).toBe(true);
+  });
 });

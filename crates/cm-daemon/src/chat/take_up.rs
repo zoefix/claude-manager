@@ -5,7 +5,8 @@
 //!
 //! - Under the account it belongs to (`owners.rs`), whichever account the phone named, as long
 //!   as that account sees it here too; one whose Linux runs as the Claude sign-in its record
-//!   names comes first, so that Claude Code asks nobody whose it is (`session_owner`).
+//!   names comes first, so that Claude Code asks nobody whose it is (`session_owner`). One with
+//!   Codex is its own account's alone.
 //! - In the folder it ran in, which must still be one its account may start in (`chat.start`'s
 //!   check); a worktree that is gone gives way to its repository, as [繼續] goes back.
 //! - In the mode and with the model it last ran with; the phone's switches decide whether the
@@ -15,17 +16,24 @@
 //!   engine holds is refused. One whose `claude` is on its way out, its tab just closed, is
 //!   neither joined nor started beside it: the lock is let go and it is waited for
 //!   ([`LEAVES_WITHIN`]), then the conversation goes on as one that ended; past that it is in
-//!   use, and nothing was sent.
+//!   use, and nothing was sent. So is one with Codex that was let go, until what it runs is
+//!   stopped; its relay, which has no part in the conversation any more, may end after that.
+//! - Codex may not open it: put away, at work in a terminal, or its account signed out. It says so
+//!   within moments ([`OPENS_WITHIN`]), and the message goes in after that alone, so that the
+//!   phone still has what was not sent.
 
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
 
+use cm_chat::codex::CodexRefusal;
+use cm_model::Provider;
 use cm_proto::chat::{CannotResume, ChatCommandResult, ChatRef, PermissionModeId};
 use cm_proto::{ApiError, ChatRecord};
 use tokio::time::Instant;
 
 use super::archive::RecordPlace;
+use super::codex;
 use super::owners::Sharing;
 use super::resume::Kept;
 use super::runners::{LaunchChoice, LaunchStart, RunnerConfig};
@@ -39,6 +47,9 @@ use crate::chat_host::Host;
 const LEAVES_WITHIN: Duration = Duration::from_secs(8);
 /// How often it is looked at meanwhile: its host, its record and its runner each tell a part.
 const LOOK_EVERY: Duration = Duration::from_millis(50);
+/// How long a phone's message waits for Codex to open its conversation: with an account whose
+/// Linux has to start first it goes in before that.
+const OPENS_WITHIN: Duration = Duration::from_secs(10);
 
 /// What a phone asks to go on with.
 pub(crate) struct PhoneTakeUp {
@@ -75,13 +86,19 @@ pub(crate) enum TakenUp {
 pub(super) enum Block {
     NoRecord,
     FolderGone,
+    /// Codex has it in its archive.
+    Archived,
+    /// Codex does not have it any more.
+    Missing,
 }
 
 impl Block {
-    fn reason(self) -> CannotResume {
+    pub(super) fn reason(self) -> CannotResume {
         match self {
             Self::NoRecord => CannotResume::NoRecord,
             Self::FolderGone => CannotResume::FolderGone,
+            Self::Archived => CannotResume::Archived,
+            Self::Missing => CannotResume::Missing,
         }
     }
 
@@ -90,6 +107,8 @@ impl Block {
         match self {
             Self::NoRecord => super::service::unknown_chat(),
             Self::FolderGone => ApiError::not_found("folder", "?"),
+            Self::Archived => codex::refusal(CodexRefusal::Archived),
+            Self::Missing => codex::refusal(CodexRefusal::Missing),
         }
     }
 }
@@ -114,6 +133,21 @@ fn chat_id(instance: cm_model::InstanceId) -> cm_proto::chat::InstanceId {
     cm_proto::chat::InstanceId::from(instance.as_uuid())
 }
 
+/// The id `live`, just taken up, goes on by: Codex may give one that nothing was said in another
+/// now. Why, where Codex would not open it.
+async fn gone_on(live: &Live) -> Result<ChatRef, ApiError> {
+    match live.host.provider {
+        Provider::Claude => return Ok(live.chat()),
+        Provider::Codex => {}
+    }
+    let now = live.linked(Instant::now() + OPENS_WITHIN).await;
+    if now.ended.is_none() {
+        return Ok(now.chat);
+    }
+    let why = live.host.bridge_failure();
+    Err(why.unwrap_or_else(super::service::ended))
+}
+
 fn phone_record() -> ChatRecord {
     super::phone_hosts::record()
 }
@@ -131,7 +165,7 @@ impl ChatService {
     /// Why the conversation `chat`, which runs nowhere, cannot be taken up again now; none when
     /// it can, or when it runs. Where it is in use the snapshot already says so.
     pub(crate) async fn resume_block(&self, chat: &ChatRef) -> Option<CannotResume> {
-        let chat = lowered(chat);
+        let chat = self.last_id(lowered(chat));
         let ended = match self.find(&self.resolve(&chat)) {
             Found::Live(live) if live.runner.status().borrow().ended.is_none() => return None,
             Found::Live(live) => Some(live),
@@ -150,7 +184,7 @@ impl ChatService {
         request: PhoneTakeUp,
         mode_for: ModeFor,
     ) -> Result<TakenUp, ApiError> {
-        let asked = lowered(&request.chat);
+        let asked = self.last_id(lowered(&request.chat));
         let session = asked.session.clone();
         let archive = &self.surroundings.archive;
         let asked_under = model_id(asked.instance);
@@ -228,12 +262,13 @@ impl ChatService {
         let kept = match ended {
             // It stays readable no longer: what it kept is taken up once it is let go.
             Some(live) => {
-                live.runner.close().await;
+                live.runner.give_way().await;
                 Kept::of(Arc::clone(&live.host)).await
             }
             None => plan.kept,
         };
-        let host = match self.phone_host(plan.owner, &plan.cwd).await {
+        let provider = plan.last.provider;
+        let host = match self.phone_host(plan.owner, provider, &plan.cwd).await {
             Ok(host) => host,
             Err(error) => {
                 self.images.put_back(asked.instance, &request.images);
@@ -249,12 +284,16 @@ impl ChatService {
                 LaunchStart::Resume {
                     session: session.clone(),
                 },
-                LaunchChoice::default(),
+                LaunchChoice {
+                    provider,
+                    ..LaunchChoice::default()
+                },
             )
         });
         config.launch.mode = Some(mode);
         config.launch.model.clone_from(&plan.last.model);
         config.launch.effort = plan.last.effort.clone().or(config.launch.effort);
+        config.launch.tier = plan.last.tier.clone().or(config.launch.tier);
         config.launch.engine = plan.last.engine.or(config.launch.engine);
         config.launch.last_engine = plan.last.last_engine.or(config.launch.last_engine);
         if config.launch.engine.is_none() {
@@ -264,6 +303,7 @@ impl ChatService {
             config.launch.last_engine = self.last_engine_of(plan.owner, &session).await;
         }
         config.recovery = self.recovery();
+        let is_stand_in = !provider.is_claude() && config.has_stand_in();
         let runner = match self.starter().start(Arc::clone(&host), config) {
             Ok(runner) => runner,
             Err(error) => {
@@ -275,12 +315,18 @@ impl ChatService {
         if let Some(kept) = kept {
             self.retire(kept).await;
         }
-        let live = Arc::new(Live::new(runner, host, false));
+        let live = Arc::new(Live::new(runner, host, is_stand_in));
         self.add(Arc::clone(&live));
         super::monitor::spawn(self, &live);
-        let chat = live.chat();
         tracing::info!(host = %live.host.id, instance = %plan.owner, ?mode, "took a conversation up again for a phone");
         drop(starts);
+        let chat = match gone_on(&live).await {
+            Ok(chat) => chat,
+            Err(why) => {
+                self.images.put_back(asked.instance, &request.images);
+                return Err(why);
+            }
+        };
         let message = FirstMessage {
             key: request.key,
             text: request.text,
@@ -297,9 +343,10 @@ impl ChatService {
         })
     }
 
-    /// Whether a `claude` of `chat` is on its way out, under one of `accounts` if its host was
-    /// removed. What it is told by then goes with it, and another beside it would write the same
-    /// record. A tab that says it closes counts until `deadline` (`Live::is_leaving`).
+    /// Whether a `claude` of `chat`, or what runs it with Codex, is on its way out, under one of
+    /// `accounts` if its host was removed. What it is told by then goes with it, and another
+    /// beside it would write the same record. A tab that says it closes counts until `deadline`
+    /// (`Live::is_leaving`).
     fn is_leaving(
         &self,
         chat: &ChatRef,
@@ -327,8 +374,8 @@ impl ChatService {
         accounts.iter().any(is_removed) || hosts.running(&chat.session).iter().any(is_let_go)
     }
 
-    /// Waits until no `claude` of `chat` is on its way out any more ([`Self::is_leaving`]); in use
-    /// when one still is at `deadline`. Never under the lock of `starts`.
+    /// Waits until none of `chat` is on its way out any more ([`Self::is_leaving`]); in use when
+    /// one still is at `deadline`. Never under the lock of `starts`.
     async fn until_left(
         &self,
         chat: &ChatRef,
@@ -365,9 +412,14 @@ impl ChatService {
     ) -> Result<Plan, Block> {
         if let Some(live) = ended {
             let status = live.runner.status().borrow().clone();
+            if live.host.provider == Provider::Codex {
+                self.refuse_blocked(live.host.instance, &status.chat.session)
+                    .await?;
+            }
             let kept = Kept::of(Arc::clone(&live.host)).await;
             let saved = kept.as_ref().map(|kept| kept.saved().last_known());
             let last = LaunchChoice {
+                provider: live.host.provider,
                 mode: status.running.mode.or_else(|| saved.as_ref()?.mode),
                 model: status
                     .running
@@ -379,6 +431,11 @@ impl ChatService {
                     .effort
                     .clone()
                     .or_else(|| saved.as_ref()?.effort.clone()),
+                tier: status
+                    .running
+                    .tier
+                    .clone()
+                    .or_else(|| saved.as_ref()?.tier.clone()),
                 worktree: None,
                 engine: status.running.engine.or_else(|| saved.as_ref()?.engine),
                 last_engine: status
@@ -401,19 +458,32 @@ impl ChatService {
                 seen_by: vec![owner],
             });
         }
-        let archive = &self.surroundings.archive;
-        let sharing = archive
-            .sharing(&chat.session)
-            .await
-            .map_err(|_| Block::NoRecord)?;
+        let provider = self.whose(chat, &Found::Closed).await;
         let anywhere = self.kept_anywhere(&chat.session).await;
-        let owner = self
-            .owner(chat, &sharing, anywhere.as_ref(), by_sign_in)
-            .await?;
+        let (owner, seen_by) = match provider {
+            Provider::Claude => {
+                let archive = &self.surroundings.archive;
+                let sharing = archive
+                    .sharing(&chat.session)
+                    .await
+                    .map_err(|_| Block::NoRecord)?;
+                let owner = self
+                    .owner(chat, &sharing, anywhere.as_ref(), by_sign_in)
+                    .await?;
+                let seen_by: Vec<_> = sharing.accounts.iter().copied().map(model_id).collect();
+                (owner, seen_by)
+            }
+            Provider::Codex => {
+                let owner = model_id(chat.instance);
+                self.refuse_blocked(owner, &chat.session).await?;
+                (owner, vec![owner])
+            }
+        };
         let kept = anywhere.filter(|kept| kept.host().instance == owner);
         let (cwd, place) = match &kept {
             Some(kept) => (kept.host().cwd.clone(), None),
             None => {
+                let archive = &self.surroundings.archive;
                 let place = archive
                     .record_place(owner, &chat.session)
                     .await
@@ -427,14 +497,29 @@ impl ChatService {
         let last = kept
             .as_ref()
             .map(|kept| kept.saved().last_known())
-            .unwrap_or_default();
+            .unwrap_or_else(|| LaunchChoice {
+                provider,
+                ..LaunchChoice::default()
+            });
         Ok(Plan {
             owner,
             cwd,
             kept,
             last,
-            seen_by: sharing.accounts.iter().copied().map(model_id).collect(),
+            seen_by,
         })
+    }
+
+    /// Fails where `account`'s Codex would not open `session`, as far as that is known.
+    async fn refuse_blocked(
+        &self,
+        account: cm_model::InstanceId,
+        session: &str,
+    ) -> Result<(), Block> {
+        match self.codex_block(account, session).await {
+            Some(block) => Err(block),
+            None => Ok(()),
+        }
     }
 
     /// The account `chat` belongs to, as the list says, when the account it was asked under
@@ -518,6 +603,7 @@ impl ChatService {
     pub(super) async fn phone_host(
         &self,
         owner: cm_model::InstanceId,
+        provider: Provider,
         cwd: &str,
     ) -> Result<Arc<Host>, ApiError> {
         let made = self
@@ -525,6 +611,7 @@ impl ChatService {
             .hosts
             .create(
                 owner,
+                provider,
                 cwd.to_owned(),
                 phone_record(),
                 cm_proto::VERSION.to_owned(),

@@ -183,10 +183,7 @@ pub(crate) fn interrupt_tree(pid: u32) {
 pub(crate) fn group_alive(pid: u32) -> bool {
     #[cfg(unix)]
     {
-        use nix::sys::signal::killpg;
-        use nix::unistd::Pid;
-
-        i32::try_from(pid).is_ok_and(|pid| killpg(Pid::from_raw(pid), None).is_ok())
+        cm_platform::group_exists(pid)
     }
     #[cfg(windows)]
     {

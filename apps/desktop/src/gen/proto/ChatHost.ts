@@ -8,6 +8,7 @@ import type { ChatHostState } from "./ChatHostState";
 import type { ChatRecord } from "./ChatRecord";
 import type { ChatRef } from "./ChatRef";
 import type { InstanceId } from "./InstanceId";
+import type { Provider } from "./Provider";
 
 /**
  * A Claude chat tab's two programs: `claude`'s terminal and the bridge. A container of
@@ -19,6 +20,11 @@ export type ChatHost = {
  * Made by the daemon; the tab's own id lives in `record`.
  */
 id: string, instance: InstanceId, 
+/**
+ * Whom its conversation is with, said when the host was made and never changed: all there is
+ * to go by until the conversation answers. Absent for Claude.
+ */
+provider?: Provider, 
 /**
  * Absolute Mac path the tab's sessions start in.
  */

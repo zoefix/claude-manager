@@ -19,7 +19,14 @@ export interface SessionPreview {
   state: 'loading' | 'ready' | 'failed';
   items: readonly ChatItem[];
   isPartial: boolean;
+  /** It is what this computer kept of the conversation, up to then. */
+  keptUntil?: string;
+  /** Its agent has it no more: there is nothing to go on with. */
+  isMissing?: true;
 }
+
+/** What comes of asking for one. */
+export type PreviewAnswer = Omit<SessionPreview, 'session' | 'requestId'>;
 
 export interface TabHistory {
   listState: 'idle' | 'loading' | 'ready' | 'failed';
@@ -74,6 +81,8 @@ interface Pending {
   timer: number;
   image?: { parts: string[]; size: number; done: (blob: Blob | null) => void };
   copy?: (copied: CopiedSession | null) => void;
+  /** Ends what is under way for it. */
+  stop?: () => void;
 }
 
 const pending = new Map<string, Pending>();
@@ -114,6 +123,7 @@ function settle(requestId: string): Pending | undefined {
   if (request) {
     window.clearTimeout(request.timer);
     pending.delete(requestId);
+    request.stop?.();
   }
   return request;
 }
@@ -138,6 +148,24 @@ export function beginCopyRequest(
 /** Asks for one image; `done` gets it, or null if it can't be had. */
 export function beginImageRequest(tabId: string, done: (blob: Blob | null) => void): string {
   return addRequest(tabId, 'image', '', { parts: [], size: 0, done });
+}
+
+/** `stop` ends what is under way for the request, once nobody waits for it any more. */
+export function stopWith(requestId: string, stop: () => void): void {
+  const request = pending.get(requestId);
+  if (request) request.stop = stop;
+  else stop();
+}
+
+/** What came of the preview, where it is not the bridge that reads it. */
+export function answerPreview(requestId: string, answer: PreviewAnswer): void {
+  const request = settle(requestId);
+  if (request) finishPreview(request.tabId, requestId, answer);
+}
+
+/** Nobody waits for the answer any more. */
+export function dropRequest(requestId: string): void {
+  settle(requestId);
 }
 
 function addRequest(

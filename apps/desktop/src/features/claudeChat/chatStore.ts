@@ -4,6 +4,7 @@ import type { ChatPane, ChatState, CliTitle, NoticeCode, PermissionState } from 
 import { releaseImage } from './kit/imageBlobs';
 import type { OrgStatus } from './org/orgStatus';
 import type { RewindPoint } from './rewind/rewindActions';
+import { hasTabTerminal } from './tabProvider';
 import {
   addLocalNotice,
   type DaemonChatState,
@@ -17,6 +18,7 @@ import {
   setViewDraft,
   setViewRewind,
   setViewWorktree,
+  showViewAtStart,
   showViewPane,
 } from './viewer/viewState';
 import type { SessionWorktree } from './worktree/worktreeModel';
@@ -103,7 +105,10 @@ export const useChatStore = create<ChatStore>()((set, get) => {
       change(tabId, (tab) => markAnswering(tab, id, answer));
     },
     showPane(tabId, pane) {
-      change(tabId, (tab) => withView(tab, (view) => showViewPane(view, pane)));
+      if (pane === 'terminal' && !hasTabTerminal(tabId)) return;
+      // For what it asks before the conversation begins, the terminal shows until that is answered.
+      const show = get().chats[tabId]?.startPrompt ? showViewAtStart : showViewPane;
+      change(tabId, (tab) => withView(tab, (view) => show(view, pane)));
     },
     setWorktree(tabId, worktree) {
       change(tabId, (tab) => withView(tab, (view) => setViewWorktree(view, worktree)));

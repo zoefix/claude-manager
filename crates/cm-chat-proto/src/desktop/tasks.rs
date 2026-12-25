@@ -120,6 +120,10 @@ pub struct DesktopTaskStep {
     /// The CLI's worktree isolation refused it.
     #[serde(default)]
     pub is_blocked: bool,
+    /// Turned down, as [`crate::ToolCall::is_refused`] has it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[cfg_attr(feature = "ts", ts(as = "Option<bool>", optional))]
+    pub is_refused: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub ended_at: Option<Timestamp>,

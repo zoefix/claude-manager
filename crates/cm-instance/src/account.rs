@@ -155,7 +155,7 @@ impl ClaudePlan {
 }
 
 pub(crate) async fn signed_in(inner: &Arc<Inner>) -> Result<Option<SignedInAccount>> {
-    let machine = inner.ready_machine()?;
+    let machine = inner.claude_machine()?;
     let client = machine.connected_client().await?;
     let options = RunOpts {
         timeout: TIMEOUT,

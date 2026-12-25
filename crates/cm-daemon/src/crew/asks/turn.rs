@@ -3,7 +3,7 @@
 
 use std::sync::PoisonError;
 
-use cm_proto::CrewTaskState;
+use cm_proto::{CrewGoalState, CrewTaskState, TeamMemberRef};
 use jiff::Timestamp;
 
 use crate::crew::Crew;
@@ -46,6 +46,21 @@ impl Crew {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .contains(goal)
+    }
+
+    /// The title of a goal that `worker` leads and is at: it starts there, is in a turn, or goes on
+    /// by itself in a moment.
+    pub(crate) fn goal_at_hand(&self, worker: &TeamMemberRef) -> Option<String> {
+        let led = self.lead()?.leading(worker);
+        led.into_iter().find_map(|id| {
+            let (title, is_about_to) = {
+                let state = self.state();
+                let goal = state.goals.get(&id)?;
+                let is_starting = goal.state == CrewGoalState::Starting;
+                (goal.title.clone(), is_starting || goal.goes_on_at.is_some())
+            };
+            (is_about_to || self.is_leading(&id)).then_some(title)
+        })
     }
 
     /// Whether a member works, a lead is in a turn, or a lead's job runs that started recently

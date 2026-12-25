@@ -153,6 +153,8 @@ async fn the_whole_flow_against_the_local_server() {
             share_sessions: true,
             sync_host_sessions: false,
             claude_version: None,
+            has_claude: true,
+            has_codex: false,
         })
         .await
         .unwrap();
@@ -197,7 +199,7 @@ async fn the_whole_flow_against_the_local_server() {
     client
         .call::<method::InstanceDelete>(DeleteInstance {
             id: view.instance.id,
-            confirm: view.instance.slot.command(),
+            confirm: view.instance.command(),
             delete_proxy: true,
         })
         .await

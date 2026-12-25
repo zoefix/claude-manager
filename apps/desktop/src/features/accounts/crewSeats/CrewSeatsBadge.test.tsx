@@ -16,6 +16,16 @@ describe('where an account serves', () => {
     expect(crewSeatsOf(undefined, ids.work).names).toEqual([]);
   });
 
+  it('counts the cards that its Codex does as well', () => {
+    const projects = sampleProjects(Date.now());
+    expect(crewSeatsOf(projects, ids.work).names).not.toContain('前端');
+    for (const { members } of projects) {
+      const card = members.find(({ id }) => id === crewIds.frontend);
+      if (card) card.worker = { codex: ids.work };
+    }
+    expect(crewSeatsOf(projects, ids.work).names).toContain('前端');
+  });
+
   it('says so beside the account, and opens the lineup of its first project', async () => {
     const { user, router, unmount } = renderWithProviders(<CrewSeatsBadge account={ids.work} />);
     await user.click(await screen.findByRole('button', { name: /個專案擔任：.*在協作頁查看/ }));

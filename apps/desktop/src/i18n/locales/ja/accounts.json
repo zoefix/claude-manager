@@ -43,14 +43,14 @@
       }
     },
     "create": "アカウントを作成",
-    "created": "{name} を作成しました。ターミナルコマンドは {command} です",
+    "created": "{name} を作成しました。{count, plural, other {ターミナルコマンドは {commands} です}}",
     "sheetTitle": "アカウントを追加",
     "nameErrors": {
       "empty": "名前を入力してください。",
       "too_long": "40 文字以内にしてください。",
       "control_character": "名前に制御文字は使用できません。",
       "only_digits": "数字だけの名前は使用できません。",
-      "looks_like_command": "claude2 のようなコマンドに見える名前は使用できません。",
+      "looks_like_command": "claude2 や codex2 のようなコマンドに見える名前は使用できません。",
       "looks_like_id": "識別子のような名前は使用できません。",
       "taken": "「{name}」という名前のアカウントはすでにあります。"
     }
@@ -72,9 +72,10 @@
     "delete": "アカウントを削除…",
     "restartToApply": "一部の変更は再起動後に有効になります",
     "saved": "保存しました",
+    "names": "{names} と {last}",
     "iconBadge": {
       "hide": "アバターバッジを非表示",
-      "description": "このアカウントの Claude と Chrome は Dock にアプリのアイコンだけを表示します",
+      "description": "このアカウントの {apps} は Dock にアプリのアイコンだけを表示します",
       "windows": {
         "description": "このアカウントはタスクバーにアプリのアイコンだけを表示します"
       },
@@ -105,9 +106,9 @@
       "inbound": "ローカルネットワークからサンドボックスへの接続は<ports>{section}</ports>で設定します"
     },
     "launchOptions": {
-      "title": "Claude の起動オプション",
       "footer": "このあと開く Claude のセッションから適用されます。実行中のセッションは元のオプションのままです。",
       "experimental": "実験的",
+      "about": "{option}について",
       "items": {
         "chrome": {
           "label": "Claude in Chrome",
@@ -233,9 +234,24 @@
       "nicMacFixed": "このアカウントで固定：ゲストのネットワーク設定がこのアドレスに固定されています"
     },
     "personalization": {
-      "title": "Claude Code への指示",
-      "description": "このアカウントの Claude Code は、返信の言語やコードの書き方など、ここに書いた指示にすべてのプロジェクトと会話で従います。指示はアカウントのサンドボックス内の ~/.claude/CLAUDE.md に保存されます。",
-      "editorLabel": "CLAUDE.md の内容",
+      "title": "指示",
+      "aboutLabel": "指示について",
+      "whose": "どちらへの指示を編集するか",
+      "claude": {
+        "title": "Claude Code への指示",
+        "description": "このアカウントの Claude Code は、返信の言語やコードの書き方など、ここに書いた指示にすべてのプロジェクトと会話で従います。指示はアカウントのサンドボックス内の ~/.claude/CLAUDE.md に保存されます。",
+        "editorLabel": "CLAUDE.md の内容",
+        "stoppedDescription": "CLAUDE.md はこのアカウントのサンドボックス内にあります。ファイルを読み込んで編集するにはサンドボックスを起動してください。",
+        "changedOutside": "編集中にサンドボックス内の CLAUDE.md が変更されました（Claude Code がメモリを保存した場合など）。"
+      },
+      "codex": {
+        "title": "Codex への指示",
+        "description": "このアカウントの Codex は、返信の言語やコードの書き方など、ここに書いた指示にすべてのプロジェクトと会話で従います。指示はアカウントのサンドボックス内の ~/.codex/AGENTS.md に保存されます。",
+        "editorLabel": "AGENTS.md の内容",
+        "stoppedDescription": "AGENTS.md はこのアカウントのサンドボックス内にあります。ファイルを読み込んで編集するにはサンドボックスを起動してください。",
+        "changedOutside": "編集中にサンドボックス内の AGENTS.md が変更されました。",
+        "inProjects": "AGENTS.md がないプロジェクトでは、Codex はそこにある CLAUDE.md を読みます。もう一つ書く必要はありません。"
+      },
       "placeholder": "例：\n- 常に日本語で返信する\n- コードのコメントは英語で書く\n- コードを変更する前に計画を説明し、完了後に検証方法を挙げる",
       "notCreated": "まだ作成されていません。保存すると作成されます",
       "unsaved": "未保存",
@@ -246,43 +262,73 @@
       "discard": "変更を破棄",
       "loading": "サンドボックスから読み込み中…",
       "stoppedTitle": "サンドボックスは実行されていません",
-      "stoppedDescription": "CLAUDE.md はこのアカウントのサンドボックス内にあります。ファイルを読み込んで編集するにはサンドボックスを起動してください。",
       "start": "サンドボックスを起動",
       "starting": "サンドボックスを起動中",
       "stopping": "サンドボックスを停止中",
       "loadsWhenReady": "準備ができしだい、ファイルを読み込みます。",
       "draftKept": "サンドボックスが停止しました。変更内容はここに残っており、再び起動すると保存できます。",
-      "changedOutside": "編集中にサンドボックス内の CLAUDE.md が変更されました（Claude Code がメモリを保存した場合など）。",
       "reload": "新しいバージョンを読み込む",
       "keepMine": "自分のバージョンを保持"
     },
     "taskLimit": {
       "title": "同時に進めるタスク",
-      "description": "Claude が自分で開くサブセッションとコラボレーションのタスクを合わせて、このアカウントで同時にいくつまで進めるか。手動で開いた会話は制限されません。",
+      "description": "{names} が自分で開くサブセッションと、実行中のコラボレーションのタスクを合わせて、同時にいくつまで進めるか。手動で開いた会話は制限されません。",
       "label": "上限",
       "auto": "自動",
       "autoMeaning": "自動：独自の上限は設けません。コラボレーションのタスクはメンバーカードの同時実行数に従い、サブセッションはこれまでどおりです。"
     },
     "claudeVersion": {
       "title": "Claude Code",
-      "label": "バージョン",
       "installed": "インストール済み",
       "nextStart": "次にアカウントを起動したときに適用"
     },
     "conversationSync": "会話を同期",
     "conversationSyncScope": "共有フォルダ内の会話を、ほかのアカウントやこの Mac と共有します",
     "conversationSyncPaused": "「設定 › 会話」で、すべてのアカウントの同期がオフになっています",
-    "conversationSyncOff": "オフにすると、このアカウントは自分のサンドボックス内の会話だけを使います。"
+    "conversationSyncOff": "オフにすると、このアカウントは自分のサンドボックス内の会話だけを使います。",
+    "provider": {
+      "list": "コーディングアシスタント",
+      "standing": "{name}、{state}",
+      "signIn": "サインイン",
+      "openWith": "開き方",
+      "launchOptions": "起動オプション",
+      "version": "バージョン",
+      "more": "{name} のその他の操作",
+      "about": {
+        "claude": "Anthropic のコーディングアシスタント",
+        "codex": "OpenAI のコーディングアシスタント"
+      },
+      "state": {
+        "waiting": "未インストール",
+        "preparing": "インストールを準備中",
+        "installing": "インストール中",
+        "notInstalled": "インストールできませんでした",
+        "notStarted": "起動できませんでした",
+        "signedOut": "未サインイン",
+        "signingIn": "サインイン中",
+        "signedIn": "サインイン済み",
+        "needsAuthorization": "承認が必要",
+        "ended": "再サインインが必要",
+        "leftBehind": "再サインインが必要",
+        "unsure": "サインイン状況は不明"
+      },
+      "add": {
+        "title": "ほかのアシスタントを追加",
+        "one": "{name}、{about}",
+        "button": "{name} を追加"
+      }
+    }
   },
   "deleteAccount": {
     "title": "「{name}」を削除しますか？",
-    "body": "{name} のサンドボックスを、Claude のサインイン情報を含むすべての内容とともに削除します。Mac 上のフォルダはそのまま残ります。",
+    "body": "{name} のサンドボックスを、サインイン情報を含むすべての内容とともに削除します。Mac 上のフォルダはそのまま残ります。",
+    "codexConversations": "このコンピュータに残してある Codex の会話も一緒に削除します。",
     "alsoDeleteProxy": "プロキシ「{proxy}」も削除",
     "confirmLabel": "確認のため {command} と入力してください",
     "confirm": "アカウントを削除",
     "deleted": "{name} を削除しました",
     "windows": {
-      "body": "{name} のサンドボックスを、Claude のサインイン情報を含むすべての内容とともに削除します。この PC 上のフォルダはそのまま残ります。"
+      "body": "{name} のサンドボックスを、サインイン情報を含むすべての内容とともに削除します。この PC 上のフォルダはそのまま残ります。"
     }
   },
   "accountTransfer": {
@@ -334,6 +380,16 @@
       "excludesList": "/resume の履歴、以前のプロジェクトとの関連付け、開いている Claude の会話、共有フォルダの内容",
       "projectLinksExcluded": "サンドボックスのソフトウェアと設定は保持されます。以前のプロジェクトとの関連付け、開いている Claude の会話、共有フォルダの内容は含まれません。",
       "compatibility": "アプリのバージョンの差が 10 以内の Windows x64 コンピュータにのみ読み込めます。"
+    },
+    "codex": {
+      "exportHint": "元のアカウントは残ります。会話の履歴と Codex のサインイン情報は含まれません",
+      "excludesList": "すべての会話、以前のプロジェクトとの関連付け、共有フォルダの内容",
+      "goes": "自分で書いた設定、指示、スキル、サブエージェントは含まれます（設定に書いたキーも含みます）。サインイン情報、会話、画像、worktree は含まれません。読み込んだあと、Codex にサインインし直してください。",
+      "exportAnyway": "このまま書き出す",
+      "signInAgain": "読み込み後に再サインインが必要",
+      "historyExcluded": "会話の履歴なし",
+      "projectLinksExcluded": "サンドボックスのソフトウェアと設定は保持されます。以前のプロジェクトとの関連付け、開いている会話、共有フォルダの内容は含まれません。",
+      "imported": "アカウントを起動したら、Codex にサインインし直してください。"
     },
     "progress": {
       "stage": {
@@ -429,6 +485,7 @@
     "versions": "Claude Code と Claude Manager のバージョン",
     "notReported": "会話、プロンプト、コード、ファイル名、ファイルの内容は報告されません。",
     "desktopApp": "デスクトップ版はこのアカウントでログインしてください。報告されるのは Code タブだけで、Chat タブは含まれません。",
+    "codex": "Codex のセッションと使用量は Claude Manager から報告されません。",
     "desktopOnly": {
       "badge": "デスクトップ版のみ管理",
       "title": "デスクトップ版の会話だけを報告",
@@ -481,7 +538,7 @@
     "importingUnnamed": "会社から届いたアカウントを読み込み中",
     "importingShort": "読み込み中",
     "imported": "会社から届いたアカウント「{name}」を読み込みました",
-    "importedCommand": "ターミナルコマンドは {command} です",
+    "importedCommand": "{count, plural, other {ターミナルコマンドは {commands} です}}",
     "open": "開く",
     "failed": "会社から届いたアカウントを読み込めませんでした",
     "failedNamed": "会社から届いたアカウント「{name}」を読み込めませんでした",

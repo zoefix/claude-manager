@@ -1,6 +1,7 @@
 // The chat store's side of tabs on the daemon's engine: how they read as `ChatState`s, and the
 // one way their viewer changes.
 import { i18n } from '@/i18n';
+import type { ChatItem } from '../chatModel';
 import { installDaemonProjection, useChatStore } from '../chatStore';
 import { optionLabel } from '../permission/PermissionOptions';
 import {
@@ -10,13 +11,14 @@ import {
   type ViewerInput,
 } from './chatViewer';
 import { projectDaemonChat } from './daemonProjection';
-import { type DaemonChatState, settleLocal } from './daemonState';
+import { createDaemonChat, type DaemonChatState, settleLocal } from './daemonState';
 import type { ProjectionWords } from './toChatState';
 import { isClearingOf } from './toDesktopState';
 
 /** One object for the life of the app: rows made with it are kept while it is the same. */
 const WORDS: ProjectionWords = {
   optionLabel: (option) => optionLabel(option, i18n.t.bind(i18n)),
+  secretAnswer: () => i18n.t('chat.question.answered'),
 };
 
 let isInstalled = false;
@@ -26,6 +28,11 @@ export function ensureProjection(): void {
   if (isInstalled) return;
   isInstalled = true;
   installDaemonProjection((viewer) => projectDaemonChat(viewer, WORDS));
+}
+
+/** What `viewer` holds, which is no tab's, as the rows a tab would show of it. */
+export function shownItems(viewer: ChatViewer): readonly ChatItem[] {
+  return projectDaemonChat({ ...createDaemonChat(viewer.chat), viewer }, WORDS).items;
 }
 
 export function daemonChatOf(tabId: string): DaemonChatState | null {

@@ -46,6 +46,14 @@ pub enum InstanceError {
     #[error("this account's Claude sign-in may not be copied")]
     CopyRestricted,
 
+    /// The export's gate was not content to leave behind this many folders of `codex --worktree`.
+    #[error("a copy leaves {0} of Codex's worktrees behind")]
+    CodexWorktreesLeftOut(u32),
+
+    /// A copy cannot leave out what is in a keyring, and Codex's sign-in is for one computer.
+    #[error("Codex keeps its sign-in in the account's keyring")]
+    CodexSignInInKeyring,
+
     #[error("this terminal has reached its image limit; open a new tab to continue")]
     ImagePasteLimit,
 
@@ -63,6 +71,10 @@ pub enum InstanceError {
 
     #[error("Linux was stopped before it became ready")]
     StoppedWhileStarting,
+
+    /// Asked for something of Claude's; nothing of it was read, written or started.
+    #[error("the account has no Claude")]
+    NoClaude,
 
     #[error("Claude Code is not installed yet: {0}")]
     ProvisioningFailed(String),
@@ -163,7 +175,7 @@ pub enum InstanceError {
     #[error("{path} is larger than {limit} bytes")]
     InstructionsTooLarge { path: String, limit: usize },
 
-    #[error("invalid CLAUDE.md change: {0}")]
+    #[error("invalid change to the instructions: {0}")]
     InvalidInstructions(&'static str),
 
     /// Refused on this computer, before Linux hears of it.
@@ -178,6 +190,18 @@ pub enum InstanceError {
 
     #[error("Google Chrome cannot be used")]
     Chrome(#[from] crate::desktop::ChromeError),
+
+    #[error("Codex cannot be used")]
+    Codex(#[from] crate::codex::CodexError),
+
+    /// It is in Linux still, in part at least; removing it again goes on from there. `is_linked`:
+    /// the person's `~/.codex` was to go too, but leads to another folder, so nothing was touched.
+    #[error("Codex was not removed: {reason}")]
+    CodexNotRemoved { is_linked: bool, reason: String },
+
+    /// The same for Claude, whose conversations and sign-ins are in `~/.claude` and beside it.
+    #[error("Claude was not removed: {reason}")]
+    ClaudeNotRemoved { is_linked: bool, reason: String },
 }
 
 impl InstanceError {

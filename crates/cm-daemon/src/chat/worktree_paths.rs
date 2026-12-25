@@ -1,9 +1,13 @@
 //! Paths as the worktree follower reads them (`worktree/worktreeSession.ts`): this computer's
 //! folders as Linux names them, and the managed worktrees under a repository's root.
 
+use std::time::Duration;
+
 use super::launch::is_worktree_name;
 
 const MANAGED_FOLDER: &str = "/.claude/worktrees/";
+/// How long a folder may take to say whether a worktree is still there.
+const LOOK_WAIT: Duration = Duration::from_secs(2);
 
 /// `isInWorktree`.
 pub(super) fn is_in(path: &str, folder: &str) -> bool {
@@ -43,8 +47,14 @@ pub(super) fn is_worktree(path: &str) -> bool {
     cm_model::host_path(path).is_some_and(|folder| folder.join(".git").symlink_metadata().is_ok())
 }
 
-/// `guestFolder`: a folder of this computer as Linux names it.
-pub(super) fn guest_folder(host_path: &str) -> Option<String> {
+/// The same, for certain: a folder that takes too long to answer says nothing.
+pub(super) async fn is_surely_worktree(path: String) -> bool {
+    let look = tokio::task::spawn_blocking(move || is_worktree(&path));
+    matches!(tokio::time::timeout(LOOK_WAIT, look).await, Ok(Ok(true)))
+}
+
+/// `guestFolder`: a folder of this computer as Linux names it, the root of a drive too.
+pub(crate) fn guest_folder(host_path: &str) -> Option<String> {
     if host_path.starts_with('/') {
         return Some(host_path.to_owned());
     }
@@ -52,6 +62,10 @@ pub(super) fn guest_folder(host_path: &str) -> Option<String> {
     let mut chars = rest.chars();
     let drive = chars.next().filter(char::is_ascii_alphabetic)?;
     let path = chars.as_str().strip_prefix(r":\")?;
+    let root = format!("/mnt/cm-host/{}", drive.to_ascii_lowercase());
+    if path.is_empty() {
+        return Some(root);
+    }
     let parts: Vec<&str> = path.split('\\').collect();
     let is_plain = parts.iter().all(|part| {
         !part.is_empty()
@@ -60,13 +74,7 @@ pub(super) fn guest_folder(host_path: &str) -> Option<String> {
             && !part.contains([':', '/'])
             && !part.chars().any(char::is_control)
     });
-    is_plain.then(|| {
-        format!(
-            "/mnt/cm-host/{}/{}",
-            drive.to_ascii_lowercase(),
-            parts.join("/")
-        )
-    })
+    is_plain.then(|| format!("{root}/{}", parts.join("/")))
 }
 
 /// `guestPath`: `target` as an absolute Linux path, `.` and `..` worked out against the

@@ -215,7 +215,8 @@ async fn open(opening: Opening) {
                 })?;
             *file.lock() = Some(log);
         }
-        boot(&handle, &report).await?;
+        let may_start = !host.lock().is_rebuilding();
+        boot(&handle, may_start, &report).await?;
         if reads_a_record(&open.request.program) {
             let told = |wait| host.waits_for(role, generation, wait);
             let is_there = records_in_place(&handle, record.as_ref(), &told).await;
@@ -274,10 +275,21 @@ fn stopped() -> ApiError {
     )
 }
 
-/// Starts the account if needed and waits for it to run, reporting each phase.
-async fn boot(handle: &InstanceHandle, report: &impl Fn(BootPhase)) -> Result<(), Failure> {
+/// Starts the account if needed and waits for it to run, reporting each phase. A session nobody
+/// asked for, of a conversation the daemon takes up again by itself, starts none.
+async fn boot(
+    handle: &InstanceHandle,
+    may_start: bool,
+    report: &impl Fn(BootPhase),
+) -> Result<(), Failure> {
     let mut status = handle.watch_status();
     if status.borrow().state != InstanceState::Running {
+        if !may_start {
+            return Err(Failure::Failed(ApiError::new(
+                ErrorCode::InstanceNotRunning,
+                "the account is not running",
+            )));
+        }
         handle.start(false).await.map_err(Failure::Failed)?;
     }
     let mut reported = None;
@@ -422,6 +434,10 @@ async fn wait_ready(
 fn gone() -> ApiError {
     ApiError::new(ErrorCode::NotFound, "the account no longer exists")
 }
+
+#[cfg(all(test, feature = "fake", unix))]
+#[path = "opening_account_tests.rs"]
+mod account_tests;
 
 #[cfg(test)]
 mod tests {

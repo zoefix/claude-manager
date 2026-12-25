@@ -63,7 +63,7 @@ pub struct PanelUsage {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PanelRateLimit {
-    /// Claude Code's word for the window, such as `five_hour`.
+    /// The window, named as [`QuotaWindow::kind`](crate::api::QuotaWindow::kind) names one.
     #[serde(default)]
     pub kind: String,
     /// 0–100.
@@ -329,6 +329,30 @@ pub struct PanelModes {
     pub is_style_locked: bool,
     #[serde(default)]
     pub is_switching_style: bool,
+    /// `codex`: the speeds the conversation's model lists besides the standard one, in its own
+    /// order, for `chat.setting`'s `tier`. Only Codex's models list any, and `isFast` is only
+    /// Claude Code's.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tiers: Vec<PanelTier>,
+    /// `codex`: the id of the one the next message goes at; absent for the standard speed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tier: Option<String>,
+    /// `codex`: the turn that runs goes at another speed than the next message will.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub is_switching_tier: bool,
+}
+
+/// A speed one of Codex's models lists.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PanelTier {
+    pub id: String,
+    /// Codex's own name for it: `Fast`.
+    #[serde(default)]
+    pub label: String,
+    /// What Codex says of it, in English.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
 }
 
 /// `/effort ultracode` for this conversation.

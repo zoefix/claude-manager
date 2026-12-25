@@ -88,6 +88,7 @@ pub(super) fn assemble(parts: Parts<'_>) -> ConversationIndex {
                 parent: link.map(|link| link.parent.clone()),
                 given_title: link.and_then(|link| link.title.clone()),
                 session: found.session,
+                provider: found.provider,
                 project: place.project,
                 cwd: place.cwd,
                 worktree: place.worktree,

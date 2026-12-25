@@ -120,6 +120,7 @@ async fn export(client: &Client, id: InstanceId, folder: &Path) -> Result<PathBu
             password: password(),
             overwrite: false,
             without_browser: false,
+            without_codex_worktrees: false,
             operation: None,
         })
         .await

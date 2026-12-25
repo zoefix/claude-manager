@@ -1,0 +1,39 @@
+idle · mode bypass · model gpt-5.5 · effort unknown
+user "eleven"
+says "done"
+end done
+user "twelve"
+user "in between"
+says "I heard you"
+end done
+user "fourteen"
+says "whole"
+user "wait"
+says "one thing more"
+end done
+user "sixteen"
+says "whole again"
+notice turn_stopped
+end stopped
+user "seventeen"
+says "over"
+end done
+user "eighteen"
+says "a new one"
+end done
+user "nineteen"
+tool Bash stopped "sleep 30.5" · given "{\"command\":\"sleep 30.5\"}" · gave ""
+notice turn_stopped
+end stopped
+user "twenty"
+says "what was it"
+end done
+user "twenty-one"
+tool Bash done "echo hi" · given "{\"command\":\"echo hi\"}" · gave "hi\n" · a command's
+says "said hi"
+end done
+notice turn_stopped
+user "twenty-two"
+says "say it again"
+end done · tokens 11 in 7 out 0/0 cache
+usage 18 of 258400 tokens

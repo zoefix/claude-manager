@@ -267,7 +267,7 @@ impl World {
     /// Deletes the account.
     pub async fn delete(&self) -> Result<(), ApiError> {
         let shown = self.client.call::<method::InstanceGet>(self.account());
-        let confirm = shown.await?.instance.slot.command();
+        let confirm = shown.await?.instance.command();
         self.client
             .call::<method::InstanceDelete>(DeleteInstance {
                 id: self.id,

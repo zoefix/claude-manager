@@ -4,16 +4,17 @@ import { Menu, MenuTrigger } from 'react-aria-components';
 import { useTranslation } from 'react-i18next';
 import { showToast } from '@/ui/Toast';
 import type { Draft } from '../branch/branchActions';
-import { useChatStore } from '../chatStore';
 import { ChatIconButton } from '../kit/ChatButton';
 import { ChatMenuItem, ChatMenuSeparator, ChatPopover, menuClass } from '../kit/ChatMenu';
 import { ConfirmDialog } from '../kit/ConfirmDialog';
 import { ICON_SM } from '../kit/icons';
+import { type RewindKind, rewindsOf } from '../provider';
+import { useTabProvider } from '../tabProvider';
 import styles from './RewindMenu.module.css';
-import { type RewindKind, type RewindPoint, rewind } from './rewindActions';
+import { RewindQuestion, useRunningTasks } from './RewindQuestion';
+import { type RewindPoint, rewind } from './rewindActions';
 
 const EXCERPT_CHARS = 40;
-const KINDS: readonly RewindKind[] = ['both', 'conversation', 'files'];
 
 /** The start of the prompt, enough to find it again in the terminal's `/rewind` menu. */
 export function promptExcerpt(text: string): string {
@@ -23,15 +24,10 @@ export function promptExcerpt(text: string): string {
   return characters.length > EXCERPT_CHARS ? `${excerpt}…` : excerpt;
 }
 
-export function useRunningTasks(tabId: string): number {
-  return useChatStore(
-    (state) => state.chats[tabId]?.tasks.filter((task) => task.state === 'running').length ?? 0,
-  );
-}
-
 /**
- * Going back to before a prompt: the conversation, its files, or both. Files are restored by the
- * CLI's own `/rewind` in the terminal; the conversation by a copy of the session up to there.
+ * Going back to before a prompt: the conversation, its files, or both, as far as the agent has
+ * them. Files are restored by Claude Code's own `/rewind` in the terminal; the conversation by a
+ * copy of the session up to there. Where files cannot go back, the menu says so.
  */
 export function RewindMenu({
   tabId,
@@ -44,7 +40,7 @@ export function RewindMenu({
 }: {
   tabId: string;
   point: RewindPoint;
-  /** This CLI's session file can be copied: going back in the conversation is possible. */
+  /** The conversation can be copied: going back in it is possible. */
   canCopySession: boolean;
   placement: 'bottom start' | 'bottom end';
   isDisabled: boolean;
@@ -53,6 +49,8 @@ export function RewindMenu({
 }) {
   const { t } = useTranslation();
   const limit = useId();
+  const kinds = rewindsOf(useTabProvider(tabId));
+  const hasFiles = kinds.includes('files');
   const runningTasks = useRunningTasks(tabId);
   const [asks, setAsks] = useState<RewindKind | null>(null);
   const isSaved = point.ref !== undefined;
@@ -78,14 +76,15 @@ export function RewindMenu({
   };
 
   const pick = (kind: RewindKind) => {
-    // Going back in the conversation alone starts Claude again; only running tasks need a word.
+    // Going back in the conversation alone takes nothing away; only running tasks need a word.
     if (kind === 'conversation' && runningTasks === 0) void run(kind);
     else setAsks(kind);
   };
 
   const detail = (kind: RewindKind) => {
     if (kind !== 'files' && canCopySession && !isSaved) return t('chat.rewind.notSaved');
-    return t(`chat.rewind.${kind}Detail`);
+    if (hasFiles) return t(`chat.rewind.${kind}Detail`);
+    return t(point.isPlan ? 'chat.rewind.alonePlanDetail' : 'chat.rewind.aloneDetail');
   };
 
   return (
@@ -105,22 +104,22 @@ export function RewindMenu({
             className={menuClass}
             disabledKeys={hasConversation ? [] : ['both', 'conversation']}
             onAction={(key) => {
-              const kind = KINDS.find((entry) => entry === key);
+              const kind = kinds.find((entry) => entry === key);
               if (kind) pick(kind);
             }}
           >
-            {KINDS.map((kind) => (
+            {kinds.map((kind) => (
               <ChatMenuItem
                 key={kind}
                 id={kind}
-                label={t(`chat.rewind.${kind}`)}
+                label={hasFiles ? t(`chat.rewind.${kind}`) : t('chat.rewind.alone')}
                 description={detail(kind)}
               />
             ))}
           </Menu>
           <ChatMenuSeparator />
           <p id={limit} className={styles.limit}>
-            {t('chat.rewind.limit')}
+            {hasFiles ? t('chat.rewind.limit') : t('chat.rewind.filesStay')}
           </p>
         </ChatPopover>
       </MenuTrigger>
@@ -134,12 +133,9 @@ export function RewindMenu({
           if (asks) void run(asks);
         }}
       />
-      <ConfirmDialog
+      <RewindQuestion
+        tabId={tabId}
         isOpen={asks === 'conversation'}
-        title={t('chat.branch.rewindTitle')}
-        body={t('chat.branch.rewindBody', { count: runningTasks })}
-        confirmLabel={t('chat.branch.rewindConfirm')}
-        isDanger
         onOpenChange={(isOpen) => !isOpen && setAsks(null)}
         onConfirm={() => void run('conversation')}
       />

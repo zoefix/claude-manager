@@ -5,13 +5,13 @@ use serde::{Deserialize, Serialize};
 
 use crate::ParseEnumError;
 
-/// Where Claude's builds, test suites and package installs run for an account
+/// Where the builds, test suites and package installs of an account's agents run
 /// (docs/host-builds.md): on this computer through the `host` tools, or in the account's Linux.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "lowercase")]
 pub enum BuildPlace {
-    /// This Mac or Windows PC; Linux only runs Claude.
+    /// This Mac or Windows PC; Linux only runs the agents.
     #[default]
     Host,
     Linux,

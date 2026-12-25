@@ -1,0 +1,10 @@
+# The offline model (model.py) in place of OpenAI's: no sign-in, no quota.
+model = "gpt-5.5"
+model_provider = "offline"
+
+[model_providers.offline]
+name = "offline"
+base_url = "http://127.0.0.1:8123/v1"
+wire_api = "responses"
+request_max_retries = 0
+stream_max_retries = 0

@@ -7,8 +7,8 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use async_trait::async_trait;
 use cm_chat_proto::InstanceId;
 use cm_proto::{
-    ApiError, ConversationIndex, ConversationIndexSource, ConversationLabel, ErrorCode,
-    IndexedConversation, IndexedProject,
+    ApiError, ConversationDeleted, ConversationIndex, ConversationIndexSource, ConversationLabel,
+    ErrorCode, IndexedConversation, IndexedProject,
 };
 use jiff::Timestamp;
 use tokio::sync::{Notify, broadcast};
@@ -25,6 +25,8 @@ struct State {
     names: HashMap<String, InstanceId>,
     /// What the test had it refuse a delete with.
     refusal: Option<ApiError>,
+    /// Whatever is deleted has forks that need it.
+    are_forked: bool,
     calls: Vec<String>,
     reads: usize,
     /// Holds the next read until the test lets it go.
@@ -78,6 +80,7 @@ pub(crate) fn conversation(session: &str, project: &str, at: i64) -> IndexedConv
     let at = Timestamp::from_second(1_800_000_000 + at).expect("a time");
     IndexedConversation {
         session: session.to_owned(),
+        provider: cm_model::Provider::Claude,
         project: project.to_owned(),
         cwd: project.to_owned(),
         worktree: None,
@@ -168,6 +171,11 @@ impl FakeLists {
 
     pub(crate) fn refuse_deletes(&self, refusal: Option<ApiError>) {
         self.state().refusal = refusal;
+    }
+
+    /// From now on whatever is deleted has forks that need it still.
+    pub(crate) fn fork_all(&self) {
+        self.state().are_forked = true;
     }
 
     pub(crate) fn calls(&self) -> Vec<String> {
@@ -297,7 +305,7 @@ impl Lists for FakeLists {
         account: InstanceId,
         session: &str,
         stop: bool,
-    ) -> Result<u32, ApiError> {
+    ) -> Result<ConversationDeleted, ApiError> {
         let refusal = self.state().refusal.clone();
         if let Some(refusal) = refusal {
             self.state().calls.push(format!("refused delete {session}"));
@@ -310,7 +318,11 @@ impl Lists for FakeLists {
                 .retain(|conversation| conversation.session != session);
             parts.labels.retain(|label| label.session != session);
         })?;
-        Ok(2)
+        let is_kept_for_forks = self.state().are_forked;
+        Ok(ConversationDeleted {
+            removed: if is_kept_for_forks { 0 } else { 2 },
+            is_kept_for_forks,
+        })
     }
 
     fn running(&self, account: InstanceId) -> Option<Running> {

@@ -238,6 +238,10 @@ fn requests_kept_from_another_computer() -> Vec<(&'static str, Value)> {
             "instance.delete",
             json!({"id": account, "confirm": "claude1"}),
         ),
+        (
+            "instance.removeProvider",
+            json!({"instance": account, "provider": "codex"}),
+        ),
         ("auth.logout", Value::Null),
         ("backup.create", backup.clone()),
         ("backup.inspect", backup.clone()),

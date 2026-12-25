@@ -13,6 +13,7 @@ import { useClaudeVersionPlaceholder } from './claudeVersion/claudeVersionText';
 import fields from './fields.module.css';
 import { LocaleField } from './LocaleField';
 import { ProxySelect } from './ProxySelect';
+import { ProviderChoice } from './providers/ProviderChoice';
 import { ResourceFields } from './ResourceFields';
 import { TimezoneField } from './TimezoneField';
 import type { AccountDraftState } from './useAccountDraft';
@@ -24,7 +25,7 @@ export interface AccountFormFieldsProps {
   size?: 'regular' | 'large';
 }
 
-/** Name, color, and proxy up front; Linux resources, locale and Claude Code under 「進階」. */
+/** Name, color, agents, and proxy up front; Linux resources, locale and Claude Code under 「進階」. */
 export function AccountFormFields({ state, onAddProxy, size = 'regular' }: AccountFormFieldsProps) {
   const { t } = useTranslation();
   const { draft, update, errors } = state;
@@ -72,6 +73,7 @@ export function AccountFormFields({ state, onAddProxy, size = 'regular' }: Accou
             className={fields.control}
           />
         </SettingsRow>
+        <ProviderChoice value={draft.providers} onChange={(providers) => update({ providers })} />
         <SettingsRow label={t('accountForm.proxy')} className={fields.fieldRow}>
           <ProxySelect
             label={null}
@@ -141,21 +143,23 @@ export function AccountFormFields({ state, onAddProxy, size = 'regular' }: Accou
               />
             </SettingsRow>
           </SettingsGroup>
-          <SettingsGroup>
-            <ClaudeVersionRows
-              label={t('accountForm.claudeVersion.label')}
-              choice={draft.claudeVersionChoice}
-              onChoiceChange={(claudeVersionChoice) => update({ claudeVersionChoice })}
-              text={draft.claudeVersion}
-              onTextChange={(claudeVersion) => update({ claudeVersion })}
-              onCommit={() => {
-                if (draft.claudeVersion.trim().length > 0) state.markVersionTouched();
-              }}
-              errorMessage={errors.claudeVersion}
-              placeholder={versionPlaceholder}
-              size={size}
-            />
-          </SettingsGroup>
+          {state.takesVersion && (
+            <SettingsGroup>
+              <ClaudeVersionRows
+                label={t('accountForm.claudeVersion.label')}
+                choice={draft.claudeVersionChoice}
+                onChoiceChange={(claudeVersionChoice) => update({ claudeVersionChoice })}
+                text={draft.claudeVersion}
+                onTextChange={(claudeVersion) => update({ claudeVersion })}
+                onCommit={() => {
+                  if (draft.claudeVersion.trim().length > 0) state.markVersionTouched();
+                }}
+                errorMessage={errors.claudeVersion}
+                placeholder={versionPlaceholder}
+                size={size}
+              />
+            </SettingsGroup>
+          )}
         </div>
       </Disclosure>
     </div>

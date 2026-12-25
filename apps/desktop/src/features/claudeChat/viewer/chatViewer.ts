@@ -3,6 +3,7 @@
 // comes back as actions (open again after the last `seq` held, load older items), which the
 // caller carries out and answers with the next input. Nothing here throws, whatever it is given.
 import type {
+  CannotResume,
   ChatControls,
   ChatDesktop,
   ChatOpened,
@@ -11,6 +12,7 @@ import type {
   ChatWatchEvent,
   ErrorCode,
 } from '@/gen/proto';
+import { type SaidProvider, saidProvider } from '../provider';
 import { isRecord } from '../wireValues';
 import {
   count,
@@ -19,11 +21,13 @@ import {
   millis,
   readChatRef,
   readControls,
+  readKept,
   readQueue,
   readStatus,
   str,
 } from './decode';
 import { readItem } from './decodeItem';
+import { pastBlockOf } from './pastBlock';
 import { applyBody } from './viewerEvents';
 import {
   entriesOf,
@@ -35,11 +39,19 @@ import {
   trimEntries,
   type ViewerEntry,
 } from './viewerItems';
-import type { ChatViewer, PastProblem, ViewerAction, ViewerInput, ViewerStep } from './viewerTypes';
+import type {
+  ChatViewer,
+  PastProblem,
+  SettledProblem,
+  ViewerAction,
+  ViewerInput,
+  ViewerStep,
+} from './viewerTypes';
 
 export type {
   ChatViewer,
   PastProblem,
+  SettledProblem,
   ViewerAction,
   ViewerEnd,
   ViewerInput,
@@ -50,8 +62,23 @@ const IDLE: ChatStatus = { state: 'idle', isLive: true, turnTokens: 0 };
 const NO_CONTROLS: ChatControls = { modes: [], models: [], efforts: [] };
 /** What a page fails with while the account's sandbox, where its record is, does not answer. */
 const SANDBOX_AWAY: readonly ErrorCode[] = ['instance_not_running', 'guest_unreachable'];
+/** What an agent that has the conversation no more, or put it away, says instead of its past. */
+const NOT_THERE: Partial<Record<ErrorCode, CannotResume>> = {
+  codex_conversation_archived: 'archived',
+  codex_conversation_missing: 'missing',
+};
 /** A fork has no record in its first seconds: only a second miss in a row is worth a word. */
 const TOLD_MISSES = 2;
+
+/** Asking again changes nothing: it takes the conversation going on, or its account running. */
+export function isSettled(problem: PastProblem): problem is SettledProblem {
+  return problem === 'ended' || problem === 'asleep' || problem === 'gone';
+}
+
+/** Nothing of it is held, nor is there a cursor to ask for any with. */
+export function isBare({ entries, earlier }: ChatViewer): boolean {
+  return entries.length === 0 && earlier === null;
+}
 
 /** A viewer of `chat` before anything came: open it afresh. */
 export function createViewer(chat: ChatRef): ChatViewer {
@@ -67,10 +94,12 @@ export function createViewer(chat: ChatRef): ChatViewer {
     entries: [],
     earlier: null,
     isCut: false,
+    kept: null,
     loadingEarlier: null,
     isEarlierFailed: false,
     pastProblem: null,
     pastMisses: 0,
+    isOpening: false,
     isReopening: false,
     end: null,
     following: null,
@@ -99,7 +128,8 @@ function reopen(viewer: ChatViewer, isAfresh: boolean): ViewerStep {
   return step({ ...viewer, isReopening: true }, { kind: 'reopen', ...at });
 }
 
-function hasSaid(entries: readonly ViewerEntry[]): boolean {
+/** Whether any of it holds what the person said. */
+export function hasSaid(entries: readonly ViewerEntry[]): boolean {
   return entries.some((entry) => entry.item.body.kind === 'user');
 }
 
@@ -171,6 +201,7 @@ function applySnapshot(viewer: ChatViewer, raw: Record<string, unknown>): Viewer
     status.turnStartedAt !== undefined && status.turnStartedAt !== viewer.status.turnStartedAt;
   const fresh: ChatViewer = {
     ...viewer,
+    ...saidProvider(raw.provider as SaidProvider),
     chat,
     epoch,
     next,
@@ -182,10 +213,12 @@ function applySnapshot(viewer: ChatViewer, raw: Record<string, unknown>): Viewer
     entries: entries.entries,
     earlier,
     isCut: entries.isDropped,
+    kept: readKept(raw.kept),
     loadingEarlier: null,
     isEarlierFailed: false,
     pastProblem: isStillAway ? viewer.pastProblem : null,
     pastMisses: isStillAway ? viewer.pastMisses : 0,
+    isOpening: false,
     isReopening: false,
     end: null,
     following: null,
@@ -252,12 +285,36 @@ function applyEarlier(viewer: ChatViewer, cursor: string, page: unknown): Viewer
   return step({ ...came, earlier: cursor, pastProblem: 'nothing', pastMisses: pastMisses + 1 });
 }
 
+/** The status, with why the conversation cannot go on where that is what `code` says. */
+function statusBy(code: ErrorCode, status: ChatStatus): ChatStatus {
+  const cannotResume = NOT_THERE[code];
+  return cannotResume ? { ...status, cannotResume } : status;
+}
+
+/** Why none of a conversation that runs nowhere is there to read. */
+export function whyUnopened(code: ErrorCode): PastProblem {
+  if (NOT_THERE[code]) return 'gone';
+  if (code === 'instance_not_running') return 'asleep';
+  if (code === 'not_found') return 'nothing';
+  return SANDBOX_AWAY.includes(code) ? 'waiting' : 'unread';
+}
+
 /** The page asked for did not come; the cursor stays, to ask again with. */
-function missEarlier(viewer: ChatViewer, code?: ErrorCode): ViewerStep {
-  const problem = code !== undefined && SANDBOX_AWAY.includes(code) ? 'waiting' : 'unread';
+function missEarlier(viewer: ChatViewer, code?: ErrorCode, isOver = false): ViewerStep {
   // Above what the person already sees they ask again themselves.
   const isAway =
     viewer.earlier !== null && (viewer.pastProblem !== null || !hasSaid(viewer.entries));
+  if (isOver && code !== undefined && isSettled(whyUnopened(code))) {
+    return step({
+      ...viewer,
+      status: statusBy(code, viewer.status),
+      loadingEarlier: null,
+      isEarlierFailed: false,
+      pastProblem: isAway ? whyUnopened(code) : 'ended',
+      pastMisses: 0,
+    });
+  }
+  const problem = code !== undefined && SANDBOX_AWAY.includes(code) ? 'waiting' : 'unread';
   return step({
     ...viewer,
     loadingEarlier: null,
@@ -267,18 +324,33 @@ function missEarlier(viewer: ChatViewer, code?: ErrorCode): ViewerStep {
   });
 }
 
+/** A conversation that runs nowhere could not be opened: what is held of it already stays. */
+function missOpened(viewer: ChatViewer, code: ErrorCode): ViewerStep {
+  const missed = { ...viewer, status: statusBy(code, viewer.status), isOpening: false };
+  if (!isBare(viewer)) return step(missed);
+  return step({ ...missed, pastProblem: whyUnopened(code), pastMisses: viewer.pastMisses + 1 });
+}
+
+/** The sandbox runs: what only its being stopped kept away can be asked for as at first. */
+function reach(viewer: ChatViewer): ViewerStep {
+  const { pastProblem } = viewer;
+  const wasAsleep = pastProblem === 'ended' || pastProblem === 'asleep';
+  if (!wasAsleep || pastBlockOf(viewer) !== null) return step(viewer);
+  return step({ ...viewer, pastProblem: null, pastMisses: 0 });
+}
+
 /**
  * How what came before the items held stands for the person: on its way, or what keeps it away.
  * Null when it is there to ask for, or there is none.
  */
 export function pastOf(viewer: ChatViewer | undefined): 'loading' | PastProblem | null {
   if (!viewer) return null;
-  const { pastProblem, pastMisses, isEarlierFailed, loadingEarlier } = viewer;
+  const { pastProblem, pastMisses, isEarlierFailed, loadingEarlier, isOpening } = viewer;
   if (pastProblem === 'unread' && pastMisses < TOLD_MISSES) return 'loading';
   if (pastProblem !== null) return pastProblem;
   // Above messages already held only the person asks, and hears at once how it went.
   if (isEarlierFailed) return 'unread';
-  return loadingEarlier !== null ? 'loading' : null;
+  return loadingEarlier !== null || isOpening ? 'loading' : null;
 }
 
 export function applyViewerInput(viewer: ChatViewer, input: ViewerInput): ViewerStep {
@@ -301,8 +373,16 @@ export function applyViewerInput(viewer: ChatViewer, input: ViewerInput): Viewer
       return applyEarlier(viewer, input.cursor, input.page);
     case 'earlierFailed':
       return input.cursor === viewer.loadingEarlier
-        ? missEarlier(viewer, input.code)
+        ? missEarlier(viewer, input.code, input.isOver)
         : step(viewer);
+    case 'opening':
+      return viewer.isOpening ? step(viewer) : step({ ...viewer, isOpening: true });
+    case 'unopened':
+      return missOpened(viewer, input.code);
+    case 'refused':
+      return step({ ...viewer, status: statusBy(input.code, viewer.status) });
+    case 'reachable':
+      return reach(viewer);
     case 'reopenFailed':
       return viewer.isReopening ? step({ ...viewer, isReopening: false }) : step(viewer);
     case 'seen':
@@ -315,7 +395,7 @@ export function applyViewerInput(viewer: ChatViewer, input: ViewerInput): Viewer
 /** Older items, when there are and none are on their way: as the person scrolls up to them. */
 export function requestEarlier(viewer: ChatViewer): ViewerStep {
   if (viewer.earlier === null || viewer.loadingEarlier !== null) return step(viewer);
-  if (viewer.pastProblem === 'ended') return step(viewer);
+  if (viewer.pastProblem !== null && isSettled(viewer.pastProblem)) return step(viewer);
   const cursor = viewer.earlier;
   return step({ ...viewer, loadingEarlier: cursor }, { kind: 'loadEarlier', cursor });
 }

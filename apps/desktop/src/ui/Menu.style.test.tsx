@@ -1,6 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { Button, MenuTrigger } from 'react-aria-components';
+import { Trash } from 'lucide-react';
+import { Button, MenuTrigger, SubmenuTrigger } from 'react-aria-components';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import keyHint from './KeyHint.module.css?raw';
 import { Menu, MenuItem } from './Menu';
@@ -85,5 +86,55 @@ describe('how a menu item looks', () => {
     const { colors } = await openItem({ isDestructive: true });
     const red = colorOf('--color-danger');
     expect(colors()).toMatchObject({ label: red, icon: red });
+  });
+
+  /** Two with an icon in a color of its own, the second not to be chosen, and one with more behind it. */
+  async function openTinted() {
+    const user = userEvent.setup();
+    sheet.append('.tint { color: rgb(1, 2, 3); }');
+    render(
+      <MenuTrigger>
+        <Button>Actions</Button>
+        <Menu aria-label="Actions">
+          <MenuItem id="one" icon={<Trash className="tint" />}>
+            One
+          </MenuItem>
+          <MenuItem id="two" icon={<Trash className="tint" />} isDisabled>
+            Two
+          </MenuItem>
+          <SubmenuTrigger>
+            <MenuItem id="more" trailing="3">
+              More
+            </MenuItem>
+            <Menu aria-label="More">
+              <MenuItem id="inside">Inside</MenuItem>
+            </Menu>
+          </SubmenuTrigger>
+        </Menu>
+      </MenuTrigger>,
+    );
+    await user.click(screen.getByRole('button', { name: 'Actions' }));
+    const item = (name: string) => screen.findByRole('menuitem', { name: new RegExp(`^${name}`) });
+    const tint = async (name: string) =>
+      getComputedStyle((await item(name)).querySelector('svg') as SVGElement).color;
+    return { user, item, tint };
+  }
+
+  it('leaves an icon its own color, but where the row is marked or can’t be chosen', async () => {
+    const { user, item, tint } = await openTinted();
+    expect(await tint('One')).toBe('rgb(1, 2, 3)');
+    expect(await tint('Two')).toBe(DIM);
+    await user.hover(await item('One'));
+    expect(await tint('One')).toBe(colorOf('--color-accent-text'));
+  });
+
+  it('keeps a row marked while what is behind it is open', async () => {
+    const { user, item } = await openTinted();
+    const more = await item('More');
+    await user.click(more);
+    await user.hover(await item('Inside'));
+    const accent = colorOf('--color-accent-text');
+    expect(getComputedStyle(more).color).toBe(accent);
+    expect(getComputedStyle(more.querySelector('.trailing') as HTMLElement).color).toBe(accent);
   });
 });

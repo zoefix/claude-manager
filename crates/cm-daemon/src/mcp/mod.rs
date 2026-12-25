@@ -9,7 +9,9 @@ mod builtin_pages;
 mod builtin_plugin;
 pub(crate) mod builtin_progress;
 pub(crate) mod builtin_rpc;
+mod builtin_sessions;
 mod catalog;
+pub(crate) mod codex;
 pub(crate) mod command;
 mod config;
 mod connection;
@@ -33,6 +35,7 @@ mod hub_limits_tests;
 pub(crate) mod limits;
 mod login_env;
 mod manual;
+mod offer;
 #[cfg(test)]
 mod pages_tests;
 mod pipe;
@@ -40,6 +43,9 @@ mod protocol;
 mod registration;
 mod route;
 pub(crate) mod secret_reads;
+pub(crate) mod session;
+#[cfg(test)]
+mod session_tests;
 mod spec;
 #[cfg(test)]
 mod ssh_sshd_tests;
@@ -53,13 +59,11 @@ mod vm;
 mod vm_protocol;
 mod vm_watch;
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, OnceLock, PoisonError};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError, Weak};
 use std::time::Duration;
 
-use bytes::Bytes;
-use cm_instance::MCP_BRIDGE;
 use cm_model::InstanceId;
 use cm_platform::SecretStore;
 use cm_proto::{ApiError, HostControlStatus, McpRoute, McpServer, McpServers, NewMcpServer};
@@ -70,7 +74,7 @@ pub(crate) use self::catalog::is_within;
 use self::catalog::{Catalog, Place, Plan, Server};
 pub(crate) use self::desktop::DesktopOffer;
 use self::discovery::{Discovery, Scope};
-pub(crate) use self::host_control::HostControl;
+pub(crate) use self::host_control::{BUILD_SLOTS_DIR, HostControl};
 pub(crate) use self::host_jobs::{
     BUILD_SLOTS, BuildEntry, EndCause, HostJob, HostJobKey, HostJobKind, HostJobState, HostJobs,
     JobOwner, MAX_OWN_RUNNING, OwnStart, OwnStartError, StopJobError,
@@ -89,8 +93,6 @@ use crate::store_handle::StoreHandle;
 
 /// Forwarded servers one account may have listening at once.
 pub(crate) const MAX_FORWARDED: usize = 64;
-const WRITE_CONFIG_LIMIT: Duration = Duration::from_secs(10);
-const MAX_CONFIG_PATH: usize = 4096;
 /// How long one decision waits for the configuration files; the read itself carries on.
 const DISCOVERY_LIMIT: Duration = Duration::from_secs(8);
 
@@ -112,6 +114,18 @@ pub(crate) enum Target {
     CrewLead {
         crew: Arc<crate::crew::Crew>,
         admission: crate::crew::LeadAdmission,
+    },
+    /// The `crew` server (`is_lead`) or the `task` server of a conversation with Codex, for
+    /// whichever run it is in.
+    CrewOwn {
+        crew: Arc<crate::crew::Crew>,
+        run: codex::OwnRun,
+        is_lead: bool,
+    },
+    /// The tools for sub-sessions of a person's conversation with Codex (`cm`).
+    Sessions {
+        chats: Weak<crate::chat::ChatService>,
+        run: codex::OwnRun,
     },
     /// The daemon's own `ssh` server, for a session working in `cwd` (a Linux path).
     Ssh {
@@ -153,6 +167,8 @@ impl Target {
             Self::Connect { .. }
             | Self::CrewTask { .. }
             | Self::CrewLead { .. }
+            | Self::CrewOwn { .. }
+            | Self::Sessions { .. }
             | Self::Ssh { .. }
             | Self::SshForward(_)
             | Self::Feedback { .. }
@@ -182,6 +198,8 @@ pub(crate) struct McpHost {
     /// The commands accounts run on this computer through `host`.
     host_jobs: Arc<HostJobs>,
     crew: OnceLock<Arc<crate::crew::Crew>>,
+    /// The conversations, whose rules answer for the sub-sessions of those with Codex.
+    chats: OnceLock<Weak<crate::chat::ChatService>>,
     ssh: OnceLock<Arc<crate::ssh_servers::SshServers>>,
     feedback: OnceLock<Arc<crate::feedback::ClaudeReports>>,
     pages: OnceLock<Arc<crate::share_pages::SharePages>>,
@@ -193,6 +211,8 @@ pub(crate) struct McpHost {
     guest_browser: OnceLock<Arc<crate::guest_browser::GuestBrowser>>,
     /// MCP programs running for every account together.
     programs: limits::Programs,
+    /// The conversations with Codex, by what their MCP programs show.
+    conversations: Arc<codex::Conversations>,
 }
 
 /// What a Claude session is started with: the MCP configuration in its Linux, and the
@@ -200,6 +220,8 @@ pub(crate) struct McpHost {
 pub(crate) struct SessionMcp {
     pub(crate) path: String,
     pub(crate) allowed: Vec<&'static str>,
+    /// How many of its servers are this computer's, for the log.
+    servers: usize,
 }
 
 /// Everything read for one decision.
@@ -239,6 +261,7 @@ impl McpHost {
             vm: vm::Accounts::default(),
             vm_watch: vm_watch::VmWatch::default(),
             crew: OnceLock::new(),
+            chats: OnceLock::new(),
             ssh: OnceLock::new(),
             feedback: OnceLock::new(),
             pages: OnceLock::new(),
@@ -246,6 +269,7 @@ impl McpHost {
             developer: OnceLock::new(),
             guest_browser: OnceLock::new(),
             programs: limits::Programs::default(),
+            conversations: Arc::default(),
         })
     }
 
@@ -276,6 +300,7 @@ impl McpHost {
             vm: vm::Accounts::default(),
             vm_watch: vm_watch::VmWatch::default(),
             crew: OnceLock::new(),
+            chats: OnceLock::new(),
             ssh: OnceLock::new(),
             feedback: OnceLock::new(),
             pages: OnceLock::new(),
@@ -283,6 +308,7 @@ impl McpHost {
             developer: OnceLock::new(),
             guest_browser: OnceLock::new(),
             programs: limits::Programs::default(),
+            conversations: Arc::default(),
         })
     }
 
@@ -304,6 +330,10 @@ impl McpHost {
 
     pub(super) fn programs(&self) -> &limits::Programs {
         &self.programs
+    }
+
+    pub(crate) fn conversations(&self) -> &Arc<codex::Conversations> {
+        &self.conversations
     }
 
     /// The environment programs on this computer start with; agents get it too.
@@ -341,6 +371,10 @@ impl McpHost {
 
     pub(crate) fn bind_crew(&self, crew: Arc<crate::crew::Crew>) {
         let _ = self.crew.set(crew);
+    }
+
+    pub(crate) fn bind_chats(&self, chats: &Arc<crate::chat::ChatService>) {
+        let _ = self.chats.set(Arc::downgrade(chats));
     }
 
     pub(crate) fn bind_ssh(&self, servers: Arc<crate::ssh_servers::SshServers>) {
@@ -951,7 +985,7 @@ impl McpHost {
                 .await
                 .map_err(|_| "could not read the MCP settings".to_owned())?;
             let mut written = bridge.registration.lock().await;
-            if *written > read {
+            if *written > read || !bridge.has_claude() {
                 return Ok(());
             }
             if *changes.borrow() != revision {
@@ -976,6 +1010,7 @@ impl McpHost {
             });
             if is_held {
                 *written = read;
+                bridge.set_registered(Some(revision));
                 return Ok(());
             }
             let registered = registration::apply(launcher, &snapshot).await;
@@ -990,152 +1025,10 @@ impl McpHost {
                     }),
             );
             *written = read;
+            bridge.set_registered(Some(revision));
             tracing::debug!(%instance, servers = registered.registered, conflicts = registered.conflicts, "synchronized persistent MCP settings");
             if *changes.borrow() == revision {
                 return Ok(());
-            }
-        }
-    }
-
-    /// Writes the MCP configuration for a session of `bridge`'s account working in `cwd` (a
-    /// path on this computer) into its Linux, and returns where it is there. `None` when
-    /// there is nothing to configure or it could not be written; the session then starts
-    /// without it.
-    pub(crate) async fn session_config(
-        &self,
-        bridge: &AccountBridge,
-        launcher: &dyn Launcher,
-        cwd: &Path,
-        name: &str,
-        tools: SessionTools<'_>,
-    ) -> Option<SessionMcp> {
-        let task_tools = tools.task;
-        let instance = bridge.instance;
-        if let Err(error) = self.sync_registration(bridge, launcher, None).await {
-            tracing::warn!(%instance, %error, "could not synchronize persistent MCP settings before a Claude session");
-        }
-        let loaded = match self.load(true).await {
-            Ok(loaded) => loaded,
-            Err(error) => {
-                tracing::warn!(%instance, code = %error.code, "cannot read the MCP settings; the session starts without MCP servers");
-                return None;
-            }
-        };
-        let shared = shared_folders(&loaded.folders, instance);
-        let cwd_owned = cwd.to_owned();
-        let Ok(project) = tokio::task::spawn_blocking(move || project_folder(&cwd_owned)).await
-        else {
-            tracing::warn!(%instance, "could not find the session's project folder; it starts without MCP servers");
-            return None;
-        };
-        let place = Place {
-            cwd,
-            project: &project,
-        };
-        self.refresh_session_vm(bridge, launcher).await;
-        let (Some(guest_cwd), Some(guest_project)) = (
-            cm_instance::guest_path(cwd),
-            cm_instance::guest_path(&project),
-        ) else {
-            tracing::warn!(%instance, "the session's folder has no Linux path; it starts without MCP servers");
-            return None;
-        };
-        let native = match self
-            .native_vm_names(instance, &guest_cwd, &guest_project)
-            .await
-        {
-            Ok(native) => native,
-            Err(error) => {
-                tracing::warn!(%instance, code = %error.code, "could not read the MCP servers set up in Linux; the session starts without MCP servers");
-                return None;
-            }
-        };
-        let effective: Vec<_> = loaded
-            .catalog
-            .effective(instance, place, &shared)
-            .into_iter()
-            .filter(|server| !native.contains(&server.name))
-            .collect();
-        let ports = if effective
-            .iter()
-            .any(|server| server.route == McpRoute::Forwarded)
-        {
-            bridge.listen(listen_set(&loaded, instance)).await
-        } else {
-            BTreeMap::new()
-        };
-        let is_ssh_offered = self.offers_ssh(instance).await;
-        let mut entries = config::entries(&effective, &ports);
-        if is_ssh_offered {
-            entries.insert(
-                crate::ssh_servers::SERVER_NAME.to_owned(),
-                serde_json::json!({
-                    "type": "stdio",
-                    "command": MCP_BRIDGE,
-                    "args": ["connect", crate::ssh_servers::SERVER_ID],
-                }),
-            );
-        }
-        if let Some(server) = tools.lead {
-            entries.insert(
-                crate::crew::LEAD_SERVER_NAME.to_owned(),
-                serde_json::json!({
-                    "type": "stdio",
-                    "command": MCP_BRIDGE,
-                    "args": ["connect", server],
-                }),
-            );
-        }
-        if let Some(server) = task_tools {
-            entries.insert(
-                crate::crew::TASK_SERVER_NAME.to_owned(),
-                serde_json::json!({
-                    "type": "stdio",
-                    "command": MCP_BRIDGE,
-                    "args": ["connect", server],
-                }),
-            );
-        }
-        if let Some(plugin_tools) = self.plugin_tools.get() {
-            for (name, entry) in plugin_tools.session_entries(instance).await {
-                // A server of the person's own keeps its name.
-                if entries.contains_key(&name) || native.contains(&name) {
-                    tracing::warn!(%instance, server = %name, "a plugin's tools share a name with another MCP server; the plugin's are left out");
-                    continue;
-                }
-                entries.insert(name, entry);
-            }
-        }
-        let has_developer_tools = tools.developer
-            && self.developer.get().is_some()
-            && !entries.contains_key(builtin_developer::NAME)
-            && !native.contains(builtin_developer::NAME);
-        if has_developer_tools {
-            entries.insert(
-                builtin_developer::NAME.to_owned(),
-                serde_json::json!({
-                    "type": "stdio",
-                    "command": MCP_BRIDGE,
-                    "args": ["connect", builtin_developer::ID],
-                }),
-            );
-        }
-        let text = config::render_entries(entries)?;
-        let mut allowed = allowed_rules(&effective, is_ssh_offered, task_tools.is_some());
-        if tools.lead.is_some() {
-            allowed.push(crate::crew::LEAD_ALLOW_RULE);
-        }
-        if has_developer_tools {
-            allowed.extend(builtin_developer::ALLOWED_WITHOUT_ASKING);
-        }
-        match write_config(launcher, name, &text).await {
-            Ok(path) => {
-                tracing::info!(%instance, servers = effective.len(), "registered MCP servers for a session");
-                Some(SessionMcp { path, allowed })
-            }
-            Err(error) => {
-                tracing::warn!(%instance, %error, "could not register MCP servers for a session");
-                None
             }
         }
     }
@@ -1329,44 +1222,5 @@ fn same_variable(first: &str, second: &str) -> bool {
         first.eq_ignore_ascii_case(second)
     } else {
         first == second
-    }
-}
-
-/// Stores `text` in Linux with `cm-mcp write-config` and returns the file's path there.
-async fn write_config(launcher: &dyn Launcher, name: &str, text: &str) -> Result<String, String> {
-    let argv = vec![
-        MCP_BRIDGE.to_owned(),
-        "write-config".to_owned(),
-        name.to_owned(),
-    ];
-    let GuestPipe { input, mut output } = launcher.launch(argv).await?;
-    let writing = async {
-        input
-            .send(ToGuest::Data(Bytes::copy_from_slice(text.as_bytes())))
-            .await
-            .map_err(|_| "the program ended early".to_owned())?;
-        input
-            .send(ToGuest::Eof)
-            .await
-            .map_err(|_| "the program ended early".to_owned())?;
-        let mut said = Vec::new();
-        while let Some(chunk) = output.recv().await {
-            if said.len() + chunk.len() > MAX_CONFIG_PATH {
-                return Err("the program said too much".to_owned());
-            }
-            said.extend_from_slice(&chunk);
-        }
-        Ok(said)
-    };
-    let said = tokio::time::timeout(WRITE_CONFIG_LIMIT, writing)
-        .await
-        .map_err(|_| "writing took too long".to_owned())??;
-    let path = String::from_utf8(said).map_err(|_| "the path is not text".to_owned())?;
-    let path = path.trim_end_matches('\n');
-    let is_valid = path.starts_with('/') && !path.chars().any(char::is_control);
-    if is_valid {
-        Ok(path.to_owned())
-    } else {
-        Err("the program did not say where it wrote the file".into())
     }
 }

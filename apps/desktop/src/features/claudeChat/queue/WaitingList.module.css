@@ -258,6 +258,20 @@
   opacity: 1;
 }
 
+/* With the agent already: nothing is left to do about it but wait. */
+.stage {
+  flex: none;
+  padding-right: 7px;
+  color: var(--cc-text-muted);
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  white-space: nowrap;
+}
+
+.entry[data-handed] .clock {
+  color: var(--color-accent);
+}
+
 /* Without a pointer that hovers, the controls stay in sight. */
 @media (hover: none) {
   .actions {

@@ -2,33 +2,44 @@ import { Check, ChevronLeft, Plus } from 'lucide-react';
 import { useState } from 'react';
 import { Button, Header, ListBox, ListBoxItem, ListBoxSection, Text } from 'react-aria-components';
 import { useTranslation } from 'react-i18next';
+import { meterSentence, runOutShort } from '@/features/quota/barWords';
+import { barsOf, cardBars, runsOutSoon } from '@/features/quota/quotaBars';
 import { useHostAgents } from '@/ipc/queries';
 import type { CrewMember, CrewWorker, HostAgent } from '@/ipc/types';
 import { useFormat, useNow } from '@/lib/useFormat';
-import { placeWord, workerWords } from '../../model/words';
-import { isAccount, workerKey, workerOf } from '../../model/workers';
-import { type FaceDot, WorkerFace } from '../../people/WorkerFace';
+import { placeWord, untoldWords, workerWords } from '../../model/words';
+import { hasEngines, isAccount, sortOf, workerKey, workerOf } from '../../model/workers';
+import { type FaceDot, FacesTogether, WorkerFace } from '../../people/WorkerFace';
+import { WorkerName } from '../../people/WorkerName';
 import { AgentSheet } from '../../project/agents/AgentSheet';
+import { useFreshWorkers } from '../../useFreshWorkers';
 import { useWhen } from '../../useWhen';
 import { useWorkers } from '../../useWorkers';
 import type { MemberPatch } from '../edits/memberPatch';
 import type { CrewEdits } from '../edits/useCrewEdits';
-import { meterSentence, runOutShort } from '../quota/barWords';
 import { QuotaTrack } from '../quota/QuotaTrack';
-import { barsOf, cardBars, runsOutSoon } from '../quota/quotaBars';
 import styles from './WhoPanel.module.css';
 
 export const faceDot = (worker: CrewWorker): FaceDot => worker.state;
 
 /**
- * One to choose: who, how it stands, and its fullest window, with a stale reading's age by it or
- * about when it runs out at this rate.
+ * One of `among` to choose: who, how it stands, and its fullest window, with a stale reading's age
+ * by it or about when it runs out at this rate.
  */
-function WorkerRow({ worker, now }: { worker: CrewWorker; now: number }) {
+function WorkerRow({
+  worker,
+  among,
+  now,
+}: {
+  worker: CrewWorker;
+  among: readonly CrewWorker[];
+  now: number;
+}) {
   const { t } = useTranslation();
   const format = useFormat();
   const { clock } = useWhen();
   const words = workerWords(t, worker, now, clock);
+  const name = `${worker.name}${untoldWords(t, worker.worker, among)}`;
   const [bar] = cardBars(barsOf(worker, now));
   const relative = (at: number) => format.relative(at, now);
   const runOut = bar ? runOutShort(t, bar, now) : '';
@@ -36,14 +47,16 @@ function WorkerRow({ worker, now }: { worker: CrewWorker; now: number }) {
     <ListBoxItem
       id={workerKey(worker.worker)}
       textValue={worker.name}
-      aria-label={`${worker.name}${t('crewLineup.join')}${words.text}`}
+      aria-label={`${name}${t('crewLineup.join')}${words.text}`}
       className={styles.item}
     >
       {({ isSelected }) => (
         <>
-          <WorkerFace worker={worker.worker} name={worker.name} size={26} dot={faceDot(worker)} />
+          <FacesTogether workers={among}>
+            <WorkerFace worker={worker.worker} name={worker.name} size={26} dot={faceDot(worker)} />
+          </FacesTogether>
           <span className={styles.text}>
-            <span className={styles.name}>{worker.name}</span>
+            <WorkerName worker={worker.worker} name={worker.name} className={styles.name} />
             <span className={styles.state} data-tone={words.tone}>
               {words.text}
             </span>
@@ -76,7 +89,7 @@ function programOf(worker: CrewWorker, agents: readonly HostAgent[]): string {
   const { worker: reference, kind } = worker;
   const cli =
     'agent' in reference ? agents.find((agent) => agent.id === reference.agent)?.cli : undefined;
-  return cli ? `${kind}:${cli.id}` : kind;
+  return cli ? `${kind}:${cli.id}` : sortOf(worker);
 }
 
 /** What a card becomes when someone else does it: choices that were the other's own go. */
@@ -92,7 +105,7 @@ export function patchForWorker(
     workerName: to.name,
     ...(keeps ? {} : { model: undefined, effort: undefined, tier: undefined }),
     ...(member.isLead && !isAccount(to.worker) ? { isLead: undefined } : {}),
-    ...(member.engine && !isAccount(to.worker) ? { engine: undefined } : {}),
+    ...(member.engine && !hasEngines(to.worker) ? { engine: undefined } : {}),
   };
 }
 
@@ -109,6 +122,7 @@ export function WhoPanel({
   const { t } = useTranslation();
   const now = useNow(30_000);
   const { workers } = useWorkers();
+  useFreshWorkers(workers);
   const { data: hostAgents } = useHostAgents();
   const [isAdding, setAdding] = useState(false);
   const accounts = (workers ?? []).filter((worker) => isAccount(worker.worker));
@@ -156,14 +170,14 @@ export function WhoPanel({
         <ListBoxSection>
           <Header className={styles.header}>{t('crewLineup.editor.accounts')}</Header>
           {accounts.map((worker) => (
-            <WorkerRow key={workerKey(worker.worker)} worker={worker} now={now} />
+            <WorkerRow key={workerKey(worker.worker)} worker={worker} among={accounts} now={now} />
           ))}
         </ListBoxSection>
         {agents.length > 0 && (
           <ListBoxSection>
             <Header className={styles.header}>{placeWord(t)}</Header>
             {agents.map((worker) => (
-              <WorkerRow key={workerKey(worker.worker)} worker={worker} now={now} />
+              <WorkerRow key={workerKey(worker.worker)} worker={worker} among={agents} now={now} />
             ))}
           </ListBoxSection>
         )}

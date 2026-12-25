@@ -1,6 +1,5 @@
 //! Account copies whose proxy is not SOCKS5: schema 4, the node inside the proxy record, what
 //! older Apps make of it, and importing and exporting one.
-#![cfg(any(target_os = "macos", windows))]
 
 use std::num::NonZeroU16;
 
@@ -271,6 +270,8 @@ fn a_saved_node_is_exported_with_its_secret() {
             sync_host_sessions: false,
             claude_version: None,
             disk_location: None,
+            has_claude: true,
+            has_codex: false,
             created_at: Timestamp::now(),
         })
         .unwrap();

@@ -2,6 +2,7 @@ use cm_chat_proto::{ChatHello, ChatHelloReply, InstanceId};
 use serde::{Deserialize, Serialize};
 
 use super::capability::PhoneCapabilities;
+use super::codex::CodexStanding;
 use super::method::Method;
 
 /// `computer.get`: the phone's side of the chat contract's hello. Unlike every other request it
@@ -47,6 +48,12 @@ pub enum PhoneFeature {
     /// event). Given only along with `chatTerminal`. A phone without it reads the terminal at
     /// the size the computer's pane gives it, as before.
     ChatTerminalFit,
+    /// Accounts and conversations with OpenAI's Codex (`remote.md`, Codex): who an account has
+    /// and how its Codex stands, `provider` when a conversation starts, the words of its cards
+    /// by code, its members in 協作 and its name in notifications. It comes with no other and
+    /// brings none. A phone without it is not told of an account that has Codex alone, and reads
+    /// a conversation with Codex as one with Claude.
+    Codex,
     /// One a newer phone or computer added.
     #[serde(other)]
     Unknown,
@@ -60,6 +67,7 @@ impl PhoneFeature {
         PhoneFeature::Crew4,
         PhoneFeature::ChatTerminal,
         PhoneFeature::ChatTerminalFit,
+        PhoneFeature::Codex,
     ];
 
     /// What a computer that serves `served` gives a phone that asked for `asked`: those of
@@ -137,7 +145,7 @@ pub enum ComputerPlatform {
     Unknown,
 }
 
-/// One Claude account on the computer.
+/// One account on the computer.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Account {
@@ -163,6 +171,20 @@ pub struct Account {
         deserialize_with = "super::lenient::or_unknown"
     )]
     pub chat_start_blocked: Option<ChatStartBlock>,
+    /// Whether it has Claude: an account has Claude, Codex or both. Left out where it does, and by
+    /// an older computer.
+    #[serde(
+        default = "super::codex::has_it",
+        skip_serializing_if = "super::codex::is_had"
+    )]
+    pub has_claude: bool,
+    /// How its Codex stands. None when it has none, and from an older computer.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "super::lenient::or_unknown"
+    )]
+    pub codex: Option<CodexStanding>,
 }
 
 /// Why a phone cannot start a conversation on this computer now. The same word is the `what` of

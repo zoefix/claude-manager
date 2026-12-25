@@ -1,0 +1,34 @@
+idle · mode bypass · model gpt-5.5 · effort unknown
+user "one"
+says "answer one"
+end done · tokens 11 in 7 out 0/0 cache
+user "two"
+tool Bash done "echo kept > kept.txt" · given "{\"command\":\"echo kept > kept.txt\"}" · gave "" · a command's
+says "answer two"
+end done · tokens 22 in 14 out 0/0 cache
+user "three"
+says "answer three"
+end done · tokens 11 in 7 out 0/0 cache
+user "four"
+says "answer four"
+end done · tokens 11 in 7 out 0/0 cache
+user "five"
+says "answer five"
+end done · tokens 11 in 7 out 0/0 cache
+user "six"
+says "answer six"
+end done · tokens 11 in 7 out 0/0 cache
+user "seven"
+says "slow slow "
+notice turn_stopped
+end stopped
+user "seven again"
+says "answer seven again"
+end done
+user "eight"
+says "answer eight"
+end done · tokens 11 in 7 out 0/0 cache
+user "ten"
+says "slow slow slow slow slow slow slow slow slow slow slow slow slow slow slow slow slow slow " … " slow slow slow slow slow slow slow slow" (299 characters)
+end done · tokens 11 in 7 out 0/0 cache
+usage 18 of 258400 tokens

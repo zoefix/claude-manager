@@ -1,7 +1,10 @@
 use std::sync::Arc;
 
 use cm_model::{InstanceId, Preferences};
-use cm_proto::{ChatHostDetachReason, ChatHostRole, ChatRecord, ExitStatus, StreamEvent};
+use cm_proto::{
+    ChatHostDetachReason, ChatHostEndedBy, ChatHostRole, ChatRecord, ExitStatus, Notice,
+    NoticeCode, StreamEvent,
+};
 use serde_json::json;
 use tokio::sync::{mpsc, watch};
 
@@ -85,6 +88,7 @@ fn drained(items: &mut mpsc::UnboundedReceiver<Item>) -> Vec<String> {
             Item::Detached(ChatHostDetachReason::Relaunched) => "relaunched".to_owned(),
             Item::Detached(ChatHostDetachReason::TakenOver) => "taken over".to_owned(),
             Item::Exit(ExitStatus::Code(code)) => format!("exit {code}"),
+            Item::Event(StreamEvent::Notice(notice)) => format!("notice {:?}", notice.code),
             other => format!("{other:?}"),
         });
     }
@@ -144,6 +148,43 @@ async fn with_no_claude_after_it_the_window_hears_how_the_last_one_ended() {
     ended(host, ChatHostRole::Bridge, &bridge, 0);
     assert_eq!(drained(&mut window.items), ["exit 0"]);
     assert!(host.lock().parked.is_none());
+}
+
+#[tokio::test]
+async fn a_window_that_waits_for_the_next_claude_hears_that_the_account_stops() {
+    let told = ["relaunching", "notice InstanceStopping", "exit 255"];
+    let stopping = NoticeCode::InstanceStopping;
+    let fixture = daemons();
+    let host = &fixture.host;
+    let bridge = reserve(host, ChatHostRole::Bridge, None);
+    let terminal = reserve(host, ChatHostRole::Terminal, None);
+    let mut window = host.watch(ChatHostRole::Terminal, None, 7).unwrap();
+    host.relaunching();
+    ended(host, ChatHostRole::Terminal, &terminal, 255);
+    let notice = Notice::new(stopping, Some(host.instance));
+    host.notice(ChatHostRole::Bridge, bridge.generation, notice);
+    let exited = Outcome::Exited(ExitStatus::Code(0));
+    host.session_ended(
+        ChatHostRole::Bridge,
+        bridge.generation,
+        exited,
+        Some(stopping),
+    );
+    assert_eq!(drained(&mut window.items), told);
+
+    // Nothing of the conversation runs while it waits to be taken up again.
+    let fixture = daemons();
+    let host = &fixture.host;
+    let hold = host.hold().unwrap();
+    let terminal = reserve(host, ChatHostRole::Terminal, None);
+    let mut window = host.watch(ChatHostRole::Terminal, None, 7).unwrap();
+    host.relaunching();
+    ended(host, ChatHostRole::Terminal, &terminal, 255);
+    host.account_ended(stopping);
+    assert!(host.tap.subscribe().borrow().is_account_stopping);
+    drop(hold);
+    assert_eq!(drained(&mut window.items), told);
+    assert_eq!(host.lock().ended, Some(ChatHostEndedBy::InstanceStopping));
 }
 
 #[tokio::test]

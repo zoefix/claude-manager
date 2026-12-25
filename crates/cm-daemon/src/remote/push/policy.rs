@@ -154,6 +154,7 @@ mod tests {
                 instance: InstanceId::from(uuid::Uuid::from_bytes([1; 16])),
                 session: "11111111-1111-4111-8111-111111111111".to_owned(),
             },
+            provider: cm_chat_proto::Provider::Claude,
             title: "Fix login".to_owned(),
             project: "app".to_owned(),
             worktree: None,

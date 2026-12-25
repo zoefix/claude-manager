@@ -69,6 +69,7 @@ pub(crate) trait Crews: Send + Sync {
             crew2: false,
             crew3: false,
             crew4: false,
+            codex: false,
         })
     }
 }

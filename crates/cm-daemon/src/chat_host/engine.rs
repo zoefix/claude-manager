@@ -8,6 +8,7 @@ use cm_model::ChatEngine;
 use cm_proto::chat::ChatRef;
 
 use super::host::Host;
+use super::signals::HostSignal;
 
 impl Host {
     /// The daemon's runner takes the host for `chat`: from now on the daemon opens its roles,
@@ -114,6 +115,16 @@ impl Host {
         if state.recovery != recovery {
             state.recovery = recovery;
             self.publish(&state);
+        }
+    }
+
+    /// Whether the daemon's engine asks the person about a plan, which no line of the bridge says.
+    pub(crate) fn set_plan_open(&self, is_open: bool) {
+        let mut state = self.lock();
+        if state.turns.set_plan_open(is_open) {
+            state.refresh_idle();
+            self.signals.send(HostSignal::Work);
+            self.changed.notify_one();
         }
     }
 

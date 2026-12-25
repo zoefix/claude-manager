@@ -1,0 +1,6 @@
+idle · mode acceptedits · model gpt-5.5 · effort unknown
+user "go"
+tool Bash done "echo x > begun.txt; sleep 2" · given "{\"command\":\"echo x > begun.txt; sleep 2\"}" · gave "" · a command's
+says "went on"
+end done · tokens 22 in 14 out 0/0 cache
+usage 18 of 258400 tokens

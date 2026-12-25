@@ -1,7 +1,7 @@
 // What a card's editor may offer for its model, effort and speed. An account takes what its Claude
 // Code offers, or any other model by its id; so does an agent CLI from the catalog that takes a
-// model, whether or not it lists any. Another agent takes what it said it offers, and one that
-// offers nothing, cannot be asked, or is gone gets none.
+// model, whether or not it lists any. An account's Codex and any other agent take what they said
+// they offer, and one that offers nothing, cannot be asked, or is gone gets none.
 import {
   type ModelChoice as ModelRow,
   modelLabel,
@@ -9,6 +9,7 @@ import {
   offeredEfforts,
   rowOf,
 } from '@/features/claudeChat/modelCatalog';
+import { canDo } from '@/features/claudeChat/provider';
 import type {
   AgentCli,
   AgentModel,
@@ -16,8 +17,10 @@ import type {
   AgentTier,
   CrewMember,
   HostAgent,
+  Provider,
   TeamMemberRef,
 } from '@/ipc/types';
+import { providerOfWorker } from '../../model/workers';
 import type { MemberPatch } from '../edits/memberPatch';
 import { STANDARD_TIER } from './tiers';
 
@@ -44,7 +47,7 @@ export interface Choices {
   state: 'ready' | 'loading' | 'unreadable';
 }
 
-/** What an account's Claude Code offers (`useAccountModels`), as far as it is known. */
+/** What an account's Claude Code or Codex offers (`useAccountModels`), as far as it is known. */
 export interface AccountModels {
   rows: readonly ModelRow[];
   /** The full name of the model it picks when a card names none. */
@@ -63,14 +66,19 @@ const NONE: Choices = {
 };
 const UNKNOWN: AccountModels = { rows: NO_ROWS, isPending: false };
 
-function accountChoices({ rows, defaultModel, isPending }: AccountModels): Choices {
-  const usualEfforts = offeredEfforts(rows);
+function accountChoices(
+  { rows, defaultModel, isPending }: AccountModels,
+  provider: Provider,
+): Choices {
+  const takesAnyModel = canDo(provider, 'modelById');
+  // One that takes nothing but what it lists has no efforts either before it did.
+  const usualEfforts = takesAnyModel || rows.length > 0 ? offeredEfforts(rows) : [];
   const models = rows.map((row) => ({ ...row, efforts: row.efforts ?? usualEfforts, tiers: [] }));
   return {
     models,
     fallback: rowOf(defaultModel, models) ?? null,
     usualEfforts,
-    takesAnyModel: true,
+    takesAnyModel,
     isById: false,
     needsModel: false,
     state: isPending ? 'loading' : 'ready',
@@ -126,7 +134,8 @@ export function choicesOf(
   options: Options,
   account: AccountModels = UNKNOWN,
 ): Choices {
-  if ('account' in worker) return accountChoices(account);
+  const provider = providerOfWorker(worker);
+  if (provider) return accountChoices(account, provider);
   if (!agent) return NONE;
   if (agent.kind === 'cli' && agent.cli) return cliChoices(agent, agent.cli, options);
   const { state, models: listed } = listedBy(options);

@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { crewIds, goalIds, type MockCrew } from '@/ipc/mock/crew';
 import { onceOnlyQuestion } from '@/ipc/mock/crew/approvalSamples';
@@ -82,6 +82,16 @@ describe('what waits for the person', () => {
     await user.click(within(question).getByRole('button', { name: '簡訊' }));
     expect(await screen.findByText('這個問題已經回答過了')).toBeInTheDocument();
     await waitFor(() => expect(call).toHaveBeenCalledWith('crew.inbox', expect.anything()));
+  });
+
+  it('leads to the conversation where an account’s Codex asked, to answer it there', async () => {
+    const { user, connection } = open(undefined, { arrange: (crew) => crew.showCodex('asking') });
+    act(() => connection.scenarios.codex.play(2, 'signedIn'));
+    const question = await card(await findRail(), /^提問：登入回呼頁/);
+    expect(question).toHaveTextContent('在對話裡問了一件事，等你回答');
+    expect(within(question).queryByRole('button', { name: '回答…' })).toBeNull();
+    await user.click(within(question).getByRole('button', { name: '打開任務' }));
+    expect(await findTask('登入回呼頁')).toBeInTheDocument();
   });
 
   it('approves a command, with a word to it', async () => {
@@ -202,7 +212,7 @@ describe('what waits for the person', () => {
     const rail = await findRail();
     const settings = await card(rail, /^組織設定/);
     expect(settings).toHaveTextContent(
-      '載入不了組織要求的設定。通常是網路或代理伺服器連不到 Anthropic，或是要重新登入',
+      'Work 的 Claude 載入不了組織要求的設定。通常是網路或代理伺服器連不到 Anthropic，或是要重新登入',
     );
     expect(settings).toHaveTextContent('它會自己再試，也可以按「現在試試」。');
     await user.click(within(settings).getByRole('button', { name: '現在試試' }));

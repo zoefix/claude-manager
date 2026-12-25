@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 use crate::crew_chat::{LIMIT, entered, event, failed_end, filled, hello, said, took, turn_end};
 use crate::support::{Lead, Whole, commit, report};
 
-const CONTINUE: &str = "Continue where you left off.";
+pub const CONTINUE: &str = "Continue where you left off.";
 
 /// A goal with one task of Lucky's and one of Codex's under way, in this order.
 async fn under_way(whole: &Whole, project: &str) -> (Lead, String, String) {
@@ -29,7 +29,7 @@ async fn under_way(whole: &Whole, project: &str) -> (Lead, String, String) {
 }
 
 /// Lucky's conversation took its task in and works on it.
-async fn working(
+pub async fn working(
     whole: &Whole,
     task: &str,
     text: &str,
@@ -44,7 +44,7 @@ async fn working(
 }
 
 /// Ends the rest of a worker as the person does.
-async fn end_rest(whole: &Whole, worker: Value) {
+pub async fn end_rest(whole: &Whole, worker: Value) {
     let worker: EndTeamRest = serde_json::from_value(worker).unwrap();
     whole.cli.call::<method::CrewEndRest>(worker).await.unwrap();
 }

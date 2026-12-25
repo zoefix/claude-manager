@@ -10,10 +10,10 @@
     "back": "上一步",
     "continue": "繼續",
     "welcome": {
-      "title": "同時使用多個 Claude 帳號",
+      "title": "同時使用多個 {agents} 帳號",
       "pointLinux": "每個帳號都有自己的沙箱",
       "pointProxy": "每個帳號只透過自己的代理伺服器連網",
-      "pointCommand": "在任何終端機用 <code>claude1</code> 開啟",
+      "pointCommand": "在任何終端機用 {commands} 開啟",
       "start": "開始",
       "restore": "從備份還原…"
     },
@@ -28,7 +28,7 @@
       "location": "安裝位置：{dir}",
       "onPath": "已在 PATH 中",
       "managerCommand": "管理帳號、資料夾與代理伺服器",
-      "accountCommand": "用 {name} 開啟 Claude Code",
+      "accountCommand": "用 {name} 開啟 {program}",
       "notOnPath": "{dir} 不在 PATH 中",
       "notOnPathDescription": "會在 {file} 加入一段設定，解除安裝時移除。",
       "conflict": "已被占用：{what}",

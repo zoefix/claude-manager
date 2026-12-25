@@ -15,7 +15,7 @@ pub(crate) const COLUMNS: &str = "id, slot, name, color, proxy_id, timezone, loc
      memory_mib, disk_gib, share_sessions, sort_order, created_at, updated_at, \
      proxy_location_override, sync_host_sessions, hardware, lan_access, claude_options, \
      task_limit, avatar, build_place, claude_version, engine, disk_location_id, region_follow, \
-     region_proxy_id, region_before";
+     has_claude, has_codex, region_proxy_id, region_before";
 
 /// An account to create; the store assigns its slot and position.
 #[derive(Debug, Clone)]
@@ -35,6 +35,9 @@ pub struct NewInstanceRecord {
     pub claude_version: Option<ClaudeVersion>,
     /// The folder its Linux disk goes in; `None` is the data folder.
     pub disk_location: Option<DiskLocationId>,
+    /// Of Claude and Codex, at least one.
+    pub has_claude: bool,
+    pub has_codex: bool,
     pub created_at: Timestamp,
 }
 
@@ -117,6 +120,8 @@ impl Store {
             build_place: BuildPlace::default(),
             claude_version: record.claude_version,
             engine: ClaudeEngineSetting::default(),
+            has_claude: record.has_claude,
+            has_codex: record.has_codex,
             avatar: None,
             disk_location: record.disk_location,
             sort_order,
@@ -188,6 +193,24 @@ impl Store {
         next_slot(&self.conn)
     }
 
+    /// Records whether the account has Claude, and answers the account as it is then. How its
+    /// Claude is set up stays on record without one, for when it comes back.
+    pub fn set_has_claude(
+        &mut self,
+        id: InstanceId,
+        has_claude: bool,
+        now: Timestamp,
+    ) -> Result<Instance, StoreError> {
+        let changed = self.conn.execute(
+            "UPDATE instances SET has_claude = ?2, updated_at = ?3 WHERE id = ?1",
+            params![id.to_string(), has_claude, millis(now)],
+        )?;
+        if changed == 0 {
+            return Err(not_found(id));
+        }
+        self.instance(id)?.ok_or_else(|| not_found(id))
+    }
+
     /// Records the version of the account's picture, or that it has none. Nothing else
     /// writes it: saving an account's settings or restoring them keeps the one it has.
     pub fn set_instance_avatar(
@@ -214,7 +237,8 @@ pub(crate) fn update(conn: &Connection, instance: &Instance) -> Result<(), Store
          locale = ?6, cpus = ?7, memory_mib = ?8, disk_gib = ?9, share_sessions = ?10, \
          sort_order = ?11, updated_at = ?12, proxy_location_override = ?13, \
          sync_host_sessions = ?14, hardware = ?15, lan_access = ?16, claude_options = ?17, \
-         task_limit = ?18, build_place = ?19, claude_version = ?20, engine = ?21 WHERE id = ?1",
+         task_limit = ?18, build_place = ?19, claude_version = ?20, engine = ?21, \
+         has_claude = ?22, has_codex = ?23 WHERE id = ?1",
         params![
             instance.id.to_string(),
             instance.name.as_str(),
@@ -237,6 +261,8 @@ pub(crate) fn update(conn: &Connection, instance: &Instance) -> Result<(), Store
             instance.build_place.as_str(),
             claude_version(instance),
             instance.engine.as_str(),
+            instance.has_claude,
+            instance.has_codex,
         ],
     )?;
     if changed == 0 {
@@ -256,8 +282,8 @@ pub(crate) fn upsert(conn: &Connection, instance: &Instance) -> Result<(), Store
          share_sessions = ?10, sort_order = ?11, updated_at = ?12, \
          proxy_location_override = ?13, sync_host_sessions = ?14, hardware = ?15, \
          lan_access = ?16, claude_options = ?17, task_limit = ?18, build_place = ?19, \
-         claude_version = ?20, engine = ?21, region_follow = ?22, region_proxy_id = NULL, \
-         region_before = NULL WHERE id = ?1",
+         claude_version = ?20, engine = ?21, region_follow = ?22, has_claude = ?23, \
+         has_codex = ?24, region_proxy_id = NULL, region_before = NULL WHERE id = ?1",
         params![
             instance.id.to_string(),
             instance.name.as_str(),
@@ -281,6 +307,8 @@ pub(crate) fn upsert(conn: &Connection, instance: &Instance) -> Result<(), Store
             claude_version(instance),
             instance.engine.as_str(),
             RegionFollow::said(instance.follow_proxy_region).as_str(),
+            instance.has_claude,
+            instance.has_codex,
         ],
     )?;
     if changed == 0 {
@@ -305,7 +333,7 @@ fn insert(conn: &Connection, instance: &Instance) -> Result<(), StoreError> {
         &format!(
             "INSERT INTO instances ({COLUMNS}) \
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, \
-             ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, NULL, NULL)"
+             ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26, ?27, ?28, NULL, NULL)"
         ),
         params![
             instance.id.to_string(),
@@ -334,6 +362,8 @@ fn insert(conn: &Connection, instance: &Instance) -> Result<(), StoreError> {
             instance.engine.as_str(),
             instance.disk_location.map(|id| id.to_string()),
             RegionFollow::said(instance.follow_proxy_region).as_str(),
+            instance.has_claude,
+            instance.has_codex,
         ],
     )?;
     Ok(())
@@ -407,6 +437,20 @@ fn ensure_name_free(
     }
 }
 
+/// The accounts that use the proxy, by slot: their slots and their commands.
+pub(crate) fn using_proxy(
+    conn: &Connection,
+    id: ProxyId,
+) -> Result<(Vec<Slot>, Vec<String>), StoreError> {
+    let sql = format!("SELECT {COLUMNS} FROM instances WHERE proxy_id = ?1 ORDER BY slot");
+    let mut statement = conn.prepare(&sql)?;
+    let users = statement
+        .query_map([id.to_string()], instance_from_row)?
+        .map(|account| account.map(|account| (account.slot, account.command())))
+        .collect::<Result<_, _>>()?;
+    Ok(users)
+}
+
 pub(crate) fn not_found(id: InstanceId) -> StoreError {
     StoreError::NotFound {
         what: "account",
@@ -420,7 +464,7 @@ pub(crate) fn instance_from_row(row: &Row<'_>) -> rusqlite::Result<Instance> {
     Ok(Instance {
         id: parsed(row, "id", str::parse::<InstanceId>)?,
         slot: converted(row, "slot", <Slot as TryFrom<u32>>::try_from)?,
-        name: parsed(row, "name", InstanceName::parse)?,
+        name: parsed(row, "name", InstanceName::kept)?,
         color: parsed(row, "color", str::parse::<Color>)?,
         proxy_id,
         environment: Environment {
@@ -450,6 +494,8 @@ pub(crate) fn instance_from_row(row: &Row<'_>) -> rusqlite::Result<Instance> {
         build_place: parsed(row, "build_place", str::parse::<BuildPlace>)?,
         claude_version: decode_claude_version(row.get("claude_version")?),
         engine: parsed(row, "engine", str::parse::<ClaudeEngineSetting>)?,
+        has_claude: row.get("has_claude")?,
+        has_codex: row.get("has_codex")?,
         avatar: row.get("avatar")?,
         disk_location: parsed_optional(row, "disk_location_id", str::parse::<DiskLocationId>)?,
         sort_order: row.get("sort_order")?,

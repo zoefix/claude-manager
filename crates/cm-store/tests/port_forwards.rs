@@ -27,6 +27,8 @@ fn account(store: &mut Store) -> cm_model::Instance {
             sync_host_sessions: false,
             claude_version: None,
             disk_location: None,
+            has_claude: true,
+            has_codex: false,
             created_at: Timestamp::UNIX_EPOCH,
         })
         .unwrap()

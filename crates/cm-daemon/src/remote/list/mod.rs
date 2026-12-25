@@ -24,7 +24,9 @@ use std::path::PathBuf;
 use async_trait::async_trait;
 use cm_chat_proto::desktop::DesktopRunningTask;
 use cm_chat_proto::{ChatListEntry, InstanceId};
-use cm_proto::{ApiError, ConversationIndex, ConversationLabel, IndexedConversation};
+use cm_proto::{
+    ApiError, ConversationDeleted, ConversationIndex, ConversationLabel, IndexedConversation,
+};
 use tokio::sync::broadcast;
 
 /// What an account's list is made of, read at one time.
@@ -81,9 +83,13 @@ pub(crate) trait Lists: Send + Sync {
     async fn pin(&self, account: InstanceId, session: &str, pinned: bool) -> Result<(), ApiError>;
     /// The projects' paths in the person's order; none goes back to the order of activity.
     async fn arrange(&self, account: InstanceId, projects: Vec<String>) -> Result<(), ApiError>;
-    /// As `conversations.delete`; how many files went.
-    async fn delete(&self, account: InstanceId, session: &str, stop: bool)
-    -> Result<u32, ApiError>;
+    /// As `conversations.delete`.
+    async fn delete(
+        &self,
+        account: InstanceId,
+        session: &str,
+        stop: bool,
+    ) -> Result<ConversationDeleted, ApiError>;
     fn running(&self, account: InstanceId) -> Option<Running>;
     /// The account another account's name stands for, as the daemon names its accounts.
     async fn account_named(&self, name: &str) -> Option<InstanceId>;

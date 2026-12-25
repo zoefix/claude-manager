@@ -64,7 +64,7 @@ pub(super) fn assign(
             "only an account that sees the folder can change it",
         )
         .with_param("path", &record.folder.path)
-        .with_param("account", account.slot.command())));
+        .with_param("account", account.command())));
     }
     store.set_folder_read_only(id, instance, read_only)?;
     Ok(store

@@ -6,11 +6,13 @@
 
 mod aside;
 mod cut_short;
+mod folders;
 mod leftovers;
 mod look;
 mod trash;
 
 pub(crate) use aside::{SetAside, other_copy};
 pub(crate) use cut_short::undo_cut_short;
+pub(crate) use folders::erase_folders;
 pub(crate) use leftovers::follow;
 pub(crate) use look::{check_account, check_place, within_limit};

@@ -3,8 +3,10 @@
 //! conversation view mounted, or is stopped with conversation sync on, it is read on this
 //! computer, from the folders the view is made of, so it is there while Linux is stopped too;
 //! while Linux runs without the view, or is stopped with sync off, it comes from Linux, or the
-//! last list Linux gave. Transcripts are only read. The person's order of project folders and
-//! the links between sub-sessions and their parents are kept in the store.
+//! last list Linux gave. Transcripts are only read. Conversations with the account's Codex are
+//! listed among them, from the store, where `crate::codex` keeps what Codex listed last. The
+//! person's order of project folders and the links between sub-sessions and their parents are
+//! kept in the store too.
 
 mod assemble;
 mod changes;
@@ -19,11 +21,12 @@ mod watch;
 
 pub(crate) use watch::follow;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
+use cm_conversations::Rules;
 use cm_model::{Instance, InstanceId};
 use cm_proto::{
     ApiError, ArrangeProjects, ConversationIndex, ConversationIndexChanged,
@@ -155,10 +158,13 @@ pub(crate) async fn index(
     daemon: &Daemon,
     params: InstanceTarget,
 ) -> Result<ConversationIndex, ApiError> {
-    read(daemon, params, |watch, index, now| {
+    let index = read(daemon, params, |watch, index, now| {
         watch.requested(index, now)
     })
-    .await
+    .await?;
+    // What nobody told of follows by itself.
+    daemon.codex.look_at_list(index.instance);
+    Ok(index)
 }
 
 /// [`index`] for a reader that is not one of the app's windows nor a phone's, such as the chat
@@ -177,10 +183,12 @@ pub(crate) async fn index_for_lists(
     daemon: &Daemon,
     params: InstanceTarget,
 ) -> Result<ConversationIndex, ApiError> {
-    read(daemon, params, |watch, index, now| {
+    let index = read(daemon, params, |watch, index, now| {
         watch.read_by_lists(index, now)
     })
-    .await
+    .await?;
+    daemon.codex.look_at_list_on_a_phone(index.instance);
+    Ok(index)
 }
 
 /// [`index`] for the titles a phone sees outside its list: what they were told is now this, the
@@ -283,6 +291,20 @@ pub(crate) async fn forget(
     Ok(unlisted || unlinked)
 }
 
+/// Forgets all that Linux kept on its own disk, which was deleted there; answers which they
+/// were.
+pub(crate) async fn forget_guests(
+    daemon: &Daemon,
+    id: InstanceId,
+) -> Result<HashSet<String>, ApiError> {
+    let guest = Arc::clone(&daemon.conversation_index.account(id).guest);
+    let folder = daemon.paths.instance_dir(id);
+    tokio::task::spawn_blocking(move || guest.forget_all(&folder))
+        .await
+        .map_err(|error| internal("forgetting the deleted conversations stopped", &error))?
+        .map_err(|error| internal("could not delete the conversation list Linux gave", &error))
+}
+
 /// Holds off this computer's reads of an account's list, which watch and read its folder,
 /// until dropped.
 pub(crate) struct HostReadsPaused {
@@ -330,6 +352,30 @@ struct Read {
     read_at: Timestamp,
 }
 
+impl Read {
+    /// Of an account without Claude.
+    fn nothing() -> Self {
+        Self {
+            source: ConversationIndexSource::Live,
+            found: Vec::new(),
+            started: HashMap::new(),
+            is_partial: false,
+            read_at: Timestamp::now(),
+        }
+    }
+
+    /// Adds the account's conversations with Codex.
+    fn take_codex(&mut self, listed: impl Iterator<Item = Found>) {
+        let before = self.found.len();
+        self.found.extend(listed);
+        // These are known, whether Linux ever listed the others or not.
+        let has_some = self.found.len() > before;
+        if has_some && self.source == ConversationIndexSource::Unknown {
+            self.source = ConversationIndexSource::Saved;
+        }
+    }
+}
+
 async fn build(
     daemon: &Daemon,
     instance: &Instance,
@@ -338,21 +384,65 @@ async fn build(
     #[cfg(all(feature = "fake", unix))]
     crate::testing::note_read(crate::testing::ListRead::Build);
     let id = instance.id;
-    let is_sync_wanted =
-        daemon.preferences.borrow().conversation_sync && instance.sync_host_sessions;
-    let account = running_account(daemon, id);
-    let mount = account.as_ref().and_then(Account::conversation_mount);
-    let side = read_on(is_sync_wanted, mount.as_ref());
     let rules = crate::sharing::conversation_rules(daemon, instance).await?;
-    let (links, order) = daemon
+    let has_codex = instance.has_codex;
+    let (links, order, with_codex) = daemon
         .store
         .call(move |store| {
             Ok((
                 store.conversation_links(id)?,
                 store.conversation_project_order(id)?,
+                if has_codex {
+                    store.codex_threads(id)?
+                } else {
+                    Vec::new()
+                },
             ))
         })
         .await?;
+    let (mut read, open) = if instance.has_claude {
+        read_claude(daemon, instance, state, &rules).await?
+    } else {
+        (Read::nothing(), HashSet::new())
+    };
+    let with_codex = with_codex.into_iter().filter(|thread| !thread.is_archived);
+    read.take_codex(with_codex.map(Found::from));
+    // The crew's conversations never show in an account's list (`docs/crew.md`).
+    let hidden = daemon.chat.hidden.all();
+    read.found.retain(|found| {
+        !hidden.contains(&found.session)
+            && !daemon
+                .chat
+                .hidden
+                .is_left(&found.session, &found.cwd, None, found.updated_at)
+    });
+    Ok(assemble(Parts {
+        instance: id,
+        source: read.source,
+        found: read.found,
+        rules: &rules,
+        links: &links,
+        order: &order,
+        open: &open,
+        started: &read.started,
+        is_partial: read.is_partial,
+        read_at: read.read_at,
+    }))
+}
+
+/// The account's conversations with Claude, and those that are open somewhere.
+async fn read_claude(
+    daemon: &Daemon,
+    instance: &Instance,
+    state: &Arc<AccountIndex>,
+    rules: &Rules,
+) -> Result<(Read, HashSet<String>), ApiError> {
+    let id = instance.id;
+    let is_sync_wanted =
+        daemon.preferences.borrow().conversation_sync && instance.syncs_conversations();
+    let account = running_account(daemon, id);
+    let mount = account.as_ref().and_then(Account::conversation_mount);
+    let side = read_on(is_sync_wanted, mount.as_ref());
     let folder = daemon.paths.instance_dir(id);
     let read = async {
         if side == ReadOn::Host {
@@ -397,28 +487,7 @@ async fn build(
         read
     );
     open.extend(here);
-    let mut read = read?;
-    // The crew's conversations never show in an account's list (`docs/crew.md`).
-    let hidden = daemon.chat.hidden.all();
-    read.found.retain(|found| {
-        !hidden.contains(&found.session)
-            && !daemon
-                .chat
-                .hidden
-                .is_left(&found.session, &found.cwd, None, found.updated_at)
-    });
-    Ok(assemble(Parts {
-        instance: id,
-        source: read.source,
-        found: read.found,
-        rules: &rules,
-        links: &links,
-        order: &order,
-        open: &open,
-        started: &read.started,
-        is_partial: read.is_partial,
-        read_at: read.read_at,
-    }))
+    Ok((read?, open))
 }
 
 /// The account's runtime while its Linux runs.
@@ -529,4 +598,43 @@ async fn read_guest(
             read_at: Timestamp::now(),
         },
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use cm_store::CodexThreadRecord;
+
+    use super::*;
+
+    /// The list then says how old it is, not that nobody knows any.
+    #[test]
+    fn those_with_codex_are_known_where_linux_never_listed_the_others() {
+        let thread = CodexThreadRecord {
+            thread: "01a2a27a-e147-7863-b5d1-9c1962e8cee8".into(),
+            cwd: "/home/user/notes".into(),
+            title: None,
+            preview: Some("Plan the week".into()),
+            is_headless: false,
+            is_archived: false,
+            created_at: Timestamp::UNIX_EPOCH,
+            updated_at: Timestamp::UNIX_EPOCH,
+        };
+        use ConversationIndexSource::{Live, Saved, Unknown};
+        for (source, listed, expected) in [
+            (Unknown, vec![], Unknown),
+            (Unknown, vec![thread.clone()], Saved),
+            (Live, vec![thread], Live),
+        ] {
+            let count = listed.len();
+            let mut read = Read {
+                source,
+                found: Vec::new(),
+                started: HashMap::new(),
+                is_partial: false,
+                read_at: Timestamp::now(),
+            };
+            read.take_codex(listed.into_iter().map(Found::from));
+            assert_eq!((read.source, read.found.len()), (expected, count));
+        }
+    }
 }

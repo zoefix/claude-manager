@@ -16,6 +16,8 @@ mod crew_chat;
 mod again;
 #[path = "crew_leads/at_once.rs"]
 mod at_once;
+#[path = "crew_leads/broke_off.rs"]
+mod broke_off;
 #[path = "crew_leads/code_mode.rs"]
 mod code_mode;
 #[path = "crew_leads/compacted.rs"]
@@ -30,6 +32,8 @@ mod handover;
 mod held;
 #[path = "crew_leads/hidden.rs"]
 mod hidden;
+#[path = "crew_leads/late_tools.rs"]
+mod late_tools;
 #[path = "crew_leads/memory.rs"]
 mod memory;
 #[path = "crew_leads/menu.rs"]

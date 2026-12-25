@@ -3,10 +3,11 @@
 import type { EngineInterface, On, Tier } from 'claude-code';
 import { call, openLink } from './channel.ts';
 import { noteCli } from './expiry.ts';
+import { noteAgents } from './sessions.ts';
 
 const PROTOCOL = 2;
 /** The version in plugin.json: tests/hello.test.ts fails when the two differ. */
-const PLUGIN_VERSION = '0.1.30';
+const PLUGIN_VERSION = '0.1.31';
 
 /** The tier the host seats this plugin in, once the host has named it. */
 let seat: Exclude<Tier, 'core'> | null = null;
@@ -80,7 +81,7 @@ export async function connect($: EngineInterface, surface: string | null): Promi
   const { version } = await $.session.version();
   noteCli(version);
   const sessionModel = await $.session.model();
-  await call($, 'POST', '/hello', {
+  const greeted = await call($, 'POST', '/hello', {
     protocol: PROTOCOL,
     cli: version,
     surface,
@@ -92,5 +93,6 @@ export async function connect($: EngineInterface, surface: string | null): Promi
     managed: await isManaged($),
     baseRef: await baseRef($),
   });
+  noteAgents(greeted?.sessionAgents);
   return true;
 }

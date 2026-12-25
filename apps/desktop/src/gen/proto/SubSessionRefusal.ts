@@ -4,4 +4,4 @@
  * Why a sub-session did not start. A word each, never with fields: a side that does not know
  * one reads it as `Unknown`.
  */
-export type SubSessionRefusal = "invalid" | "folder" | "limit" | "account" | "busy" | "rate" | "depth" | "repo" | "closed" | "chatLimit" | "unknown";
+export type SubSessionRefusal = "invalid" | "folder" | "limit" | "account" | "busy" | "rate" | "depth" | "repo" | "closed" | "chatLimit" | "providerMissing" | "notInstalled" | "signedOut" | "serverFailed" | "noWorktree" | "nearLimit" | "unknown";

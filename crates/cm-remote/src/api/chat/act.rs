@@ -49,6 +49,12 @@ pub enum ChatSettingAction {
     ReconnectMcp {
         server: String,
     },
+    /// One of the panel's `tiers` by its id; without one, the standard speed. Only to a computer
+    /// that gave `codex`.
+    Tier {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        tier: Option<String>,
+    },
 }
 
 /// `chat.stopTask`: stops a background task of the panel's. Answers at once; Claude Code's word

@@ -113,6 +113,8 @@ pub fn new_account(name: &str, proxy: Option<ProxyId>) -> NewInstance {
         share_sessions: false,
         sync_host_sessions: false,
         claude_version: None,
+        has_claude: true,
+        has_codex: false,
     }
 }
 

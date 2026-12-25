@@ -259,7 +259,7 @@ async fn hosts_are_counted_and_belong_to_their_account() {
         .instance;
     crate::common::share(&held.client, held.project.path(), other.id).await;
     let mut params = held.program(&["sh", "-c", "exec sleep 60"], Some((80, 24)));
-    params.instance = other.slot.command();
+    params.instance = other.command();
     let slot = cm_proto::ChatHostSlot {
         id: hosts[0].id.clone(),
         role: ChatHostRole::Terminal,

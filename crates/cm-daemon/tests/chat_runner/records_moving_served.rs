@@ -4,7 +4,7 @@
 
 use std::time::Duration;
 
-use cm_daemon::testing::{ProbeLaunch, Records, records_in_linux};
+use cm_daemon::testing::{ProbeLaunch, Records, ToolsStanding, records_in_linux, tools_stand};
 use cm_proto::chat::{ChatAction, ChatCommand, ChatEventBody, PermissionModeId};
 use cm_proto::{
     ChatHost, ChatHostEndedBy, ChatHostRoleState, ChatHostState, ChatHostTarget, ChatHostWait,
@@ -34,6 +34,40 @@ fn hold(run: &Run, host: &ChatHost, session: &str) {
     let folder = own.join("conversations").join("-w-app");
     std::fs::create_dir_all(&folder).unwrap();
     std::fs::write(folder.join(format!("{session}.jsonl")), "{}\n").unwrap();
+}
+
+/// What a `claude` may have to wait for as it starts.
+#[derive(Debug, Clone, Copy)]
+enum Awaited {
+    Records,
+    Tools,
+}
+
+impl Awaited {
+    fn is_there(self, run: &Run, host: &ChatHost, is_there: bool) {
+        let data = run.daemon.paths.data_dir();
+        match (self, is_there) {
+            (Self::Records, true) => finds(run, host, Records::Joined),
+            (Self::Records, false) => finds(run, host, Records::Moving),
+            (Self::Tools, true) => tools_stand(data, host.instance, ToolsStanding::Ready).unwrap(),
+            (Self::Tools, false) => {
+                tools_stand(data, host.instance, ToolsStanding::Awaited).unwrap();
+            }
+        }
+    }
+
+    /// Whether the terminal of `host` waits for it now.
+    async fn is_awaited(self, run: &Run, host: &ChatHost) -> bool {
+        let hosts = run.hosts().await;
+        let found = hosts.into_iter().find(|listed| listed.id == host.id);
+        let wait = match self {
+            Self::Records => Some(ChatHostWait::ConversationsMoving),
+            Self::Tools => None,
+        };
+        found
+            .and_then(|host| host.terminal)
+            .is_some_and(|role| role.state == ChatHostRoleState::Starting && role.waits_for == wait)
+    }
 }
 
 /// What the terminal of `host` says it waits for.
@@ -186,19 +220,25 @@ async fn one_closed_or_stopped_meanwhile_never_starts() {
 /// The bound of a lead's start is its Claude Code's, not that of what it waits for.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_lead_is_not_stuck_while_it_waits() {
+    for awaited in [Awaited::Records, Awaited::Tools] {
+        lead_waits_for(awaited).await;
+    }
+}
+
+async fn lead_waits_for(awaited: Awaited) {
     let run = Run::start().await;
     let host = run.host().await;
-    finds(&run, &host, Records::Moving);
+    awaited.is_there(&run, &host, false);
     let bound = Duration::from_secs(1);
     let launch = ProbeLaunch::Resume(SESSION.into());
     let probe = run
         .chat_with(&host.id, launch, |setup| setup.lead = Some(bound))
         .await;
     tokio::time::sleep(3 * bound).await;
-    assert!(!probe.status().is_stuck);
+    assert!(!probe.status().is_stuck, "{awaited:?}");
     assert!(!run.ctl_file("claude-1.args").exists());
 
-    finds(&run, &host, Records::Joined);
+    awaited.is_there(&run, &host, true);
     file_until(&run.ctl_file("claude-1.args"), |bytes| !bytes.is_empty()).await;
     eventually(|| async { probe.status().is_stuck }).await;
     run.stop().await;
@@ -208,6 +248,12 @@ async fn a_lead_is_not_stuck_while_it_waits() {
 /// thread, whose clock can be moved.
 #[tokio::test]
 async fn a_switch_to_full_access_is_not_given_up_while_it_waits() {
+    for awaited in [Awaited::Records, Awaited::Tools] {
+        switch_waits_for(awaited).await;
+    }
+}
+
+async fn switch_waits_for(awaited: Awaited) {
     let run = Run::start().await;
     let host = run.host().await;
     let launch = ProbeLaunch::Resume(SESSION.into());
@@ -218,7 +264,7 @@ async fn a_switch_to_full_access_is_not_given_up_while_it_waits() {
     let bridge = run.bridge(&host.id);
     commands_until(&bridge, |command| command["type"] == "read_modes").await;
 
-    finds(&run, &host, Records::Moving);
+    awaited.is_there(&run, &host, false);
     let switch = ChatCommand {
         chat: probe.status().chat,
         key: "full".into(),
@@ -230,16 +276,15 @@ async fn a_switch_to_full_access_is_not_given_up_while_it_waits() {
     };
     let switched = probe.command(switch, Vec::new()).await;
     assert!(switched.is_ok(), "{switched:?}");
-    let moving = Some(ChatHostWait::ConversationsMoving);
-    eventually(|| async { waits_for(&run, &host).await == moving }).await;
+    eventually(|| awaited.is_awaited(&run, &host)).await;
     tokio::time::sleep(A_WHILE).await;
     tokio::time::pause();
     tokio::time::advance(PAST_HELLO).await;
     tokio::time::resume();
     tokio::time::sleep(A_WHILE).await;
-    assert_eq!(waits_for(&run, &host).await, moving);
+    assert!(awaited.is_awaited(&run, &host).await, "{awaited:?}");
 
-    finds(&run, &host, Records::Joined);
+    awaited.is_there(&run, &host, true);
     let args = file_until(&run.ctl_file("claude-2.args"), |bytes| !bytes.is_empty()).await;
     let args: Vec<String> = serde_json::from_slice(&args).unwrap();
     let is_full = args.contains(&"--dangerously-skip-permissions".into());

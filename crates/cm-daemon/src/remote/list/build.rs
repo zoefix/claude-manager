@@ -288,6 +288,7 @@ fn assemble(
                 instance: asked.account,
                 session: indexed.session.clone(),
             },
+            provider: cm_proto::provider::wire(indexed.provider),
             project: project_id(&key),
             parent: None,
             title: fit_text(&title.title, TITLE_BYTES),

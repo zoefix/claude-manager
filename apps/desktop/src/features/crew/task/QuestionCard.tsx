@@ -1,7 +1,7 @@
 import { MessageCircleQuestionMark, SquareTerminal } from 'lucide-react';
 import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { CrewQuestion } from '@/ipc/types';
+import type { CrewQuestion, TeamMemberRef } from '@/ipc/types';
 import { useFormat, useNow } from '@/lib/useFormat';
 import { TalkButton } from '../ui/TalkButton';
 import { HeldMenuCard } from './HeldMenuCard';
@@ -16,6 +16,7 @@ import type { HeldMenu } from './useHeldMenu';
  */
 export function QuestionCard({
   question,
+  worker,
   isAnswering,
   isPending,
   onAnswer,
@@ -24,6 +25,8 @@ export function QuestionCard({
   menu,
 }: {
   question: CrewQuestion;
+  /** Whose question it is. */
+  worker?: TeamMemberRef;
   /** The person answers it: it is theirs, or they stepped in for 駕駛員. */
   isAnswering: boolean;
   isPending: boolean;
@@ -39,7 +42,7 @@ export function QuestionCard({
   const now = useNow(60_000);
   const headId = useId();
   const options = question.options ?? [];
-  const prompt = programPrompt(question);
+  const prompt = programPrompt(question, worker);
   const heldMenu = prompt === 'terminal' ? menu : undefined;
   const title = heldMenu
     ? t('crewTask.question.menu')

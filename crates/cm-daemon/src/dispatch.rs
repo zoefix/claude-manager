@@ -15,8 +15,8 @@ use crate::daemon::Daemon;
 use crate::desk_notices::handlers as desk_notices;
 use crate::errors::api;
 use crate::handlers::{
-    auth, browser, components, engine, folders, hardware, instances, instructions, login, mcp,
-    preferences, proxies, storage, system, update,
+    auth, browser, codex, components, engine, folders, hardware, instances, instructions, login,
+    mcp, preferences, proxies, storage, system, update,
 };
 use crate::plugins::install::handlers as installs;
 use crate::remote::handlers as remote;
@@ -295,6 +295,36 @@ async fn run(
         Call::EngineDeclineOffer(params) => {
             reply::<method::EngineDeclineOffer>(engine::decline_offer(daemon, client, params).await)
         }
+        Call::InstanceAddProvider(params) => {
+            reply::<method::InstanceAddProvider>(codex::add_provider(daemon, client, params).await)
+        }
+        Call::InstanceRemoveProvider(params) => reply::<method::InstanceRemoveProvider>(
+            codex::remove_provider(daemon, client, params).await,
+        ),
+        Call::CodexSignInStart(params) => {
+            reply::<method::CodexSignInStart>(codex::sign_in(daemon, client, params).await)
+        }
+        Call::CodexOpenSignInPage(params) => reply::<method::CodexOpenSignInPage>(
+            codex::open_sign_in_page(daemon, client, params).await,
+        ),
+        Call::CodexCancelSignIn(params) => {
+            reply::<method::CodexCancelSignIn>(codex::cancel_sign_in(daemon, client, params).await)
+        }
+        Call::CodexSignOut(params) => {
+            reply::<method::CodexSignOut>(codex::sign_out(daemon, client, params).await)
+        }
+        Call::CodexRefresh(params) => {
+            reply::<method::CodexRefresh>(codex::refresh(daemon, client, params).await)
+        }
+        Call::CodexModelsGet(params) => {
+            reply::<method::CodexModelsGet>(codex::models(daemon, client, params).await)
+        }
+        Call::CodexInstructionsGet(params) => {
+            reply::<method::CodexInstructionsGet>(instructions::codex(daemon, client, params).await)
+        }
+        Call::CodexInstructionsSet(params) => reply::<method::CodexInstructionsSet>(
+            instructions::save_codex(daemon, client, params).await,
+        ),
         Call::BrowserOpen(params) => {
             reply::<method::BrowserOpen>(browser::open(daemon, params).await)
         }

@@ -5,7 +5,7 @@ import type { ChatItem } from '@/features/claudeChat/chatModel';
 import { modelLabel } from '@/features/claudeChat/modelCatalog';
 import { useAccountModels } from '@/features/claudeChat/models/useModelRows';
 import type { CrewGoal, CrewMember, CrewProject, TeamMemberName } from '@/ipc/types';
-import { isAccount, workerKey } from '../model/workers';
+import { accountOf, providerOfWorker, workerKey } from '../model/workers';
 import { MemberAvatar } from '../people/MemberAvatar';
 import { useWhen } from '../useWhen';
 import { useItemTime } from './itemTimes';
@@ -56,8 +56,10 @@ export function SayHead({
   const at = useItemTime(chatKey, head.say.item);
   const lead = leadAt(goal, at);
   const card = leadCard(project, lead);
-  const account = card && isAccount(card.worker) ? card.worker.account : null;
-  const { rows } = useAccountModels(account, card?.engine, { isEnabled: Boolean(card?.model) });
+  const { rows } = useAccountModels(card && accountOf(card.worker), card?.engine, {
+    isEnabled: Boolean(card?.model),
+    provider: card && providerOfWorker(card.worker),
+  });
   let meta: string | null = null;
   if (head.say.namesWho) {
     const parts = [lead?.name, modelLabel(card?.model, rows)];

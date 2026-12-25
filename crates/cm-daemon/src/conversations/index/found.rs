@@ -1,10 +1,12 @@
 //! One conversation as read from its transcript, before the list places it: the same shape for
-//! this computer's copies and for those Linux keeps, so both are placed alike, and a list Linux
-//! gave can be saved and served while it is stopped.
+//! this computer's copies, for those Linux keeps and for those the account's Codex lists, so all
+//! are placed alike, and a list Linux gave can be saved and served while it is stopped.
 
 use std::collections::HashMap;
 
 use cm_conversations::{MAX_CWD, MAX_TITLE, Transcript};
+use cm_model::Provider;
+use cm_store::CodexThreadRecord;
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
@@ -34,6 +36,28 @@ pub(super) struct Found {
     /// Kept in this computer's library, where who started it is recorded.
     #[serde(skip)]
     pub(super) is_library: bool,
+    /// Whom it is with. Those with Codex are never saved with a list Linux gave.
+    #[serde(skip)]
+    pub(super) provider: Provider,
+}
+
+impl From<CodexThreadRecord> for Found {
+    fn from(thread: CodexThreadRecord) -> Self {
+        let is_paste_only = thread.preview.as_deref() == Some("");
+        Self {
+            session: thread.thread,
+            cwd: thread.cwd,
+            updated_at: thread.updated_at,
+            created_at: Some(thread.created_at),
+            is_title_custom: thread.title.is_some(),
+            title: thread.title,
+            prompt: thread.preview.filter(|preview| !preview.is_empty()),
+            is_paste_only,
+            is_headless: thread.is_headless,
+            is_library: false,
+            provider: Provider::Codex,
+        }
+    }
 }
 
 impl Found {
@@ -64,6 +88,7 @@ impl Found {
             is_paste_only: prompt.is_some_and(|prompt| prompt.is_paste_only),
             is_headless: transcript.is_headless(),
             is_library,
+            provider: Provider::Claude,
         })
     }
 
@@ -169,6 +194,42 @@ mod tests {
         let found = Found::of(SESSION, &interactive, from_millis(5), true).unwrap();
         assert!(!found.is_headless);
         assert!(Found::of(SESSION, &Transcript::default(), from_millis(5), true).is_none());
+    }
+
+    #[test]
+    fn one_with_codex_reads_as_codex_listed_it() {
+        let thread = CodexThreadRecord {
+            thread: SESSION.into(),
+            cwd: "/a".into(),
+            title: Some("Login page".into()),
+            preview: Some("Fix it".into()),
+            is_headless: true,
+            is_archived: false,
+            created_at: from_millis(5),
+            updated_at: from_millis(9),
+        };
+        let found = Found::from(thread.clone());
+        let read = Found::of(SESSION, &transcript(Some("/a")), from_millis(9), false).unwrap();
+        let expected = Found {
+            created_at: Some(from_millis(5)),
+            title: Some("Login page".into()),
+            is_title_custom: true,
+            provider: Provider::Codex,
+            ..read
+        };
+        assert_eq!(found, expected);
+        assert!(found.is_valid());
+        for (preview, is_paste_only) in [(None, false), (Some(String::new()), true)] {
+            let unnamed = CodexThreadRecord {
+                title: None,
+                preview,
+                ..thread.clone()
+            };
+            let found = Found::from(unnamed);
+            let names = (found.title, found.is_title_custom, found.prompt);
+            assert_eq!(names, (None, false, None));
+            assert_eq!(found.is_paste_only, is_paste_only);
+        }
     }
 
     #[test]

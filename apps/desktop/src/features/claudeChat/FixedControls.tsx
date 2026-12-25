@@ -13,7 +13,17 @@ import styles from './PromptFooter.module.css';
  * effort and permission mode it started with, whoever takes it up (`plugin_chats.rs`). They show
  * as they are, and say why they cannot be changed.
  */
-export function FixedControls({ tabId }: { tabId: string }) {
+export function FixedControls({
+  tabId,
+  isModelFolded = false,
+  isModeFolded = false,
+}: {
+  tabId: string;
+  /** The effort does not show, and the name may be cut short: the tooltip says both. */
+  isModelFolded?: boolean;
+  /** Only the mode's mark shows: the tooltip says the word. */
+  isModeFolded?: boolean;
+}) {
   const { t } = useTranslation();
   const model = useChatStore((state) => state.chats[tabId]?.model ?? null);
   const effort = useChatStore((state) => state.chats[tabId]?.effort ?? null);
@@ -22,20 +32,22 @@ export function FixedControls({ tabId }: { tabId: string }) {
   const rows = useChatStore((state) => state.chats[tabId]?.modelChoices ?? NO_ROWS);
   const modelName = modelLabel(model, rows);
   const level = isEffort(effort) ? effortName(effort, t) : null;
+  const inUse = [modelName, level].filter(Boolean).join(' ');
   const modeName = t(`chat.mode.${mode}`);
   const why = t('chat.plugin.fixed');
   return (
     <>
       {modelName && (
-        <ChatTooltip content={t('chat.model.label')} description={why}>
+        <ChatTooltip
+          content={isModelFolded ? `${t('chat.model.label')} · ${inUse}` : t('chat.model.label')}
+          description={why}
+        >
           <Focusable>
             <span
               role="img"
               className={classNames(styles.control, styles.model)}
               data-fixed=""
-              aria-label={t('chat.plugin.model', {
-                model: [modelName, level].filter(Boolean).join(' '),
-              })}
+              aria-label={t('chat.plugin.model', { model: inUse })}
             >
               <span className={styles.modelName}>{modelName}</span>
               {level && <span className={styles.modelEffort}>{level}</span>}
@@ -44,7 +56,10 @@ export function FixedControls({ tabId }: { tabId: string }) {
         </ChatTooltip>
       )}
       {isModeKnown && (
-        <ChatTooltip content={t('chat.mode.label')} description={why}>
+        <ChatTooltip
+          content={isModeFolded ? `${t('chat.mode.label')} · ${modeName}` : t('chat.mode.label')}
+          description={why}
+        >
           <Focusable>
             <span
               role="img"

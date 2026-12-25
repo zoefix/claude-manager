@@ -79,7 +79,14 @@ impl Consent {
 
     /// A message reached the conversation: the person's unless it was nobody's (`is_automatic`,
     /// as Claude Code said where it came from) or the daemon typed it in on another's behalf.
-    pub(super) fn note_prompt(&mut self, host: &str, text: &str, is_automatic: bool, now: Instant) {
+    /// Whether it is the person's.
+    pub(super) fn note_prompt(
+        &mut self,
+        host: &str,
+        text: &str,
+        is_automatic: bool,
+        now: Instant,
+    ) -> bool {
         let mut is_person = !is_automatic;
         if is_person && self.is_relayed(host, text, now) {
             is_person = false;
@@ -94,6 +101,7 @@ impl Consent {
         } else {
             self.note_turn_end(host);
         }
+        is_person
     }
 
     /// The turn ended: what the person's message allowed goes with it.

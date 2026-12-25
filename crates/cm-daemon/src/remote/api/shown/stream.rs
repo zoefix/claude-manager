@@ -166,6 +166,7 @@ impl Streaming {
     fn snapshot(&mut self, snapshot: ChatSnapshot) -> ChatSnapshot {
         let ChatSnapshot {
             chat,
+            provider,
             epoch,
             next,
             title,
@@ -175,9 +176,11 @@ impl Streaming {
             queue: waiting,
             items,
             earlier,
+            kept,
         } = snapshot;
         ChatSnapshot {
             chat,
+            provider,
             epoch,
             next,
             title,
@@ -187,6 +190,7 @@ impl Streaming {
             queue: queue(waiting),
             items: items.into_iter().map(|given| self.shown(given)).collect(),
             earlier,
+            kept,
         }
     }
 }

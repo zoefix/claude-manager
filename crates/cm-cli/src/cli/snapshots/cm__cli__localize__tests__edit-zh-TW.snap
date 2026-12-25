@@ -8,7 +8,7 @@ expression: "help(Language::ZhTw, path)"
 
 引數：
   <ACCOUNT>
-          帳號名稱、編號、claudeN 指令或 id
+          帳號名稱、編號、claudeN 或 codexN 指令，或 id
 
 選項：
       --name <NAME>
@@ -16,6 +16,19 @@ expression: "help(Language::ZhTw, path)"
 
       --proxy <PROXY>
           代理伺服器（名稱或 id）
+
+      --add <PROVIDER>
+          為帳號加入 Claude 或 Codex
+          
+          [possible values: claude, codex]
+
+      --remove <PROVIDER>
+          從帳號移除 Claude 或 Codex，會先詢問。對話記錄、登入資料、設定和技能會留在帳號裡；要一起刪掉，請到 App 裡移除
+          
+          [possible values: claude, codex]
+
+      --confirm <COMMAND>
+          和 --remove 一起用：跟著移除的那個指令（例如 claude2 或 codex2），用來略過確認提問
 
       --cpus <CPUS>
           虛擬 CPU 數量
@@ -53,7 +66,7 @@ expression: "help(Language::ZhTw, path)"
           為之後新開的工作階段開啟或關閉 Claude Code 啟動參數，例如 chrome=on（加上 --chrome）、skip-permissions=on（加上 --dangerously-skip-permissions）或 code-mode=on（互動工作階段設定 CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1）；fullscreen=off 讓終端機裡的 claudeN 改回 Claude Code 原本的畫面；可重複指定
 
       --task-limit <auto|N>
-          Claude 自己開的子對話與派工任務，這個帳號同時最多幾個：1 到 1024，或 auto（不另設上限）；你手動開的對話不受限制
+          對話自己開的子對話與派工任務，這個帳號同時最多幾個：1 到 1024，或 auto（不另設上限）；你手動開的對話不受限制
 
   -h, --help
           顯示說明

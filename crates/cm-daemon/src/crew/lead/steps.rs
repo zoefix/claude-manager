@@ -2,8 +2,7 @@
 
 use std::time::Duration;
 
-use cm_model::InstanceId;
-use cm_proto::ApiError;
+use cm_proto::{ApiError, TeamMemberRef};
 use futures::FutureExt;
 use futures::future::BoxFuture;
 use tokio::sync::oneshot;
@@ -13,6 +12,7 @@ use super::pick::Lead;
 use super::run::Command;
 use super::{By, Leads, goal_not_found, lock};
 use super::{files, notes};
+use crate::crew::goals::pilot_of;
 use crate::crew::lead_port::{LeadGoal, LeadHandover, LeadSteps};
 use crate::crew::words;
 use crate::team::live::images::Image;
@@ -154,9 +154,7 @@ impl LeadSteps for Leads {
             // An archived goal is only read.
             if !goal.is_archived {
                 for lead in self.core.leads(&goal.project).iter().filter_map(Lead::of) {
-                    for is_second in [false, true] {
-                        self.book.forget_unavailable((lead.account, is_second));
-                    }
+                    self.book.forget_unavailable(&lead.worker());
                 }
                 self.let_news(&goal.id).await;
                 self.try_record_again(&goal.id);
@@ -179,9 +177,7 @@ impl LeadSteps for Leads {
                 ));
             }
             for lead in self.core.leads(&goal.project).iter().filter_map(Lead::of) {
-                for is_second in [false, true] {
-                    self.book.forget_unavailable((lead.account, is_second));
-                }
+                self.book.forget_unavailable(&lead.worker());
             }
             self.try_record_again(&goal.id);
             self.settle_for(&goal, By::Itself).await;
@@ -225,7 +221,9 @@ impl LeadSteps for Leads {
                     "the message is empty or too long",
                 ));
             }
-            words::no_command(&text)?;
+            let cards = self.core.leads(&goal.project);
+            let lead = pilot_of(&cards, goal.lead.as_ref(), goal.wanted.as_deref());
+            words::no_command(&text, lead)?;
             if !self.keep_said(&goal.id, key, text, pictures).await? {
                 return Ok(());
             }
@@ -300,15 +298,13 @@ impl LeadSteps for Leads {
         self.look.notify_one();
     }
 
-    fn try_again(&self, account: InstanceId) {
-        for is_second in [false, true] {
-            self.book.forget_unavailable((account, is_second));
-        }
+    fn try_again(&self, worker: &TeamMemberRef) {
+        self.book.forget_unavailable(worker);
         self.recheck();
     }
 
-    fn leading(&self, account: InstanceId) -> Vec<String> {
-        self.led_by(account)
+    fn leading(&self, worker: &TeamMemberRef) -> Vec<String> {
+        self.led_by(worker)
     }
 
     fn handover<'a>(&'a self, goal: &'a str) -> BoxFuture<'a, LeadHandover> {

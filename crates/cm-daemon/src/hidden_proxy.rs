@@ -20,7 +20,7 @@ use zeroize::{Zeroize, Zeroizing};
 
 pub(crate) use self::node::Node;
 use crate::errors::api;
-use crate::proxy_upstream::{CoreUpstream, Upstream};
+use crate::proxy_upstream::{CoreUpstream, Upstream, not_stored};
 
 mod node;
 
@@ -261,7 +261,7 @@ pub(crate) fn read(secrets: &dyn SecretStore, id: ProxyId) -> Result<HiddenProxy
     let bytes = secrets
         .hidden_proxy(id)
         .map_err(api)?
-        .ok_or_else(|| ApiError::new(ErrorCode::KeychainFailed, "a hidden proxy is missing"))?;
+        .ok_or_else(not_stored)?;
     HiddenProxy::decode(&bytes)
 }
 
@@ -401,6 +401,9 @@ mod tests {
             .unwrap();
         let error = read(&secrets, id).unwrap_err();
         assert!(!error.message.contains("secret-port"));
-        assert!(read(&secrets, ProxyId::generate()).is_err());
+        assert_eq!(error.param("reason"), None);
+        let missing = read(&secrets, ProxyId::generate()).unwrap_err();
+        assert_eq!(missing.param("reason"), Some("not_stored"));
+        assert_eq!(missing.params.len(), 1, "it has no name to say");
     }
 }

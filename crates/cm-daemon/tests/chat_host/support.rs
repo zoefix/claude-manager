@@ -86,6 +86,7 @@ impl Held {
                 instance: "Work".into(),
                 cwd: self.project.path().to_str().unwrap().into(),
                 record: ChatRecord(record),
+                provider: None,
             })
             .await
     }

@@ -1,9 +1,10 @@
 use cm_chat_proto::EngineId;
 use cm_model::{Color, Environment, Instance, InstanceId, InstanceName, Resources, Slot};
 use cm_proto::{
-    ApiError, DiskMissing, DiskMissingCause, DiskMoveStage, InstanceStatus, MailboxRenewal,
+    ApiError, CodexQuotaWindow, CodexSetup, CodexSignIn, CodexStatus, CodexWindowKind, DiskMissing,
+    DiskMissingCause, DiskMoveStage, InstanceStatus, MailboxRenewal,
 };
-use cm_remote::api::QuotaState;
+use cm_remote::api::{CODEX_WEEKLY, CodexStanding, QuotaState};
 use jiff::Timestamp;
 
 use super::*;
@@ -40,6 +41,8 @@ fn view(state: InstanceState) -> InstanceView {
             task_limit: None,
             build_place: Default::default(),
             engine: Default::default(),
+            has_claude: true,
+            has_codex: false,
             claude_version: None,
             avatar: None,
             disk_location: None,
@@ -58,6 +61,7 @@ fn facts<'a>(view: &'a InstanceView, windows: &'a [UsageWindow]) -> Facts<'a> {
         view,
         proxy_name: Some("Tokyo".to_owned()),
         windows,
+        codex_quota: None,
         work: HostWork {
             conversations: 2,
             working: 1,
@@ -66,6 +70,7 @@ fn facts<'a>(view: &'a InstanceView, windows: &'a [UsageWindow]) -> Facts<'a> {
         start_blocked: None,
         is_asking_to_sign_in: false,
         language: Language::ZhTw,
+        now: at(0),
     }
 }
 
@@ -311,4 +316,106 @@ fn an_account_with_two_sign_ins_says_each_with_its_address_masked() {
     engines.is_one_sign_in = true;
     view.status.engines = Some(Box::new(engines));
     assert_eq!(sign_ins_of(&view), [], "one sign-in is the summary's own");
+}
+
+/// What an account of both has: Claude's window at 40 %, Codex's week at 97 %.
+fn with_codex(view: &mut InstanceView) -> ([UsageWindow; 1], CodexQuota) {
+    view.instance.has_codex = true;
+    view.status.signed_in_as = Some(EMAIL.to_owned());
+    view.status.codex = Some(CodexStatus {
+        setup: CodexSetup::Ready,
+        version: Some("0.180.0".to_owned()),
+        sign_in: CodexSignIn::SignedIn {
+            email: Some("second.login@example.com".to_owned()),
+            plan: Some("plus".to_owned()),
+            is_key: false,
+        },
+        signing_in: None,
+    });
+    let claudes = UsageWindow {
+        kind: "five_hour".to_owned(),
+        used_percent: Some(40),
+        resets_at: Some(at(600)),
+        is_limited: false,
+        limited_until: at(600),
+        observed_at: at(0),
+    };
+    let codexs = CodexQuota {
+        windows: vec![CodexQuotaWindow {
+            kind: CodexWindowKind::Weekly,
+            percent: 97,
+            resets_at: Some(at(9000)),
+            minutes: Some(7 * 24 * 60),
+        }],
+        is_reached: false,
+        is_workspace_limit: false,
+        plan: None,
+        read_at: Some(at(0)),
+    };
+    ([claudes], codexs)
+}
+
+/// As last read, also while its Linux is off.
+#[test]
+fn what_its_codex_used_stands_beside_claudes_and_is_never_added_to_it() {
+    let mut view = view(InstanceState::Stopped);
+    let (windows, quota) = with_codex(&mut view);
+    let mut facts = facts(&view, &windows);
+    facts.codex_quota = Some(quota);
+    let summary = summary_of(&facts);
+    assert!(summary.has_claude);
+    assert_eq!(
+        summary.identity.as_ref().unwrap().masked,
+        "w•••@example.com"
+    );
+    assert_eq!(summary.quota.state, QuotaState::Available);
+    assert_eq!(summary.quota.windows.len(), 1);
+    let codex = summary.codex.as_ref().unwrap();
+    assert_eq!(codex.standing, CodexStanding::Ready);
+    assert_eq!(codex.identity.as_ref().unwrap().masked, "s•••@example.com");
+    assert_eq!(codex.quota.state, QuotaState::NearlyFull);
+    assert_eq!(codex.quota.window.as_deref(), Some(CODEX_WEEKLY));
+    let json = serde_json::to_string(&summary).unwrap();
+    assert!(
+        !json.contains("second.login") && !json.contains("work.account"),
+        "{json}"
+    );
+}
+
+#[test]
+fn an_account_with_codex_alone_says_nothing_of_a_claude() {
+    let mut view = view(InstanceState::Running);
+    let (windows, _) = with_codex(&mut view);
+    view.instance.has_claude = false;
+    let summary = summary_of(&facts(&view, &windows));
+    assert!(!summary.has_claude);
+    assert!(summary.identity.is_none());
+    assert_eq!(summary.quota, AccountQuota::default());
+    assert_eq!(summary.codex.unwrap().standing, CodexStanding::Ready);
+}
+
+#[test]
+fn the_first_setup_of_an_account_with_codex_alone_is_not_told_as_claude_codes() {
+    let mut view = view(InstanceState::Running);
+    view.instance.has_claude = false;
+    let mut told = |setup| {
+        view.status.setup = Some(setup);
+        summary_of(&Facts {
+            is_asking_to_sign_in: true,
+            ..facts(&view, &[])
+        })
+        .run
+    };
+    let run = told(SetupState::Pending);
+    assert_eq!(run.state, AccountState::Starting { percent: Some(90) });
+    assert_eq!(run.step, Some(StartStep::FirstTimeSetup));
+    assert_eq!(run.needs_computer, None);
+    let run = told(SetupState::Failed {
+        error: ApiError::new(ErrorCode::DownloadFailed, "x"),
+    });
+    assert_eq!(run.state, AccountState::Running);
+    assert_eq!(run.step, None);
+    assert_eq!(run.needs_computer, Some(ComputerTask::Unknown));
+    // What its Claude asked for before it was taken out, say.
+    assert_eq!(told(SetupState::Done).needs_computer, None);
 }

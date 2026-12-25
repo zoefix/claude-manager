@@ -75,6 +75,35 @@ impl Store {
         Ok(())
     }
 
+    /// The conversation that went by `former` goes by `session` from now on: its title and its
+    /// pin go along, but for what `session` was given already. Whether it had any.
+    pub fn carry_conversation_label(
+        &mut self,
+        instance: InstanceId,
+        former: &str,
+        session: &str,
+        now: Timestamp,
+    ) -> Result<bool, StoreError> {
+        let tx = self.conn.transaction()?;
+        let left = existing(&tx, instance, former)?;
+        if left.title.is_none() && left.pinned_at.is_none() {
+            return Ok(false);
+        }
+        tx.execute(
+            "DELETE FROM conversation_labels WHERE instance_id = ?1 AND session_id = ?2",
+            params![instance.to_string(), former],
+        )?;
+        let given = existing(&tx, instance, session)?;
+        let label = ConversationLabelRecord {
+            title: given.title.or(left.title),
+            pinned_at: given.pinned_at.or(left.pinned_at),
+            ..given
+        };
+        save(&tx, instance, session, &label, now)?;
+        tx.commit()?;
+        Ok(true)
+    }
+
     /// Forgets the conversation's title and pin; whether there were any.
     pub fn forget_conversation(
         &mut self,
@@ -88,6 +117,43 @@ impl Store {
         self.forget_conversation_engines(session)?;
         Ok(removed > 0)
     }
+}
+
+/// Takes back the title the person gave the conversation, where that is `title` still. Whether
+/// it was.
+pub(crate) fn drop_title(
+    tx: &Transaction<'_>,
+    instance: InstanceId,
+    session: &str,
+    title: &str,
+) -> Result<bool, StoreError> {
+    let account = instance.to_string();
+    let unpinned = tx.execute(
+        "DELETE FROM conversation_labels WHERE instance_id = ?1 AND session_id = ?2 \
+         AND title = ?3 AND pinned_at IS NULL",
+        params![account, session, title],
+    )?;
+    let pinned = tx.execute(
+        "UPDATE conversation_labels SET title = NULL WHERE instance_id = ?1 AND session_id = ?2 \
+         AND title = ?3",
+        params![account, session, title],
+    )?;
+    Ok(unpinned + pinned > 0)
+}
+
+/// Whether the person gave the conversation a title.
+pub(crate) fn has_title(
+    tx: &Transaction<'_>,
+    instance: InstanceId,
+    session: &str,
+) -> Result<bool, StoreError> {
+    let has_title = tx.query_row(
+        "SELECT EXISTS (SELECT 1 FROM conversation_labels WHERE instance_id = ?1 \
+         AND session_id = ?2 AND title IS NOT NULL)",
+        params![instance.to_string(), session],
+        |row| row.get(0),
+    )?;
+    Ok(has_title)
 }
 
 /// The conversation's label as stored, or an empty one; the account must exist.

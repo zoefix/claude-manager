@@ -1,8 +1,10 @@
 import { screen, within } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { useTerminalStore } from '@/features/terminal/terminalStore';
 import { renderWithProviders } from '@/test/renderWithProviders';
 import { refreshContext, refreshMcp, refreshUsage } from './chatActions';
 import { patchChat, showChat } from './chatTestKit';
+import type { SaidProvider } from './provider';
 import { UsageMeter } from './UsageMeter';
 
 vi.mock('./chatActions', () => ({
@@ -122,5 +124,33 @@ describe('usage panel', () => {
     meter(true);
     const panel = await screen.findByRole('dialog');
     expect(within(panel).getByText('正在取得用量…')).toBeInTheDocument();
+  });
+});
+
+describe('what a limit is called', () => {
+  let opened = '';
+
+  afterEach(() => useTerminalStore.getState().closeTab(opened));
+
+  async function namesOf(provider: SaidProvider, ...kinds: string[]) {
+    const said = provider === 'codex' ? { provider } : {};
+    opened = useTerminalStore.getState().openTab(2, 'claude', '/work', { chat: true, ...said });
+    showChat(opened);
+    const rateLimits = kinds.map((kind) => ({ kind, percentUsed: 10, resetsAt: null }));
+    patchChat(opened, { usage: { ...USAGE.usage, rateLimits } });
+    renderWithProviders(<UsageMeter tabId={opened} isOpen onOpenChange={vi.fn()} />);
+    const bars = within(await screen.findByRole('dialog')).getAllByRole('progressbar');
+    return bars.slice(0, kinds.length).map((bar) => bar.getAttribute('aria-label'));
+  }
+
+  it('is Claude Code’s own word for it', async () => {
+    const names = await namesOf('claude', 'five_hour', 'seven_day', 'seven_day_opus');
+    expect(names).toEqual(['工作階段上限', '每週', 'seven_day_opus']);
+  });
+
+  it('is how long it lasts with Codex, which has them of any length', async () => {
+    const kinds = ['five_hour', 'seven_day', '3_days', '24_hours', '90_minutes', 'credits'];
+    const names = ['5 小時', '每週', '3 天', '24 小時', '90 分鐘', 'credits'];
+    expect(await namesOf('codex', ...kinds)).toEqual(names);
   });
 });

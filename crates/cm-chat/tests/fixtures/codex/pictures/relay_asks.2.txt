@@ -1,0 +1,6 @@
+idle · mode bypass · model gpt-5.5 · effort unknown
+user "first"
+tool Bash done "echo $CM_TOOLS $OWN > env.txt" · given "{\"command\":\"echo $CM_TOOLS $OWN > env.txt\"}" · gave "" · a command's
+says "one"
+end done
+mcp gone failed ["MCP client for `gone` failed to start: MCP startup failed: No such file or directory (os error 2)"]

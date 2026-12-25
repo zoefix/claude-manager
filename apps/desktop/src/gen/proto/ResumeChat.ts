@@ -12,4 +12,9 @@ isFork: boolean,
  * The person chose to take it up although a Claude Desktop has it open, which refuses the
  * start without this. Needs `takeOver`.
  */
-takeOver?: boolean, };
+takeOver?: boolean, 
+/**
+ * The person chose to have one back that was taken off the list (`cannotResume` says
+ * `archived`), which refuses the start without this. Needs `codex`.
+ */
+unarchive?: boolean, };

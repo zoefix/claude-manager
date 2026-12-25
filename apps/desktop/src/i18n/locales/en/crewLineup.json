@@ -209,63 +209,10 @@
       "cpuUnknown": "Processor use can’t be read"
     },
     "quota": {
-      "nearlyFull": "nearly used up",
-      "read": "Read {time}",
       "about": "Where this comes from",
       "none": "No usage reading yet",
       "vendor": "Asked the vendor with {name}’s own sign-in; Claude Manager keeps no copy of it.",
       "qoder": "Qoder keeps its sign-in in your browser, so reading its usage may make macOS ask in a keychain window. If you refuse, there is no reading.",
-      "span": {
-        "five_hour": "5-hour",
-        "day": "Daily",
-        "week": "Weekly",
-        "month": "Monthly",
-        "credits": "Credits",
-        "hours": "{count}-hour",
-        "days": "{count}-day",
-        "minutes": "{count}-minute"
-      },
-      "named": "{span} · {name}",
-      "percent": "{percent}%",
-      "full": "Full",
-      "unknown": "—",
-      "reset": {
-        "passed": "Reset",
-        "soon": "Resets soon",
-        "minutes": "Resets in {minutes}m",
-        "hours": "Resets in {hours}:{minutes}",
-        "at": "Resets {time}"
-      },
-      "resetLong": {
-        "passed": "Reset; waiting for the next reading",
-        "soon": "Resets within a minute",
-        "minutes": "Resets in {minutes, plural, one {# minute} other {# minutes}}",
-        "hours": "Resets in {hours} hr {minutes} min",
-        "hoursOnly": "Resets in {hours, plural, one {# hour} other {# hours}}",
-        "at": "Resets {time}"
-      },
-      "meter": "{label} usage: {percent}% used",
-      "meterFull": "{label} usage: limit reached",
-      "meterOpen": "{label} usage: not used up",
-      "meterReset": "{label} usage: reset; waiting for the next reading",
-      "stale": "read {time}",
-      "fresh": "read {time}",
-      "runsOut": {
-        "minutes": "Runs out in ~{count}m",
-        "hours": "Runs out in ~{count}h",
-        "days": "Runs out in ~{count}d"
-      },
-      "runsOutLong": {
-        "minutes": "At this rate, runs out in about {count, plural, one {# minute} other {# minutes}} (before it resets)",
-        "hours": "At this rate, runs out in about {count, plural, one {# hour} other {# hours}} (before it resets)",
-        "days": "At this rate, runs out in about {count, plural, one {# day} other {# days}} (before it resets)"
-      },
-      "source": {
-        "claude_code": "Claude Code’s report",
-        "codex_records": "Codex records",
-        "agent_command": "agent command",
-        "vendor": "vendor lookup"
-      },
       "staleNote": "A reading is more than an hour old; real usage may be higher."
     },
     "project": {
@@ -304,6 +251,19 @@
       "newsPaceEven": "Urgent news at once, the rest at most every {minutes} min",
       "watches": "Most watches per goal at once",
       "watchesAbout": "How many outside conditions (a time, a file, a line in a log, a job) each goal’s pilot waits for at once, 8 to 128. The same one asked for again takes no other place; members’ own waits don’t count.",
+      "nextAccount": {
+        "name": "When Codex runs out of usage, switch to the next Codex account automatically",
+        "whileOff": "While this is off, nothing moves to another Codex account by itself: a Claude takes over as pilot, or the goal stops and waits for you, and members’ tasks wait for the reset.",
+        "whileOn": "Once it’s on, work moves to the next Codex account in this project’s lineup, and the goal’s conversation gets a line for each move.",
+        "nobody": "The lineup has no other Codex account to switch to yet",
+        "ask": "Turn on automatic switching between Codex accounts?",
+        "leads": "When Codex is nearly out of usage, the next Codex account in the lineup takes over in a new conversation, starting from the handover page.",
+        "members": "When Codex is nearly or fully out of usage, tasks that haven’t started go to another Codex member. Those under way stay where they are.",
+        "within": "It switches only within this project’s lineup, and never back and forth. Once every account is used up, it’s as if this were off.",
+        "terms": "OpenAI’s terms don’t allow getting around usage limits by rotating accounts, and these accounts may be restricted or suspended for it.",
+        "yours": "Whether to turn it on is up to you.",
+        "confirm": "Turn on"
+      },
       "handbook": "Handbook",
       "handbookAbout": "The pilot reads it each time it takes over. Ways of working only — no passwords or keys.",
       "handbookPlaceholder": "What to read first, how to build, what not to touch…",

@@ -6,16 +6,22 @@ import { useTerminalStore } from '@/features/terminal/terminalStore';
 import type { ChatMode, ChatState } from './chatModel';
 import { useChatStore } from './chatStore';
 import { modeToStartAgain } from './prefs/folderPrefs';
+import { switchesWithNextMessage } from './provider';
+import { tabProvider } from './tabProvider';
 
 type Chats = ReturnType<typeof useChatStore.getState>;
 
 /**
  * The mode the tab's `claude` is in; null while that is only what it was asked for: before the
- * daemon said it, before `claude` runs (it names its model then), and during a switch.
+ * daemon said it, before `claude` runs (it names its model then), and during a switch, unless
+ * that is sure to come with the next message.
  */
 function settledMode({ chats, viewers }: Chats, tabId: string): ChatMode | null {
   const chat = chats[tabId];
-  if (chat?.phase !== 'active' || chat.model === null || chat.switchingMode !== null) return null;
+  if (chat?.phase !== 'active' || chat.model === null) return null;
+  if (chat.switchingMode !== null) {
+    return switchesWithNextMessage(tabProvider(tabId)) ? chat.switchingMode : null;
+  }
   return viewers[tabId]?.viewer.controls.mode === chat.mode ? chat.mode : null;
 }
 

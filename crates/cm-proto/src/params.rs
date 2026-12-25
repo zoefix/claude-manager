@@ -80,6 +80,14 @@ pub struct NewInstance {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub claude_version: Option<String>,
+    /// Whether the account has Claude; it does unless told otherwise. One of the two at least.
+    #[serde(default = "is_on")]
+    #[cfg_attr(feature = "ts", ts(as = "Option<bool>", optional))]
+    pub has_claude: bool,
+    /// Whether the account has OpenAI's Codex, which its Linux then installs.
+    #[serde(default)]
+    #[cfg_attr(feature = "ts", ts(as = "Option<bool>", optional))]
+    pub has_codex: bool,
 }
 
 fn is_on() -> bool {
@@ -111,7 +119,7 @@ pub struct InstancePatch {
     pub claude_options: Option<Vec<String>>,
     /// The account's limit of Claude's own work at once (`Instance::task_limit`).
     pub task_limit: Option<TaskLimitChange>,
-    /// Where Claude's builds, tests and package installs run (`Instance::build_place`).
+    /// Where its agents' builds, tests and package installs run (`Instance::build_place`).
     pub build_place: Option<cm_model::BuildPlace>,
     /// Hold the account to a Claude Code release, or follow the latest again
     /// (`Instance::claude_version`); applied at the next start.
@@ -455,6 +463,10 @@ mod tests {
         let params: NewInstance = serde_json::from_value(json!({"name": "Work"})).unwrap();
         assert!(!params.share_sessions, "the pool is retired");
         assert!(params.sync_host_sessions, "conversations sync by default");
+        assert!(
+            params.has_claude && !params.has_codex,
+            "one asked for before there was Codex has Claude alone"
+        );
         assert_eq!(params.resources, ResourcesPatch::default());
     }
 

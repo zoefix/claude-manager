@@ -355,13 +355,12 @@ impl HostJobs {
             tracing::warn!(%error, "could not read the build queue");
             Default::default()
         });
-        let live = self.lock();
         let entry = |note: queue::Note| {
-            let open = note.connection.as_ref().and_then(|id| live.open.get(id));
+            let (instance, owner) = note.connection.and_then(|id| self.behind(&id)).unzip();
             BuildEntry {
                 account: shown(&note.account),
-                instance: open.map(|open| open.instance),
-                owner: open.and_then(|open| open.owner.clone()),
+                instance,
+                owner: owner.flatten(),
                 command: shown(&note.command),
                 since: (note.since > 0).then(|| timestamp(note.since)),
             }
@@ -370,6 +369,17 @@ impl HostJobs {
             running: running.into_iter().map(entry).collect(),
             queued: queued.into_iter().map(entry).collect(),
         }
+    }
+
+    /// The account and the conversation of a connection. One that ended is looked up on disk: a
+    /// detached build goes on without its connection.
+    fn behind(&self, connection: &str) -> Option<(InstanceId, Option<JobOwner>)> {
+        if let Some(open) = self.lock().open.get(connection) {
+            return Some((open.instance, open.owner.clone()));
+        }
+        let folder = self.folder_of(connection)?;
+        let (_, owner) = self.surroundings(&folder);
+        Some((folder.instance?, owner))
     }
 
     async fn blocking<T: Send + 'static>(

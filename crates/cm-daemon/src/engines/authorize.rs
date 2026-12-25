@@ -235,6 +235,18 @@ impl Authorizations {
         Ok(())
     }
 
+    /// Gives up the account's, if one is under way: whoever shows it hears so.
+    pub(crate) fn give_up(&self, instance: InstanceId) {
+        if let Some(entry) = self.entries().get(&instance) {
+            entry.cancel.cancel();
+        }
+    }
+
+    /// The account's sign-ins were deleted: none is left to be verified.
+    pub(crate) async fn signed_out(&self, instance: InstanceId) {
+        self.unverified.verified(instance).await;
+    }
+
     /// The account goes away.
     pub(crate) fn forget(&self, instance: InstanceId) {
         if let Some(entry) = self.entries().remove(&instance) {

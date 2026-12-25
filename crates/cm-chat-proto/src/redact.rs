@@ -11,9 +11,14 @@
 //! output and typed detail (its name, target, state and the file change stay, for the one-line
 //! summary, and what a call of 駕駛員's tools came to is said in fields of its own, [`CrewCall`]);
 //! a slash command's output; a background task's summary; a sub-session card's prompt and folder.
-//! A permission card's `detail` stays: it is what a phone is asked to approve. Without
-//! [`Capability::SubSessions`] a viewer gets neither what a sub-session card came to nor which
-//! messages are sub-sessions' reports.
+//! A permission card's `detail` stays: it is what a phone is asked to approve. What the computer
+//! says of Codex by code, on its cards and of a conversation it could not start, goes only to a
+//! phone given [`Capability::Codex`], as does whose agent a sub-session was to be with; without it
+//! a question for a secret comes without its options, so that a phone that would show the answer as
+//! it is typed leaves it to the computer. That a call was turned down, and a model's own effort and
+//! speeds, which only Codex tells, are for the desktop and such a phone: any other reads a call
+//! that stopped, and a model. Without [`Capability::SubSessions`] a viewer gets neither what a
+//! sub-session card came to nor which messages are sub-sessions' reports.
 //! Streamed pieces of thinking are blanked by [`StreamRedaction`], which knows which items they
 //! belong to; a phone given `fullItems` keeps those of thinking it was shown streaming. A call of
 //! 駕駛員's tools says what it came to in [`CrewCall`] for every viewer without `terminal`, since a
@@ -28,8 +33,9 @@ use crate::card::CardAsk;
 use crate::command::ChatCommandResult;
 use crate::crew_call::CrewCall;
 use crate::event::{ChatEvent, ChatEventBatch, ChatEventBody, ChatOpened, ChatSnapshot};
-use crate::item::{ChatItem, ItemBody};
+use crate::item::{ChatItem, ItemBody, notice};
 use crate::list::ChatItemsPage;
+use crate::status::{ChatControls, ChatStatus};
 use crate::version::Capability;
 
 /// Items streaming words [`StreamRedaction`] remembers at most.
@@ -50,6 +56,17 @@ fn sees_crew3(granted: &[Capability]) -> bool {
     granted.contains(&Capability::Crew3)
 }
 
+/// Whether a viewer given `granted` knows what only Codex tells, as the desktop always does.
+fn knows_codex(granted: &[Capability]) -> bool {
+    granted.contains(&Capability::Codex) || sees_desktop_fields(granted)
+}
+
+/// Whether a viewer given `granted` is a phone that knows Codex. The desktop is told the same in
+/// its own stream.
+fn is_phone_with_codex(granted: &[Capability]) -> bool {
+    knows_codex(granted) && !sees_desktop_fields(granted)
+}
+
 /// What a call of 駕駛員's tools came to, read once, as a viewer reads it.
 fn read_crew(call: &mut crate::tool::ToolCall, is_crew3: bool) {
     if call.crew.is_none() {
@@ -67,6 +84,10 @@ impl ItemBody {
         match self {
             ItemBody::User { reference, .. } => {
                 *reference = None;
+                return false;
+            }
+            ItemBody::Notice { params, .. } => {
+                params.remove(notice::REF);
                 return false;
             }
             ItemBody::Tool(call) if is_full => {
@@ -132,6 +153,8 @@ impl ItemBody {
                     session,
                     refusal,
                     limit,
+                    provider,
+                    resets_at,
                     ..
                 } = &mut card.ask
                 {
@@ -140,9 +163,35 @@ impl ItemBody {
                     *session = None;
                     *refusal = None;
                     *limit = None;
+                    *provider = None;
+                    *resets_at = None;
                 }
             }
             _ => {}
+        }
+    }
+
+    /// Whose agent a sub-session was to be with, and until when that agent has no room.
+    fn strip_agent_fields(&mut self) {
+        if let ItemBody::Card(card) = self
+            && let CardAsk::SubSession {
+                provider,
+                resets_at,
+                ..
+            } = &mut card.ask
+        {
+            *provider = None;
+            *resets_at = None;
+        }
+    }
+}
+
+impl CardAsk {
+    fn leave_secrets_out(&mut self) {
+        if let CardAsk::Question { questions, .. } = self {
+            for secret in questions.iter_mut().filter(|question| question.is_secret) {
+                secret.options.clear();
+            }
         }
     }
 }
@@ -152,6 +201,21 @@ impl ChatItem {
     pub fn redact_for(&mut self, granted: &[Capability]) {
         if !granted.contains(&Capability::SubSessions) {
             self.body.strip_sub_session_fields();
+        }
+        if !knows_codex(granted) {
+            self.body.strip_agent_fields();
+        }
+        match &mut self.body {
+            ItemBody::Card(card) => {
+                if !is_phone_with_codex(granted) {
+                    card.words.clear();
+                }
+                if !knows_codex(granted) {
+                    card.ask.leave_secrets_out();
+                }
+            }
+            ItemBody::Tool(call) if !knows_codex(granted) => call.is_refused = false,
+            _ => {}
         }
         if !sees_desktop_fields(granted)
             && self
@@ -163,12 +227,33 @@ impl ChatItem {
     }
 }
 
+impl ChatStatus {
+    pub fn redact_for(&mut self, granted: &[Capability]) {
+        if !is_phone_with_codex(granted) {
+            self.codex_block = None;
+        }
+    }
+}
+
+impl ChatControls {
+    pub fn redact_for(&mut self, granted: &[Capability]) {
+        if !knows_codex(granted) {
+            for model in &mut self.models {
+                model.default_effort = None;
+                model.tiers.clear();
+            }
+        }
+    }
+}
+
 impl ChatEvent {
     pub fn redact_for(&mut self, granted: &[Capability]) {
         match &mut self.body {
             ChatEventBody::ItemAdded { item } | ChatEventBody::ItemChanged { item } => {
                 item.redact_for(granted);
             }
+            ChatEventBody::StatusChanged { status } => status.redact_for(granted),
+            ChatEventBody::ControlsChanged { controls } => controls.redact_for(granted),
             _ => {}
         }
     }
@@ -184,6 +269,8 @@ impl ChatEventBatch {
 
 impl ChatSnapshot {
     pub fn redact_for(&mut self, granted: &[Capability]) {
+        self.status.redact_for(granted);
+        self.controls.redact_for(granted);
         for item in &mut self.items {
             item.redact_for(granted);
         }
@@ -268,13 +355,13 @@ impl StreamRedaction {
         match &mut event.body {
             ChatEventBody::ItemAdded { item } | ChatEventBody::ItemChanged { item } => {
                 self.saw(item);
-                item.redact_for(&self.granted);
             }
             ChatEventBody::TextAppended { id, text } if !self.streaming.contains(id) => {
                 text.clear();
             }
             _ => {}
         }
+        event.redact_for(&self.granted);
     }
 
     pub fn events(&mut self, events: &mut [ChatEvent]) {

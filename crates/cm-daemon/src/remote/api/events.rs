@@ -13,6 +13,7 @@ use tokio::sync::{broadcast, mpsc};
 use super::Shared;
 use super::chats::{ChatChange, ChatFeed, ChatPush};
 use super::session::Session;
+use super::whose::{Ears, Hearing};
 use super::work::Work;
 use crate::remote::secrets::PhoneId;
 use crate::remote::service::{Finished, PhoneSession, Wake};
@@ -38,13 +39,20 @@ pub(crate) struct ComputerFeed {
 }
 
 impl ComputerFeed {
-    pub(crate) fn start(shared: &Arc<Shared>, phone: PhoneId, work: &mut Work, wake: Wake) -> Self {
+    pub(super) fn start(
+        shared: &Arc<Shared>,
+        phone: PhoneId,
+        ears: Ears,
+        work: &mut Work,
+        wake: Wake,
+    ) -> Self {
         let (sender, receiver) = mpsc::unbounded_channel();
         let mut chats = shared.chats.subscribe();
         let mut machine = shared.machine.changes();
         let titles = Arc::clone(shared.lists.titles());
         let mut renamed = titles.renamed();
         let shared = Arc::clone(shared);
+        let mut hearing = Hearing::new(ears);
         work.spawn(async move {
             let listed = |mut entry: ChatListEntry| {
                 titles.name(&mut entry, shared.language(phone));
@@ -82,6 +90,9 @@ impl ComputerFeed {
                     },
                 };
                 for event in events {
+                    let Some(event) = hearing.hears(event) else {
+                        continue;
+                    };
                     if sender.send(event).is_err() {
                         return;
                     }

@@ -87,6 +87,50 @@ describe('download errors', () => {
   });
 });
 
+describe.each([false, true])('a proxy with nothing stored for it, on Windows=%s', (windows) => {
+  const failed = (params?: Record<string, string>) => ({
+    code: 'keychain_failed' as const,
+    message: 'private details',
+    ...(params && { params }),
+  });
+
+  it('is asked for again, and no keychain is blamed', () => {
+    platform.windows = windows;
+    const error = failed({ reason: 'not_stored', proxy: 'Tokyo' });
+    expect(describeError(error, 'zh-CN')).toEqual({
+      title: '“Tokyo”这个代理要重新填一次',
+      hint: '这台电脑上没有存着它的链接或密码。填好以后再启动账号。',
+    });
+    for (const language of ['en', 'zh-CN', 'zh-TW', 'ja'] as const) {
+      const { title, hint } = describeError(error, language);
+      expect(title).toContain('Tokyo');
+      expect(`${title} ${hint}`).not.toMatch(
+        /[{}]|private|keychain|credential|钥匙串|凭据|鑰匙圈|認證|キーチェーン|資格情報/i,
+      );
+    }
+  });
+
+  it('is the administrator’s to enter when it has no name', () => {
+    platform.windows = windows;
+    expect(describeError(failed({ reason: 'not_stored' }), 'zh-CN')).toEqual({
+      title: '代理要重新填一次',
+      hint: '这个代理由公司管理，请联系管理员。',
+    });
+  });
+
+  it('is not what a keychain that cannot be read says', () => {
+    platform.windows = windows;
+    const unreadable = describeError(failed(), 'zh-CN');
+    expect(unreadable).toEqual({
+      title: '无法读取或保存代理服务器密码',
+      hint: windows
+        ? 'Windows 凭据管理器无法完成此请求。请重试；如果问题持续出现，请查看日志文件。'
+        : '请确认登录钥匙串已解锁，然后重试。',
+    });
+    expect(describeError(failed({ proxy: 'Tokyo' }), 'zh-CN')).toEqual(unreadable);
+  });
+});
+
 describe.each([false, true])('phone remote errors on Windows=%s', (windows) => {
   it('names the phone pairings, not proxy passwords, when the keychain fails them', () => {
     platform.windows = windows;
@@ -114,6 +158,81 @@ describe.each([false, true])('phone remote errors on Windows=%s', (windows) => {
       title: '這台電腦的手機已達上限',
       hint: '每台電腦最多配對 5 支手機。請先在「設定 › 手機」移除一支，再加入新的。',
     });
+  });
+});
+
+describe.each([false, true])('a Codex that was not removed on Windows=%s', (windows) => {
+  const error = {
+    code: 'codex_not_removed' as const,
+    message: 'Codex was not removed',
+    params: { account: 'claude2', detail: 'cannot delete all of ~/.codex: Permission denied' },
+  };
+
+  it('says why, and that removing it again goes on', () => {
+    platform.windows = windows;
+    expect(describeError(error, 'zh-CN')).toEqual({
+      title: 'Codex 没有移除干净',
+      hint: '请再移除一次。沙箱的说明：cannot delete all of ~/.codex: Permission denied',
+    });
+  });
+
+  it('says what to do about a folder that leads elsewhere', () => {
+    platform.windows = windows;
+    const linked = { ...error, params: { ...error.params, reason: 'linked' } };
+    const text = describeError(linked, 'zh-CN');
+    expect(text.title).toBe('Codex 没有移除干净');
+    expect(text.hint).toBe(
+      '~/.codex 连到了别的文件夹，所以没有动它。先把连接拿掉，或者不勾“一起删掉”，再移除一次。',
+    );
+    expect(describeError(linked, 'en').hint).toContain('leads to another folder');
+  });
+});
+
+describe.each([false, true])('a Claude that was not removed on Windows=%s', (windows) => {
+  const error = {
+    code: 'claude_not_removed' as const,
+    message: 'Claude was not removed',
+    params: { account: 'claude2', detail: 'cannot delete all of ~/.claude: Permission denied' },
+  };
+
+  it('says why, and that removing it again goes on', () => {
+    platform.windows = windows;
+    expect(describeError(error, 'zh-CN')).toEqual({
+      title: 'Claude 没有移除干净',
+      hint: '请再移除一次。沙箱的说明：cannot delete all of ~/.claude: Permission denied',
+    });
+  });
+
+  it('says what to do about folders that lead elsewhere', () => {
+    platform.windows = windows;
+    const linked = { ...error, params: { ...error.params, reason: 'linked' } };
+    expect(describeError(linked, 'zh-CN')).toEqual({
+      title: 'Claude 没有移除干净',
+      hint: 'Claude 自己的文件夹（例如 ~/.claude）连到了别的文件夹，所以没有动它。先把连接拿掉，或者不勾“一起删掉”，再移除一次。',
+    });
+  });
+});
+
+describe.each([false, true])('settings of Codex that it cannot read on Windows=%s', (windows) => {
+  const reason =
+    'failed to load configuration: url is not supported for stdio\nin `mcp_servers.notes`';
+
+  it('names the server that two of them have, and not the account’s file', () => {
+    platform.windows = windows;
+    const error = {
+      code: 'codex_settings_broken' as const,
+      message: 'Codex could not read its settings',
+      params: { server: 'notes', reason },
+    };
+    expect(describeError(error, 'zh-CN')).toEqual({
+      title: 'Codex 的设置合不起来',
+      hint: '这个文件夹自己的 .codex/config.toml 和账号里都有叫“notes”的 MCP 服务器，连接的方式却不一样。请再试一次；还是不行，就给其中一个换个名字。',
+    });
+    for (const language of ['en', 'zh-TW', 'ja'] as const) {
+      const { hint } = describeError(error, language);
+      expect(hint).toMatch(/notes/);
+      expect(hint).not.toMatch(/~|stdio/);
+    }
   });
 });
 
@@ -675,6 +794,88 @@ describe('a conversation in Claude Desktop', () => {
       title: '还不能确定这段对话有没有在别处打开',
       hint: '桌面版那边没有及时回应。按“重试”再查一次。',
     });
+  });
+});
+
+describe('a server of another version that did not open a conversation', () => {
+  const failed = (params: Record<string, string> = {}) => ({
+    code: 'codex_server_failed' as const,
+    message: 'private guest details must stay hidden',
+    params,
+  });
+
+  it('is named with its version and with what brings back the one the app installed', () => {
+    expect(describeError(failed({ version: '0.190.0' }), 'zh-CN')).toEqual({
+      title: 'Codex 没能打开这段对话',
+      hint: '沙箱里正在运行的是另外打开的 Codex 0.190.0，不是 Claude Manager 装的那一版。等这个账号里的事都做完，再重启账号，就会换回来。',
+    });
+    for (const language of ['en', 'zh-TW', 'ja'] as const) {
+      const { title, hint } = describeError(failed({ version: '0.190.0' }), language);
+      expect(hint).toContain('Codex 0.190.0');
+      expect(title + hint).not.toMatch(/errorReason|\{/);
+    }
+  });
+
+  it('is not made up where none was told', () => {
+    const { title, hint } = describeError(failed({ detail: 'handshake' }), 'zh-CN');
+    expect(title).toBe('Codex 没有启动成功');
+    expect(hint).not.toContain('Claude Manager');
+  });
+});
+
+describe('a worktree that a conversation was to begin in', () => {
+  const LANGUAGES = ['en', 'zh-CN', 'zh-TW', 'ja'] as const;
+  const error = (params: Record<string, string> = {}) => ({
+    code: 'worktree_failed' as const,
+    message: 'private guest details must stay hidden',
+    params,
+  });
+
+  it('says what kept it from being opened, in every language, and not in git’s words', () => {
+    const reasons = ['no_git', 'not_repository', 'no_commits', 'gone', 'taken', 'branch', 'slow'];
+    for (const language of LANGUAGES) {
+      const { title } = describeError(error(), language);
+      const hints = reasons.map((reason) => {
+        const text = describeError(error({ reason, detail: 'fatal: from git' }), language);
+        expect(text.title, reason).toBe(title);
+        expect(text.hint, reason).not.toMatch(/fatal|errorReason/);
+        return text.hint;
+      });
+      expect(new Set(hints).size, language).toBe(reasons.length);
+    }
+    expect(describeError(error({ reason: 'no_git' }), 'zh-CN')).toEqual({
+      title: '没能在 worktree 里开始',
+      hint: '此账号的沙箱中没有安装 git。装好后再试一次，或者不用 worktree，直接在文件夹里开始。',
+    });
+  });
+
+  it('gives git’s own words for anything else, and general ones where there are none', () => {
+    const params = { reason: 'failed', detail: 'fatal: could not write the index' };
+    expect(describeError(error(params), 'zh-CN').hint).toBe(
+      '原因：fatal: could not write the index',
+    );
+    const general = describeError(error(), 'zh-CN');
+    expect(general.hint).toBe('对话没有开始。请再试一次，或者不用 worktree，直接在文件夹里开始。');
+    for (const reason of ['failed', 'name', 'later', 'constructor']) {
+      expect(describeError(error({ reason }), 'zh-CN'), reason).toEqual(general);
+    }
+  });
+});
+
+describe('a conversation a terminal runs', () => {
+  const error = {
+    code: 'conversation_in_use' as const,
+    message: 'private guest details must stay hidden',
+    params: { place: 'terminal' },
+  };
+
+  it.each([
+    ['zh-CN', '这段对话正在终端里运行', '请等它跑完，再打开。'],
+    ['zh-TW', '這段對話正在終端機裡執行', '請等它跑完，再打開。'],
+    ['en', 'This conversation is running in a terminal', 'Wait for it to finish, then open it.'],
+    ['ja', 'この会話はターミナルで実行中です', '終わってから開いてください。'],
+  ] as const)('is waited for, as nothing there can be closed (%s)', (language, title, hint) => {
+    expect(describeError(error, language)).toEqual({ title, hint });
   });
 });
 

@@ -1,4 +1,4 @@
-import type { ClaudeEngine, InstanceId, ProxyId } from './types';
+import type { ClaudeEngine, InstanceId, Provider, ProxyId } from './types';
 
 /** Cache keys. Daemon events keep these entries current, so they never go stale. */
 export const queryKeys = {
@@ -7,8 +7,8 @@ export const queryKeys = {
   instanceAvatarRoot: (instance: InstanceId) => ['instanceAvatar', instance] as const,
   instanceAvatar: (instance: InstanceId, version: string) =>
     ['instanceAvatar', instance, version] as const,
-  /** Read from Linux when shown: Claude Code may change the file itself, with no event. */
-  claudeInstructions: (instance: InstanceId) => ['claudeInstructions', instance] as const,
+  /** Read from Linux when shown: Claude Code may change its file itself, with no event. */
+  instructions: (instance: InstanceId, of: Provider) => ['instructions', instance, of] as const,
   sshAccess: ['sshAccess'] as const,
   /** Registered SSH servers; `sshServer.changed` replaces the whole list. */
   sshServers: ['sshServers'] as const,
@@ -52,6 +52,7 @@ export const queryKeys = {
   /** What a running account costs this computer, with two minutes of history; polled while shown. */
   usageRoot: ['usage'] as const,
   usage: (instance: InstanceId) => ['usage', instance] as const,
+  quota: (instance: InstanceId) => ['quota', instance] as const,
   shortcuts: ['shortcuts'] as const,
   components: ['components'] as const,
   logins: ['logins'] as const,

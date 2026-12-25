@@ -48,6 +48,7 @@
     "allow-attention-badge",
     "allow-attention-request",
     "allow-menu-can-reopen",
+    "allow-menu-new-tab",
     "allow-notice-open-take",
     "allow-folder-pick",
     "allow-ssh-key-pick",

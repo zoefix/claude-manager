@@ -4,7 +4,7 @@
 
 use std::fmt;
 
-use cm_chat_proto::{ChatRef, InstanceId, PermissionModeId, StartChat};
+use cm_chat_proto::{ChatRef, InstanceId, PermissionModeId, Provider, StartChat};
 use serde::{Deserialize, Serialize};
 
 use crate::api::chat::NewWorktree;
@@ -90,6 +90,10 @@ pub struct ChatDeleted {
     /// Its record and the files that belonged to it alone.
     #[serde(default)]
     pub removed: u32,
+    /// Conversations forked from it still need it: it is off the list for now, and goes for good
+    /// once they are gone too.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub is_kept_for_forks: bool,
 }
 
 /// `list.start`: a new conversation in a project, as the computer's 「在這裡開始新對話」, its first
@@ -115,6 +119,9 @@ pub struct StartInProject {
     /// Start in a worktree of the project, as `chat.start`'s.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub worktree: Option<NewWorktree>,
+    /// Whom it is with, as `chat.start`'s.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub provider: Option<Provider>,
 }
 
 impl StartInProject {
@@ -123,6 +130,7 @@ impl StartInProject {
     pub fn into_start_chat(self, folder: String) -> StartChat {
         StartChat {
             engine: None,
+            provider: self.provider,
             instance: self.account,
             folder,
             key: self.key,
@@ -155,6 +163,7 @@ impl fmt::Debug for StartInProject {
             .field("confirm_dangerous", &self.confirm_dangerous)
             .field("model", &self.model)
             .field("worktree", &self.worktree)
+            .field("provider", &self.provider)
             .finish()
     }
 }

@@ -29,10 +29,11 @@ export {
   switchMode,
   switchModel,
   switchOutputStyle,
+  switchTier,
   switchUltracode,
 } from './daemonControls';
 export { forgetDaemonChat } from './daemonLeave';
-export { discard, sendNow, takeBack, takeBackAll } from './daemonQueue';
+export { discard, sendNow, takeBack, takeBackAll, tellNow } from './daemonQueue';
 export { sendDraft, sendMessage } from './daemonSend';
 export { startDaemonTab, watchDaemonHost } from './daemonStart';
 export { stopTurn } from './daemonStop';

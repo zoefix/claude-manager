@@ -172,11 +172,12 @@ async fn room(queued: &Queued, deadline: Instant) -> bool {
 /// finished lines say about the conversation's work.
 async fn record_lines(host: &Host, generation: u64, file: &BridgeFile, bytes: Bytes) {
     let file = file.clone();
+    let provider = host.provider;
     let appended = tokio::task::spawn_blocking(move || {
         let mut log = file.lock();
         let log = log.as_mut()?;
         Some(log.append(&bytes).map(|lines| {
-            let effects = turns::effects(&lines.bytes);
+            let effects = turns::effects(provider, &lines.bytes);
             (lines, (log.first(), log.next()), effects)
         }))
     })

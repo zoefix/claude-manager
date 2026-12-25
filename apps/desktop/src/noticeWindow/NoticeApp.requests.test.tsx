@@ -360,6 +360,25 @@ describe('a sub-session', () => {
     expect(shell.callsOf('deskNotice.dismiss')).toEqual([]);
   });
 
+  it.each([
+    ['codex', 'signedOut', '沒能開始：Codex 還沒登入'],
+    ['claude', 'nearLimit', '沒能開始：Claude 的用量快到上限了'],
+    // Its own agent goes unnamed, and what is about none reads as ever.
+    [undefined, 'signedOut', '沒能開始：對方還沒登入'],
+    ['codex', 'limit', '沒能開始：這段對話開著的子對話已達上限'],
+  ] as const)(
+    'names the agent it was to be with where that is why: %s, %s',
+    async (provider, refusal, words) => {
+      const asked = { kind: 'subSession', title: 'Export', text: 'Write it' } as const;
+      const body = { ...asked, ...(provider && { provider }) };
+      const { shell } = await open([noticeOf('s', body, { canAllow: true })]);
+      await press('開始');
+      act(() => shell.give([], [{ id: 's', why: 'answered', refusal }]));
+      await pass(100);
+      expect(onCards().getByText(words)).toBeInTheDocument();
+    },
+  );
+
   it('can be put away while it starts', async () => {
     const { shell } = await open([session]);
     await press('開始');

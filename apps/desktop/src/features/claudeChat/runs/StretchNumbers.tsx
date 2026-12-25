@@ -26,6 +26,7 @@ const MIN_SHOWN_MS = 1000;
 function EndMark({ end }: { end: CallEnd | null }) {
   const { t } = useTranslation();
   if (end === 'stopped') return <span>{t('chat.toolStopped')}</span>;
+  if (end === 'turnedDown') return <span>{t('codex.chat.turnedDown.mark')}</span>;
   if (end === 'interrupted') return <span>{t('chat.toolView.interrupted')}</span>;
   if (end === 'ended') return <span>{t('chat.toolView.ended')}</span>;
   return (
@@ -41,8 +42,12 @@ function EndMark({ end }: { end: CallEnd | null }) {
   );
 }
 
-/** Crew calls keep no clock of their own: their tasks' rows say how long the work takes. */
+/**
+ * Crew calls keep no clock of their own: their tasks' rows say how long the work takes. Those that
+ * were turned down took none: they only waited for the answer.
+ */
 function timeOf(stretch: Stretch, now: number, isGoing: boolean): number | null {
+  if (stretch.family === 'turnedDown') return null;
   if (stretch.tools.every((tool) => isCrewCall(tool.tool))) return null;
   return stretch.family === 'follow'
     ? timeFollowed(stretch, now, isGoing)

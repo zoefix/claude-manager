@@ -7,11 +7,11 @@ import {
   endHost as end,
   type HostClient,
   isHostOver,
-  isRoleRunning,
   releaseChatHost,
   tabOfHost,
 } from './chatHosts';
 import { forgetHostRecord, hostRecordOf, patchHostRecord, readHostRecord } from './hostRecord';
+import { isConversationRunning } from './hostRuns';
 import { handOnLeftHosts, leaveHost } from './leftHosts';
 import { giveBackToPhone } from './phoneHandBack';
 import { giveBackToPlugin } from './pluginHandBack';
@@ -93,7 +93,7 @@ async function noteAllClosing(
  */
 export function goesBackTo(tabId: string): 'phone' | PluginActor | null {
   const host = chatHostOf(tabId);
-  if (host?.engine !== 'daemon' || !isRoleRunning(host.terminal)) return null;
+  if (host?.engine !== 'daemon' || !isConversationRunning(host)) return null;
   const record = hostRecordOf(tabId);
   if (record?.origin === 'phone') return 'phone';
   // Once the person sent something in it, the conversation is theirs: it ends with the tab.

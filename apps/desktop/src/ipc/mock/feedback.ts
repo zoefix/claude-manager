@@ -1,3 +1,4 @@
+import { commandOf } from '@/features/accounts/accountStatus';
 import type { Methods } from '../methods';
 import type { FeedbackDraft, FeedbackItem, FeedbackPhase, FeedbackReceipt } from '../types';
 import { HOME } from './fixtures';
@@ -67,7 +68,7 @@ function items(runtime: MockRuntime): FeedbackItem[] {
     { ...base('logs/app/gui.log', 'appLog', 286_720), date: isoDay(0), redactions: 1 },
   ];
   for (const entry of runtime.sortedInstances().slice(0, 3)) {
-    const folder = `accounts/claude${entry.instance.slot}`;
+    const folder = `accounts/${commandOf(entry)}`;
     list.push({
       ...base(`${folder}/linux/console.log`, 'linuxConsole', 96_256 + entry.instance.slot * 4096),
       instance: entry.instance.id,

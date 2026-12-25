@@ -98,6 +98,7 @@ pub(crate) async fn serve(
             Message::Invalid { id: None, .. } | Message::Response => {}
         }
     }
+    context.leave_line();
     if !is_stopped {
         // Input ended: let calls in flight answer, as a pipe-fed client expects, unless the
         // daemon asks us to stop first; either way what we started is stopped below.
@@ -244,8 +245,9 @@ fn instructions(context: &Context) -> String {
          - Builds, test suites and package installs run here at lower priority, and at most \
            two run at once across all Claude Manager accounts, so one may wait for its turn \
            (first come, first served; `build_queue` shows the line). \
-           Start long builds with `job_start` and follow them with `job_read`; set `cwd` to \
-           the project folder (its Linux path works for a shared folder).\n\
+           Start long builds with `job_start` (with `detached: true` if they must go on after \
+           this session ends) and follow them with `job_read`; set `cwd` to the project \
+           folder (its Linux path works for a shared folder).\n\
          - Look before acting: `screenshot` returns an image with a shot id; `ui_tree` and \
            `ui_find` list controls with ids. Prefer `ui_act` or `click` with `element`; \
            otherwise click pixel positions from the latest screenshot.\n\

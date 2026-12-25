@@ -26,6 +26,8 @@ export interface ProxyFormFieldsProps {
   draft: ProxyDraft;
   size?: 'regular' | 'large';
   autoFocus?: boolean;
+  /** Nothing is stored for the saved proxy on this computer: its link or login is asked again. */
+  isNotStored?: boolean;
   /** Offers to add the proxy to go through first. */
   onAddFront?: () => void;
   /** Opens a proxy on the way, when that is what a test found not to work. */
@@ -50,6 +52,7 @@ export function ProxyFormFields({
   draft,
   size = 'regular',
   autoFocus,
+  isNotStored = false,
   onAddFront,
   onEditFront,
 }: ProxyFormFieldsProps) {
@@ -75,9 +78,21 @@ export function ProxyFormFields({
       ? proxyToFix(failure, proxies)
       : undefined;
   const windows = isWindows();
-  const storedPlaceholder = draft.keepsStoredCredentials
-    ? t(windows ? 'proxies.editor.windows.passwordStored' : 'proxies.editor.passwordStored')
-    : t('proxies.editor.optional');
+  let storedPlaceholder: string | undefined = t('proxies.editor.optional');
+  let storedHint = t(
+    windows ? 'proxies.editor.windows.passwordKeepHint' : 'proxies.editor.passwordKeepHint',
+  );
+  if (isNotStored) {
+    storedPlaceholder = undefined;
+    storedHint = t('proxies.editor.passwordNotStored');
+  } else if (draft.keepsStoredCredentials) {
+    storedPlaceholder = t(
+      windows ? 'proxies.editor.windows.passwordStored' : 'proxies.editor.passwordStored',
+    );
+  }
+  // A new proxy starts at its link and a saved one at its name. One that is not stored starts at
+  // what is missing: its link, or its user name, which was kept with the password.
+  const startsAtLink = isNotStored ? draft.savedAsLink : !draft.editing;
 
   let status: ReactNode;
   let announcement = '';
@@ -125,7 +140,7 @@ export function ProxyFormFields({
           value={paste.text}
           isMono
           size={size}
-          autoFocus={autoFocus && !draft.editing}
+          autoFocus={autoFocus && startsAtLink}
           leading={<ClipboardPaste />}
           inputRef={pasteRef}
           autoComplete="off"
@@ -156,7 +171,7 @@ export function ProxyFormFields({
         onChange={draft.setName}
         errorMessage={errors.name}
         size={size}
-        autoFocus={autoFocus && draft.editing}
+        autoFocus={autoFocus && draft.editing && !isNotStored}
         isRequired
       />
       <Collapse isOpen={Boolean(summary)} gap="16px">
@@ -164,6 +179,7 @@ export function ProxyFormFields({
           <ProxyLinkSummary
             summary={summary}
             editing={draft.editing}
+            isNotStored={isNotStored}
             size={size}
             onRemove={
               summary.isNew
@@ -207,6 +223,7 @@ export function ProxyFormFields({
             placeholder={storedPlaceholder}
             value={values.username}
             onChange={draft.setUsername}
+            autoFocus={autoFocus && isNotStored && !startsAtLink}
             autoComplete="off"
             spellCheck="false"
             size={size}
@@ -223,13 +240,7 @@ export function ProxyFormFields({
         {draft.editing && (draft.keepsStoredCredentials || draft.clearCredentials) && (
           <div className={styles.stored}>
             <span>
-              {draft.clearCredentials
-                ? t('proxies.editor.credentialsCleared')
-                : t(
-                    windows
-                      ? 'proxies.editor.windows.passwordKeepHint'
-                      : 'proxies.editor.passwordKeepHint',
-                  )}
+              {draft.clearCredentials ? t('proxies.editor.credentialsCleared') : storedHint}
             </span>
             {!draft.clearCredentials && (
               <Button size="small" variant="plain" onPress={draft.removeCredentials}>

@@ -103,7 +103,8 @@
 
 | 方法與事件 | 插件拿不到的 |
 |---|---|
-| `accounts.list/get/start/restart/setAvatar/clearAvatar`；事件 `accounts.changed`、`accounts.status` | 帳號套件安裝腳本的輸出（`receiverPlugins[].detail`） |
+| `accounts.list/get/start/restart/setAvatar/clearAvatar`；事件 `accounts.changed`、`accounts.status` | 帳號套件安裝腳本的輸出（`receiverPlugins[].detail`）；`codex` 裡登入的是誰（`email`、`plan`）、整段正在進行的登入（`signingIn`：代碼與網頁）、錯誤的原文（`setup.error.params` 只留 `account`）。有沒有登入看得到 |
+| `accounts.quota` | `codex.plan`、`codex.isWorkspaceLimit`：帳號的 Codex 是哪個方案，到的是不是公司或工作區給的上限。用了多少、有沒有到上限、什麼時候重來看得到 |
 | `system.status` | 資料夾路徑與程序編號：`dataDir`、`logDir` 是空字串，`pid` 是 0 |
 | `system.doctor` | 含路徑的參數與修正指令（`fix`） |
 | `team.detectAgents` | 程式所在的資料夾，`program` 只留檔名 |
@@ -118,7 +119,7 @@
 
 | 方法 | 插件不能做的 | `reason` |
 |---|---|---|
-| `accounts.create` | 帳號已有 10 個時再加；關掉對話同步（`syncHostSessions: false`）；固定 Claude 版本（`claudeVersion` 不是 `latest`） | `too_many_accounts`、`only_the_person` |
+| `accounts.create` | 帳號已有 10 個時再加；關掉對話同步（`syncHostSessions: false`）；固定 Claude 版本（`claudeVersion` 不是 `latest`）；裝 Codex（`hasCodex: true`，所以也建不出只有 Codex 的帳號） | `too_many_accounts`、`only_the_person` |
 | `accounts.update` | 改區域網路存取、對話同步、編譯位置、Claude 版本、引擎、模擬的硬體與已停用的 `shareSessions`（`lanAccess`、`syncHostSessions`、`buildPlace`、`claudeVersion`、`engine`、`hardware`）；啟動選項（`claudeOptions`）裡加上或拿掉跳過詢問的選項，或這版不認得的選項 | `only_the_person` |
 | `accounts.stop`、`accounts.stopAll` | 強制關機（`force`） | `no_force` |
 | `conversations.rename`、`pin`、`link`、`arrangeProjects` | 指名帳號清單裡沒有的對話或專案資料夾 | `unknown` |
@@ -157,12 +158,13 @@
   - `crew.holdMember` 不能暫停駕駛員卡（會換別的駕駛員接手，屬於陣容）；只能讓自己暫停的卡重新開始，其他的回 `not_its_hold`。
   - 插件不能略過驗證：作者還在等驗證員的結論，或驗證複核停下後還在等駕駛員判斷時，`crew.closeTask` 與 `crew.batch` 的 `close` 關掉那個驗證複核回 `only_the_person`；只有使用者或駕駛員能不等結論就讓作者合併。插件停下驗證複核（`crew.stopTask`）不算略過：作者的驗證轉為由駕駛員判斷（`with_lead`），駕駛員會收到通知，插件自己不能合併。插件在驗證複核還沒派出去時移除那張驗證員卡（`crew.removeMember`）也一樣：作者做完後由駕駛員判斷、收到同一種通知，只是沒有人可驗了，狀態記成 `skipped`（`no_verifier`）。
   - `crew.updateGoal` 封存目標時，給使用者的「新目標」通知留著，不替使用者收掉；討論板照常收起（關掉目標的討論串、收回還沒送出的摘要），在等回覆的成員聽到是哪個插件取消了它的等待。
+- **由誰做**：成員卡、任務、駕駛員與 `crew.workers` 的 `worker` 有三種：`account`（帳號的 Claude）、`codex`（帳號的 Codex）、`agent`（這台電腦上的 agent）。用還沒有 `codex` 的 SDK 編的插件把它讀成不認得的（`Unknown`），其他照讀。
 - **手機與舊版 App**：手機還沒有「插件」這個字，看到的是 `unknown`（誰做的、停下原因、對話裡說話的人）；全部暫停、成員卡只顯示已暫停，不說是誰。駕駛員那四句新句子手機原樣顯示英文。
 
 
 ### 插件開的對話
 
-有 `chat.send` 的插件能用使用者的帳號開 Claude 對話，有 `chat.read` 的能讀它。起步只能讀（擁有者 2026-12-12 決定）：Claude 能聊天、能讀使用者挑的資料夾；不能改檔案、不能執行指令、不能上網、不能控制這台電腦。程式在 `crates/cm-daemon/src/chat/plugin_tier.rs`（Claude Code 怎麼開）與 `plugin_chats.rs`（插件能做什麼）。
+有 `chat.send` 的插件能用使用者的帳號開 Claude 對話，有 `chat.read` 的能讀它。起步只能讀（擁有者 2026-12-12 決定）：Claude 能聊天、能讀使用者挑的資料夾；不能改檔案、不能執行指令、不能上網、不能控制這台電腦。程式在 `crates/cm-daemon/src/chat/plugin_tier.rs`（Claude Code 怎麼開）與 `plugin_chats.rs`（插件能做什麼）。只有 Codex 的帳號開不了（`reason` 是 `unsupported`）。
 
 - **資料夾**：只能是已經共用給那個帳號、而且使用者在安裝面板或插件頁替這個插件挑好的資料夾（`InstalledPlugin.folders`、`plugin.setFolders`，最多 16 個），或它裡面的資料夾（`containment::is_inside`，Windows 的磁碟代號與 `\` 也算）。daemon 看的是解開連結之後的真實路徑。沒挑就開不了（`denied`，`reason` 是 `folder_not_picked`）。安裝面板挑的資料夾在插件啟動前就讀得到，一跑起來就能開；從資料夾載入的開發中插件也能在插件頁挑。取消挑選時，在那個資料夾裡的對話馬上結束。
 - **Claude Code 怎麼開**（兩道）：
@@ -182,12 +184,12 @@
 
 ## 絕不開放
 
-下面這些不論哪個插件都拿不到：一開放，插件就能拿到 Claude 的憑證、會員身分、使用者的 SSH 設定與金鑰，用密碼登入使用者的伺服器，改寫 Claude 的說明檔，或直接在這台電腦上執行程式。`crates/cm-proto/src/plugin_api_tests.rs` 逐一檢查它們是 `never`。
+下面這些不論哪個插件都拿不到：一開放，插件就能拿到 Claude 的憑證、會員身分、使用者的 SSH 設定與金鑰，用密碼登入使用者的伺服器，改寫 Claude 或 Codex 的說明檔，或直接在這台電腦上執行程式。`crates/cm-proto/src/plugin_api_tests.rs` 逐一檢查它們是 `never`。
 
 | 類別 | 方法與事件 |
 |---|---|
 | Claude 登入 | `engine.authorize/submitCode/openPage/cancel/signOut/declineOffer`、`login.dismiss`；事件 `login.requested`、`engine.authorization`、`engine.offer` |
-| Claude 的說明檔 | `instructions.set`：`CLAUDE.md` 會套用到帳號的每段對話，插件不能改；讀取（`instructions.get`）照常開放 |
+| Claude 與 Codex 的說明檔 | `instructions.set`、`codex.instructions`、`codex.saveInstructions`：`CLAUDE.md` 與 `AGENTS.md` 會套用到帳號的每段對話，插件不能改；讀取 Claude 的（`instructions.get`）照常開放 |
 | 會員工作階段 | `auth.*`、`profile.*`；事件 `auth.changed` |
 | 祕密 | 回傳密碼、權杖、私鑰、Cookie 或鑰匙圈內容的方法；能把已存的密碼送到呼叫者指定位址的方法：`proxy.update`、`sshServer.update`、`sshServer.test`（換了位址仍可沿用已存的密碼） |
 | 更新與安裝 | `update.*`；App 殼層的安裝與重新啟動指令不經 daemon，插件本來就碰不到 |
@@ -392,7 +394,7 @@ App 怎麼顯示：畫面右下角通知小窗的一張卡片（`apps/desktop/sr
 | 整批資料 | `backup.*`、`account.archive.*` | |
 | 還有誰進得來 | `remote.*` | `remote.status`、`remote.activity` |
 | 這台電腦前的人收到哪些通知（通知小窗） | `deskNotice.*`；`prefs.update` 帶著 `notices` 時，整個請求都不做 | 不帶 `notices` 的 `prefs.update` |
-| 整台電腦 | `system.shutdown`、`system.reset`、`instance.stopAll`、`instance.delete` | |
+| 整台電腦 | `system.shutdown`、`system.reset`、`instance.stopAll`、`instance.delete`、`instance.removeProvider` | |
 | 這台電腦上的路徑 | `browser.openFile`、`folder.add`、`crew.giveFolder`、`diskLocation.check`、`diskLocation.relocate`、`diskLocation.setDefault`；`instance.moveDisk` 的 `to` 是資料夾時 | 搬到已有位置的 `instance.moveDisk` |
 | 結束之後還留著的入口或痕跡 | `ssh.enable`、`sshServer.installKey`、`sshServer.scanConfig`、`sshServer.import`、`shortcuts.install`、`shortcuts.uninstall`、`port.add`、`port.update` | |
 | 能把這裡存的金鑰或密碼送到對方指定的地方 | `voice.setKey`、`voice.models`、`proxy.update`、`sshServer.update`、`sshServer.test` | |

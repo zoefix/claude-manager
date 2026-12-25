@@ -6,6 +6,8 @@ use std::collections::BTreeMap;
 use bytes::BytesMut;
 use serde::{Deserialize, Serialize};
 
+use super::codex::ConversationToken;
+
 /// Longest line either side sends.
 pub(crate) const MAX_LINE: usize = 64 * 1024;
 const MAX_SERVER_ID: usize = 4096;
@@ -38,12 +40,16 @@ pub(crate) enum FromHub {
 }
 
 /// The Claude Code process that started a stdio connection: its pid in Linux, and the
-/// conversation it began with (`CLAUDE_CODE_SESSION_ID`). Linux's word, checked only for form.
+/// conversation it began with (`CLAUDE_CODE_SESSION_ID`); or Codex's server, which runs many
+/// conversations, and what this one shows (`CM_CONVERSATION`). Linux's word, checked only for
+/// form.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct HubCaller {
     pub(crate) pid: u32,
     /// In lower case.
     pub(crate) session: Option<String>,
+    /// Taken out as the connection is admitted ([`super::codex::Conversations::recognize`]).
+    pub(crate) conversation: Option<ConversationToken>,
 }
 
 impl HubCaller {
@@ -54,12 +60,16 @@ impl HubCaller {
         if pid < 2 {
             return None;
         }
-        let session = value
-            .get("session")
-            .and_then(serde_json::Value::as_str)
+        let said = |field: &str| value.get(field).and_then(serde_json::Value::as_str);
+        let session = said("session")
             .filter(|session| cm_conversations::is_uuid(session))
             .map(str::to_ascii_lowercase);
-        Some(Self { pid, session })
+        let conversation = said("conversation").and_then(ConversationToken::parse);
+        Some(Self {
+            pid,
+            session,
+            conversation,
+        })
     }
 }
 
@@ -250,6 +260,7 @@ mod tests {
                 caller: Some(HubCaller {
                     pid: 4242,
                     session: Some(session.to_ascii_lowercase()),
+                    conversation: None,
                 }),
             })
         );
@@ -279,11 +290,27 @@ mod tests {
             Some(FromHub::Open {
                 caller: Some(HubCaller {
                     pid: 9,
-                    session: None
+                    session: None,
+                    conversation: None,
                 }),
                 ..
             })
         ));
+        for (shown, is_taken) in [(session, true), ("builtin:task/1/2", false)] {
+            let line = format!(
+                r#"{{"open":8,"nonce":"{NONCE}","server":"user:x","cwd":"/a","caller":{{"pid":9,"conversation":"{shown}"}}}}"#
+            );
+            let Some(FromHub::Open {
+                caller: Some(caller),
+                ..
+            }) = FromHub::parse(line.as_bytes())
+            else {
+                panic!("{line}");
+            };
+            assert_eq!(caller.conversation, ConversationToken::parse(shown));
+            assert_eq!(caller.conversation.is_some(), is_taken);
+            assert_eq!(caller.session, None);
+        }
         assert_eq!(
             FromHub::parse(br#"{"listening":{"user:web":3845}}"#),
             Some(FromHub::Listening(BTreeMap::from([(

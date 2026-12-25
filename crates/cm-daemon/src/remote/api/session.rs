@@ -20,11 +20,10 @@ use cm_remote::api::{
     Account, AccountAvatar, AccountAvatarQuery, AccountDetail, AccountOptions, AccountOptionsQuery,
     AccountStop, AccountsOverview, ApiError, ApiRequest, ApiResponse, BeginCrewImage, BeginImage,
     ChatResumed, Computer, ComputerInfo, ComputerPlatform, CrewImageAdded, CrewProject, Folder,
-    FolderList, FollowCrewTask, GetAccountDetail, Granted, ListFolders, Method, Missing,
-    NotificationPrefs, PhoneCapabilities, PhoneCapability, PhoneCommand, PhoneFeature,
-    ResumeConversation, SetCrewMemberImage, StartAccount, StartConversation, StopAccount,
-    UploadedCrewImage, UploadedImage, Visible, WatchChatPanel, WatchList, limits,
-    mode_needs_full_access,
+    FolderList, FollowCrewTask, GetAccountDetail, Granted, ListFolders, Method, NotificationPrefs,
+    PhoneCapabilities, PhoneCapability, PhoneCommand, PhoneFeature, ResumeConversation,
+    SetCrewMemberImage, StartAccount, StartConversation, StopAccount, UploadedCrewImage,
+    UploadedImage, Visible, WatchChatPanel, WatchList, limits, mode_needs_full_access,
 };
 use tokio::task::AbortHandle;
 
@@ -37,6 +36,7 @@ use super::gate::{self, Action};
 use super::reads;
 use super::served;
 use super::shown;
+use super::whose::{self, Ears};
 use super::work::{Job, Work};
 use crate::remote::audit;
 use crate::remote::secrets::PhoneId;
@@ -117,6 +117,11 @@ impl Session {
             &allowed_now(&self.allowed),
             &given_now(&self.given),
         )
+    }
+
+    /// What this phone hears of the accounts.
+    pub(super) fn ears(&self) -> Ears {
+        Ears::new(Arc::clone(&self.shared.machine), Arc::clone(&self.given))
     }
 
     fn commander(&self) -> Commander {
@@ -272,6 +277,9 @@ pub(super) fn viewer_of(
     if given.has_feature(PhoneFeature::Crew3) {
         capabilities.push(Capability::Crew3);
     }
+    if whose::knows_codex(given) {
+        capabilities.push(Capability::Codex);
+    }
     PhoneViewer {
         phone,
         name: name.to_owned(),
@@ -350,6 +358,7 @@ impl Computer for Session {
             self.computer = Some(super::events::ComputerFeed::start(
                 &self.shared,
                 self.phone,
+                self.ears(),
                 &mut self.work,
                 self.wake.clone(),
             ));
@@ -358,6 +367,8 @@ impl Computer for Session {
     }
 
     fn start_account(&mut self, request: StartAccount) -> Result<Account, ApiError> {
+        let ears = self.ears();
+        ears.check(request.account)?;
         let machine = Arc::clone(&self.shared.machine);
         let (keep, phone) = (self.keep.clone(), self.phone);
         let allowed = Arc::clone(&self.allowed);
@@ -379,12 +390,14 @@ impl Computer for Session {
                 started,
             )
             .await?;
+            let started = ears.account(started).ok_or_else(whose::no_account)?;
             Ok(Answer::ready(ApiResponse::StartAccount(started)))
         })))
     }
 
     fn list_folders(&mut self, request: ListFolders) -> Result<FolderList, ApiError> {
         gate::still_allowed(&allowed_now(&self.allowed), Method::ListFolders)?;
+        self.ears().check(request.account)?;
         let machine = Arc::clone(&self.shared.machine);
         let language = self
             .shared
@@ -420,8 +433,10 @@ impl Computer for Session {
         let chats = Arc::clone(&self.shared.chats);
         let titles = Arc::clone(self.shared.lists.titles());
         let language = self.shared.language(self.phone);
+        let ears = self.ears();
         self.later(Job::Free(Box::pin(async move {
             let mut page = chats.list(query).await.map_err(|error| to_phone(&error))?;
+            ears.chats(&mut page);
             // Each goes by the title its row in the account's list has.
             titles.name_page(&mut page, language).await;
             Ok(Answer::ready(ApiResponse::ListChats(page)))
@@ -534,12 +549,7 @@ impl Computer for Session {
 
     fn begin_image(&mut self, request: &BeginImage) -> Result<(), ApiError> {
         gate::still_allowed(&allowed_now(&self.allowed), Method::BeginImage)?;
-        match self.shared.machine.has_account(request.account) {
-            Some(false) => Err(ApiError::NotFound {
-                what: Missing::Account,
-            }),
-            _ => Ok(()),
-        }
+        self.check_account(request.account)
     }
 
     fn add_image(&mut self, image: UploadedImage) -> Result<ChatImageAdded, ApiError> {
@@ -580,12 +590,12 @@ impl Computer for Session {
         request: AccountOptionsQuery,
     ) -> Result<AccountOptions, ApiError> {
         gate::still_allowed(&allowed_now(&self.allowed), Method::AccountOptions)?;
-        if self.shared.machine.has_account(request.account) == Some(false) {
-            return Err(ApiError::NotFound {
-                what: Missing::Account,
-            });
-        }
-        let mut options = self.shared.machine.options(request.account);
+        self.check_account(request.account)?;
+        let machine = &self.shared.machine;
+        let account = machine.account(request.account);
+        let provider = whose::settle(account.as_ref(), request.provider);
+        whose::check_has(account.as_ref(), provider)?;
+        let mut options = machine.options(request.account, provider);
         options.mode = options.mode.map(shown::mode);
         Ok(options)
     }
@@ -611,7 +621,8 @@ impl Computer for Session {
     }
 
     fn account_avatar(&mut self, request: AccountAvatarQuery) -> Result<AccountAvatar, ApiError> {
-        let job = super::avatar::fetch(&self.shared, request)?;
+        self.check_account(request.account)?;
+        let job = super::avatar::fetch(&self.shared, request);
         self.later(job)
     }
 
@@ -766,5 +777,18 @@ mod tests {
         assert!(given(&[PhoneFeature::Crew2, PhoneFeature::Crew3]).contains(&Capability::Crew3));
         assert!(!given(&[PhoneFeature::Crew2]).contains(&Capability::Crew3));
         assert!(!given(&[]).contains(&Capability::Crew3));
+    }
+
+    /// Whom a conversation is with comes with what the phone knows, as `crew3` does.
+    #[test]
+    fn a_phone_given_codex_views_a_conversation_with_it() {
+        let allowed = PhoneCapabilities::all();
+        let given = |asked: &[PhoneFeature]| {
+            let granted = Granted::new(&[], &[], asked, &[PhoneFeature::Codex]);
+            let viewer = viewer_of(PhoneId::new_v4(), "Phone", &allowed, &granted);
+            viewer.capabilities.contains(&Capability::Codex)
+        };
+        assert!(given(&[PhoneFeature::Codex]));
+        assert!(!given(&[PhoneFeature::Crew4]) && !given(&[]));
     }
 }

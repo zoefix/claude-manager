@@ -2,12 +2,13 @@
 //! `InstanceSpec`, Linux states into boot phases and setup states, failures into error codes.
 
 use cm_instance::{
-    ExitStatus as GuestExit, Failure, FailureKind, InstanceError, InstanceSpec, InstanceState,
-    ProvisionStep, Provisioning, Resources, SessionSharing,
+    CodexError, CodexInstall, ExitStatus as GuestExit, Failure, FailureKind, InstanceError,
+    InstanceSpec, InstanceState, ProvisionStep, Provisioning, Resources, SessionSharing,
 };
-use cm_model::{Instance, Resources as AccountResources};
+use cm_model::{Instance, Provider, Resources as AccountResources};
 use cm_proto::{
-    ApiError, BootPhase, ErrorCode, ExitStatus, ProxyHealth, SetupState, SetupStep, Signal,
+    ApiError, BootPhase, CodexSetup, ErrorCode, ExitStatus, ProxyHealth, SetupState, SetupStep,
+    Signal, provider,
 };
 
 use std::io;
@@ -39,6 +40,8 @@ pub(crate) fn spec(instance: &Instance, protected: &[std::path::PathBuf]) -> Ins
         proxy: None,
         lan_access: instance.lan_access,
         build_place: instance.build_place,
+        has_claude: instance.has_claude,
+        has_codex: instance.has_codex,
         claude_version: instance.claude_version,
         // The runtime sets it (`crate::guest_browser::IS_SUPPORTED`).
         guest_browser: false,
@@ -148,6 +151,40 @@ pub(crate) fn claude_code(state: &cm_instance::ClaudeCodeState) -> cm_proto::Cla
     }
 }
 
+/// How far the installation of the account's Codex is, for clients.
+pub(crate) fn codex_setup(install: &CodexInstall, account: &str) -> CodexSetup {
+    match install {
+        CodexInstall::Waiting => CodexSetup::Waiting,
+        CodexInstall::Installing { percent } => CodexSetup::Installing { percent: *percent },
+        CodexInstall::Ready { .. } => CodexSetup::Ready,
+        CodexInstall::Failed { detail } => CodexSetup::Failed {
+            error: codex_error(&CodexError::NotInstalled(detail.clone()), account),
+        },
+    }
+}
+
+/// Why the account's Codex cannot be used. What Codex and its service say can quote the person's
+/// own settings: that is for the person alone, in a parameter, never in the message, which may be
+/// logged.
+pub(crate) fn codex_error(error: &CodexError, account: &str) -> ApiError {
+    match error {
+        CodexError::NotInstalled(why) => {
+            crate::codex::not_installed().with_param("detail", detail(why))
+        }
+        CodexError::Settings(said) => ApiError::new(
+            ErrorCode::CodexSettingsBroken,
+            "Codex does not take the settings in ~/.codex/config.toml",
+        )
+        .with_param("reason", detail(said)),
+        CodexError::Service(said) => ApiError::new(
+            ErrorCode::CodexServerFailed,
+            "the account's Codex service did not start",
+        )
+        .with_param("detail", detail(said)),
+    }
+    .with_param("account", account)
+}
+
 /// A setup download's progress for clients. `retry_left` is how long until the next try,
 /// when waiting for one; sizes beyond `u32` saturate.
 pub(crate) fn install_progress(
@@ -218,6 +255,13 @@ pub(crate) fn export_error(
     }
     if matches!(error, InstanceError::CopyRestricted) {
         return crate::seat_copies::refused();
+    }
+    if let InstanceError::CodexWorktreesLeftOut(count) = error {
+        return ApiError::new(ErrorCode::CodexWorktreesLeftOut, error.to_string())
+            .with_param("count", count);
+    }
+    if matches!(error, InstanceError::CodexSignInInKeyring) {
+        return ApiError::new(ErrorCode::CodexSignInInKeyring, error.to_string());
     }
     // The worker read the file system and found it damaged, whatever space is left.
     if cm_instance::export_found_damaged_disk(error) {
@@ -305,6 +349,23 @@ pub(crate) fn instance_error(error: InstanceError, account: &str) -> ApiError {
         InstanceError::NotRunning => with_account(ErrorCode::InstanceNotRunning),
         InstanceError::Busy(_) => ApiError::new(ErrorCode::Busy, text),
         InstanceError::ProvisioningFailed(_) => with_account(ErrorCode::ClaudeNotInstalled),
+        InstanceError::NoClaude => provider::missing(Provider::Claude),
+        InstanceError::Codex(problem) => codex_error(problem, account),
+        InstanceError::ClaudeNotRemoved { is_linked, reason }
+        | InstanceError::CodexNotRemoved { is_linked, reason } => {
+            let code = match error {
+                InstanceError::ClaudeNotRemoved { .. } => ErrorCode::ClaudeNotRemoved,
+                _ => ErrorCode::CodexNotRemoved,
+            };
+            let error = ApiError::new(code, text)
+                .with_param("account", account)
+                .with_param("detail", detail(reason));
+            if *is_linked {
+                error.with_param("reason", "linked")
+            } else {
+                error
+            }
+        }
         InstanceError::ClaudeVersionUnreleased(version) => unreleased(*version, account),
         InstanceError::ClaudeVersionSwitchFailed { version, message } => {
             switch_failed(*version, message, account)
@@ -737,6 +798,83 @@ mod tests {
     }
 
     #[test]
+    fn what_keeps_codex_from_being_used_has_its_own_code_and_its_words_apart() {
+        let words = "config.toml:3:9: invalid value: \"my own words\"";
+        for (problem, code, name) in [
+            (
+                CodexError::NotInstalled(words.into()),
+                ErrorCode::CodexNotInstalled,
+                "detail",
+            ),
+            (
+                CodexError::Settings(words.into()),
+                ErrorCode::CodexSettingsBroken,
+                "reason",
+            ),
+            (
+                CodexError::Service(words.into()),
+                ErrorCode::CodexServerFailed,
+                "detail",
+            ),
+        ] {
+            let error = instance_error(problem.into(), "claude2");
+            assert_eq!(error.code, code);
+            assert_eq!(error.param(name), Some(words));
+            assert_eq!(error.param("account"), Some("claude2"));
+            // Logs take the message, and never those words.
+            assert!(!error.message.contains("my own words"), "{error:?}");
+        }
+    }
+
+    #[test]
+    fn what_was_not_removed_says_so_and_whether_a_link_is_why() {
+        let words = "cannot delete all of ~/.codex: Permission denied";
+        for (is_linked, why) in [(true, Some("linked")), (false, None)] {
+            let reason = words.to_owned();
+            let codex = InstanceError::CodexNotRemoved { is_linked, reason };
+            let reason = words.to_owned();
+            let claude = InstanceError::ClaudeNotRemoved { is_linked, reason };
+            for (problem, code) in [
+                (codex, ErrorCode::CodexNotRemoved),
+                (claude, ErrorCode::ClaudeNotRemoved),
+            ] {
+                let error = instance_error(problem, "claude2");
+                assert_eq!(error.code, code);
+                assert_eq!(error.param("reason"), why);
+                assert_eq!(error.param("detail"), Some(words));
+                assert_eq!(error.param("account"), Some("claude2"));
+            }
+        }
+    }
+
+    #[test]
+    fn what_needs_claude_says_that_the_account_has_none() {
+        let error = instance_error(InstanceError::NoClaude, "codex2");
+        assert_eq!(error, provider::missing(Provider::Claude));
+    }
+
+    #[test]
+    fn codex_is_as_far_as_its_installation() {
+        let shown = |install| codex_setup(&install, "claude2");
+        assert_eq!(shown(CodexInstall::Waiting), CodexSetup::Waiting);
+        for percent in [None, Some(40)] {
+            assert_eq!(
+                shown(CodexInstall::Installing { percent }),
+                CodexSetup::Installing { percent }
+            );
+        }
+        let version = "0.180.0".into();
+        assert_eq!(shown(CodexInstall::Ready { version }), CodexSetup::Ready);
+        let detail = "no network".into();
+        let CodexSetup::Failed { error } = shown(CodexInstall::Failed { detail }) else {
+            panic!("expected a failure");
+        };
+        assert_eq!(error.code, ErrorCode::CodexNotInstalled);
+        assert_eq!(error.param("detail"), Some("no network"));
+        assert_eq!(error.param("account"), Some("claude2"));
+    }
+
+    #[test]
     fn the_spec_carries_the_pinned_release() {
         let mut instance = cm_model::Instance {
             id: cm_model::InstanceId::generate(),
@@ -760,6 +898,8 @@ mod tests {
             task_limit: None,
             build_place: Default::default(),
             engine: Default::default(),
+            has_claude: true,
+            has_codex: false,
             claude_version: None,
             avatar: None,
             disk_location: None,
@@ -780,6 +920,32 @@ mod tests {
             instance.environment.timezone = cm_model::Timezone::parse(listed).unwrap();
             assert_eq!(instance.environment.timezone.as_str(), listed);
             assert_eq!(spec(&instance, &[]).timezone, today);
+        }
+    }
+
+    #[test]
+    fn the_spec_says_which_of_the_two_the_account_has() {
+        let account = |has_claude: bool, has_codex: bool| -> cm_model::Instance {
+            serde_json::from_value(serde_json::json!({
+                "id": cm_model::InstanceId::generate(),
+                "slot": 1,
+                "name": "Work",
+                "color": "blue",
+                "proxyId": null,
+                "environment": { "timezone": "Etc/UTC", "locale": "en_US.UTF-8" },
+                "resources": cm_model::Resources::DEFAULT,
+                "shareSessions": false,
+                "hasClaude": has_claude,
+                "hasCodex": has_codex,
+                "sortOrder": 0,
+                "createdAt": jiff::Timestamp::UNIX_EPOCH,
+                "updatedAt": jiff::Timestamp::UNIX_EPOCH,
+            }))
+            .unwrap()
+        };
+        for (has_claude, has_codex) in [(true, false), (false, true), (true, true)] {
+            let told = spec(&account(has_claude, has_codex), &[]);
+            assert_eq!((told.has_claude, told.has_codex), (has_claude, has_codex));
         }
     }
 

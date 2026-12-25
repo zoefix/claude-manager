@@ -1,5 +1,6 @@
 //! The things 駕駛員 is told of, and what of each is kept.
 
+use cm_model::Provider;
 use cm_proto::CrewMergeResult;
 use cm_proto::CrewRuleState;
 use cm_store::CrewNewsRecord;
@@ -120,6 +121,9 @@ pub(in crate::crew) enum News {
         /// The goal's cards of the worker on another model family, which keep taking work.
         #[serde(default)]
         others: Vec<String>,
+        /// Whose other accounts only the user sends its work to (`Project::left_to_user`).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        left_to_user: Option<Provider>,
     },
     /// A worker the goal heard rests or cannot work can again.
     MemberBack {
@@ -222,6 +226,9 @@ pub(in crate::crew) enum News {
         /// New starts on it wait now.
         #[serde(default)]
         is_held: bool,
+        /// Whose other accounts only the user sends its work to (`Project::left_to_user`).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        left_to_user: Option<Provider>,
     },
     /// A window of a sign-in the goal works with runs out within the hour at the rate it is
     /// used, before it resets.
@@ -232,8 +239,11 @@ pub(in crate::crew) enum News {
         runs_out_at: Timestamp,
         resets_at: Option<Timestamp>,
         members: Vec<String>,
-        /// The goal's cards that could take more now.
+        /// The goal's cards that could take more now, none of another account's where that is the
+        /// user's to say (`Project::left_to_user`).
         room: Vec<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        left_to_user: Option<Provider>,
     },
     /// Where a review of a task stands.
     Review {
@@ -336,6 +346,35 @@ pub(in crate::crew) enum News {
         /// Where it is now: `active`, `declined` or `revoked`.
         state: CrewRuleState,
     },
+    /// A task that had not started went on by itself from a member whose account is used up to
+    /// one of another account, as the person turned on for the project.
+    NextAccount {
+        task: String,
+        title: String,
+        from: String,
+        from_member: String,
+        to: String,
+        to_member: String,
+        why: UsedUp,
+    },
+}
+
+/// How far the usage of an account is gone that nothing new starts on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(in crate::crew) enum UsedUp {
+    AtLimit,
+    Nearly,
+}
+
+impl UsedUp {
+    /// What is said of the account.
+    pub(in crate::crew) fn words(self) -> &'static str {
+        match self {
+            Self::AtLimit => "is at its usage limit",
+            Self::Nearly => "is close to its usage limit",
+        }
+    }
 }
 
 /// How far a task's verification is, as 駕駛員 is told.
@@ -440,6 +479,7 @@ impl News {
             Self::NoProgress { .. } => "no_progress",
             Self::Merges { .. } => "merges",
             Self::RuleDecided { .. } => "rule_decided",
+            Self::NextAccount { .. } => "next_account",
         }
     }
 
@@ -457,7 +497,8 @@ impl News {
             | Self::Review { task, .. }
             | Self::OutsideScope { task, .. }
             | Self::Verify { task, .. }
-            | Self::NoProgress { task, .. } => Some(task),
+            | Self::NoProgress { task, .. }
+            | Self::NextAccount { task, .. } => Some(task),
             Self::JobEnded { task, .. } => task.as_deref(),
             Self::Board {
                 board:
@@ -507,7 +548,8 @@ impl News {
             | Self::RuleDecided { .. }
             | Self::Board { .. }
             | Self::Verify { .. }
-            | Self::NoProgress { .. } => Tier::Reports,
+            | Self::NoProgress { .. }
+            | Self::NextAccount { .. } => Tier::Reports,
         }
     }
 

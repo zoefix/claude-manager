@@ -4,6 +4,7 @@
 use std::path::{Path, PathBuf};
 
 use anstyle::{AnsiColor, Style};
+use cm_model::Provider;
 use cm_proto::catalog::{ErrorText, describe};
 use cm_proto::{ApiError, ErrorCode};
 use serde::Serialize;
@@ -29,7 +30,8 @@ pub(crate) fn print_error(texts: Texts, error: &ApiError) {
     tracing_detail(error);
 }
 
-/// The catalog's text, more exact where the daemon says more about a proxy.
+/// The catalog's text, more exact where the daemon says more about a proxy, Codex's settings or
+/// what an account keeps.
 fn error_text(texts: Texts, error: &ApiError) -> ErrorText {
     let mut text = describe(error, texts.language());
     match error.code {
@@ -46,8 +48,59 @@ fn error_text(texts: Texts, error: &ApiError) -> ErrorText {
             }
             text
         }
+        ErrorCode::CodexSettingsBroken => match error.param("server") {
+            // No file is wrong by itself: two of them reach a server of one name differently.
+            Some(server) => ErrorText {
+                title: texts.get("codex.same_server").to_owned(),
+                hint: texts.format("codex.same_server_hint", &[("server", &server)]),
+            },
+            None => text,
+        },
+        ErrorCode::KeychainFailed if error.param("reason") == Some("not_stored") => {
+            proxy_not_stored(texts, error)
+        }
+        ErrorCode::InvalidRequest => refused_removal(texts, error).unwrap_or(text),
         _ => text,
     }
+}
+
+/// The Keychain keeps nothing for the proxy, so unlocking it, as the catalog says, does not
+/// help. One without a name is the company's, which nobody here can enter again.
+fn proxy_not_stored(texts: Texts, error: &ApiError) -> ErrorText {
+    match error.param("proxy") {
+        Some(proxy) => ErrorText {
+            title: texts.format("proxy.not_stored", &[("proxy", &proxy)]),
+            hint: texts.get("proxy.not_stored_hint").to_owned(),
+        },
+        None => ErrorText {
+            title: texts.get("proxy.managed_not_stored").to_owned(),
+            hint: texts.get("proxy.managed_not_stored_hint").to_owned(),
+        },
+    }
+}
+
+/// Why an account keeps Claude or Codex, in the app's words. Whom it is about is said by the
+/// command that asked (`commands::providers`).
+fn refused_removal(texts: Texts, error: &ApiError) -> Option<ErrorText> {
+    let name = error.param("provider")?;
+    let provider = Provider::ALL.into_iter().find(|each| each.name() == name)?;
+    let reason = error.param("reason")?;
+    let hint = match reason {
+        "conversations_running" => format!("hint.{provider}"),
+        "crew_member" | "crew_lead" | "only_provider" => "hint".to_owned(),
+        _ => return None,
+    };
+    let untitled = texts.get("edit.untitled_goal");
+    let title = error.param("goalTitle").filter(|title| !title.is_empty());
+    let goal = title.unwrap_or(untitled);
+    let say = |part: &str| {
+        let key = format!("providers.remove.refused.{reason}.{part}");
+        texts.format(&key, &[("provider", &name), ("goal", &goal)])
+    };
+    Some(ErrorText {
+        title: say("title"),
+        hint: say(&hint),
+    })
 }
 
 /// The catalog is about a link just given, cut short most of the time; a saved proxy is named
@@ -290,6 +343,23 @@ mod tests {
     }
 
     #[test]
+    fn a_proxy_that_is_not_stored_is_asked_for_again() {
+        let unreadable = ApiError::new(ErrorCode::KeychainFailed, "unreadable");
+        let missing = unreadable.clone().with_param("reason", "not_stored");
+        for &language in Language::ALL {
+            let text = |error: &ApiError| error_text(Texts::new(language), error);
+            let general = describe(&unreadable, language);
+            assert_eq!(text(&unreadable), general, "the Keychain itself");
+            let named = text(&missing.clone().with_param("proxy", "Tokyo"));
+            assert!(named.title.contains("Tokyo"), "{language}: {named:?}");
+            assert_ne!(named.hint, general.hint, "{language}");
+            let managed = text(&missing);
+            assert_ne!(managed.title, general.title, "{language}");
+            assert_ne!(managed.hint, named.hint, "{language}");
+        }
+    }
+
+    #[test]
     fn a_proxy_that_others_go_through_names_them() {
         let used = ApiError::new(ErrorCode::ProxyInUse, "used").with_param("proxy", "Tokyo");
         let by_accounts = used.clone().with_param("accounts", "Work");
@@ -366,6 +436,62 @@ mod tests {
                     !told.title.contains('{') && !told.hint.contains('{'),
                     "{language}: {told:?}"
                 );
+            }
+        }
+    }
+
+    #[test]
+    fn settings_of_codexs_that_do_not_combine_name_the_server() {
+        let wrong = ApiError::new(ErrorCode::CodexSettingsBroken, "refused")
+            .with_param("reason", "config.toml:3:1: invalid key");
+        let apart = wrong.clone().with_param("server", "my notes");
+        for &language in Language::ALL {
+            let texts = Texts::new(language);
+            assert_eq!(error_text(texts, &wrong), describe(&wrong, language));
+            let told = error_text(texts, &apart);
+            assert!(told.hint.contains("my notes"), "{language}: {told:?}");
+            assert!(!told.hint.contains("~/.codex"), "{language}: {told:?}");
+            assert!(!told.hint.contains('{'), "{language}: {told:?}");
+        }
+    }
+
+    #[test]
+    fn an_account_that_keeps_one_of_the_two_says_which_and_why() {
+        let other = ApiError::invalid_request("no such folder").with_param("reason", "elsewhere");
+        for &language in Language::ALL {
+            let text = |error: &ApiError| error_text(Texts::new(language), error);
+            assert_eq!(text(&other), describe(&other, language));
+            for provider in Provider::ALL {
+                let name = provider.name();
+                let mut said = Vec::new();
+                for reason in [
+                    "conversations_running",
+                    "crew_member",
+                    "crew_lead",
+                    "only_provider",
+                ] {
+                    let unnamed = ApiError::invalid_request("kept").with_param("reason", reason);
+                    assert_eq!(text(&unnamed), describe(&unnamed, language), "{reason}");
+                    let refused = unnamed.with_param("provider", name);
+                    let told = text(&refused.clone().with_param("goalTitle", "Ship it"));
+                    assert!(told.title.contains(name), "{language}: {told:?}");
+                    let is_lead = reason == "crew_lead";
+                    assert_eq!(
+                        told.hint.contains("Ship it"),
+                        is_lead,
+                        "{language}: {told:?}"
+                    );
+                    said.extend([told, text(&refused)]);
+                }
+                for (at, told) in said.iter().enumerate() {
+                    let all = format!("{}{}", told.title, told.hint);
+                    assert!(!all.contains(['{', '}']), "{language}: {told:?}");
+                    assert!(!all.contains("providers."), "{language}: {told:?}");
+                    let twice = said[..at]
+                        .iter()
+                        .filter(|before| before.title == told.title);
+                    assert_eq!(twice.count(), at % 2, "{language}: {told:?}");
+                }
             }
         }
     }

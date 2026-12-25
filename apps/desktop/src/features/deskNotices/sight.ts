@@ -21,7 +21,9 @@ export interface OnScreen {
 export interface Kept {
   order: Readonly<Record<number, readonly string[]>>;
   active: Readonly<Record<number, string | null>>;
-  tabs: Readonly<Record<string, Pick<TerminalTab, 'id' | 'kind' | 'resume' | 'fork'>>>;
+  tabs: Readonly<
+    Record<string, Pick<TerminalTab, 'id' | 'kind' | 'resume' | 'fork' | 'continues'>>
+  >;
   chats: Readonly<Record<string, Pick<ChatState, 'sessionId'>>>;
   /** The conversations watched, by tab or by 協作's keys, which last as long as their views. */
   viewers: Readonly<Record<string, { viewer: { chat: ChatRef } }>>;
@@ -34,11 +36,13 @@ export interface Kept {
 function tabChat(slot: number, kept: Kept): ChatRef | null {
   const tabs = (kept.order[slot] ?? []).flatMap((id) => kept.tabs[id] ?? []);
   const tab = tabs.find(({ id }) => id === kept.active[slot]) ?? tabs[0];
-  if (tab?.kind !== 'claude') return null;
+  // A conversation that goes on in a terminal is as much in sight there.
+  const beside = tab?.continues?.session;
+  if (!tab || (tab.kind !== 'claude' && !beside)) return null;
   const watched = kept.viewers[tab.id];
   if (watched) return watched.viewer.chat;
   const account = kept.accounts.find(({ instance }) => instance.slot === slot);
-  const session = sessionOf(tab, kept.chats[tab.id]);
+  const session = beside ?? sessionOf(tab, kept.chats[tab.id]);
   return account && session ? { instance: account.instance.id, session } : null;
 }
 

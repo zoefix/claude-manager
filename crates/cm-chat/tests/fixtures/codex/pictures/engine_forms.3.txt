@@ -1,0 +1,7 @@
+idle · mode acceptedits · model gpt-5.5 · effort unknown
+user "go"
+tool mcp__forms__empty done · given "{}" · gave "the server got {\"action\": \"decline\"}"
+says "noted"
+end done · tokens 22 in 14 out 0/0 cache
+mcp forms connected
+usage 18 of 258400 tokens

@@ -188,6 +188,19 @@ describe('findTargets', () => {
     expect(findTargets(items)).toEqual([{ itemId: 'u', text: 'report.pdf\nread it' }]);
   });
 
+  it('searches a report by whose it is and what it said, not by what only its agent was told', () => {
+    const text = [
+      '[Sub-session update]',
+      '"Docs" (id s-1), with Codex, finished a turn. Its last reply:\n> The needle.',
+      '"Keys" (id s-2) took a rest.',
+    ].join('\n\n');
+    const words = 'Docs\n> The needle.\n"Keys" (id s-2) took a rest.';
+    for (const said of [{ isReport: true }, {}] as const) {
+      const items: ChatItem[] = [{ kind: 'user', id: 'u', text, images: [], ...said }];
+      expect(findTargets(items)).toEqual([{ itemId: 'u', text: words }]);
+    }
+  });
+
   it('cuts a row’s words at 256 KiB', () => {
     const [only] = findTargets([{ kind: 'assistant', id: 'a', text: 'y'.repeat(300 * 1024) }]);
     expect(only?.text).toHaveLength(256 * 1024);

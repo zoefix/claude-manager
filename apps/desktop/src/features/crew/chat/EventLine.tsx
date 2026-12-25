@@ -1,7 +1,8 @@
 import { Clock, Flag, MessageSquarePlus } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { providerName } from '@/features/claudeChat/provider';
 import type { TeamHandoverCause, TeamLeadChange } from '@/ipc/types';
-import { workerKey } from '../model/workers';
+import { providerOfWorker, workerKey } from '../model/workers';
 import { useWhen } from '../useWhen';
 import styles from './EventLine.module.css';
 import { isAnewCause } from './goalWords';
@@ -18,7 +19,7 @@ const LIMITS: ReadonlySet<TeamHandoverCause> = new Set([
 function anewWords({ cause, contextLost }: TeamLeadChange, isSameLead = false) {
   if (isAnewCause(cause)) return cause;
   if (!isSameLead || !contextLost) return undefined;
-  // No cause: the current Claude sign-in may not take the record up.
+  // No cause: the current sign-in may not take the record up.
   return cause ? 'other' : 'sign_in';
 }
 
@@ -45,7 +46,8 @@ export function EventLine({
   let text: string;
   if (!change.from) text = t('crew.lead.took', { to: change.to.name, time });
   else if (anew && isSameLead) {
-    text = t(`crew.lead.anew.${anew}`, { to: change.to.name, cause, time });
+    const agent = providerName(providerOfWorker(change.to.worker));
+    text = t(`crew.lead.anew.${anew}`, { to: change.to.name, cause, time, agent });
   } else {
     text = t(change.contextLost ? 'crew.lead.changedFresh' : 'crew.lead.changed', {
       from: change.from.name,

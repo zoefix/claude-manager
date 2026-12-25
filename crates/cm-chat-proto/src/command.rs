@@ -5,6 +5,7 @@ use crate::desktop::DesktopWorktreeBase;
 use crate::engine::ClaudeEngine;
 use crate::id::{ChatRef, InstanceId};
 use crate::item::{ChatImage, ChatItem};
+use crate::provider::Provider;
 use crate::status::PermissionModeId;
 
 /// `chat.command`: one thing a viewer asks of a conversation. A `key` sent again within the hour
@@ -34,7 +35,8 @@ pub struct ChatCommand {
     deny_unknown_fields
 )]
 pub enum ChatAction {
-    /// While Claude works it waits in the queue; `now` stops the turn and sends at once.
+    /// While Claude works it waits in the queue; `now` stops the turn and sends at once, and
+    /// `nextStep` tells it without stopping anything.
     Send {
         text: String,
         /// Ids from `chat.addImage`.
@@ -81,6 +83,9 @@ pub enum SendWhen {
     #[default]
     Queue,
     Now,
+    /// Into the turn that runs, which reads it at its next step and goes on (Codex). Where that
+    /// takes nothing now, and in a conversation of Claude's, it is `queue`.
+    NextStep,
 }
 
 /// `chat.start`: a new conversation in `folder`, its first message `text`. The key is the
@@ -145,6 +150,12 @@ pub struct StartChat {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub engine: Option<ClaudeEngine>,
+    /// Whom a new conversation is with; without it, Claude where the account has it, else Codex.
+    /// One taken up stays with its own, and a tab's is with its host's: naming another refuses
+    /// it. Anything but Claude needs `codex`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub provider: Option<Provider>,
 }
 
 /// The worktree a desktop tab's `claude` starts in (`--worktree`).
@@ -185,6 +196,11 @@ pub struct ResumeChat {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     #[cfg_attr(feature = "ts", ts(as = "Option<bool>", optional))]
     pub take_over: bool,
+    /// The person chose to have one back that was taken off the list (`cannotResume` says
+    /// `archived`), which refuses the start without this. Needs `codex`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[cfg_attr(feature = "ts", ts(as = "Option<bool>", optional))]
+    pub unarchive: bool,
 }
 
 /// Columns and rows of a terminal.

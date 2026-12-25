@@ -1,0 +1,81 @@
+/*
+ * The agents a new account gets, side by side at the width of the controls above and below. Each
+ * is a tile to turn on or off by itself; a chosen one wears an accent ring, as a side of the
+ * account does.
+ */
+.choices {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: 8px;
+}
+
+.choice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  height: var(--control-large);
+  padding: 0 9px 0 11px;
+  border-radius: var(--radius-field);
+  font-size: var(--text-body);
+  color: var(--color-text-secondary);
+  background: var(--button-fill, var(--color-control));
+  cursor: default;
+  outline: none;
+  transition:
+    color var(--duration-micro) var(--ease),
+    background-color var(--duration-micro) var(--ease),
+    box-shadow var(--duration-short) var(--ease),
+    transform var(--duration-micro) var(--ease-spring);
+}
+
+.choice[data-hovered] {
+  background: var(--button-fill-hover, var(--color-control-hover));
+}
+
+.choice[data-selected] {
+  color: var(--color-text);
+  background: color-mix(in srgb, var(--color-accent) 7%, var(--color-field));
+  box-shadow: inset 0 0 0 1.5px var(--color-accent);
+}
+
+.choice[data-pressed] {
+  transform: scale(calc(1 - 0.02 * var(--motion-scale)));
+  transition-duration: 60ms;
+}
+
+.choice[data-focus-visible] {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.choice > svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+
+.name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.missing {
+  color: var(--color-warn);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .choice {
+    transition: none;
+  }
+}
+
+@media (prefers-contrast: more) {
+  .choice:not([data-selected]) {
+    box-shadow: inset 0 0 0 1px var(--color-border);
+  }
+}

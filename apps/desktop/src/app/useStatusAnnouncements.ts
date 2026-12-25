@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
+import { commandOf } from '@/features/accounts/accountStatus';
 import { describeAccountError } from '@/features/accounts/hiddenProxy';
 import { toLanguage } from '@/i18n';
 import { useInstances } from '@/ipc/queries';
@@ -23,7 +24,7 @@ export function useStatusAnnouncements(): void {
       if (!was || was === state.kind) continue;
       const name = view.instance.name;
       if (state.kind === 'running' && was === 'starting') {
-        announce(t('status.announceReady', { command: `claude${view.instance.slot}` }));
+        announce(t('status.announceReady', { command: commandOf(view) }));
       } else if (state.kind === 'stopped' && (was === 'stopping' || was === 'running')) {
         announce(t('status.announceStopped', { name }));
       } else if (state.kind === 'failed') {

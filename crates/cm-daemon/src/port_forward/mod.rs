@@ -195,7 +195,7 @@ async fn view(daemon: &Daemon, record: &PortForwardRecord) -> Result<PortForward
         id: record.id.clone(),
         instance_id: record.instance,
         account_name: instance.name.to_string(),
-        account_command: instance.slot.command(),
+        account_command: instance.command(),
         bind_address: record.bind_address.clone(),
         host_port: record.host_port,
         guest_port: record.guest_port,

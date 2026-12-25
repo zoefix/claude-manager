@@ -137,6 +137,13 @@ impl PhoneLink {
         self.heard.push(String::from_utf8_lossy(body).into_owned());
     }
 
+    /// The last bodies the computer sent, each cut to its beginning.
+    fn last_heard(&self) -> Vec<String> {
+        let begin = |body: &String| body.chars().take(600).collect();
+        let first = self.heard.len().saturating_sub(4);
+        self.heard[first..].iter().map(begin).collect()
+    }
+
     async fn pong(&mut self) {
         for frame in self.phone.outgoing() {
             self.relay.deliver(self.phone.device, &frame).await;
@@ -146,9 +153,13 @@ impl PhoneLink {
     /// The next message of the session, pongs sent on the way.
     async fn receive(&mut self) -> Message {
         loop {
-            let payload = tokio::time::timeout(patience(), self.relay.next_data())
-                .await
-                .expect("the computer says something in time");
+            let said = tokio::time::timeout(patience(), self.relay.next_data()).await;
+            let Ok(payload) = said else {
+                panic!(
+                    "the computer says nothing in time, last heard: {:#?}",
+                    self.last_heard()
+                );
+            };
             let received = self.phone.receive(&payload);
             self.pong().await;
             if let Some(Received::Message(message)) = received {

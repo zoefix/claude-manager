@@ -5,7 +5,7 @@
 mod stream;
 
 use cm_chat_proto::ChatRef;
-use cm_model::{ChatEngine, InstanceId};
+use cm_model::{ChatEngine, InstanceId, Provider};
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -44,6 +44,11 @@ pub struct ChatHost {
     /// Made by the daemon; the tab's own id lives in `record`.
     pub id: String,
     pub instance: InstanceId,
+    /// Whom its conversation is with, said when the host was made and never changed: all there is
+    /// to go by until the conversation answers. Absent for Claude.
+    #[serde(default, skip_serializing_if = "Provider::is_claude")]
+    #[cfg_attr(feature = "ts", ts(as = "Option<Provider>", optional))]
+    pub provider: Provider,
     /// Absolute Mac path the tab's sessions start in.
     pub cwd: String,
     pub record: ChatRecord,
@@ -334,6 +339,11 @@ pub struct NewChatHost {
     /// Absolute Mac path inside a folder shared with the account.
     pub cwd: String,
     pub record: ChatRecord,
+    /// Whom its conversation will be with; without it, Claude where the account has it, else
+    /// Codex.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub provider: Option<Provider>,
 }
 
 /// Parameters of `chatHost.update`: replaces `record` while the host is still at `revision`.
@@ -455,6 +465,7 @@ mod tests {
         ChatHost {
             id: "h1".into(),
             instance: InstanceId::generate(),
+            provider: Provider::Claude,
             cwd: "/Users/me/app".into(),
             record: ChatRecord(json!({"v": 1, "tab": "t1", "draft": "secret words"})),
             revision: 3,
@@ -535,6 +546,26 @@ mod tests {
         let read: ChatHost = serde_json::from_value(older).unwrap();
         assert_eq!(read.engine, ChatEngine::App);
         assert_eq!(read.chat, None);
+    }
+
+    /// A host of Claude's says nothing of a provider, and one that says nothing is Claude's, as
+    /// before there was another.
+    #[test]
+    fn only_a_host_that_is_not_claudes_names_its_provider() {
+        let claudes = host();
+        let wire = serde_json::to_value(&claudes).unwrap();
+        assert!(wire.get("provider").is_none(), "{wire}");
+        assert_eq!(serde_json::from_value::<ChatHost>(wire).unwrap(), claudes);
+        let mut codexs = host();
+        codexs.provider = Provider::Codex;
+        let wire = serde_json::to_value(&codexs).unwrap();
+        assert_eq!(wire["provider"], "codex");
+        assert_eq!(serde_json::from_value::<ChatHost>(wire).unwrap(), codexs);
+
+        let new = json!({"instance": "claude2", "cwd": "/w", "record": {}});
+        let read: NewChatHost = serde_json::from_value(new.clone()).unwrap();
+        assert_eq!(read.provider, None);
+        assert_eq!(serde_json::to_value(&read).unwrap(), new);
     }
 
     #[test]

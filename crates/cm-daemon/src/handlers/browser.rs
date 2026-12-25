@@ -79,15 +79,18 @@ async fn open_in_linux(
     }
     // A sign-in the app started may take the focus; one any program in Linux asked for (a
     // `/login` in a terminal) is shown without it, so Linux cannot pull the keyboard to itself.
-    match (&url, login) {
+    let page = match (&url, login) {
         (Some(url), Some(request)) if daemon.logins.session_of(request).is_none() => {
             if daemon.logins.is_persons(request) {
-                daemon.guest_browser.show_awaited(id, url);
+                daemon.guest_browser.show_awaited(id, url)
             } else {
-                daemon.guest_browser.show_from_guest(id, url);
+                daemon.guest_browser.show_from_guest(id, url)
             }
         }
         _ => daemon.guest_browser.show(id, url.as_ref()),
+    };
+    if let (Some(url), Some(page)) = (&params.url, page) {
+        daemon.logins.page_waits(id, url, login, page);
     }
     for waiting in pending {
         let is_this =

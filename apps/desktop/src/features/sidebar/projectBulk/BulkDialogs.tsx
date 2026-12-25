@@ -3,11 +3,19 @@ import { useEffect, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useCantStart } from '@/features/accounts/useAccountStatus';
 import { usePlaceNames } from '@/features/claudeChat/history/InUseDialog';
-import type { InstanceView } from '@/ipc/types';
+import { ProviderTag } from '@/features/claudeChat/ProviderTag';
+import {
+  hasProgramEach,
+  namedInList,
+  programName,
+  providerName,
+} from '@/features/claudeChat/provider';
+import type { InstanceView, Provider } from '@/ipc/types';
 import { useFormat } from '@/lib/useFormat';
 import { AlertDialog } from '@/ui/AlertDialog';
 import { Button } from '@/ui/Button';
 import { Checkbox } from '@/ui/Checkbox';
+import { rowProvider, rowSaid } from '../rowProvider';
 import { CantStartDialog } from '../SidebarDialogs';
 import { useLast } from '../useLast';
 import styles from './BulkDialogs.module.css';
@@ -22,6 +30,7 @@ const MAX_ROWS = 4;
 interface Row {
   key: string;
   title: string;
+  agent?: Provider | null;
   note: string;
 }
 
@@ -32,9 +41,12 @@ function BulkList({ rows }: { rows: readonly Row[] }) {
   const more = rows.length - shown.length;
   return (
     <ul className={styles.list}>
-      {shown.map(({ key, title, note }) => (
+      {shown.map(({ key, title, agent = null, note }) => (
         <li key={key} className={styles.row}>
-          <span className={styles.title}>{title}</span>
+          <span className={styles.named}>
+            <span className={styles.title}>{title}</span>
+            <ProviderTag provider={agent} />
+          </span>
           <span className={styles.note}>{note}</span>
         </li>
       ))}
@@ -59,7 +71,7 @@ export function BulkDialogs({ view, bulk, titleOf }: BulkDialogsProps) {
       {isBlocked && <CantStartDialog view={view} isOpen onClose={() => answerOpen(null)} />}
       <OpenDialog
         ask={isBlocked ? null : opening}
-        account={view.instance.name}
+        account={view.instance}
         titleOf={titleOf}
         onAnswer={answerOpen}
       />
@@ -75,7 +87,7 @@ function OpenDialog({
   onAnswer,
 }: {
   ask: OpenAsk | null;
-  account: string;
+  account: InstanceView['instance'];
   titleOf(key: string): string;
   onAnswer: ProjectBulk['answerOpen'];
 }) {
@@ -88,6 +100,7 @@ function OpenDialog({
   }, [ask]);
   const last = useLast(ask);
   if (!last) return null;
+  const { agent: only } = last;
   const { free, elsewhere } = last.plan;
   const { needsStart, isBesideDesktop } = last.facts;
   // With nothing else to open, opening them is taking them over.
@@ -96,8 +109,19 @@ function OpenDialog({
   const rows = elsewhere.map(({ node, session, places }) => ({
     key: session,
     title: titleOf(node.key),
+    agent: namedInList(account, rowSaid(node)),
     note: placeNames(places),
   }));
+  // What many of them take is said of those that run a program each, and of no others.
+  const asked = [...free, ...elsewhere].map(({ node }) => rowProvider(node));
+  const heavy = asked.filter(hasProgramEach);
+  const [agent] = heavy;
+  const each =
+    heavy.length === asked.length
+      ? t('sidebar.bulk.ask.each')
+      : agent
+        ? t('sidebar.bulk.ask.eachWith', { name: providerName(agent), program: programName(agent) })
+        : t('sidebar.bulk.ask.inTurn');
   const confirm = isOnlyElsewhere
     ? t('chat.history.inUse.takeOver')
     : t(`sidebar.bulk.ask.${needsStart ? 'confirmStart' : 'confirm'}`, { count });
@@ -111,9 +135,13 @@ function OpenDialog({
       icon={<ListVideo />}
       describedBy={aboutId}
       hasFixedActions
-      title={t(`sidebar.bulk.ask.${isOnlyElsewhere ? 'titleElsewhere' : 'title'}`, {
-        count: isOnlyElsewhere ? elsewhere.length : free.length,
-      })}
+      title={
+        isOnlyElsewhere
+          ? t('sidebar.bulk.ask.titleElsewhere', { count: elsewhere.length })
+          : only
+            ? t('sidebar.bulk.ask.titleWith', { count: free.length, name: providerName(only) })
+            : t('sidebar.bulk.ask.title', { count: free.length })
+      }
       actions={(close) => (
         <>
           {/* It may come seconds after the click, into what the person types by then. */}
@@ -130,9 +158,9 @@ function OpenDialog({
       )}
     >
       <div id={aboutId} className={styles.about}>
-        {free.length + elsewhere.length > ASK_ABOVE && <p>{t('sidebar.bulk.ask.each')}</p>}
-        {needsStart && <p>{t('sidebar.bulk.ask.start', { name: account })}</p>}
-        {isBesideDesktop && <p>{t('startChoice.both.tab.body', { name: account })}</p>}
+        {asked.length > ASK_ABOVE && <p>{each}</p>}
+        {needsStart && <p>{t('sidebar.bulk.ask.start', { name: account.name })}</p>}
+        {isBesideDesktop && <p>{t('startChoice.both.tab.body', { name: account.name })}</p>}
         {isOnlyElsewhere && <p>{t('sidebar.bulk.ask.interleaved')}</p>}
         {isOnlyElsewhere && <BulkList rows={rows} />}
       </div>
@@ -168,6 +196,7 @@ function CloseDialog({
   const total = counted.length;
   const idle = total - busy.length;
   const isOthers = scope.kind === 'others';
+  const only = isOthers ? undefined : scope.agent;
   const noteOf = ({ activity, tasks, queued, losesDraft, mayRun }: Unfinished) =>
     format.list([
       ...(activity ? [t(`sidebar.bulk.closing.kind.${activity}`)] : []),
@@ -189,7 +218,11 @@ function CloseDialog({
       icon={<ListX />}
       describedBy={aboutId}
       hasFixedActions
-      title={t(`sidebar.bulk.closing.${isOthers ? 'titleOthers' : 'title'}`, { count: total })}
+      title={
+        only
+          ? t('sidebar.bulk.closing.titleWith', { count: total, name: providerName(only) })
+          : t(`sidebar.bulk.closing.${isOthers ? 'titleOthers' : 'title'}`, { count: total })
+      }
       actions={(close) => (
         <div className={styles.stack}>
           {idle > 0 && (
@@ -211,11 +244,7 @@ function CloseDialog({
           {t(`sidebar.bulk.closing.${isOthers ? 'busyOthers' : 'busy'}`, { count: busy.length })}
         </p>
         <BulkList
-          rows={busy.map(({ key, title, unfinished }) => ({
-            key,
-            title,
-            note: noteOf(unfinished),
-          }))}
+          rows={busy.map(({ unfinished, ...row }) => ({ ...row, note: noteOf(unfinished) }))}
         />
         <p>
           {joinSentences([

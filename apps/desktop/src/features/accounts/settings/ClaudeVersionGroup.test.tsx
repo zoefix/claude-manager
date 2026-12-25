@@ -8,22 +8,22 @@ import type { InstanceView } from '@/ipc/types';
 import { sampleInstance } from '@/test/fixtures';
 import { renderWithProviders } from '@/test/renderWithProviders';
 import { ClaudeVersionGroup } from './ClaudeVersionGroup';
-import { LinuxSection } from './LinuxSection';
+import { GeneralSection } from './GeneralSection';
 
-function Linux({ id }: { id: string }) {
+function General({ id }: { id: string }) {
   const view = useInstanceById(id);
-  return view ? <LinuxSection view={view} /> : null;
+  return view ? <GeneralSection view={view} /> : null;
 }
 
 function render(id: string) {
   const connection = createMockConnection({ live: false, latency: 0 });
   const call = vi.spyOn(connection.client, 'call');
-  const view = renderWithProviders(<Linux id={id} />, { connection });
+  const view = renderWithProviders(<General id={id} />, { connection });
   return { ...view, connection, call };
 }
 
-const group = () => screen.getByRole('region', { name: 'Claude Code' });
-const choice = () => within(group()).getByRole('button', { name: /版本$/ });
+const group = () => screen.getByRole('group', { name: '版本' });
+const choice = () => within(group()).getByRole('button', { name: /Claude Code$/ });
 const field = () => within(group()).getByRole('textbox', { name: '版本號碼' });
 
 async function pick(user: ReturnType<typeof render>['user'], option: string) {
@@ -37,16 +37,16 @@ async function saved(connection: MockConnection, id: string) {
 
 /** Leaves the field the way a click elsewhere in the group does. */
 async function leave(user: ReturnType<typeof render>['user']) {
-  await user.click(within(group()).getByRole('heading', { name: 'Claude Code' }));
+  await user.click(within(group()).getByRole('heading', { name: '版本' }));
 }
 
 const updates = (call: ReturnType<typeof render>['call']) =>
   call.mock.calls.filter(([method]) => method === 'instance.update').map(([, params]) => params);
 
 describe('the account’s Claude Code version in its settings', () => {
-  it('sits in 沙箱 with what Linux runs now, following the latest', async () => {
+  it('sits with Claude’s settings in 一般, with what Linux runs now, following the latest', async () => {
     const { unmount } = render(ids.work);
-    expect(await screen.findByRole('heading', { name: 'Claude Code' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: '版本' })).toBeInTheDocument();
     expect(choice()).toHaveTextContent('最新版（自動更新）');
     expect(within(group()).queryByRole('textbox')).toBeNull();
     expect(within(group()).getByText('目前安裝')).toBeVisible();
@@ -57,7 +57,7 @@ describe('the account’s Claude Code version in its settings', () => {
 
   it('pins a version on Enter, says it waits for the next start, and goes back to latest', async () => {
     const { user, connection, call, unmount } = render(ids.work);
-    await screen.findByRole('heading', { name: 'Claude Code' });
+    await screen.findByRole('heading', { name: '版本' });
 
     await pick(user, '指定版本');
     expect(field()).toHaveAttribute('placeholder', '2.1.331');
@@ -96,7 +96,7 @@ describe('the account’s Claude Code version in its settings', () => {
 
   it('saves a version when the field is left, and only a version that would be taken', async () => {
     const { user, connection, call, unmount } = render(ids.research);
-    await screen.findByRole('heading', { name: 'Claude Code' });
+    await screen.findByRole('heading', { name: '版本' });
     // Stopped: nothing runs, so nothing is installed and nothing waits.
     expect(within(group()).queryByText('目前安裝')).toBeNull();
 
@@ -132,7 +132,7 @@ describe('the account’s Claude Code version in its settings', () => {
 
   it('asks for a version when 指定版本 is left without one, as the create sheet does', async () => {
     const { user, call, unmount } = render(ids.research);
-    await screen.findByRole('heading', { name: 'Claude Code' });
+    await screen.findByRole('heading', { name: '版本' });
     await pick(user, '指定版本');
     await user.click(field());
     await leave(user);
@@ -162,7 +162,7 @@ describe('the account’s Claude Code version in its settings', () => {
       },
     };
     const { unmount } = renderWithProviders(<ClaudeVersionGroup view={view} />);
-    await screen.findByRole('heading', { name: 'Claude Code' });
+    await screen.findByRole('heading', { name: '版本' });
     expect(choice()).toHaveTextContent('指定版本');
     expect(field()).toHaveValue('2.1.999');
     expect(within(group()).getByText('Claude Code 沒有 2.1.999 這個版本。')).toBeVisible();

@@ -9,6 +9,7 @@ use std::time::{Duration, Instant};
 
 use api_support::list::{self, CHILD, PROJECT, answer_json, child_json, row_json};
 use api_support::{FakeComputer, INSTANCE, SESSION, chat, chat_json, from_json};
+use cm_chat_proto::Provider;
 use cm_remote::api::{
     AccountList, ApiError, ApiEvent, ApiRequest, ApiResponse, Call, CallError, Delivery,
     Dispatcher, GetComputer, ListChange, ListChanges, ListChat, ListOrigin, ListSource,
@@ -97,6 +98,7 @@ fn a_newer_computers_words_read_as_unknown_and_its_fields_are_left_aside() {
     }));
     assert_eq!(sparse.state, cm_chat_proto::ConversationState::Unknown);
     assert!(sparse.tasks.is_empty() && sparse.pin.is_none() && sparse.rev == 0);
+    assert_eq!(sparse.provider, Provider::Claude);
 
     let mut page = answer_json(Method::GetList);
     page["summary"]["source"] = json!("cloud");
@@ -112,6 +114,26 @@ fn a_newer_computers_words_read_as_unknown_and_its_fields_are_left_aside() {
         "changes": [{ "kind": "sparkle", "at": 1 }, { "kind": "reload" }],
     }));
     assert_eq!(changes.changes, [ListChange::Unknown, ListChange::Reload]);
+}
+
+/// What a phone that knows of Claude alone was sent before is what it is sent now.
+#[test]
+fn a_row_names_whom_it_is_with_unless_that_is_claude() {
+    let claudes: ListChat = from_json(row_json());
+    assert_eq!(claudes.provider, Provider::Claude);
+    let sent = serde_json::to_value(&claudes).unwrap();
+    assert_eq!(sent.get("provider"), None);
+    for (said, read) in [("codex", Provider::Codex), ("another", Provider::Unknown)] {
+        let mut row = row_json();
+        row["provider"] = json!(said);
+        assert_eq!(from_json::<ListChat>(row).provider, read);
+    }
+    let codexs = ListChat {
+        provider: Provider::Codex,
+        ..claudes
+    };
+    let sent = serde_json::to_value(&codexs).unwrap();
+    assert_eq!(sent["provider"], "codex");
 }
 
 fn refused(method: Method, body: Value) -> ApiError {
@@ -265,6 +287,7 @@ fn a_refusal_to_delete_reads_back_and_an_older_phone_keeps_its_category() {
         (OpenPlace::ThisComputer, None),
         (OpenPlace::Account, Some(INSTANCE.parse().unwrap())),
         (OpenPlace::Linux, None),
+        (OpenPlace::Terminal, None),
         (OpenPlace::Unknown, None),
     ] {
         let error = ApiError::ChatOpen { place, account };

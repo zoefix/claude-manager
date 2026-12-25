@@ -5,7 +5,7 @@
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
 
-use cm_model::InstanceId;
+use cm_model::{InstanceId, Provider};
 use cm_proto::{
     CrewTaskState, Event, InstanceQuota, Notice, NoticeCode, QuotaWindow, TeamMemberRef,
     TeamQuotaReading, TeamQuotaWindow,
@@ -152,6 +152,7 @@ fn quota_of(windows: Vec<TeamQuotaReading>) -> InstanceQuota {
         five_hour: window(TeamQuotaWindow::FiveHour),
         weekly: window(TeamQuotaWindow::Weekly),
         read_at,
+        codex: None,
     }
 }
 
@@ -162,6 +163,8 @@ pub(super) struct Hears {
     pub(super) members: Vec<String>,
     /// New work of its waits for it: its lead is woken.
     is_held_up: bool,
+    /// Whose other accounts only the user sends its work to (`Project::left_to_user`).
+    pub(super) left_to_user: Option<Provider>,
 }
 
 impl State {
@@ -188,10 +191,10 @@ impl State {
                 if tasks.is_empty() {
                     return None;
                 }
-                let cards = self.project(&goal.project).map(|project| &project.view);
-                let members: BTreeSet<String> = cards
+                let project = self.project(&goal.project);
+                let members: BTreeSet<String> = project
                     .into_iter()
-                    .flat_map(|project| &project.members)
+                    .flat_map(|project| &project.view.members)
                     .filter(|card| self.card_sign_in(card) == *sign_in)
                     .map(|card| card.name.clone())
                     .chain(
@@ -210,6 +213,7 @@ impl State {
                     goal: goal.id.clone(),
                     members: members.into_iter().collect(),
                     is_held_up,
+                    left_to_user: project.and_then(|project| project.left_to_user(&sign_in.worker)),
                 })
             })
             .collect()
@@ -227,6 +231,7 @@ impl Crew {
     pub(in crate::crew) async fn watch_quota(self: &Arc<Self>) {
         let looking = Arc::clone(&self.state().capacity.quota.looking);
         let _looking = looking.lock().await;
+        self.keep_codex_read();
         let now = Timestamp::now();
         let sign_ins = self.state().crew_sign_ins();
         let mut held = HashMap::new();
@@ -292,6 +297,10 @@ impl Crew {
                     .into_iter()
                     .filter(|reading| reading.name.is_none() && !reading.is_stale),
             ),
+            TeamMemberRef::Codex(account) => {
+                fullest(self.codex_stood(*account, now).windows.into_iter())
+            }
+            TeamMemberRef::Unknown => Vec::new(),
             TeamMemberRef::Agent(agent) => {
                 let standing = self
                     .team
@@ -306,16 +315,14 @@ impl Crew {
         }
     }
 
-    /// What a lead on `account` working with `choice` has used of each window, as its latest
-    /// fresh readings say (`lead::live::planned`).
+    /// What a lead that is `worker` with `choice` has used of each window, as its latest fresh
+    /// readings say (`lead::live::planned`).
     pub(in crate::crew) fn lead_usage(
         &self,
-        account: cm_model::InstanceId,
+        worker: &TeamMemberRef,
         choice: Option<cm_proto::ClaudeEngine>,
     ) -> Vec<LeadUsage> {
-        let sign_in = self
-            .state()
-            .sign_in_of(&TeamMemberRef::Account(account), choice);
+        let sign_in = self.state().sign_in_of(worker, choice);
         self.used_of(&sign_in, Timestamp::now())
             .into_iter()
             .map(|used| LeadUsage {
@@ -324,6 +331,31 @@ impl Crew {
                 resets_at: used.resets_at,
             })
             .collect()
+    }
+
+    /// When each window starts afresh, as far as known, that `worker` with `choice` has nearly
+    /// used up, or the limit it is at is over: none of them while it has room for something new.
+    pub(crate) fn nearly_full(
+        &self,
+        worker: &TeamMemberRef,
+        choice: Option<cm_proto::ClaudeEngine>,
+    ) -> Vec<Option<Timestamp>> {
+        let now = Timestamp::now();
+        let (sign_in, limited) = {
+            let state = self.state();
+            let sign_in = state.sign_in_of(worker, choice);
+            let limited = self.limit_of(&state, &sign_in, now);
+            (sign_in, limited)
+        };
+        let used = self.used_of(&sign_in, now).into_iter();
+        let mut resets: Vec<_> = used
+            .filter(Used::is_nearly_full)
+            .map(|used| used.resets_at)
+            .collect();
+        if resets.is_empty() {
+            resets.extend(limited);
+        }
+        resets
     }
 
     /// Warns of the highest level newly reached; the levels below count as told with it.
@@ -348,23 +380,29 @@ impl Crew {
     /// The person gets a desktop notice, and each 駕駛員 that works with the sign-in news.
     /// `is_held`: whether new starts on it wait now, which a week at 90 % does not.
     async fn warn_of_quota(&self, sign_in: &SignIn, used: Used, level: u8, is_held: bool) {
-        let name = self.state().names.get(&sign_in.worker).cloned();
-        let Some(mut name) = name else {
-            return;
-        };
-        if sign_in.is_second {
-            name.push_str(" (Claude Desktop)");
-        }
-        if let Some(family) = &sign_in.family {
-            name = format!("{name} ({family})");
-        }
-        let account = match &sign_in.worker {
-            TeamMemberRef::Account(account) => Some(*account),
-            TeamMemberRef::Agent(_) => None,
+        let account = sign_in.worker.account();
+        let (name, own, provider) = {
+            let state = self.state();
+            let Some(name) = state.worker_name(&sign_in.worker) else {
+                return;
+            };
+            let own = account.and_then(|account| state.account_name(account));
+            // The second sign-in's name says it already.
+            let provider = state
+                .provider_said(&sign_in.worker)
+                .filter(|_| !sign_in.is_second);
+            (sign_in.named(&name), own, provider)
         };
         let mut notice = Notice::new(NoticeCode::CrewQuotaNearlyFull, account);
         let mut param = |key: &str, value: String| notice.params.insert(key.into(), value);
-        param("name", name.clone());
+        // An account goes by its own name there: whose agent it is comes beside it.
+        param(
+            "name",
+            own.map_or_else(|| name.clone(), |own| sign_in.named(&own)),
+        );
+        if let Some(provider) = provider {
+            param("provider", provider.as_str().to_owned());
+        }
         param("window", used.word().into());
         param("percent", used.percent.to_string());
         param("level", level.to_string());
@@ -382,6 +420,7 @@ impl Crew {
                 resets_at: used.resets_at,
                 members: hears.members,
                 is_held,
+                left_to_user: hears.left_to_user,
             };
             self.tell(&hears.goal, news, is_held && hears.is_held_up)
                 .await;

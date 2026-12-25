@@ -4,13 +4,20 @@ import type { CrewAdvice } from "./CrewAdvice";
 import type { CrewInboxKind } from "./CrewInboxKind";
 import type { CrewProblem } from "./CrewProblem";
 import type { DeskNoticeQuestion } from "./DeskNoticeQuestion";
+import type { DeskNoticeWords } from "./DeskNoticeWords";
 import type { DiskMoveFailure } from "./DiskMoveFailure";
 import type { PermissionModeId } from "./PermissionModeId";
+import type { Provider } from "./Provider";
 
 /**
  * What a card says, as data; the window words what is not given as text.
  */
-export type DeskNoticeBody = { "kind": "question", questions: Array<DeskNoticeQuestion>, } | { "kind": "approval", 
+export type DeskNoticeBody = { "kind": "question", questions: Array<DeskNoticeQuestion>, 
+/**
+ * Where the daemon itself asks: each line of the card by a code. An answer still goes by
+ * the words in `questions`.
+ */
+words?: Array<DeskNoticeWords>, } | { "kind": "approval", 
 /**
  * Claude Code's name for the tool; absent for a member's command.
  */
@@ -34,7 +41,12 @@ then: PermissionModeId, } | { "kind": "subSession", title: string, text: string,
 /**
  * It starts in a new git worktree.
  */
-isWorktree?: boolean, } | { "kind": "terminal", 
+isWorktree?: boolean, 
+/**
+ * Whose agent it is to be with, where that is not the conversation's own: Claude's name
+ * written too.
+ */
+provider?: Provider, } | { "kind": "terminal", 
 /**
  * The first line of its menu, once read off the screen.
  */
@@ -65,9 +77,22 @@ freed: number,
  */
 isUnchecked?: boolean, } | { "kind": "chatFailed", text?: string, } | { "kind": "signInNeeded", 
 /**
+ * To whom; absent for Claude.
+ */
+provider?: Provider, 
+/**
  * The conversation that stopped for it.
  */
-chat?: ChatRef, } | { "kind": "memberDown", problem?: CrewProblem, text?: string, } | { "kind": "diskNotMoved", why?: DiskMoveFailure, } | { "kind": "diskNotStarted" } | { "kind": "quotaReached", window: string, until: string, } | { "kind": "quotaRestored", window: string, 
+chat?: ChatRef, } | { "kind": "memberDown", 
+/**
+ * Whose agent it is in its account; absent for a program of this computer.
+ */
+provider?: Provider, problem?: CrewProblem, text?: string, } | { "kind": "diskNotMoved", why?: DiskMoveFailure, } | { "kind": "diskNotStarted" } | { "kind": "quotaReached", 
+/**
+ * Whose window it is, where that is to be said: of an account that has Claude alone
+ * nothing is.
+ */
+provider?: Provider, window: string, until: string, } | { "kind": "quotaReachedUndated", provider?: Provider, window: string, } | { "kind": "quotaRestored", provider?: Provider, window: string, 
 /**
  * Messages kept for it in the account's conversations, which the person sends.
  */
@@ -75,7 +100,7 @@ waiting?: number,
 /**
  * It is a limit of the account's second sign-in, Claude Desktop's.
  */
-isDesktop?: boolean, } | { "kind": "quotaNearlyFull", 
+isDesktop?: boolean, } | { "kind": "quotaNearlyFull", provider?: Provider, 
 /**
  * Whose sign-in: an account's or an agent's name.
  */

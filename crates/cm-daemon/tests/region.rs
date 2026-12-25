@@ -25,3 +25,5 @@ mod starting;
 mod support;
 #[path = "region/switch.rs"]
 mod switch;
+#[path = "region/without_claude.rs"]
+mod without_claude;

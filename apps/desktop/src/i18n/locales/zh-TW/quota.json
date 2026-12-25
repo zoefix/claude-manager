@@ -1,0 +1,64 @@
+{
+  "quota": {
+    "join": "，",
+    "nearlyFull": "快用完了",
+    "read": "{time}讀取",
+    "span": {
+      "five_hour": "5 小時",
+      "day": "每日",
+      "week": "每週",
+      "month": "每月",
+      "credits": "點數",
+      "hours": "{count} 小時",
+      "days": "{count} 天",
+      "minutes": "{count} 分鐘",
+      "other": "其他"
+    },
+    "named": "{name} {span}",
+    "percent": "{percent}%",
+    "full": "已滿",
+    "unknown": "—",
+    "reset": {
+      "passed": "已恢復",
+      "soon": "即將恢復",
+      "minutes": "{minutes} 分後恢復",
+      "hours": "{hours}:{minutes} 後恢復",
+      "at": "{time} 恢復"
+    },
+    "resetLong": {
+      "passed": "已恢復，等下一次讀數",
+      "soon": "1 分鐘內恢復",
+      "minutes": "{minutes} 分鐘後恢復",
+      "hours": "{hours} 小時 {minutes} 分後恢復",
+      "hoursOnly": "{hours} 小時後恢復",
+      "at": "{time} 恢復"
+    },
+    "meter": "{label}額度已用 {percent}%",
+    "meterFull": "{label}額度已用完",
+    "meterOpen": "{label}額度還沒用完",
+    "meterReset": "{label}額度已恢復，等下一次讀數",
+    "stale": "這是 {time}的讀數",
+    "fresh": "{time}讀取",
+    "runsOut": {
+      "minutes": "約 {count} 分鐘後用完",
+      "hours": "約 {count} 小時後用完",
+      "days": "約 {count} 天後用完"
+    },
+    "runsOutLong": {
+      "minutes": "照目前速度約 {count} 分鐘後用完（恢復前）",
+      "hours": "照目前速度約 {count} 小時後用完（恢復前）",
+      "days": "照目前速度約 {count} 天後用完（恢復前）"
+    },
+    "source": {
+      "claude_code": "Claude Code 回報",
+      "codex_records": "Codex 紀錄",
+      "agent_command": "agent 指令",
+      "vendor": "廠商查詢"
+    },
+    "of": "{provider} 的額度",
+    "limit": {
+      "workspace": "公司或工作區的上限到了",
+      "unnamed": "額度用完了"
+    }
+  }
+}

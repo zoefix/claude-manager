@@ -310,17 +310,19 @@ impl Actor {
             .unwrap_or_else(|| prefs_of(row));
         let capabilities = self.capabilities(phone);
         let trigger = said.as_ref().map_or(PushTrigger::Withdraw, |said| {
-            trigger_of(&pending.subject, said)
+            trigger_of(&pending.subject, said, &prefs.language)
         });
         let alert_title = said.as_ref().and_then(|said| {
             said.alert
                 .map(|alert| crew_words::alert_title(alert, &prefs.language, &said.title))
         });
         let title = said.as_ref().map_or("", |said| said.title.as_str());
+        let whose = said.as_ref().map(|said| said.whose).unwrap_or_default();
         let target = PushTarget {
             computer: pairings.computer_id,
-            account: said.as_ref().map_or([0; 16], |said| said.account),
+            account: whose.account,
             conversation: None,
+            provider: self.provider_for(phone, whose.provider),
             title: alert_title.as_deref().unwrap_or(title),
             collapse_tag: &tag,
             created_at_millis: u64::try_from(Timestamp::now().as_millisecond()).unwrap_or_default(),
@@ -328,8 +330,9 @@ impl Actor {
         };
         let computer = self.shared.machine.name();
         let own = said.as_ref().and_then(|said| said.own);
+        let agent = said.as_ref().and_then(|said| said.agent);
         let built = PushMessage::build(trigger, &target, &prefs, |message, language| {
-            crew_words::fallback(message, language, &computer, own)
+            crew_words::fallback(message, language, &computer, own, agent)
         });
         let message = match built {
             Ok(Some(message)) => message,

@@ -32,7 +32,11 @@ pub enum StoreError {
     #[error("account {instance} can't see folder {folder}, so it can't change it")]
     NotShared { folder: String, instance: String },
     #[error("the proxy is still used by {} account(s)", users.len())]
-    ProxyInUse { users: Vec<Slot> },
+    ProxyInUse {
+        users: Vec<Slot>,
+        /// What each of `users` goes by, such as `claude2`.
+        commands: Vec<String>,
+    },
     /// Names of the SSH servers that connect through the proxy.
     #[error("the proxy is still used by {} SSH server(s)", servers.len())]
     ProxyInUseBySshServers { servers: Vec<String> },

@@ -2,7 +2,8 @@
 //! status, their proxies, the member's pass, the conversations held for them, the usage their
 //! Claude Code reports) and stirs the sessions that watch; it takes the usage the held
 //! conversations report into the readings every account shares; and it decides, from those
-//! readings, when a usage limit was reached or is back, keeping what it told.
+//! readings and from what each account's Codex says of its own, when a usage limit was reached or
+//! is back, keeping what it told.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock, Weak};
@@ -21,6 +22,7 @@ use super::alerts::{Alerts, QuotaAlert};
 use super::stop::{self, Stopped};
 use super::summary::{Facts, language_of, sign_ins_of, summary_of};
 use crate::chat_host::HostSignal;
+use crate::codex::CodexAccounts;
 use crate::daemon::Daemon;
 use crate::team::SessionLimit;
 
@@ -106,10 +108,12 @@ impl DaemonAccounts {
                     view,
                     proxy_name,
                     windows: &windows,
+                    codex_quota: daemon.codex.quota(view.instance.id),
                     work: daemon.chat_hosts.work_of(view.instance.id),
                     start_blocked: daemon.auth.permit(&view.instance).err(),
                     is_asking_to_sign_in: asking_to_sign_in.contains(&view.instance.id),
                     language,
+                    now,
                 })
             })
             .collect())
@@ -146,6 +150,11 @@ impl Accounts for DaemonAccounts {
     ) -> Result<AccountDetail, ApiError> {
         let daemon = self.daemon()?;
         let summary = self.summary(&daemon, account, language).await?;
+        if summary.codex.is_some() {
+            // While a phone shows the account, what its Codex used is read again now and then.
+            let id = cm_model::InstanceId::from(account.as_uuid());
+            daemon.codex.need_quota(id);
+        }
         let resources = if matches!(summary.run.state, cm_remote::api::AccountState::Running) {
             resources(&daemon, account).await
         } else {
@@ -216,6 +225,7 @@ pub(crate) fn follow(daemon: &Arc<Daemon>) {
     let mut events = daemon.events.subscribe();
     let mut usage = daemon.team.accounts_usage();
     let mut hosts = daemon.chat_hosts.signals();
+    let mut codex = daemon.codex.changes();
     tokio::spawn(async move {
         let mut alerts = match weak.upgrade() {
             Some(daemon) => match daemon.store.call(|store| store.quota_alerts()).await {
@@ -232,7 +242,11 @@ pub(crate) fn follow(daemon: &Arc<Daemon>) {
             let next = weak.upgrade().and_then(|daemon| {
                 // Since the last look, not since now: every event starts this wait again, and an
                 // account's traffic is told each second, also right after a reset.
-                let at = daemon.team.usage_next_change(looked_at)?;
+                let ends = [
+                    daemon.team.usage_next_change(looked_at),
+                    alerts.next_end(looked_at),
+                ];
+                let at = ends.into_iter().flatten().min()?;
                 Some(tokio::time::Instant::now() + until_look(at, Timestamp::now()))
             });
             tokio::select! {
@@ -275,6 +289,13 @@ pub(crate) fn follow(daemon: &Arc<Daemon>) {
                         });
                     }
                     Ok(HostSignal::Work) | Err(broadcast::error::RecvError::Lagged(_)) => {
+                        accounts.stir();
+                    }
+                    Err(broadcast::error::RecvError::Closed) => return,
+                },
+                changed = codex.recv() => match changed {
+                    Ok(_) | Err(broadcast::error::RecvError::Lagged(_)) => {
+                        looked_at = accounts.look_at_usage(&weak, &mut alerts).await;
                         accounts.stir();
                     }
                     Err(broadcast::error::RecvError::Closed) => return,
@@ -338,10 +359,19 @@ impl DaemonAccounts {
         let mut records = Vec::new();
         let mut told = Vec::new();
         for instance in &instances {
-            let windows = daemon.team.usage_of(instance.id, now);
-            let outcome = alerts.observe(instance.id, instance.name.as_str(), &windows, now);
-            records.extend(outcome.records);
-            told.extend(outcome.alerts);
+            let (id, name) = (instance.id, instance.name.as_str());
+            let windows = daemon.team.usage_of(id, now);
+            let mut claude = alerts.observe(id, name, &windows, now);
+            if !instance.has_claude {
+                // It went, and what was told of it ends unsaid, as with Codex.
+                claude.alerts.clear();
+            }
+            let codex = daemon.codex.quota(id);
+            let codex = alerts.observe_codex(id, name, codex.as_ref(), now);
+            for outcome in [claude, codex] {
+                records.extend(outcome.records);
+                told.extend(outcome.alerts);
+            }
         }
         if records.is_empty() {
             return now;

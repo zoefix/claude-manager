@@ -1,5 +1,7 @@
+import type { TFunction } from 'i18next';
+import { saidName } from '@/features/claudeChat/provider';
 import { toolVerb } from '@/features/claudeChat/toolSummary';
-import type { CrewInboxKind, CrewProblem, DiskMoveFailure } from '@/gen/proto';
+import type { CrewInboxKind, CrewProblem, DiskMoveFailure, Provider } from '@/gen/proto';
 import type { DeskNotice, DeskNoticeBody, DeskNoticeReminder } from '@/ipc/types';
 import { formatBytes, formatClockTime, formatList, formatNumber, joinedCjk } from '@/lib/format';
 import { tildePath } from '@/lib/paths';
@@ -23,9 +25,35 @@ export interface Said {
 
 type QuotaWindow = 'fiveHour' | 'weekly' | 'other';
 
-function windowOf(name: string): QuotaWindow {
+export function windowOf(name: string): QuotaWindow {
   if (name === 'five_hour') return 'fiveHour';
   return name === 'weekly' || name.startsWith('seven_day') ? 'weekly' : 'other';
+}
+
+/** What became of a limit; it says whose it is where the daemon does. */
+function limitTitle(
+  news: 'reached' | 'restored' | 'nearlyFull',
+  { provider, window }: { provider?: Provider; window: string },
+  t: TFunction,
+): string {
+  const span = windowOf(window);
+  const name = saidName(provider);
+  if (!name) return t(`notices.title.quota.${news}.${span}`);
+  // What a company allows is no window of the person's own.
+  if (window === 'workspace' && news !== 'nearlyFull') {
+    return t(`notices.title.quota.workspace.${news}`, { name });
+  }
+  return t(`notices.title.quota.named.${news}.${span}`, { name });
+}
+
+/** What keeps somebody from working; it says whose agent that is where the daemon does. */
+function downTitle(
+  { provider, problem }: { provider?: Provider; problem?: CrewProblem },
+  t: TFunction,
+): string {
+  const why = PROBLEMS.find((each) => each === problem) ?? 'plain';
+  const name = saidName(provider);
+  return name ? t(`notices.title.down.named.${why}`, { name }) : t(`notices.title.down.${why}`);
 }
 
 const WAITS = [
@@ -131,6 +159,8 @@ export function sayOf(notice: DeskNotice, speech: Speech): Said {
     }
     case 'subSession': {
       const lines = written(body.title);
+      const agent = saidName(body.provider);
+      if (agent) lines.push(t('notices.say.withAgent', { agent }));
       if (body.isWorktree) lines.push(t('notices.say.worktree'));
       return { title: t('notices.title.subSession'), lines };
     }
@@ -169,12 +199,14 @@ export function sayOf(notice: DeskNotice, speech: Speech): Said {
       return { title: t('notices.title.disk.moved'), lines: movedLines(body, speech) };
     case 'chatFailed':
       return { title: t('notices.title.chatFailed'), lines: written(body.text) };
-    case 'signInNeeded':
-      return { title: t('notices.title.signIn'), lines: [t('notices.say.signIn')] };
-    case 'memberDown': {
-      const problem = PROBLEMS.find((each) => each === body.problem) ?? 'plain';
-      return { title: t(`notices.title.down.${problem}`), lines: written(body.text) };
+    case 'signInNeeded': {
+      // One left out is Claude's.
+      const { provider = 'claude' } = body;
+      const title = downTitle({ provider, problem: 'signed_out' }, t);
+      return { title, lines: [t('notices.say.signIn')] };
     }
+    case 'memberDown':
+      return { title: downTitle(body, t), lines: written(body.text) };
     case 'diskNotMoved': {
       const why = STAYS.find((each) => each === body.why) ?? 'plain';
       const lines = [t(`notices.say.disk.stays.${why}`)];
@@ -184,22 +216,24 @@ export function sayOf(notice: DeskNotice, speech: Speech): Said {
       return { title: t('notices.title.disk.notStarted'), lines: [t('notices.say.disk.goBack')] };
     case 'quotaReached':
       return {
-        title: t(`notices.title.quota.reached.${windowOf(body.window)}`),
+        title: limitTitle('reached', body, t),
         lines: [t('notices.say.until', { time: clock(body.until) })],
       };
-    case 'quotaRestored': {
-      const whose = body.isDesktop ? 'restoredDesktop' : 'restored';
+    case 'quotaReachedUndated':
+      return { title: limitTitle('reached', body, t), lines: [] };
+    case 'quotaRestored':
       return {
-        title: t(`notices.title.quota.${whose}.${windowOf(body.window)}`),
+        title: body.isDesktop
+          ? t(`notices.title.quota.restoredDesktop.${windowOf(body.window)}`)
+          : limitTitle('restored', body, t),
         lines: body.waiting ? [t('notices.say.unsent', { count: body.waiting })] : [],
       };
-    }
     case 'quotaNearlyFull': {
       const parts = [t('notices.say.used', { percent: formatNumber(body.percent, locale) })];
       if (body.resetsAt) parts.push(t('notices.say.until', { time: clock(body.resetsAt) }));
       const lines = [joined(parts, speech)];
       if (body.holds) lines.push(t('notices.say.holds'));
-      return { title: t(`notices.title.quota.nearlyFull.${windowOf(body.window)}`), lines };
+      return { title: limitTitle('nearlyFull', body, t), lines };
     }
     case 'filesLow': {
       const lines = [

@@ -75,7 +75,7 @@ export function NoticePlaces() {
     case 'chat':
       return <ChatPlace key={id} chat={place.chat} />;
     case 'account':
-      return <AccountPlace key={id} instance={place.instance} />;
+      return <AccountPlace key={id} instance={place.instance} provider={place.provider} />;
     case 'diskMove':
       return <DiskMovePlace key={id} instance={place.instance} trouble={place.trouble} />;
     case 'plugin':

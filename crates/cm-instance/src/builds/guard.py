@@ -1,7 +1,8 @@
 """Claude Manager's build guard (docs/host-builds.md).
 
-Claude Code runs it before each Bash command (`bash`), when a session starts (`session`) and
-when the user sends a prompt (`prompt`). While the account builds on this computer, a command
+The account's agents run it before each command (`bash`), when a session starts (`session`) and
+when the user sends a prompt (`prompt`), and say which agent it is after that: Codex does, and
+Claude Code's sessions say nothing. While the account builds on this computer, a command
 that compiles, runs a test suite or installs packages in a shared folder is turned away with
 how to run it through the host tools instead; the session is told where builds run, and told
 again when that changes. It never fails a command: anything unexpected lets it through.
@@ -21,20 +22,35 @@ MAX_DEPTH = 4
 SHARED_TYPES = ("virtiofs", "fuse.sshfs")
 SHARE_ROOT = "/mnt/cm"
 HOSTS = {"macos": "Mac", "windows": "Windows PC"}
+#: How each agent is spoken to: its name, what it runs commands with, where the host tools are
+#: when it does not see them, and whether a refusal names the command first. Codex tells the
+#: person nothing of a command that was turned away but the reason.
+AGENTS = {
+    "claude": {"name": "Claude", "shell": "Bash", "where": "", "names_command": False},
+    "codex": {
+        "name": "Codex",
+        "shell": "your shell",
+        "where": " If you do not see these tools, they are there all the same: find them with "
+        "tool_search, or in ALL_TOOLS.",
+        "names_command": True,
+    },
+}
+MAX_NAMED = 200
 SESSION_ID = re.compile(r"^[A-Za-z0-9._-]{1,128}$")
 
 
 def main(argv):
     event = argv[1] if len(argv) > 1 else "bash"
+    agent = argv[2] if len(argv) > 2 else "claude"
     try:
         request = json.loads(sys.stdin.read(MAX_INPUT))
         state = read_json(STATE)
         if not isinstance(request, dict) or not isinstance(state, dict):
             return 0
         if event == "bash":
-            answer = judge_bash(request, state, read_json(TABLE))
+            answer = judge_bash(request, state, read_json(TABLE), agent)
         else:
-            answer = tell(request, state, event)
+            answer = tell(request, state, event, agent)
     except Exception:
         return 0
     if answer is not None:
@@ -47,7 +63,7 @@ def read_json(path):
         return json.load(file)
 
 
-def judge_bash(request, state, table):
+def judge_bash(request, state, table, agent="claude"):
     if state.get("place") != "host" or request.get("tool_name") != "Bash":
         return None
     tool_input = request.get("tool_input")
@@ -55,20 +71,21 @@ def judge_bash(request, state, table):
     cwd = request.get("cwd")
     if not isinstance(command, str) or not isinstance(cwd, str) or not cwd.startswith("/"):
         return None
-    folder = heavy_folder(Rules(table), command, cwd)
-    if folder is None or not is_shared(folder):
+    found = heavy_command(Rules(table), command, cwd)
+    if found is None or not is_shared(found[1]):
         return None
     return {
         "hookSpecificOutput": {
             "hookEventName": "PreToolUse",
             "permissionDecision": "deny",
-            "permissionDecisionReason": refusal(state, folder),
+            "permissionDecisionReason": refusal(state, *found, agent),
         }
     }
 
 
-def heavy_folder(rules, line, cwd):
-    """The folder the first heavy command of `line` runs in, following `cd`; None if none."""
+def heavy_command(rules, line, cwd):
+    """The words of the first heavy command of `line` and the folder it runs in, following `cd`;
+    None if none."""
     commands = split_commands(line, True)
     if commands is None:
         return None
@@ -81,7 +98,7 @@ def heavy_folder(rules, line, cwd):
             target = os.path.expanduser(target)
             folder = os.path.normpath(os.path.join(folder, target))
         elif rules.is_heavy_command(words, 0):
-            return folder
+            return words, folder
     return None
 
 
@@ -113,14 +130,16 @@ def unescape(text):
     return re.sub(r"\\([0-7]{3})", lambda match: chr(int(match.group(1), 8)), text)
 
 
-def refusal(state, folder):
+def refusal(state, words, folder, agent):
     host = HOSTS.get(state.get("host"), "computer")
+    spoken = AGENTS[agent]
     lines = [
         "Claude Manager runs builds, test suites and package installs on the user's %s, "
         "not in this Linux VM (this account's build setting). Run this command on the %s "
         "with the host tools, in the same folder: mcp__host__run with cwd %s for anything "
         "that finishes within 10 minutes, or mcp__host__job_start with the same cwd and then "
-        "mcp__host__job_read for longer runs." % (host, host, json.dumps(folder)),
+        "mcp__host__job_read for longer runs.%s"
+        % (host, host, json.dumps(folder), spoken["where"]),
         "The folder is shared, so the files and the build output are the same in Linux and on "
         "the %s; what it builds is for the %s." % (host, host),
     ]
@@ -135,10 +154,17 @@ def refusal(state, folder):
         "a tool this needs, tell the user instead of working around this; they can switch "
         "this account to build in Linux under the chat box in Claude Manager." % host
     )
+    if spoken["names_command"]:
+        lines.insert(0, one_line(words))
     return "\n".join(lines)
 
 
-def tell(request, state, event):
+def one_line(words):
+    text = " ".join(" ".join(words).split())
+    return text if len(text) <= MAX_NAMED else text[:MAX_NAMED] + "…"
+
+
+def tell(request, state, event, agent="claude"):
     """What a starting session, or one whose build place changed, needs to know."""
     place = state.get("place")
     if place not in ("host", "linux"):
@@ -161,26 +187,28 @@ def tell(request, state, event):
     if not should_tell:
         return None
     host = HOSTS.get(state.get("host"), "computer")
+    spoken = AGENTS[agent]
+    shell = spoken["shell"]
     if place == "host":
         text = (
             "In this account, builds, test suites and package installs run on the user's %s, "
-            "not in this Linux VM, which only runs Claude: use mcp__host__run (or "
+            "not in this Linux VM, which only runs %s: use mcp__host__run (or "
             "mcp__host__job_start and mcp__host__job_read for long runs) with cwd set to the "
-            "folder you work in. Such commands in Bash are refused. Git and light file "
-            "commands stay in Bash." % host
+            "folder you work in. Such commands in %s are refused. Git and light file "
+            "commands stay in %s.%s" % (host, spoken["name"], shell, shell, spoken["where"])
         )
     elif event == "session":
         text = (
             "In this account, builds, test suites and package installs run in this Linux VM: "
-            "run them with Bash here as usual, not with the host tools, unless the user asks."
+            "run them with %s here as usual, not with the host tools, unless the user asks." % shell
         )
     else:
         text = (
             "This account now builds in its Linux VM: run builds, test suites and package "
-            "installs with Bash here as usual, not with the host tools, unless the user asks."
+            "installs with %s here as usual, not with the host tools, unless the user asks." % shell
         )
-    name = "SessionStart" if event == "session" else "UserPromptSubmit"
-    return {"hookSpecificOutput": {"hookEventName": name, "additionalContext": text}}
+    hook = "SessionStart" if event == "session" else "UserPromptSubmit"
+    return {"hookSpecificOutput": {"hookEventName": hook, "additionalContext": text}}
 
 
 def told_path(session):

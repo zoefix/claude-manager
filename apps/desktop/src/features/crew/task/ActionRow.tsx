@@ -7,7 +7,8 @@ import { AlertDialog } from '@/ui/AlertDialog';
 import { Button } from '@/ui/Button';
 import { Menu, MenuItem, MenuSeparator } from '@/ui/Menu';
 import { Tooltip } from '@/ui/Tooltip';
-import { movableTo } from '../rail/MoveMenu';
+import { isAccount } from '../model/workers';
+import { useMovableTo } from '../rail/MoveMenu';
 import { TalkButton } from '../ui/TalkButton';
 import { ForkSheet } from './ForkSheet';
 import { MoveTaskMenu } from './MoveTaskMenu';
@@ -66,12 +67,13 @@ export function ActionRow({
   const offers = offersOf(task);
   const [isDiscarding, setIsDiscarding] = useState(false);
   const [isForking, setIsForking] = useState(false);
+  const standIns = useMovableTo(project, task.member, task.worker);
   const isClosed = task.state === 'closed';
   // Where the stop card leads elsewhere (someone else, or signing in), going on steps back.
   const cause = task.stop?.cause;
   const goOnLeads = !(
-    (movesFirst(cause) && movableTo(project, task.member).length > 0) ||
-    (cause === 'signed_out' && 'account' in task.worker)
+    (movesFirst(cause) && standIns.length > 0) ||
+    (cause === 'signed_out' && isAccount(task.worker))
   );
   if (isClosed && !offers.canFork) return null;
   return (

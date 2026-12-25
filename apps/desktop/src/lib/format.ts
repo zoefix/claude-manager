@@ -194,6 +194,25 @@ export function formatList(items: readonly string[], locale: string): string {
   return new Intl.ListFormat(locale, { type: 'conjunction' }).format(items);
 }
 
+/**
+ * A few names with 「和」 or 「或」 said before the last, for a sentence short enough to say it.
+ * Intl.ListFormat glues a Chinese or Japanese word to a Latin name: the space goes back in.
+ */
+export function formatNames(
+  names: readonly string[],
+  locale: string,
+  type: 'conjunction' | 'disjunction',
+): string {
+  return new Intl.ListFormat(locale, { type })
+    .formatToParts(names)
+    .map((part) =>
+      part.type === 'element'
+        ? part.value
+        : part.value.replace(/^\p{L}/u, ' $&').replace(/\p{L}$/u, '$& '),
+    )
+    .join('');
+}
+
 export function formatNumber(value: number, locale: string): string {
   return new Intl.NumberFormat(locale).format(value);
 }

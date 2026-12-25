@@ -1,4 +1,5 @@
 // The mock's answers on projects, members, workers, lineups and the pause.
+import { defaultProvider } from '@/features/claudeChat/provider';
 import {
   MAX_LEAD_WATCHES,
   MAX_NEWS_MINUTES,
@@ -8,7 +9,7 @@ import {
   MIN_LEAD_WATCHES,
 } from '@/features/crew/lineup/model/limits';
 import { isWithin } from '@/lib/paths';
-import type { CrewProject } from '../../types';
+import type { CrewProject, InstanceId, Provider, TeamMemberRef } from '../../types';
 import { workerKey } from './samples';
 import { type CrewState, type Handlers, missing, refused } from './state';
 
@@ -33,10 +34,21 @@ function readFolderRefusal(crew: CrewState, project: CrewProject, folders: reado
   return null;
 }
 
+const MEMBERS: Record<Provider, (account: InstanceId) => TeamMemberRef> = {
+  claude: (account) => ({ account }),
+  codex: (codex) => ({ codex }),
+};
+
+/** Which of the account's two leads a new project: the one asked for, else Claude where it is. */
+function leadOf(crew: CrewState, account: InstanceId, asked?: Provider): TeamMemberRef {
+  const { instance } = crew.runtime.findInstance(account);
+  return MEMBERS[asked ?? defaultProvider(instance)](instance.id);
+}
+
 export function directoryHandlers(crew: CrewState) {
   return {
     'crew.projects': () => copy(crew.projects),
-    'crew.createProject': ({ name, folders, lead }) => {
+    'crew.createProject': ({ name, folders, lead, leadProvider }) => {
       const at = crew.runtime.timestamp();
       const project: CrewProject = {
         id: crew.id('g'),
@@ -48,7 +60,10 @@ export function directoryHandlers(crew: CrewState) {
         createdAt: at,
         updatedAt: at,
       };
-      if (lead) crew.put(project, { name: '駕駛員', worker: { account: lead }, isLead: true });
+      if (lead) {
+        const worker = leadOf(crew, lead, leadProvider);
+        crew.put(project, { name: '駕駛員', worker, isLead: true });
+      }
       crew.projects.push(project);
       return crew.changedProject(project);
     },
@@ -123,6 +138,9 @@ export function directoryHandlers(crew: CrewState) {
         }
         project.maxOpenGoals = maxOpenGoals;
       }
+      const { switchCodexAccounts } = more;
+      if (switchCodexAccounts) project.switchCodexAccounts = true;
+      else if (switchCodexAccounts === false) delete project.switchCodexAccounts;
       const { newsMinutes } = more;
       if (newsMinutes !== undefined) {
         if (!Number.isInteger(newsMinutes) || newsMinutes < 0 || newsMinutes > MAX_NEWS_MINUTES) {
@@ -240,8 +258,9 @@ export function directoryHandlers(crew: CrewState) {
       return copy(folder);
     },
     'crew.workers': () => copy(crew.workers),
-    'crew.endRest': ({ helper, agent }) => {
-      const key = helper ? `account:${helper}` : `agent:${agent}`;
+    'crew.endRest': ({ helper, codex, agent }) => {
+      const account = helper ? { account: helper } : codex ? { codex } : undefined;
+      const key = workerKey(account ?? { agent: agent ?? '' });
       for (const each of crew.workers) {
         if (workerKey(each.worker) !== key) continue;
         each.state = 'ready';

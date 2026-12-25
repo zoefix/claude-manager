@@ -26,6 +26,9 @@ use thiserror::Error;
 
 mod awake;
 mod events;
+#[cfg(target_os = "linux")]
+#[path = "../linux/power.rs"]
+mod linux;
 #[cfg(target_os = "macos")]
 mod macos;
 #[cfg(windows)]

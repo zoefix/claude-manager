@@ -106,6 +106,7 @@ mod tests {
             folder: "/work".into(),
             session: None,
             lead: None,
+            lead_provider: cm_model::Provider::default(),
             state: "idle".into(),
             lead_changes: "[]".into(),
             repository: None,

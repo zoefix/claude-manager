@@ -2,6 +2,7 @@ import { useNavigate, useRouterState } from '@tanstack/react-router';
 import { Trash } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { hasCodex } from '@/features/codexAccount/codexModel';
 import { ErrorNotice } from '@/features/errors/ErrorNotice';
 import { directlyBehind } from '@/features/proxies/proxyRoute';
 import { toApiError } from '@/ipc/errors';
@@ -93,6 +94,7 @@ export function DeleteAccountDialog({ instanceId, ...props }: DeleteAccountDialo
       )}
     >
       <p>{t(isWindows() ? 'deleteAccount.windows.body' : 'deleteAccount.body', { name })}</p>
+      {hasCodex(shown) && <p>{t('deleteAccount.codexConversations')}</p>}
       <DeleteLater view={shown} />
       {offerProxy && (
         <Checkbox isSelected={deleteProxy} onChange={setDeleteProxy}>

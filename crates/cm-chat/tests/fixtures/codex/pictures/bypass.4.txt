@@ -1,0 +1,7 @@
+idle · mode bypass · model gpt-5.5 · effort unknown
+user "go"
+tool Bash done "rm -rf built" · given "{\"command\":\"rm -rf built\"}" · gave "" · a command's
+says "went on"
+end done · tokens 22 in 14 out 0/0 cache
+mcp notes connected
+usage 18 of 258400 tokens

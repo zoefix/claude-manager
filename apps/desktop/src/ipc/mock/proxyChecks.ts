@@ -1,4 +1,5 @@
-import type { ProxyCheck, ProxyHealth, ProxyId } from '../types';
+import { usualProviders } from '@/features/proxies/testedFor';
+import type { Provider, ProxyCheck, ProxyHealth, ProxyId } from '../types';
 import type { MockInstance, MockProxy } from './fixtures';
 import { checkWay, frontEntries, isBroken, noAnswer } from './proxyFronts';
 import type { MockRuntime } from './runtime';
@@ -23,12 +24,13 @@ function placeOf(country: string | null): ProxyCheck['location'] {
   };
 }
 
-function foundAt(
-  { exitIp, country, isSplit }: MockProxy['behavior'],
-  latencyMs: number,
-): ProxyCheck {
-  const location = placeOf(country);
-  return { exitIp, country, location, latencyMs, ...(isSplit ? { isSplit } : {}) };
+/** What a check for these agents finds: Claude goes by its own site, Codex by what others see. */
+function foundAt(behavior: MockProxy['behavior'], providers: readonly Provider[]): ProxyCheck {
+  const { latencyMs, others } = behavior;
+  const isForClaude = providers.includes('claude');
+  const { exitIp, country } = (!isForClaude && others) || behavior;
+  const found = { exitIp, country, location: placeOf(country), latencyMs };
+  return isForClaude && others ? { ...found, isSplit: true, othersIp: others.exitIp } : found;
 }
 
 function jitter(latency: number): number {
@@ -41,13 +43,17 @@ export function isUnreachableHost(host: string): boolean {
 }
 
 /**
- * What a check through a saved proxy finds right now, through `frontId` in place of the proxy it
- * goes through first; failures are thrown like the daemon's.
+ * What a check through a saved proxy finds right now, for `providers` or the agents of the accounts
+ * there, and through `frontId` in place of the proxy it goes through first; failures are thrown
+ * like the daemon's.
  */
 export function checkProxy(
   runtime: MockRuntime,
   proxyId: ProxyId,
-  frontId = runtime.findUsableProxy(proxyId).proxy.frontId,
+  {
+    providers = usualProviders(proxyId, runtime.state.instances),
+    frontId = runtime.findUsableProxy(proxyId).proxy.frontId,
+  }: { providers?: readonly Provider[]; frontId?: ProxyId | null } = {},
 ): ProxyCheck {
   const entry = runtime.findUsableProxy(proxyId);
   const { behavior, proxy } = entry;
@@ -63,14 +69,18 @@ export function checkProxy(
       proxy: proxy.name,
     });
   }
-  return foundAt(behavior, jitter(behavior.latencyMs));
+  return foundAt({ ...behavior, latencyMs: jitter(behavior.latencyMs) }, providers);
 }
 
 /**
  * Checks settings that are not saved yet, by the proxy they would make. Unreachable host names
  * never answer and the password "wrong" is rejected, so every outcome can be tried in the mock.
  */
-export function checkDraft(runtime: MockRuntime, { proxy, credentials }: MockProxy): ProxyCheck {
+export function checkDraft(
+  runtime: MockRuntime,
+  { proxy, credentials }: MockProxy,
+  providers: readonly Provider[] = usualProviders(null, runtime.state.instances),
+): ProxyCheck {
   const fronts = frontEntries(runtime, proxy);
   checkWay(runtime, proxy.name, fronts);
   if (isUnreachableHost(proxy.host)) {
@@ -79,16 +89,15 @@ export function checkDraft(runtime: MockRuntime, { proxy, credentials }: MockPro
   if (credentials?.password === 'wrong') {
     runtime.fail('proxy_auth_failed', 'the proxy rejected the credentials', { proxy: proxy.name });
   }
-  return exitFor(runtime, proxy.host);
+  return foundAt(behaviorAt(runtime, proxy.host), providers);
 }
 
-/** Where a proxy at `host` comes out: a saved proxy's exit, or a stand-in. */
-export function exitFor(runtime: MockRuntime, host: string): ProxyCheck {
+/** What a proxy at `host` does: as a saved one there, or a stand-in. */
+export function behaviorAt(runtime: MockRuntime, host: string): MockProxy['behavior'] {
   const known = runtime.state.proxies.find(
     (entry) => entry.proxy.host === host.trim().toLowerCase(),
-  );
-  const behavior = known?.behavior ?? UNKNOWN_EXIT;
-  return foundAt(behavior, known ? jitter(behavior.latencyMs) : behavior.latencyMs);
+  )?.behavior;
+  return known ? { ...known, latencyMs: jitter(known.latencyMs) } : UNKNOWN_EXIT;
 }
 
 /** How a running account's connections through its proxy go. */

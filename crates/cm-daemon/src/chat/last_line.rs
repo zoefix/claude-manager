@@ -4,36 +4,46 @@
 use std::borrow::Cow;
 
 use cm_proto::chat::limits::{MAX_LINE_CHARS, cut_chars};
-use cm_proto::chat::{ChatItem, ItemBody};
+use cm_proto::chat::{CardAsk, CardState, ChatItem, ItemBody};
 
-/// The last line of Claude's newest words, at most [`MAX_LINE_CHARS`].
+/// The last line of the agent's newest words, at most [`MAX_LINE_CHARS`].
 pub(super) fn last_line(items: &[ChatItem]) -> Option<String> {
-    items
-        .iter()
-        .rev()
-        .find_map(|item| match &item.body {
-            ItemBody::Assistant { text, .. } => text.lines().rev().find_map(plain),
-            _ => None,
-        })
-        .map(|line| cut_chars(&line, MAX_LINE_CHARS).to_owned())
+    last_lines(items, 1)
 }
 
-/// The last `count` lines of Claude's newest words, each at most [`MAX_LINE_CHARS`].
+/// The last `count` lines of the agent's newest words, each at most [`MAX_LINE_CHARS`].
 pub(super) fn last_lines(items: &[ChatItem], count: usize) -> Option<String> {
-    items.iter().rev().find_map(|item| match &item.body {
-        ItemBody::Assistant { text, .. } => {
-            let mut lines: Vec<String> = text
-                .lines()
-                .rev()
-                .filter_map(plain)
-                .take(count)
-                .map(|line| cut_chars(&line, MAX_LINE_CHARS).to_owned())
-                .collect();
-            lines.reverse();
-            (!lines.is_empty()).then(|| lines.join("\n"))
-        }
-        _ => None,
+    items.iter().rev().find_map(|item| {
+        let words = words_of(item)?;
+        let mut lines: Vec<String> = words
+            .lines()
+            .rev()
+            .filter_map(plain)
+            .take(count)
+            .map(|line| cut_chars(&line, MAX_LINE_CHARS).to_owned())
+            .collect();
+        lines.reverse();
+        (!lines.is_empty()).then(|| lines.join("\n"))
     })
+}
+
+/// What `item` says to the person: words of the agent's, or what it asked in passing and has no
+/// answer to. A card the work waits for is told of as one.
+fn words_of(item: &ChatItem) -> Option<Cow<'_, str>> {
+    match &item.body {
+        ItemBody::Assistant { text, .. } => Some(Cow::Borrowed(text)),
+        ItemBody::Card(card) if card.state == CardState::Pending => match &card.ask {
+            CardAsk::Question {
+                questions,
+                is_in_passing: true,
+            } => {
+                let asked: Vec<&str> = questions.iter().map(|one| one.text.as_str()).collect();
+                Some(Cow::Owned(asked.join("\n")))
+            }
+            _ => None,
+        },
+        _ => None,
+    }
 }
 
 /// `line` in plain words; none of one that only fences, rules off or frames.
@@ -103,20 +113,41 @@ fn unlinked(line: &str) -> Cow<'_, str> {
 
 #[cfg(test)]
 mod tests {
+    use serde_json::json;
+
     use super::*;
 
-    fn said(text: &str) -> ChatItem {
+    fn item(body: ItemBody) -> ChatItem {
         ChatItem {
             id: "a".into(),
             order: 1,
             at: "2026-11-21T08:00:00Z".parse().unwrap(),
             fallback: None,
-            body: ItemBody::Assistant {
-                text: text.into(),
-                text_total: None,
-                is_streaming: false,
-            },
+            body,
         }
+    }
+
+    fn said(text: &str) -> ChatItem {
+        item(ItemBody::Assistant {
+            text: text.into(),
+            text_total: None,
+            is_streaming: false,
+        })
+    }
+
+    /// Asks which colour, and what the page is called.
+    fn asks(is_in_passing: bool, state: &str) -> ChatItem {
+        let options = json!([{"label": "藍色"}, {"label": "綠色"}]);
+        let questions = json!([
+            {"text": "登入頁要用**哪一種**顏色？", "options": options},
+            {"text": "這一頁叫什麼？", "options": []},
+        ]);
+        let body = json!({
+            "kind": "card",
+            "ask": {"kind": "question", "questions": questions, "isInPassing": is_in_passing},
+            "state": {"state": state},
+        });
+        item(serde_json::from_value(body).unwrap())
     }
 
     fn line(text: &str) -> Option<String> {
@@ -143,6 +174,20 @@ mod tests {
             Some("說完了")
         );
         assert_eq!(line("好了\n\u{1F44D}").as_deref(), Some("\u{1F44D}"));
+    }
+
+    #[test]
+    fn what_it_asks_in_passing_is_the_last_it_said() {
+        let asked = [said("頁面做好了"), asks(true, "pending")];
+        assert_eq!(last_line(&asked).as_deref(), Some("這一頁叫什麼？"));
+        assert_eq!(
+            last_lines(&asked, 3).as_deref(),
+            Some("登入頁要用哪一種顏色？\n這一頁叫什麼？")
+        );
+        for other in [asks(true, "cancelled"), asks(false, "pending")] {
+            let items = [said("頁面做好了"), other];
+            assert_eq!(last_line(&items).as_deref(), Some("頁面做好了"));
+        }
     }
 
     #[test]

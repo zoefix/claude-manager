@@ -10,6 +10,11 @@ export type CreateAccountArchive = { instanceId: InstanceId, path: string, passw
  */
 withoutBrowser: boolean, 
 /**
+ * Go on although folders of `codex --worktree` stay behind, instead of failing with
+ * `codex_worktrees_left_out`.
+ */
+withoutCodexWorktrees?: boolean, 
+/**
  * Names this export in `account.archive.progress` and `account.archive.cancel`.
  */
 operation?: ArchiveOperation, };

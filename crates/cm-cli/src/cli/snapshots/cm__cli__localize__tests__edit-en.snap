@@ -8,7 +8,7 @@ Usage: cm edit [OPTIONS] <ACCOUNT>
 
 Arguments:
   <ACCOUNT>
-          Account name, number, claudeN command, or id
+          Account name, number, claudeN or codexN command, or id
 
 Options:
       --name <NAME>
@@ -16,6 +16,19 @@ Options:
 
       --proxy <PROXY>
           Proxy server (name or id)
+
+      --add <PROVIDER>
+          Add Claude or Codex to the account
+          
+          [possible values: claude, codex]
+
+      --remove <PROVIDER>
+          Remove Claude or Codex from the account, after asking. Its conversations, sign-in, settings, and skills stay in the account; to delete them too, remove it in the app
+          
+          [possible values: claude, codex]
+
+      --confirm <COMMAND>
+          With --remove: the command that goes with it, such as claude2 or codex2, to skip the prompt
 
       --cpus <CPUS>
           Number of virtual CPUs
@@ -53,7 +66,7 @@ Options:
           Turn a Claude Code launch option on or off for sessions opened from now on, such as chrome=on (adds --chrome), skip-permissions=on (adds --dangerously-skip-permissions) or code-mode=on (sets CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1 for interactive sessions); fullscreen=off keeps claudeN in a terminal on Claude Code's classic interface. Repeatable
 
       --task-limit <auto|N>
-          How many of Claude's own sub-sessions and delegated tasks run at once in the account: 1 to 1024, or auto for no limit of its own. Conversations you open yourself do not count
+          How many sub-sessions that conversations open themselves, and delegated tasks, run at once in the account: 1 to 1024, or auto for no limit of its own. Conversations you open yourself do not count
 
   -h, --help
           Print help

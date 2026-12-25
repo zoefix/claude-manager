@@ -3,7 +3,7 @@
 // subagents and background tasks each runs, pinned ones taken to the top and the rest grouped by
 // project folder. Pure: the hook around it reads the stores.
 import type { TerminalTab } from '@/features/terminal/terminalStore';
-import type { IndexedConversation, IndexedProject } from '@/ipc/types';
+import type { IndexedConversation, IndexedProject, Provider } from '@/ipc/types';
 import {
   type ChatTaskRef,
   type ChatTaskSource,
@@ -21,6 +21,8 @@ export interface ConversationNode {
   /** The open tab holding it, if any. */
   tab: TerminalTab | null;
   indexed: IndexedConversation | null;
+  /** Whose agent it is with, of one neither a tab nor the list has (`rowProvider.ts`). */
+  provider?: Provider;
   /** `projectKey` of its folder. */
   project: string;
   /** The folder a tab continues it in: the project, never a worktree in it. */
@@ -243,8 +245,13 @@ export function buildSidebarTree(input: TreeInputs): SidebarTree {
   for (const node of byKey.values()) {
     if (isTaskRow(node)) continue;
     const fromTab = node.tab?.parent ? tabNode.get(node.tab.parent) : undefined;
+    // A terminal stands under the conversation that goes on in it, whichever tab has that.
     const source =
-      node.kind === 'conversation' && node.session ? cameFrom(node.session) : undefined;
+      node.kind === 'shell'
+        ? bySession.get(node.tab.continues?.session ?? '')
+        : node.kind === 'conversation' && node.session
+          ? cameFrom(node.session)
+          : undefined;
     // A tab moves up a level as the one it is under closes, whose own row is still there.
     const isMovedUp = source !== undefined && isFrom(source, fromTab, cameFrom);
     const parent = isMovedUp ? source.key : (fromTab ?? source?.key);

@@ -274,8 +274,12 @@ impl History {
                 let before = cursor.map(|text| cursor::parse(index, text)).transpose()?;
                 let page = collect(index, file, storage, before, limits, has_older)?;
                 let earlier = page.earlier.map(|address| cursor::encode(index, address));
-                let items = page.items;
-                Ok((ChatItemsPage { items, earlier }, page.is_short))
+                let read = ChatItemsPage {
+                    items: page.items,
+                    earlier,
+                    kept: None,
+                };
+                Ok((read, page.is_short))
             })?;
             let is_enough = page.items.len() >= enough
                 || (!page.items.is_empty() && self.index.len - self.index.start >= ENOUGH_BYTES);

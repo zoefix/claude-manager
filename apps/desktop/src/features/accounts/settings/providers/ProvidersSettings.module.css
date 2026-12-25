@@ -1,0 +1,6 @@
+/* Brought into view, it keeps the distance from the edge that the page's own top has. */
+.card {
+  min-width: 0;
+  padding-block: 8px;
+  scroll-margin-top: 4px;
+}

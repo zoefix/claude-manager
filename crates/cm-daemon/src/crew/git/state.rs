@@ -77,17 +77,17 @@ impl LinuxRepos {
     }
 
     async fn has_identity(&self, goal: &GoalGit, worktree: &Path, worker: &TeamMemberRef) -> bool {
-        match worker {
+        match worker.account() {
             // Its own Linux, which its program starts in.
-            TeamMemberRef::Account(account) => {
+            Some(account) => {
                 let git = Git {
                     linux: self.linux.as_ref(),
-                    account: *account,
+                    account,
                     origin: format!("crew:{}", goal.id),
                 };
-                self.linux.prepare(*account).await.is_ok() && git.has_identity(worktree).await
+                self.linux.prepare(account).await.is_ok() && git.has_identity(worktree).await
             }
-            TeamMemberRef::Agent(_) => match self.site(goal).await {
+            None => match self.site(goal).await {
                 Ok(site) => self.team.agent_has_identity(&site.git(), worktree).await,
                 Err(_) => false,
             },
@@ -274,12 +274,12 @@ impl Repos for LinuxRepos {
         task: TaskGit,
     ) -> BoxFuture<'_, Result<(), String>> {
         Box::pin(async move {
-            match worker {
-                TeamMemberRef::Account(account) => {
+            match worker.account() {
+                Some(account) => {
                     self.share_folder(goal, repository, account, leader, task)
                         .await
                 }
-                TeamMemberRef::Agent(_) => Ok(()),
+                None => Ok(()),
             }
         })
     }

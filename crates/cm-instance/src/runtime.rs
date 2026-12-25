@@ -5,7 +5,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::Duration;
 
 use bytes::Bytes;
-use cm_model::{DesktopApp, HardwareProfile};
+use cm_model::{DesktopApp, HardwareProfile, Provider};
 use cm_netstack::{NetConfig, NetStack, ProxyConfig, ProxyKind};
 use cm_vm::Hypervisor;
 use cm_vm::image::ImageCache;
@@ -17,7 +17,7 @@ use uuid::Uuid;
 use crate::activity::{Activity, ActivityCounts, ActivityGuard};
 use crate::attachments;
 use crate::claude_code::ClaudeCodeState;
-use crate::claude_instructions::{self, ClaudeInstructions};
+use crate::claude_instructions::{self, Instructions};
 use crate::clock::{HostClockWatch, HostResumed};
 use crate::disk_location::{self, DiskLocation};
 use crate::environment::{self, Environment};
@@ -88,6 +88,8 @@ pub(crate) struct Inner {
     /// (`disk_location::change`). Whoever works in it takes one copy and keeps to that.
     pub dir: Mutex<InstanceDir>,
     pub settings: Mutex<Settings>,
+    /// What the current or last boot took of them for its machine; `None` until it did.
+    pub machine_taken: Mutex<Option<(Resources, HardwareProfile)>>,
     pub state: watch::Sender<InstanceState>,
     /// Whether a [`KeptStopped`] is there. Goes up, and is looked at, under the lock of `state`.
     pub is_kept_stopped: AtomicBool,
@@ -111,8 +113,14 @@ pub(crate) struct Inner {
     /// The latest boot (machine generation) that put the build guard in place; 0 for none.
     pub builds_generation: AtomicU64,
     pub install_progress: watch::Sender<Option<InstallProgress>>,
-    /// Which Claude Code this boot runs and holds to; `None` before the first boot prepares.
+    /// Whether the account has Claude: it can get it, or lose it, while Linux runs.
+    pub has_claude: watch::Sender<bool>,
+    /// Which Claude Code this boot runs and holds to; `None` before the first boot prepares, and
+    /// without Claude.
     pub claude_code: watch::Sender<Option<ClaudeCodeState>>,
+    /// Held by whoever installs Claude Code in Linux or takes it out.
+    pub claude_turn: tokio::sync::Mutex<()>,
+    pub codex: crate::codex::Codex,
     pub packages: Option<crate::OfflinePackages>,
     /// Claude Desktop's installations, one at a time.
     pub desktop: crate::desktop::Flights,
@@ -175,8 +183,36 @@ impl Inner {
         self.machine().ok_or(InstanceError::NotRunning)
     }
 
+    pub(crate) fn has_claude(&self) -> bool {
+        *self.has_claude.borrow()
+    }
+
+    /// Comes before everything that reads, writes or runs what is Claude's.
+    pub(crate) fn require_claude(&self) -> Result<()> {
+        if self.has_claude() {
+            Ok(())
+        } else {
+            Err(InstanceError::NoClaude)
+        }
+    }
+
+    /// [`Self::ready_machine`] for what is Claude's.
+    pub(crate) fn claude_machine(&self) -> Result<Arc<Machine>> {
+        self.require_claude()?;
+        self.ready_machine()
+    }
+
     pub(crate) fn dir(&self) -> InstanceDir {
         self.dir.lock().clone()
+    }
+
+    /// What the boot in progress goes by from now on for its machine; a change of the settings
+    /// after that waits for the next one.
+    pub(crate) fn take_machine(&self) -> (Resources, HardwareProfile) {
+        let settings = self.settings.lock();
+        let taken = (settings.resources, settings.hardware.clone());
+        *self.machine_taken.lock() = Some(taken.clone());
+        taken
     }
 
     /// What may be shared now.
@@ -188,7 +224,12 @@ impl Inner {
         let settings = self.settings.lock();
         ShareInputs {
             projects: settings.projects.clone(),
-            sharing: settings.sharing,
+            // They are Claude's, and their place in Linux is `~/.claude/projects`.
+            sharing: if self.has_claude() {
+                settings.sharing
+            } else {
+                SessionSharing::Off
+            },
             paths: self.paths.clone(),
             rules: self.rules(),
             hidden: None,
@@ -241,6 +282,7 @@ impl InstanceRuntime {
             rules,
             disk_roots: Mutex::new(spec.disk_roots.clone()),
             settings: Mutex::new(settings),
+            machine_taken: Mutex::new(None),
             state: watch::Sender::new(InstanceState::Stopped(StopCause::NotStarted)),
             is_kept_stopped: AtomicBool::new(false),
             events: broadcast::Sender::new(EVENT_CAPACITY),
@@ -255,7 +297,10 @@ impl InstanceRuntime {
             builds_lock: tokio::sync::Mutex::new(()),
             builds_generation: AtomicU64::new(0),
             install_progress: watch::Sender::new(None),
+            has_claude: watch::Sender::new(spec.has_claude),
             claude_code: watch::Sender::new(None),
+            claude_turn: tokio::sync::Mutex::new(()),
+            codex: crate::codex::Codex::new(spec.has_codex),
             packages: deps.packages,
             desktop: crate::desktop::Flights::default(),
             chrome: crate::desktop::Flights::default(),
@@ -386,6 +431,7 @@ impl InstanceRuntime {
         pty: cm_guest::Pty,
         env: Vec<(String, String)>,
     ) -> Result<SessionHandle> {
+        self.inner.require_claude()?;
         lifecycle::ensure_ready(&self.inner).await?;
         let home = self.inner.ready_machine()?.user.home.clone();
         session::open_in_linux(
@@ -565,9 +611,13 @@ impl InstanceRuntime {
         };
         // In its own task: a caller that gives up must not cut a change short.
         let inner = Arc::clone(&self.inner);
-        tokio::spawn(async move { environment::apply_current(&inner, &machine).await })
-            .await
-            .map_err(InstanceError::join("setting the time zone and locale"))?
+        tokio::spawn(async move {
+            environment::apply_current(&inner, &machine).await?;
+            inner.codex.environment_changed();
+            Ok(())
+        })
+        .await
+        .map_err(InstanceError::join("setting the time zone and locale"))?
     }
 
     /// Whether the current boot of Linux goes by the time zone of the settings. A boot does not
@@ -591,7 +641,7 @@ impl InstanceRuntime {
         })
     }
 
-    /// Where Claude's builds run (docs/host-builds.md). Applied at once when Linux is running,
+    /// Where its builds run (docs/host-builds.md). Applied at once when Linux is running,
     /// in the background so a slow Linux never holds the caller; otherwise at the next boot.
     pub fn set_build_place(&self, place: cm_model::BuildPlace) {
         self.inner.settings.lock().build_place = place;
@@ -625,6 +675,26 @@ impl InstanceRuntime {
         self.inner.claude_code.subscribe()
     }
 
+    /// Whether the account has Claude. Without it nothing of Claude's is read, written, started
+    /// or asked for in Linux: what is only Claude's fails with `NoClaude`.
+    pub fn has_claude(&self) -> bool {
+        self.inner.has_claude()
+    }
+
+    /// The account got Claude: a running Linux installs Claude Code at once, a stopped one when
+    /// it starts. Asked for again, it tries once more what failed.
+    pub fn want_claude(&self) {
+        crate::claude_code::want(&self.inner);
+    }
+
+    /// Ends what runs of Claude Code and Claude Desktop and takes both out. Their conversations,
+    /// settings and sign-ins in the home folder go only with `deletes_records`. Fails with
+    /// `NotRunning`, and changes nothing, unless Linux is ready. After any other failure some of
+    /// it may be gone, and the account is without Claude until [`Self::want_claude`].
+    pub async fn remove_claude(&self, deletes_records: bool) -> Result<()> {
+        crate::claude_code::remove(&self.inner, deletes_records).await
+    }
+
     /// The release the current boot took from the settings (`Some(None)`: the latest), or
     /// `None` while a boot has yet to take it: a change made before then needs no restart.
     pub fn claude_version_taken(&self) -> Option<Option<cm_model::ClaudeVersion>> {
@@ -633,6 +703,52 @@ impl InstanceRuntime {
             .borrow()
             .as_ref()
             .map(|state| state.pinned)
+    }
+
+    /// How far the installation of the account's Codex is; `Waiting` for an account without one.
+    pub fn codex(&self) -> watch::Receiver<crate::CodexInstall> {
+        self.inner.codex.install()
+    }
+
+    /// Waits until the account's Codex is installed and until its service listens, which it
+    /// starts. Never waits for Claude Code and never boots Linux; `NotRunning` once Linux stops.
+    /// What keeps it from being used is `InstanceError::Codex`.
+    pub async fn codex_ready(&self) -> Result<()> {
+        crate::codex::ready(&self.inner, None).await
+    }
+
+    /// The same for a conversation that is about to open in `folder`, as Linux names it: the MCP
+    /// servers in the settings of the project there keep their names as well, though Codex may
+    /// not trust it yet. Codex opens no conversation where one name leads to two servers.
+    pub async fn codex_ready_in(&self, folder: &str) -> Result<()> {
+        crate::codex::ready(&self.inner, Some(folder)).await
+    }
+
+    /// Ends the service, which holds memory for as long as it runs, unless somebody uses it: a
+    /// conversation, a terminal, or whoever was just told by `codex_ready` that it listens.
+    /// Whether it does not run any more; `codex_ready` starts it again.
+    pub async fn rest_codex(&self) -> Result<bool> {
+        crate::codex::rest(&self.inner).await
+    }
+
+    /// The MCP servers every conversation with Codex has from now on, `codex` in a terminal
+    /// included: by name, what its settings have under `[mcp_servers.<name>]`. A name the
+    /// person's own settings use stays theirs. Linux keeps them, also for its next boot.
+    pub async fn set_codex_servers(
+        &self,
+        servers: &serde_json::Map<String, serde_json::Value>,
+    ) -> Result<()> {
+        crate::codex::set_servers(&self.inner, servers).await
+    }
+
+    /// The account got a Codex while its Linux runs, or asked to try a failed install again.
+    pub fn want_codex(&self) {
+        self.inner.codex.want();
+    }
+
+    /// Stops the service and takes the program out. `~/.codex` goes only with `deletes_records`.
+    pub async fn remove_codex(&self, deletes_records: bool) -> Result<()> {
+        crate::codex::remove(&self.inner, deletes_records).await
     }
 
     /// The machine the next boot presents. Takes effect when Linux starts again.
@@ -644,6 +760,23 @@ impl InstanceRuntime {
     /// Linux grows its file system as it starts; disks never shrink.
     pub fn set_resources(&self, resources: Resources) {
         self.inner.settings.lock().resources = resources;
+    }
+
+    /// Whether the Linux that runs or starts goes by other CPUs, memory or disk size, another
+    /// machine or another Claude Code release than the settings have by now, which the next boot
+    /// takes. One that has yet to take them takes the newest.
+    pub fn needs_restart(&self) -> bool {
+        let inner = &self.inner;
+        if !inner.state.borrow().is_active() {
+            return false;
+        }
+        let claude_version = self.claude_version_taken();
+        let settings = inner.settings.lock();
+        let machine = inner.machine_taken.lock();
+        claude_version.is_some_and(|taken| taken != settings.claude_version)
+            || machine.as_ref().is_some_and(|(resources, hardware)| {
+                *resources != settings.resources || *hardware != settings.hardware
+            })
     }
 
     /// Stops Linux gracefully after this long without sessions, holds or provisioning;
@@ -781,22 +914,23 @@ impl InstanceRuntime {
         attachments::save(&self.inner, folder, name, content).await
     }
 
-    /// `~/.claude/CLAUDE.md` of the user inside Linux. Fails with `NotRunning` unless Linux
-    /// is ready; never boots it and never counts as activity.
-    pub async fn claude_instructions(&self) -> Result<ClaudeInstructions> {
-        claude_instructions::read(&self.inner).await
+    /// What the user inside Linux tells every conversation with `of`: `~/.claude/CLAUDE.md`, or
+    /// Codex's `~/.codex/AGENTS.md`. Fails with `NotRunning` unless Linux is ready; never boots
+    /// it and never counts as activity.
+    pub async fn instructions(&self, of: Provider) -> Result<Instructions> {
+        claude_instructions::read(&self.inner, of).await
     }
 
-    /// Replaces `~/.claude/CLAUDE.md` with `content`, creating `~/.claude` if needed, but only
-    /// while it still holds the revision `expected` names (`None`: no file); otherwise
-    /// `InstructionsChanged` and nothing is written. Fails with `NotRunning` unless Linux is
-    /// ready.
-    pub async fn save_claude_instructions(
+    /// Replaces that file with `content`, creating its folder if needed, but only while it still
+    /// holds the revision `expected` names (`None`: no file); otherwise `InstructionsChanged`
+    /// and nothing is written. Fails with `NotRunning` unless Linux is ready.
+    pub async fn save_instructions(
         &self,
+        of: Provider,
         content: String,
         expected: Option<String>,
-    ) -> Result<ClaudeInstructions> {
-        claude_instructions::write(&self.inner, content, expected).await
+    ) -> Result<Instructions> {
+        claude_instructions::write(&self.inner, of, content, expected).await
     }
 
     /// Makes `keys` the only keys an SSH client on this computer may sign in with as the

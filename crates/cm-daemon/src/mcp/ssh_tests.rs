@@ -6,6 +6,7 @@
 use std::sync::Arc;
 
 use bytes::Bytes;
+use cm_instance::MCP_BRIDGE;
 use cm_platform::MemoryStore;
 use cm_proto::{NewSshServer, SshAuthInput, SshRoute, SshSecret};
 use serde_json::{Value, json};

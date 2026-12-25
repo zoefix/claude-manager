@@ -268,6 +268,7 @@ pub(in crate::remote) fn permission(id: &str, detail: &str) -> WaitingCard {
                 detail_total: None,
             },
             state: CardState::Pending,
+            words: Vec::new(),
         },
         since: Some(Timestamp::UNIX_EPOCH),
     }
@@ -575,6 +576,7 @@ async fn every_way_into_full_access_needs_the_switch() {
                 then: vec![PermissionModeId::Auto, PermissionModeId::Default],
             },
             state: CardState::Pending,
+            words: Vec::new(),
         },
         since: None,
     }];

@@ -1,4 +1,4 @@
-use cm_model::InstanceId;
+use cm_model::{InstanceId, Provider};
 use jiff::Timestamp;
 use pretty_assertions::assert_eq;
 
@@ -90,6 +90,7 @@ pub(crate) fn goal(id: &str) -> CrewGoalRecord {
         folder: "/repo".into(),
         session: None,
         lead: None,
+        lead_provider: Provider::Claude,
         state: "idle".into(),
         lead_changes: "[]".into(),
         repository: None,
@@ -268,6 +269,111 @@ fn a_page_lists_newest_first_and_filters_by_state_member_and_words() {
         .closed_crew_tasks(&["taaaa1".into(), "taaaa9".into(), "tzzzzz".into()])
         .unwrap();
     assert_eq!(closed.len(), 1);
+}
+
+#[test]
+fn an_accounts_card_has_work_until_its_tasks_are_closed() {
+    let (_dir, mut store, account) = with_goal();
+    let work = |store: &Store, account| {
+        Provider::ALL.map(|provider| store.has_crew_work(account, provider).unwrap())
+    };
+    assert_eq!(work(&store, account), [false, false]);
+    let mut given = task("taaaa1", "oaaaaa", "done");
+    given.member = Some("maaaaa".into());
+    store
+        .add_crew_tasks(&[(given.clone(), String::new())])
+        .unwrap();
+    assert_eq!(work(&store, account), [true, false]);
+    store
+        .conn
+        .execute(
+            "UPDATE crew_members SET provider = 'codex' WHERE id = 'maaaaa'",
+            [],
+        )
+        .unwrap();
+    assert_eq!(work(&store, account), [false, true]);
+    assert_eq!(work(&store, InstanceId::generate()), [false, false]);
+    // Its card is Claude's again, and the conversation it goes on in is still with Codex.
+    let mut saved = store.crew_project("gaaaaa").unwrap().unwrap();
+    assert_eq!(saved.members[0].worker, TeamWorkerRecord::Codex(account));
+    saved.members[0].worker = TeamWorkerRecord::Account(account);
+    store.save_crew_project(&saved).unwrap();
+    given.worker = TeamWorkerRecord::Codex(account).key();
+    store.save_crew_task(&given).unwrap();
+    assert_eq!(work(&store, account), [true, true]);
+    given.state = "closed".into();
+    given.closed = Some(r#"{"how":"merged"}"#.into());
+    store.save_crew_task(&given).unwrap();
+    assert_eq!(work(&store, account), [false, false]);
+}
+
+#[test]
+fn a_task_whose_card_is_gone_keeps_no_account_busy() {
+    let (_dir, mut store, account) = with_goal();
+    let mut saved = store.crew_project("gaaaaa").unwrap().unwrap();
+    let card = member("mcodex", "Codex", TeamWorkerRecord::Codex(account), false);
+    saved.members.push(card);
+    store.save_crew_project(&saved).unwrap();
+    let mut given = task("taaaa1", "oaaaaa", "stopped");
+    given.member = Some("mcodex".into());
+    given.worker = TeamWorkerRecord::Codex(account).key();
+    store.add_crew_tasks(&[(given, String::new())]).unwrap();
+    assert!(store.has_crew_work(account, Provider::Codex).unwrap());
+    saved.members.retain(|member| member.id != "mcodex");
+    store.save_crew_project(&saved).unwrap();
+    assert!(!store.has_crew_work(account, Provider::Codex).unwrap());
+}
+
+/// An account's two are two workers, on cards of their own and as the lead of a goal.
+#[test]
+fn a_card_and_a_goal_keep_which_of_an_accounts_two_they_are() {
+    let (_dir, mut store, account) = store();
+    let mut project = project(account);
+    let card = member("mcodex", "Other", TeamWorkerRecord::Codex(account), false);
+    project.members.push(card);
+    store.save_crew_project(&project).unwrap();
+    let cards = |store: &Store| -> Vec<(TeamWorkerRecord, String)> {
+        let saved = store.crew_project("gaaaaa").unwrap().unwrap();
+        let cards = saved.members.into_iter();
+        cards.map(|card| (card.worker, card.worker_name)).collect()
+    };
+    let agent = TeamWorkerRecord::Agent("a0001".into());
+    let expected = |claude: &str, codex: &str| {
+        [
+            (TeamWorkerRecord::Account(account), claude.to_owned()),
+            (agent.clone(), "Codex".to_owned()),
+            (TeamWorkerRecord::Codex(account), codex.to_owned()),
+        ]
+    };
+    let has = |store: &Store, claude: bool, codex: bool| {
+        let sql = "UPDATE instances SET has_claude = ?1, has_codex = ?2";
+        store.conn.execute(sql, [claude, codex]).unwrap();
+    };
+    has(&store, true, true);
+    assert_eq!(cards(&store), expected("Work · Claude", "Work · Codex"));
+    // Written again as it was read, each stays what it is.
+    let saved = store.crew_project("gaaaaa").unwrap().unwrap();
+    store.save_crew_project(&saved).unwrap();
+    assert_eq!(cards(&store), expected("Work · Claude", "Work · Codex"));
+    let provider_of = |store: &Store, id: &str| -> String {
+        let sql = "SELECT provider FROM crew_members WHERE id = ?1";
+        store.conn.query_row(sql, [id], |row| row.get(0)).unwrap()
+    };
+    let kept = ["maaaaa", "maaaab", "mcodex"].map(|id| provider_of(&store, id));
+    assert_eq!(kept, ["claude", "claude", "codex"]);
+    has(&store, false, true);
+    assert_eq!(cards(&store), expected("Work · Claude", "Work"));
+    // Its Codex was taken off: the card left of it still says whose it was.
+    has(&store, true, false);
+    assert_eq!(cards(&store), expected("Work", "Work · Codex"));
+
+    let mut led = goal("oaaaaa");
+    store.save_crew_goal(&led).unwrap();
+    for provider in [Provider::Codex, Provider::Claude] {
+        (led.lead, led.lead_provider) = (Some(account), provider);
+        store.save_crew_goal(&led).unwrap();
+        assert_eq!(store.crew_goals().unwrap(), [led.clone()]);
+    }
 }
 
 #[test]

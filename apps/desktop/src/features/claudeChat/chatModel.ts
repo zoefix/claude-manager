@@ -1,5 +1,6 @@
 // What the chat view reads of a tab's conversation (`ChatState`), made from what the daemon sends
 // (`viewer/toChatState.ts`), and the shapes of its items.
+import type { ModelTier, QueuedStage } from '@/gen/proto';
 import type { ClaudeEngine, TerminalPrompt } from '@/ipc/types';
 import type { AccountDialog } from './accountSwitch/accountDialog';
 import type { PendingImage } from './composerFiles';
@@ -8,6 +9,7 @@ import type { McpServerState } from './mcp/mcpProtocol';
 import type { ModelChoice } from './modelCatalog';
 import type { CompanyAnnouncements } from './org/companyAnnouncements';
 import { type Attention, EMPTY_ORG_STATUS, type OrgStatus, type Settled } from './org/orgStatus';
+import type { CardLine } from './permission/cardLines';
 import type { PermissionSuggestion } from './permission/suggestions';
 import type { PlanFollowMode } from './plan/planFollowUp';
 import { promptTitle } from './promptTitle';
@@ -41,6 +43,8 @@ export interface ToolChild {
   detail?: ToolDetail;
   /** The CLI's worktree isolation refused it: something to explain, not a failure. */
   blocked?: 'worktree';
+  /** The person, or a rule in their stead, turned it down: it never ran. */
+  isRefused?: true;
   /**
    * It went on in the background, and is over: `state`, `output` and `endedAt` are what came of
    * it there, not the CLI's word that it was moved (`transcript/movedCalls.ts`).
@@ -100,7 +104,19 @@ export type NoticeCode =
   /** A new `claude` would not start in the mode asked for (`detail`): it went on in the one it had. */
   | 'mode_switch_failed'
   /** A new `claude` would not start with the sign-in asked for: it went on with the one it had. */
-  | 'engine_switch_failed';
+  | 'engine_switch_failed'
+  /** Codex lost its connection and tries again by itself; the same notice says how that went. */
+  | 'codex_retrying'
+  /** An MCP server of Codex's asked for a form, or for an address to be opened: called off. */
+  | 'codex_elicitation'
+  /** Codex, or a subagent of its, asked for more permissions: they were denied. */
+  | 'codex_permissions_refused'
+  /** The person said yes to a plan of Codex's, here or in another app: the work goes on. */
+  | 'codex_plan_go_ahead'
+  /** `/compact` was carried out: a turn to the server, and none to the person. */
+  | 'codex_compacted'
+  /** What Codex itself warns of, in its own words (`detail`). */
+  | 'codex_warning';
 
 /** A message written while Claude was busy, waiting for the turn to end. */
 export interface QueuedPrompt {
@@ -109,6 +125,8 @@ export interface QueuedPrompt {
   images: readonly PendingImage[];
   /** Its photos could not be attached: it stays first, and nothing after it goes, until retried. */
   state: 'waiting' | 'failed';
+  /** How far one the agent is to read while it works has come; the others wait for the turn. */
+  stage?: QueuedStage;
 }
 
 /** Images of a saved message, which stay in Linux until shown. */
@@ -121,6 +139,14 @@ export interface SavedImages {
   sizes?: readonly ({ width: number; height: number } | null)[];
 }
 
+/** A picture of a message, by the daemon's id for it: where it is drawn from, once it was read. */
+export interface PastImage {
+  id: string;
+  url: string | null;
+  /** The conversation it is in, where that is not the tab's own: one that is previewed. */
+  session?: string;
+}
+
 export type ChatItem =
   | {
       kind: 'user';
@@ -128,6 +154,8 @@ export type ChatItem =
       text: string;
       images: readonly string[];
       savedImages?: SavedImages;
+      /** All of them in place of `images`, while one is still in the conversation's record. */
+      pastImages?: readonly PastImage[];
       /** Its id in the session file, once it is there: what going back to it names. */
       ref?: string;
       /** It waited in the list until a turn ended. */
@@ -145,12 +173,16 @@ export type ChatItem =
       request: RequestKind;
       tool: string;
       input: unknown;
+      /** What the daemon itself says on it, by codes: said in their stead, in their language. */
+      words?: readonly CardLine[];
       canRemember: boolean;
       state: PermissionState;
       /** What the person answered, in their words. */
       summary: string;
       /** The CLI's suggestions to remember the answer, a bad one null where it stood. */
       suggestions: readonly (PermissionSuggestion | null)[];
+      /** The modes a plan's card offers for the work after it, where it names them. */
+      thenModes?: readonly PlanFollowMode[];
       /** The mode a plan was approved to go on in. */
       planMode?: PlanFollowMode;
       /** The person allowed it here, and the hooks beneath the plugin decided otherwise. */
@@ -159,6 +191,8 @@ export type ChatItem =
       isExpired?: true;
       /** Answered here, and still waiting: what came of it only the daemon can say. */
       isAnswering?: true;
+      /** Asked while the work goes on: an answer is taken any time, and nothing waits for one. */
+      isInPassing?: true;
     }
   | {
       kind: 'notice';
@@ -169,6 +203,8 @@ export type ChatItem =
       at?: number;
       /** With `turn_error`: the usage limit that ended the turn. */
       limit?: UsageLimit;
+      /** With what Codex alone tells (`codex_…`, or why an image failed): what it is said with. */
+      params?: Readonly<Record<string, string>>;
     }
   | WorktreeItem
   /** Closes a main turn of the running session: its numbers, each null when not known. */
@@ -237,7 +273,7 @@ export interface UltracodeReply {
   isAwaited: boolean;
 }
 
-/** Fast mode and the output style, as the CLI last said. */
+/** Fast mode or the speed, and the output style, as the CLI last said. */
 export interface SessionModes {
   /** Null until the CLI has said. */
   isFast: boolean | null;
@@ -249,6 +285,15 @@ export interface SessionModes {
   isStyleListComplete: boolean;
   isStyleLocked: boolean;
   isSwitchingStyle: boolean;
+  /**
+   * The speeds the model of the next message may run at beside its standard one; empty where
+   * speed is not chosen so.
+   */
+  tiers: readonly ModelTier[];
+  /** The one of them the next message goes at; null for the standard speed. */
+  tier: string | null;
+  /** The turn that runs goes at another speed than the next message will. */
+  isSwitchingTier: boolean;
 }
 
 /** The styles every CLI has, as documented; what is offered until the CLI lists its own. */
@@ -268,6 +313,9 @@ export const NO_MODES: SessionModes = {
   isStyleListComplete: false,
   isStyleLocked: false,
   isSwitchingStyle: false,
+  tiers: [],
+  tier: null,
+  isSwitchingTier: false,
 };
 
 /** The sign-in a conversation works with (docs/engines.md). */
@@ -325,6 +373,8 @@ export interface ChatState {
   pickedModel: string | null;
   /** Whose sign-in it works with; null until its `claude` runs. */
   engine: SessionEngine | null;
+  /** It was opened without Claude Manager's tools, which did not get ready in time. */
+  lacksTools: boolean;
   usage: ChatUsage | null;
   /** Good until the next turn changes what the context holds. */
   context: ChatContext | null;
@@ -362,6 +412,12 @@ export interface ChatState {
   terminalMenu: boolean;
   /** What that menu shows, once the daemon read it off the screen; null while unknown. */
   terminalPrompt: TerminalPrompt | null;
+  /**
+   * What the CLI asks in its terminal before it begins at all, whether to trust the folder: only
+   * the person answers that, and only there. Without a title it stays there at something nobody
+   * could read. Null once it goes on.
+   */
+  startPrompt: TerminalPrompt | null;
   /** What the terminal shows under its logo from the settings' `companyAnnouncements`; null for none. */
   companyAnnouncements: CompanyAnnouncements | null;
   /** The linked worktree the session's directory is in; null in none and in the folder's own checkout. */
@@ -436,6 +492,7 @@ export const INITIAL_CHAT: ChatState = {
   switchingEffort: null,
   pickedModel: null,
   engine: null,
+  lacksTools: false,
   usage: null,
   context: null,
   mcpServers: null,
@@ -454,6 +511,7 @@ export const INITIAL_CHAT: ChatState = {
   accountDialog: null,
   terminalMenu: false,
   terminalPrompt: null,
+  startPrompt: null,
   companyAnnouncements: null,
   worktree: null,
   baseRef: null,
@@ -476,6 +534,24 @@ export function isBusy(chat: ChatState | undefined): boolean {
   return (
     chat !== undefined && (chat.isRunning || chat.awaitingTurn || chat.compactingSince !== null)
   );
+}
+
+type RequestItem = Extract<ChatItem, { kind: 'request' }>;
+
+/** A card that is there to be answered. */
+function isOpen(item: ChatItem): item is RequestItem {
+  return item.kind === 'request' && item.state === 'pending';
+}
+
+/** A card the work stands still for: not one asked in passing. */
+export function isWaitedFor(item: ChatItem): item is RequestItem {
+  return isOpen(item) && !item.isInPassing;
+}
+
+/** The cards over the box, oldest first, and those the work waits for ahead of the others. */
+export function openCards(items: readonly ChatItem[]): RequestItem[] {
+  const open = items.filter(isOpen);
+  return open.sort((a, b) => Number(isWaitedFor(b)) - Number(isWaitedFor(a)));
 }
 
 /** Nothing of the person's was said in it, nothing runs, and no message waits to go in. */

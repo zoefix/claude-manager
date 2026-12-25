@@ -124,6 +124,11 @@ pub fn others_see(socks: &MockSocks, place: &Place) {
     says(socks, TRACE_HOST, &place.traced());
 }
 
+/// Claude's site alone names `place` from now on; what can be located stays as it is.
+pub fn claudes_site_names(socks: &MockSocks, place: &Place) {
+    says(socks, CLAUDE_HOST, &place.traced());
+}
+
 /// From now on `socks` exits at `place`, and Claude's site does not answer.
 pub fn only_others_see(socks: &MockSocks, place: &Place) {
     socks.reply(CLAUDE_HOST, 80, SocksReply::Refuse(0x05));

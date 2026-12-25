@@ -76,6 +76,7 @@ pub(super) fn glance(session: &str, state: ConversationState) -> Glance {
             is_unseen: false,
             engine_block: None,
             cannot_start: None,
+            codex_block: None,
         },
         controls: ChatControls {
             mode: Some(PermissionModeId::Default),
@@ -92,6 +93,7 @@ pub(super) fn waits(card: &str, ask: Value) -> WaitingCard {
     WaitingCard {
         card: card.to_owned(),
         ask: read::<CardAsk>(ask),
+        words: Vec::new(),
         since: at(),
     }
 }

@@ -2,7 +2,8 @@ import type { ModelChoice } from '@/gen/proto';
 import type { DroppedFile } from '../client';
 import { apiError, DaemonError } from '../errors';
 import type { BrowserStatus, ConversationSyncProblem, ErrorCode, PluginGrantEnd } from '../types';
-import type { MockArchives } from './accountArchives';
+import type { MockArchives, MockCodexStays } from './accountArchives';
+import type { MockQuotas } from './accountQuota';
 import type { MockAuth, MockAuthScenario } from './auth/mockAuth';
 import type { MockChatHosts } from './chatHosts';
 import type {
@@ -15,6 +16,7 @@ import type { MockTabChats } from './chats/tabChats';
 import type { MockPastReading } from './chats/tabPast';
 import type { MockClaudeModels } from './claudeModels';
 import { claudeReportsOf } from './claudeReports';
+import type { MockCodex } from './codex/mockCodex';
 import { setConversationSyncProblem } from './conversations';
 import { blockCopy, type MockSeatArchive, restrictCopies } from './copyRestriction';
 import type { MockDeliveries } from './deliveries';
@@ -174,6 +176,8 @@ export interface MockScenarios {
   copyBlocked(slot: number, isOn: boolean): void;
   /** Account copies opened from now on hold such a seat, refused at `at`; `null`: none do. */
   seatArchive(at: MockSeatArchive): void;
+  /** What of an account's Codex an export runs into from now on; `null`: nothing. */
+  codexStays(what: MockCodexStays | null): void;
   /** Starts over as a first launch: onboarding, no Linux image, no commands. */
   resetToFirstLaunch(): void;
   /** As after upgrading: the one-time word that conversations now follow the person. */
@@ -299,6 +303,20 @@ export interface MockScenarios {
    * over from the sample accounts, and has the folder picker answer what the scene is about.
    */
   disks(scene: MockDiskScene): void;
+  /** The accounts' Codex: what it stands at, and how what it does next goes. */
+  codex: Pick<
+    MockCodex,
+    | 'play'
+    | 'takeClaudeOut'
+    | 'signInEnds'
+    | 'failNextInstall'
+    | 'failChats'
+    | 'chatRefusal'
+    | 'pastIs'
+    | 'refuseRemoval'
+  >;
+  /** What accounts have used of their quotas. */
+  quotas: Pick<MockQuotas, 'codex'>;
 }
 
 export function createScenarios(
@@ -322,6 +340,8 @@ export function createScenarios(
   grants: MockGrants,
   claudeModels: MockClaudeModels,
   disks: MockDisks,
+  codex: MockCodex,
+  quotas: MockQuotas,
 ): MockScenarios {
   const bySlot = (slot: number): MockInstance | undefined =>
     runtime.state.instances.find((entry) => entry.instance.slot === slot);
@@ -637,6 +657,9 @@ export function createScenarios(
     seatArchive(at) {
       archives.seatArchive = at;
     },
+    codexStays(what) {
+      archives.codexStays = what;
+    },
     resetToFirstLaunch() {
       const { state } = runtime;
       state.preferences = {
@@ -823,5 +846,7 @@ export function createScenarios(
     disks(scene) {
       disks.play(scene, lifecycle);
     },
+    codex,
+    quotas,
   };
 }

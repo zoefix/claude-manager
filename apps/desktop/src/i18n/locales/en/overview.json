@@ -3,8 +3,8 @@
     "accessibleName": "{name}, {command}, {status}",
     "command": "Terminal command {command}",
     "copyCommand": "Copy command",
+    "copyNamedCommand": "Copy {command}",
     "commandCopied": "Copied {command}",
-    "newClaudeTab": "New Claude conversation",
     "settings": "Settings…",
     "delete": "Delete…"
   },

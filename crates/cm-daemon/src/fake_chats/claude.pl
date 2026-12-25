@@ -34,12 +34,14 @@ close $pid;
 open(my $place, '>', "$dir/claude-$run.place") or die;
 print $place ($ENV{CLAUDE_CONFIG_DIR} // '');
 close $place;
+mkdir "$dir/screen-$run";
+system('stty raw -echo 2>/dev/null');
+# Whoever waits for this one waits for its arguments, so they come last: an Enter pressed while the
+# terminal is not raw yet would reach it as a line feed.
 open(my $args, '>', "$dir/claude-$run.args.tmp") or die;
 print $args encode_json(\@ARGV);
 close $args;
 rename("$dir/claude-$run.args.tmp", "$dir/claude-$run.args");
-mkdir "$dir/screen-$run";
-system('stty raw -echo 2>/dev/null');
 
 # Asked on a stream of JSON what it offers, it is no run: it notes how it was asked and says it.
 sub offer {

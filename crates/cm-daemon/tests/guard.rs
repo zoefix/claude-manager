@@ -69,6 +69,7 @@ fn record_of(daemon: &TestDaemon, folder: &Path) -> Option<serde_json::Value> {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+#[cfg_attr(target_os = "linux", ignore = "macOS only: Linux watches no folder")]
 async fn a_running_writer_cannot_plant_git_configuration() {
     let daemon = start_daemon().await;
     let client = daemon.client().await;
@@ -170,6 +171,7 @@ async fn a_running_writer_cannot_plant_git_configuration() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+#[cfg_attr(target_os = "linux", ignore = "macOS only: Linux watches no folder")]
 async fn a_folder_shared_while_its_account_runs_keeps_its_git_file() {
     let daemon = start_daemon().await;
     let client = daemon.client().await;

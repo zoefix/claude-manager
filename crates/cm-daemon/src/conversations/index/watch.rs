@@ -278,6 +278,7 @@ mod tests {
             }],
             conversations: vec![IndexedConversation {
                 session: "0b7c6f2e-8d1a-4c3b-9e5f-1a2b3c4d5e6f".into(),
+                provider: cm_model::Provider::Claude,
                 project: "/a".into(),
                 cwd: "/a".into(),
                 worktree: None,

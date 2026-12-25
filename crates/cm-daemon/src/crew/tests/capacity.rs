@@ -5,8 +5,8 @@ use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use cm_proto::{
-    CrewTaskState, CrewWaitReason, CrewWorker, EndTeamRest, Event, NoticeCode, TeamMemberRef,
-    TeamQuotaReading, TeamQuotaSource, TeamQuotaWindow,
+    CrewTaskState, CrewWaitReason, CrewWorker, Event, NoticeCode, TeamMemberRef, TeamQuotaReading,
+    TeamQuotaSource, TeamQuotaWindow,
 };
 use jiff::{SignedDuration, Timestamp};
 use pretty_assertions::assert_eq;
@@ -115,10 +115,7 @@ async fn a_nearly_full_window_holds_new_starts_and_warns_once_until_told_to_star
 
     fixture
         .crew
-        .end_rest(EndTeamRest {
-            helper: Some(fixture.other),
-            agent: None,
-        })
+        .end_rest(TeamMemberRef::Account(fixture.other).into())
         .await
         .unwrap();
     assert_eq!(fixture.engines.next().await.spec.task, task);

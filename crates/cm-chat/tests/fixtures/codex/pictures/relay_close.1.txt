@@ -1,0 +1,5 @@
+idle · mode acceptedits · model gpt-5.5 · effort unknown
+user "go"
+tool Bash stopped "echo x > begun.txt; sleep 2.1" · given "{\"command\":\"echo x > begun.txt; sleep 2.1\"}" · gave ""
+notice turn_stopped
+end stopped

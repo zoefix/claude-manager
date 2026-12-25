@@ -88,11 +88,7 @@ impl Grants {
     ) -> Result<(), String> {
         let table = lock(&self.0);
         let is_granted = table.tasks.get(task).is_some_and(|grant| {
-            let is_worker = match (&grant.worker, account) {
-                (TeamMemberRef::Account(worker), Some(account)) => *worker == account,
-                (TeamMemberRef::Agent(_), None) => true,
-                _ => false,
-            };
+            let is_worker = grant.worker.account() == account;
             is_worker && !token.is_empty() && is_same_secret(&grant.token, token)
         });
         if is_granted {
@@ -244,14 +240,26 @@ mod tests {
     fn a_tasks_tools_are_its_runs_and_its_workers_only() {
         let grants = Grants::default();
         let account = InstanceId::generate();
-        let worker = TeamMemberRef::Account(account);
-        let first = grants.grant_task("taaaaa", &worker).unwrap();
+        for own in cm_model::Provider::ALL {
+            let worker = TeamMemberRef::of(account, own);
+            tools_are_of(&grants, account, &worker);
+        }
+
+        let agent = TeamMemberRef::Agent("a0001".into());
+        let token = grants.grant_task("tccccc", &agent).unwrap();
+        assert!(grants.admits_task("tccccc", &token, None).is_ok());
+        assert!(grants.admits_task("tccccc", &token, Some(account)).is_err());
+        assert!(grants.admits_task("tccccc", "", None).is_err());
+    }
+
+    fn tools_are_of(grants: &Grants, account: InstanceId, worker: &TeamMemberRef) {
+        let first = grants.grant_task("taaaaa", worker).unwrap();
         assert!(grants.admits_task("taaaaa", &first, Some(account)).is_ok());
         let other = InstanceId::generate();
         assert!(grants.admits_task("taaaaa", &first, Some(other)).is_err());
         assert!(grants.admits_task("taaaaa", &first, None).is_err());
         assert!(grants.admits_task("tbbbbb", &first, Some(account)).is_err());
-        let second = grants.grant_task("taaaaa", &worker).unwrap();
+        let second = grants.grant_task("taaaaa", worker).unwrap();
         assert!(grants.admits_task("taaaaa", &first, Some(account)).is_err());
         grants.revoke_task("taaaaa");
         assert!(
@@ -259,12 +267,6 @@ mod tests {
                 .admits_task("taaaaa", &second, Some(account))
                 .is_err()
         );
-
-        let agent = TeamMemberRef::Agent("a0001".into());
-        let token = grants.grant_task("tccccc", &agent).unwrap();
-        assert!(grants.admits_task("tccccc", &token, None).is_ok());
-        assert!(grants.admits_task("tccccc", &token, Some(account)).is_err());
-        assert!(grants.admits_task("tccccc", "", None).is_err());
     }
 
     #[tokio::test(start_paused = true)]

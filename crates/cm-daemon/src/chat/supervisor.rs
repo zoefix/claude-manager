@@ -19,12 +19,25 @@ use super::answered::{Answer, Answered};
 use super::earlier_texts::EarlierTexts;
 use super::handle::{RunnerStart, RunnerStatus};
 use super::recovery::{self, Breakage, Recovery};
-use super::runner::config::{LaunchStart, Rebuild, RunnerConfig};
-use super::runner::{self, Generation, Message, RoleOpener, RunnerExit};
+use super::runner::config::{Rebuild, RunnerConfig};
+use super::runner::{Generation, Message, RoleOpener, RunnerExit};
 use crate::chat_host::{Host, HostHold};
 
 /// How long a runner that ended gets to write what it kept.
 const FLUSH_WAIT: Duration = Duration::from_secs(5);
+
+/// How a conversation's runners are made, the first and each that follows one: `runner::spawn`
+/// and what it takes, for conversations with Claude.
+pub(crate) type Spawn = Arc<
+    dyn Fn(
+            RunnerStart,
+            Arc<Recovery>,
+            Option<HostHold>,
+            Option<Arc<watch::Sender<RunnerStatus>>>,
+        ) -> Result<Generation, ApiError>
+        + Send
+        + Sync,
+>;
 
 /// The runner now, by its number from 0; none between two.
 type Current = Option<(u32, mpsc::Sender<Message>)>;
@@ -79,6 +92,11 @@ impl Shared {
         self.closing.cancel();
     }
 
+    /// Whether it let go, though the runner may have yet to end.
+    pub(crate) fn is_closing(&self) -> bool {
+        self.closing.is_cancelled()
+    }
+
     fn keys(&self, is_desktop: bool) -> MutexGuard<'_, Answered> {
         let keys = if is_desktop {
             &self.answered_desktop
@@ -101,12 +119,12 @@ impl Shared {
 }
 
 /// Starts the conversation's first runner and its supervisor.
-pub(crate) fn start(start: RunnerStart) -> Result<Arc<Shared>, ApiError> {
+pub(crate) fn start(start: RunnerStart, spawn: Spawn) -> Result<Arc<Shared>, ApiError> {
     let recovery = Arc::new(Recovery::new(start.config.recovery));
     let host = Arc::clone(&start.host);
     let opener = Arc::clone(&start.opener);
     let config = start.config.clone();
-    let first = runner::spawn(start, Arc::clone(&recovery), None, None)?;
+    let first = spawn(start, Arc::clone(&recovery), None, None)?;
     let (current_sender, current) = watch::channel(Some((0, first.inbox.clone())));
     let shared = Arc::new(Shared {
         current,
@@ -121,6 +139,7 @@ pub(crate) fn start(start: RunnerStart) -> Result<Arc<Shared>, ApiError> {
     let supervisor = Supervisor {
         host,
         opener,
+        spawn,
         recovery,
         config,
         current: current_sender,
@@ -136,6 +155,7 @@ pub(crate) fn start(start: RunnerStart) -> Result<Arc<Shared>, ApiError> {
 struct Supervisor {
     host: Arc<Host>,
     opener: Arc<dyn RoleOpener>,
+    spawn: Spawn,
     recovery: Arc<Recovery>,
     /// What the runner now was started with.
     config: RunnerConfig,
@@ -252,7 +272,7 @@ impl Supervisor {
             config: config.clone(),
         };
         let status = Some(Arc::clone(&self.status));
-        match runner::spawn(start, Arc::clone(&self.recovery), Some(hold), status) {
+        match (self.spawn)(start, Arc::clone(&self.recovery), Some(hold), status) {
             Ok(generation) => {
                 self.config = config;
                 self.current
@@ -323,10 +343,14 @@ fn go_on_as(config: &mut RunnerConfig, previous: &RunnerStatus, before: &RunnerC
     if running.effort.is_some() {
         config.launch.effort.clone_from(&running.effort);
     }
+    if running.tier.is_some() {
+        config.launch.tier.clone_from(&running.tier);
+    }
     // No size of its own: `claude` starts at the size the host's terminal had last.
     config.size = None;
     config.parent = config.parent.clone().or_else(|| before.parent.clone());
     config.is_sub_session |= before.is_sub_session;
+    config.tells_trust |= before.tells_trust;
     // Its tools and instructions are never kept on disk: they come from the run before.
     config.owned.clone_from(&before.owned);
 }
@@ -341,15 +365,16 @@ fn was_answering(previous: &RunnerStatus, before: &RunnerConfig) -> bool {
     before.owned.is_none() && (previous.status.turn_started_at.is_some() || is_told_of())
 }
 
-/// A fork that never said anything goes on under the name its viewers know.
+/// One that begins under a stand-in's id, and never said anything, goes on under the name its
+/// viewers know.
 fn stand_in(config: &RunnerConfig, previous: &RunnerStatus) -> Option<String> {
-    matches!(config.start, LaunchStart::Fork { .. }).then(|| previous.chat.session.clone())
+    config.has_stand_in().then(|| previous.chat.session.clone())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::chat::runner::config::LaunchChoice;
+    use crate::chat::runner::config::{LaunchChoice, LaunchStart};
 
     fn status(running: LaunchChoice) -> RunnerStatus {
         RunnerStatus {
@@ -376,7 +401,9 @@ mod tests {
                 is_unseen: false,
                 engine_block: None,
                 cannot_start: None,
+                codex_block: None,
             },
+            but_for_own_card: None,
             title: String::new(),
             cwd: "/p".into(),
             worktree: None,

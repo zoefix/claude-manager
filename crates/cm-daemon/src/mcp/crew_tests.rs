@@ -5,6 +5,7 @@
 use std::sync::Arc;
 
 use bytes::Bytes;
+use cm_instance::MCP_BRIDGE;
 use serde_json::{Value, json};
 use tokio::sync::mpsc;
 

@@ -5,6 +5,8 @@ mod attachment_access;
 mod attachments;
 mod boot;
 mod build_guard;
+mod claude;
+mod codex;
 mod desktop;
 pub(crate) mod desktop_features;
 mod environment;
@@ -47,7 +49,7 @@ pub(crate) use self::follow::RuntimeUpdate;
 use self::helpers::HelperRecords;
 pub(crate) use self::sharing::{SharingHandle, SharingTarget, TargetFolder};
 use self::upstream::Upstream;
-use super::{NoRuntime, ProgressFn, ReportFn, Services, SessionIo, SessionRequest};
+use super::{CommandName, NoRuntime, ProgressFn, ReportFn, Services, SessionIo, SessionRequest};
 use crate::errors::Chain;
 
 /// Wide enough that Claude Code breaks no line of its own.
@@ -104,6 +106,13 @@ impl RealRuntime {
             desktop,
             services,
         )
+    }
+
+    /// Linux only builds and tests Claude Manager.
+    #[cfg(target_os = "linux")]
+    pub(crate) fn with_virtualization(_services: Services) -> Result<Self, NoRuntime> {
+        tracing::error!("Claude Manager does not support running accounts on Linux");
+        Err(NoRuntime::Hypervisor)
     }
 
     /// QEMU on Windows Hypervisor Platform, from the signed runtime release, or why (also
@@ -201,7 +210,7 @@ impl RealRuntime {
         let report: Arc<ReportFn> = Arc::new(report);
         let account = Arc::new_cyclic(|account| RealAccount {
             id: instance.id,
-            command: instance.slot.command(),
+            command: CommandName::of(instance),
             sharing: SharingHandle::spawn(account.clone(), closing.clone()),
             runtime,
             services: self.services.clone(),
@@ -220,6 +229,7 @@ impl RealRuntime {
             self.helpers.clone(),
             account.closing.clone(),
         );
+        account.mcp.set_has_claude(instance.has_claude);
         mcp::spawn(&account);
         account.set_idle_minutes(0);
         account
@@ -228,8 +238,8 @@ impl RealRuntime {
 
 pub(crate) struct RealAccount {
     id: InstanceId,
-    /// `claudeN`, which names the account in errors.
-    command: String,
+    /// Names the account in errors.
+    command: CommandName,
     runtime: InstanceRuntime,
     services: Services,
     /// The proxy the account's gateway forwards through.
@@ -270,6 +280,10 @@ fn is_last(attempt: u32, attempts: u32) -> bool {
 }
 
 impl RealAccount {
+    pub(crate) fn command(&self) -> String {
+        self.command.get()
+    }
+
     pub(crate) async fn export_disk_without_sessions(
         &self,
         workspace: std::path::PathBuf,
@@ -286,7 +300,7 @@ impl RealAccount {
             Err(error @ cm_instance::InstanceError::DiskLocationMissing { .. })
                 if !cancel.is_cancelled() =>
             {
-                Err(mapping::instance_error(error, &self.command))
+                Err(mapping::instance_error(error, &self.command()))
             }
             Err(error) => {
                 let space = tokio::task::spawn_blocking(move || {
@@ -347,7 +361,7 @@ impl RealAccount {
         if !self.runtime.state().borrow().is_ready() {
             return Err(
                 ApiError::new(ErrorCode::InstanceNotRunning, "Linux is not running")
-                    .with_param("account", &self.command),
+                    .with_param("account", self.command()),
             );
         }
         Ok(session::spawn(self, instance, id, request))
@@ -373,18 +387,15 @@ impl RealAccount {
     }
 
     pub(crate) fn config_changed(&self, instance: &Instance) {
+        self.command.follow(instance);
         self.runtime
             .set_resources(mapping::resources(&instance.resources));
         self.runtime.set_hardware(&instance.hardware);
         self.runtime.set_claude_version(instance.claude_version);
     }
 
-    /// The running Linux holds Claude Code to another release than `instance` asks for; a boot
-    /// that has yet to take the setting takes the new one.
-    pub(crate) fn claude_version_waits(&self, instance: &Instance) -> bool {
-        self.runtime
-            .claude_version_taken()
-            .is_some_and(|taken| taken != instance.claude_version)
+    pub(crate) fn needs_restart(&self) -> bool {
+        self.runtime.needs_restart()
     }
 
     /// Applies at once to the account's gateway, whether or not Linux runs.
@@ -418,8 +429,12 @@ impl RealAccount {
     /// while Linux says Claude Code is not signed in, or that its sign-in ended (a sign-in
     /// finishes a moment after its redirect). An ended sign-in, and Claude Desktop's where Claude
     /// Code has none, are told at once. Where nothing is stored each look asks Claude Code itself,
-    /// so after a while they are fewer.
+    /// so after a while they are fewer. Without Claude nothing is read or told: who was signed in
+    /// may still be on the disk.
     pub(crate) fn refresh_signed_in(self: &Arc<Self>, attempts: u32) {
+        if !self.runtime.has_claude() {
+            return;
+        }
         let account = Arc::downgrade(self);
         let report = Arc::clone(&self.report);
         tokio::spawn(async move {
@@ -630,7 +645,7 @@ impl RealAccount {
             )
             .await;
         self.note_own_start(running).await?;
-        let handle = opened.map_err(|error| mapping::instance_error(error, &self.command))?;
+        let handle = opened.map_err(|error| mapping::instance_error(error, &self.command()))?;
         Ok(session::follow_sign_in(self, handle, session))
     }
 
@@ -649,6 +664,10 @@ impl RealAccount {
     /// The MCP connections the account's conversations hold open now.
     pub(crate) fn mcp_connections(&self) -> usize {
         self.mcp.open_connections()
+    }
+
+    pub(crate) fn mcp_bridge(&self) -> Arc<crate::mcp::AccountBridge> {
+        Arc::clone(&self.mcp)
     }
 
     /// Who Linux was last read to be signed in as, and its plan, even once Linux stopped.
@@ -671,6 +690,6 @@ impl RealAccount {
     pub(crate) fn current(&self) -> (ProxyHealth, Option<RuntimeUpdate>) {
         let state = self.runtime.state().borrow().clone();
         let health = mapping::proxy_health(*self.runtime.net().health().borrow());
-        (health, follow::lifecycle(&state, &self.command))
+        (health, follow::lifecycle(&state, &self.command()))
     }
 }

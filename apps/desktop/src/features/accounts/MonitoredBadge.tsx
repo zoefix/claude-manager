@@ -12,6 +12,7 @@ import {
 import { useId } from 'react';
 import { Button, DialogTrigger } from 'react-aria-components';
 import { useTranslation } from 'react-i18next';
+import { ProviderIcon } from '@/features/claudeChat/ProviderIcon';
 import type { InstanceStatus, ReceiverPluginStatus } from '@/ipc/types';
 import { Popover } from '@/ui/Popover';
 import { Tooltip } from '@/ui/Tooltip';
@@ -48,12 +49,12 @@ const REPORTED_OF_DESKTOP: ReadonlySet<string> = new Set(['work', 'refusals', 'f
  * 「團隊納管」 beside the name of an account whose Claude seat reports its use to the account
  * provider; pressing it says exactly what goes to the provider and what does not, and which
  * plugins the provider has installed. A failed plugin turns the badge a quiet amber. Where only
- * Claude Desktop's conversations are reported it says that instead.
+ * Claude Desktop's conversations are reported it says that instead. Nothing of Codex is.
  */
 export function MonitoredBadge({
   status,
 }: {
-  status: Pick<InstanceStatus, 'monitored' | 'desktopMonitored' | 'receiverPlugins'>;
+  status: Pick<InstanceStatus, 'monitored' | 'desktopMonitored' | 'receiverPlugins' | 'codex'>;
 }) {
   const { t } = useTranslation();
   const scope = monitoredScope(status);
@@ -83,7 +84,12 @@ export function MonitoredBadge({
         </Button>
       </Tooltip>
       <Popover placement="bottom start" aria-label={title} className={styles.popover}>
-        <MonitoringDetails title={title} isDesktop={isDesktop} plugins={plugins} />
+        <MonitoringDetails
+          title={title}
+          isDesktop={isDesktop}
+          hasCodex={status.codex !== undefined}
+          plugins={plugins}
+        />
       </Popover>
     </DialogTrigger>
   );
@@ -92,10 +98,12 @@ export function MonitoredBadge({
 function MonitoringDetails({
   title,
   isDesktop,
+  hasCodex,
   plugins,
 }: {
   title: string;
   isDesktop: boolean;
+  hasCodex: boolean;
   plugins: readonly ReceiverPluginStatus[];
 }) {
   const { t } = useTranslation();
@@ -138,6 +146,12 @@ function MonitoringDetails({
         <p className={styles.note}>
           <DesktopAppIcon aria-hidden="true" className={styles.privateIcon} />
           <span>{t('monitoring.desktopApp')}</span>
+        </p>
+      )}
+      {hasCodex && (
+        <p className={styles.note}>
+          <ProviderIcon provider="codex" className={styles.privateIcon} />
+          <span>{t('monitoring.codex')}</span>
         </p>
       )}
       <ReceiverPlugins plugins={plugins} />

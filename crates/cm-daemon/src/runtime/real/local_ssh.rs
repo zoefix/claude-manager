@@ -10,6 +10,6 @@ impl RealAccount {
         self.runtime
             .set_local_ssh_keys(keys)
             .await
-            .map_err(|error| mapping::instance_error(error, &self.command))
+            .map_err(|error| mapping::instance_error(error, &self.command()))
     }
 }

@@ -194,6 +194,22 @@ class ListTest(ScratchCase):
         self.assertEqual([(row["path"], row["name"], row["branch"]) for row in rows], [(kept, "kept", "worktree-kept"), (loose, "loose", None)])
         self.assertFalse(is_partial)
 
+    def test_what_codex_keeps_for_itself_comes_last_and_stays_as_it_is(self):
+        codexs, ours = self.codexs_worktree(self.root), self.worktree(self.root, "ours")
+        self.write(codexs, "new.txt")
+        self.git(self.root, "worktree", "lock", codexs)
+        with open(os.path.join(codexs, ".git"), encoding="utf-8") as file:
+            pointer = file.read()
+        rows, is_partial = self.rows()
+        self.assertEqual([(row["path"], row["name"], row.get("keeper")) for row in rows], [(ours, "ours", None), (codexs, "8f5e", "codex")])
+        self.assertEqual((rows[1]["branch"], rows[1]["changes"], rows[1]["isLocked"], is_partial), (None, 1, True, False))
+        with open(os.path.join(codexs, ".git"), encoding="utf-8") as file:
+            self.assertEqual(file.read(), pointer)
+        self.assertEqual([row["path"] for row in self.rows(codexs)[0]], [ours])
+        with mock.patch.dict(PROGRAM, {"MAX_WORKTREES": 1}):
+            rows, is_partial = self.rows()
+        self.assertEqual(([row["name"] for row in rows], is_partial), (["ours"], True))
+
     def test_the_worktree_the_tab_itself_stands_in_is_left_out(self):
         first, second = self.worktree(self.root, "first"), self.worktree(self.root, "second")
         os.makedirs(os.path.join(first, "deep"))
@@ -314,6 +330,14 @@ class StoppedLinuxTest(RestartedCase):
             changes = (0, 1) if has_detail else (None, None)
             self.assertEqual(said, {self.tree: (False, False, changes[0]), agents: (False, False, changes[1])})
             self.assertEqual([self.lock_of(path) for path in (self.tree, agents)], [None, None])
+
+    def test_a_lock_on_one_that_codex_keeps_for_itself_stays(self):
+        codexs = self.codexs_worktree(self.root)
+        self.note(self.root)
+        for path in (self.tree, codexs):
+            self.hold(path)
+        list_worktrees(self.root, True, self.proc)
+        self.assertEqual([self.lock_of(path) for path in (self.tree, codexs)], [None, lock_reason()])
 
     def test_a_lock_no_note_tells_of_is_another_accounts_and_stays(self):
         self.hold(self.tree)

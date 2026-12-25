@@ -7,7 +7,7 @@ import { plainLine, quotableLine } from '@/lib/plainText';
 
 const MOST_NAME = 40;
 export const MOST_PLACE = 100;
-const MOST_WHAT = 80;
+export const MOST_WHAT = 80;
 
 export type Tone = 'ask' | 'ok' | 'danger' | 'warn' | 'quiet';
 

@@ -3,11 +3,13 @@
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use cm_model::Profile;
+use cm_proto::LoginOutcome;
 use tokio::sync::broadcast::Receiver;
 use tokio::sync::watch;
 use url::Url;
 
 use super::*;
+use crate::streams::desktop::{DesktopSessions, Link};
 
 const DESK: &str = "desk@example.com";
 /// A page that shows a code to bring back.
@@ -612,6 +614,37 @@ async fn single_sign_on_and_the_clis_own_sign_in() {
         }
     );
     assert_eq!(bench.port.signed_out.load(Ordering::SeqCst), 0);
+}
+
+#[tokio::test(start_paused = true)]
+async fn however_it_ends_its_page_does_not_open_later() {
+    let mut bench = Bench::new(Ok(desktop(false)), Some(DESK));
+    let browser = DesktopSessions::default();
+    for is_given_up in [true, false] {
+        let started = bench.start(ClaudeEngine::Desktop, false);
+        let played = bench.played().await;
+        assert!(bench.asks(&played, LISTENER_PAGE).await);
+        bench.until(waits).await;
+        // Handed on, and asked for once more.
+        let request = bench.logins.pending().pop().unwrap().request_id;
+        bench.logins.finish(request, LoginOutcome::Dismissed);
+        let (instance, url) = bench.authorizations.page(&started.id).unwrap();
+        let link = Link {
+            url: url.clone(),
+            from_guest: false,
+        };
+        let (_, page) = browser.show(instance, Some(link), true);
+        let page = page.unwrap();
+        bench.logins.page_waits(instance, &url, None, page);
+        assert_eq!(browser.wanted().len(), 1);
+        if is_given_up {
+            bench.authorizations.cancel(&started.id).unwrap();
+        } else {
+            played.exit(0).await;
+        }
+        bench.over().await;
+        assert!(browser.wanted().is_empty(), "given up: {is_given_up}");
+    }
 }
 
 #[tokio::test(start_paused = true)]

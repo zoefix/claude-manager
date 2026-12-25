@@ -4,7 +4,6 @@
 
 use std::collections::BTreeSet;
 use std::sync::Arc;
-use std::sync::atomic::Ordering;
 use std::time::{Duration, SystemTime};
 
 use cm_guest::{GuestClient, RunOpts};
@@ -17,9 +16,9 @@ use crate::conversation_status::{self, ConversationMount};
 use crate::environment;
 use crate::error::{InstanceError, Result, chain, excerpt};
 use crate::folder_checks;
-use crate::machine::Machine;
+use crate::machine::{Machine, SetUp};
 use crate::own_conversations;
-use crate::provision::MARKER_CHECK;
+use crate::provision;
 use crate::runtime::Inner;
 use crate::shares::{self, SharePlan};
 use crate::state::{Failure, FailureKind, Provisioning};
@@ -60,6 +59,16 @@ pub(crate) async fn run(
         ));
     }
     crate::shared_git::keep(inner, machine).await;
+    if !inner.has_claude() {
+        let is_set_up = provision::is_recorded(client, machine, SetUp::WithoutClaude)
+            .await
+            .map_err(guest_failure)?;
+        return Ok(if is_set_up {
+            Provisioning::Done
+        } else {
+            Provisioning::Pending
+        });
+    }
     let pinned = claude_code::begin_boot(inner);
     let is_recorded = match claude_code::apply_pin(client, pinned).await {
         Ok(()) => true,
@@ -69,14 +78,10 @@ pub(crate) async fn run(
             false
         }
     };
-    let marker = client
-        .run(MARKER_CHECK, RunOpts::default())
+    let is_set_up = provision::is_recorded(client, machine, SetUp::Whole)
         .await
-        .map_err(|error| guest_failure(error.into()))?;
-    machine
-        .was_set_up
-        .store(marker.status.is_success(), Ordering::Release);
-    if !marker.status.is_success() || !is_recorded {
+        .map_err(guest_failure)?;
+    if !is_set_up || !is_recorded {
         return Ok(Provisioning::Pending);
     }
     if pinned.is_none() {

@@ -22,7 +22,7 @@ import {
 import { ChatTooltip } from '../kit/ChatTooltip';
 import { ICON_SM, ICON_XS } from '../kit/icons';
 import styles from '../PromptFooter.module.css';
-import { useCanStartInWorktree } from '../worktree/worktreeLaunch';
+import { useIsUntouchedTab } from '../unusedTab';
 import { moveToFolder } from './folderMove';
 
 const MAX_RECENT = 6;
@@ -61,7 +61,7 @@ function FolderLabel({ cwd }: { cwd: string }) {
       description={place.onThisComputer ? t('tabs.thisComputerHint') : undefined}
     >
       <Focusable>
-        <span role="img" className={styles.control} aria-label={place.label}>
+        <span role="img" className={styles.control} data-kind="folder" aria-label={place.label}>
           <Laptop {...ICON_SM} className={styles.glyph} />
           <span className={styles.folderName}>{place.name}</span>
         </span>
@@ -161,7 +161,7 @@ export function FolderChip(props: ChipProps) {
   const cwd = useTerminalStore((state) => state.tabs[props.tabId]?.cwd);
   const slot = useTerminalStore((state) => state.tabs[props.tabId]?.slot);
   const view = useInstanceBySlot(slot ?? 0);
-  const isUnsaid = useCanStartInWorktree(props.tabId);
+  const isUnsaid = useIsUntouchedTab(props.tabId);
   const isWorking = useChatStore((state) => isBusy(state.chats[props.tabId]));
   if (cwd === undefined) return null;
   if (!view || !isUnsaid || isWorking) return <FolderLabel cwd={cwd} />;

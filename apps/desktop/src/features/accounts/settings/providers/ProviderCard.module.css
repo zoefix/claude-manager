@@ -1,0 +1,11 @@
+/* How it stands and its menu are in line with those of the sign-ins below. */
+.head {
+  container: provider / inline-size;
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  padding: 11px 14px;
+  isolation: isolate;
+}

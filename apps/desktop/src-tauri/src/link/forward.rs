@@ -181,6 +181,16 @@ pub(super) async fn call(
             EngineRefresh,
             EngineSignOut,
             EngineDeclineOffer,
+            InstanceAddProvider,
+            InstanceRemoveProvider,
+            CodexSignInStart,
+            CodexOpenSignInPage,
+            CodexCancelSignIn,
+            CodexSignOut,
+            CodexRefresh,
+            CodexModelsGet,
+            CodexInstructionsGet,
+            CodexInstructionsSet,
             GuardList,
             GuardRestore,
             McpList,
@@ -397,16 +407,17 @@ pub(super) async fn call(
 }
 
 /// What a daemon on another computer must not be asked from here: to stop or erase itself, to
-/// delete an account or sign out, or to read or write files at this computer's paths, which mean
-/// nothing there. That computer's own app does these. Nor anything of the store or its plugins
-/// yet: installing, changing or reaching that computer's plugins, and the store's signed-in
-/// writes; its reads too, until plugins on another computer are shown here.
+/// delete an account, take Claude or Codex from one or sign out, or to read or write files at this
+/// computer's paths, which mean nothing there. That computer's own app does these. Nor anything of
+/// the store or its plugins yet: installing, changing or reaching that computer's plugins, and the
+/// store's signed-in writes; its reads too, until plugins on another computer are shown here.
 fn kept_from_remote(call: &Call) -> bool {
     matches!(
         call,
         Call::SystemShutdown(_)
             | Call::SystemReset(_)
             | Call::InstanceDelete(_)
+            | Call::InstanceRemoveProvider(_)
             | Call::AuthLogout(_)
             | Call::BackupCreate(_)
             | Call::BackupInspect(_)

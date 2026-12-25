@@ -539,6 +539,7 @@ fn has(scan: &HostScan, session: &str) -> bool {
 }
 
 #[test]
+#[cfg_attr(target_os = "linux", ignore = "macOS only: Linux watches no folder")]
 fn a_list_built_again_while_nothing_changed_reads_nothing() {
     let scratch = Scratch::new();
     scratch.transcript(&scratch.library(APP, FIRST), Some(APP), "Fix it", 100);
@@ -560,6 +561,7 @@ fn a_list_built_again_while_nothing_changed_reads_nothing() {
 }
 
 #[test]
+#[cfg_attr(target_os = "linux", ignore = "macOS only: Linux watches no folder")]
 fn every_change_a_list_can_show_is_read_at_the_next_build() {
     let scratch = Scratch::new();
     let first = scratch.library(APP, FIRST);
@@ -608,6 +610,7 @@ fn every_change_a_list_can_show_is_read_at_the_next_build() {
 }
 
 #[test]
+#[cfg_attr(target_os = "linux", ignore = "macOS only: Linux watches no folder")]
 fn a_change_the_daemon_made_is_read_before_the_system_tells_of_it() {
     let scratch = Scratch::new();
     scratch.transcript(&scratch.library(APP, FIRST), Some(APP), "Fix it", 100);
@@ -621,6 +624,7 @@ fn a_change_the_daemon_made_is_read_before_the_system_tells_of_it() {
 }
 
 #[test]
+#[cfg_attr(target_os = "linux", ignore = "macOS only: Linux watches no folder")]
 fn changes_below_the_transcripts_read_nothing() {
     let scratch = Scratch::new();
     let first = scratch.library(APP, FIRST);
@@ -652,6 +656,7 @@ fn a_list_whose_folders_cannot_be_watched_is_read_every_time() {
 }
 
 #[test]
+#[cfg_attr(target_os = "linux", ignore = "macOS only: Linux watches no folder")]
 fn a_side_that_appears_is_read() {
     let scratch = Scratch::new();
     fs::remove_dir(&scratch.layout.private).unwrap();
@@ -665,6 +670,7 @@ fn a_side_that_appears_is_read() {
 }
 
 #[test]
+#[cfg_attr(target_os = "linux", ignore = "macOS only: Linux watches no folder")]
 fn a_list_is_read_again_after_a_minute_whatever_the_watch_says() {
     let scratch = Scratch::new();
     scratch.transcript(&scratch.library(APP, FIRST), Some(APP), "Fix it", 100);
@@ -681,6 +687,7 @@ fn a_list_is_read_again_after_a_minute_whatever_the_watch_says() {
 }
 
 #[test]
+#[cfg_attr(target_os = "linux", ignore = "macOS only: Linux watches no folder")]
 fn a_list_left_short_or_read_with_new_rules_is_read_again() {
     let mut scratch = Scratch::new();
     scratch.transcript(&scratch.library(APP, FIRST), Some(APP), "Fix it", 100);
@@ -700,6 +707,7 @@ fn a_list_left_short_or_read_with_new_rules_is_read_again() {
 }
 
 #[test]
+#[cfg_attr(target_os = "linux", ignore = "macOS only: Linux watches no folder")]
 fn a_list_cut_at_its_limit_is_reused() {
     let scratch = Scratch::new();
     let count = MAX_INDEXED_CONVERSATIONS as u64 + 1;

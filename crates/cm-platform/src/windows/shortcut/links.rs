@@ -146,8 +146,8 @@ pub fn remove_link(link: &Path, target: LinkTarget<'_>) -> Result<bool, LinkErro
 }
 
 /// Commands in `dir` whose files look like Claude Manager's (`cm.exe`, `claude-manager.exe`,
-/// `claudeN.exe`, in any case), whatever they hold: lowercase, without `.exe`, sorted. Lets
-/// cleanups find copies for accounts that no longer exist.
+/// `claudeN.exe`, `codexN.exe`, in any case), whatever they hold: lowercase, without `.exe`,
+/// sorted. Lets cleanups find copies for accounts that no longer exist.
 pub fn command_names_in(dir: &Path) -> io::Result<Vec<String>> {
     let mut names = Vec::new();
     for entry in fs::read_dir(dir)? {
@@ -337,6 +337,8 @@ mod tests {
             "claude.exe",
             "claudex.exe",
             "claude3",
+            "Codex2.exe",
+            "codex.exe",
             "tool.exe",
         ] {
             fs::write(setup.bin.join(name), "").unwrap();
@@ -344,7 +346,7 @@ mod tests {
         fs::create_dir(setup.bin.join("claude4.exe")).unwrap();
         assert_eq!(
             command_names_in(&setup.bin).unwrap(),
-            ["claude-manager", "claude1", "claude12", "cm"]
+            ["claude-manager", "claude1", "claude12", "cm", "codex2"]
         );
     }
 }

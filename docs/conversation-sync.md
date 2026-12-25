@@ -98,7 +98,7 @@
 
 ### 來源
 
-檔案伺服器在對話庫裡新建 `<專案>/<uuid>.jsonl` 時，把 `{"session","project","account","at"}` 加一行到 `<資料夾>/instances/<id>/conversation-origins.jsonl`。背景服務讀這些紀錄回答「這段對話從哪裡開始」；沒有紀錄的就是這台電腦開始的。
+檔案伺服器在對話庫裡新建 `<專案>/<uuid>.jsonl` 時，把 `{"session","project","account","at"}` 加一行到 `<資料夾>/instances/<id>/conversation-origins.jsonl`。背景服務讀這些紀錄回答「這段對話從哪裡開始」；沒有紀錄的就是這台電腦開始的。只有會同步的那一家才問：Codex 的對話每個帳號各有各的，沒有來源可說。
 
 ### 使用中
 
@@ -217,8 +217,8 @@ Claude Code 把開著的工作階段登記在各自機器的 `~/.claude/sessions
 
 對話列表的右鍵選單（`docs/ux/screens.md`〈對話列表〉）可以重新命名、置頂與刪除對話。
 
-- **標題與置頂**存在 App 的資料庫（`conversation_labels`，以帳號與 Claude Code 的工作階段 id 為鍵），不寫進 Claude Code 的檔案；重開 App、其他視窗都一樣，刪除帳號時一起刪掉。沒有自訂標題時，列表依序用 Claude Code 自己的標題（`/rename` 的 `custom-title`、子對話開始時給的標題、Claude Code 產生的 `ai-title`／`summary`，經分頁的 bridge 讀 `read_title`）、第一則訊息（去掉 `<pasted_content>`、`<system-reminder>`、指令標籤、`[Image #1]`、附件說明 `<cm-attachment-note>` 等不是使用者打的字；附件路徑那一行只算檔名，打的字與貼上的內容都沒有時才用第一個附件的檔名），最後才是資料夾名稱。
-- **刪除**由背景服務做（`conversations.delete`），只刪名字是這個工作階段 id 的東西，id 先確認是 UUID 並轉成小寫（Claude Code 的寫法，大小寫不分的磁碟上也對得上「開著」的檢查）。先刪帳號 Linux 裡的，再刪這台電腦上的；兩邊都先刪其他東西、最後才刪紀錄（`<id>.jsonl`），所以中途失敗時對話還在列表裡，再刪一次就會完成。Linux 經檢視刪不掉的對話庫紀錄（`EPERM`；Windows 是 `EACCES`，只在所在資料夾屬於 `cm:/` 的 `fuse.sshfs` 掛載時這樣認，依 `/proc/self/mountinfo` 的裝置號判斷，Linux 自己磁碟上的 `EACCES` 仍是失敗；`<id>/subagents/` 裡子代理的紀錄也是）不算失敗，連同所在的 `<id>/` 留給這台電腦刪；其他失敗在背景服務的紀錄檔記下是哪一類項目與錯誤名稱（不含路徑）。2026-12-08 前 helper 只認 `EPERM`，所以 Windows 上紀錄在對話庫裡的對話（在共用資料夾裡開始的）一律刪不掉，紀錄檔是 `step="records"`（有子代理時 `"projects"`）、`kind="EACCES"`、`view=true`：
+- **標題與置頂**存在 App 的資料庫（`conversation_labels`，以帳號與 Claude Code 的工作階段 id 為鍵），不寫進 Claude Code 的檔案（和 Codex 的對話會告訴 Codex，`docs/codex.md`〈改名、刪除與拿回來〉）；重開 App、其他視窗都一樣，刪除帳號時一起刪掉。沒有自訂標題時，列表依序用 Claude Code 自己的標題（`/rename` 的 `custom-title`、子對話開始時給的標題、Claude Code 產生的 `ai-title`／`summary`，經分頁的 bridge 讀 `read_title`）、第一則訊息（去掉 `<pasted_content>`、`<system-reminder>`、指令標籤、`[Image #1]`、附件說明 `<cm-attachment-note>` 等不是使用者打的字；附件路徑那一行只算檔名，打的字與貼上的內容都沒有時才用第一個附件的檔名），最後才是資料夾名稱。
+- **刪除**由背景服務做（`conversations.delete`）；和 Codex 的對話由 Codex 刪（`docs/codex.md`〈改名、刪除與拿回來〉），以下說的是和 Claude 的。只刪名字是這個工作階段 id 的東西，id 先確認是 UUID 並轉成小寫（Claude Code 的寫法，大小寫不分的磁碟上也對得上「開著」的檢查）。先刪帳號 Linux 裡的，再刪這台電腦上的；兩邊都先刪其他東西、最後才刪紀錄（`<id>.jsonl`），所以中途失敗時對話還在列表裡，再刪一次就會完成。Linux 經檢視刪不掉的對話庫紀錄（`EPERM`；Windows 是 `EACCES`，只在所在資料夾屬於 `cm:/` 的 `fuse.sshfs` 掛載時這樣認，依 `/proc/self/mountinfo` 的裝置號判斷，Linux 自己磁碟上的 `EACCES` 仍是失敗；`<id>/subagents/` 裡子代理的紀錄也是）不算失敗，連同所在的 `<id>/` 留給這台電腦刪；其他失敗在背景服務的紀錄檔記下是哪一類項目與錯誤名稱（不含路徑）。2026-12-08 前 helper 只認 `EPERM`，所以 Windows 上紀錄在對話庫裡的對話（在共用資料夾裡開始的）一律刪不掉，紀錄檔是 `step="records"`（有子代理時 `"projects"`）、`kind="EACCES"`、`view=true`：
   - 這台電腦：檢視掛著時，對話庫裡這個帳號看得到的專案資料夾（名稱對得上共用資料夾，而且紀錄的 `cwd` 在共用資料夾裡）與帳號私人區的 `<id>.jsonl` 和 `<id>/`（子代理、工具輸出、標題），以及舊做法留下的 `host-project-sessions/archive/conflict-{host,vm}-<id>.jsonl` 和併進對話庫時留下的備份 `conversations-merged/*/` 裡的這一段。專案資料夾本身、其他對話、`memory/` 都不動；連結只刪連結本身。
   - 帳號的 Linux（以使用者身分執行的 helper）：`~/.claude/projects/*/<id>.jsonl` 與 `<id>/`（同步關閉時紀錄在這裡）、`file-history/<id>`、`session-env/<id>`、`tasks/<id>`、`todos/<id>-*.json`、`debug/<id>.txt`。`history.jsonl` 等共用檔案不改。
   - App：標題、置頂、子對話連結（兩個方向，`conversation_links`），以及歷史清單裡的那一列。
@@ -229,7 +229,7 @@ Claude Code 把開著的工作階段登記在各自機器的 `~/.claude/sessions
 
 ## 對話列表
 
-`conversations.index` 給一個帳號的整份對話列表（App 的側欄），依專案資料夾分組。只讀 Claude Code 的紀錄，不寫。
+`conversations.index` 給一個帳號的整份對話列表（App 的側欄），依專案資料夾分組。只讀 Claude Code 的紀錄，不寫。帳號和 Codex 的對話也在同一份裡，依同一套規則分組與排序；它們不來自這些紀錄，而是資料庫的 `codex_threads`（`docs/codex.md`〈對話列表〉），下面說怎麼讀紀錄的都和它們無關。
 
 - **來源。** 讀帳號的 Claude Code 實際在用的那一份。Linux 掛著檢視時，以及帳號停止而同步開著時（下次開機掛上的就是它），在這台電腦讀：對話庫裡這個帳號的檢視會露出的專案資料夾（和檔案伺服器同樣的名稱規則，歸屬抽樣判斷，依資料夾記住），加上帳號的私人區，同名時對話庫優先；共用資料夾由目前的設定算出，不必等 Linux。Linux 執行中但檢視沒掛上（同步關著、還沒套用或掛載失敗，Claude Code 用的是 Linux 自己磁碟上的對話），以及帳號停止而同步關著時，問執行中的 Linux（以使用者身分執行的 helper 走 `~/.claude/projects`，有 `CLAUDE_CONFIG_DIR` 時用它），成功的結果存到 `instances/<id>/conversation-index.json`（0600，整檔取代，列表有變才寫），Linux 停止或問不到時給這份（`saved`），從沒問過時是 `unknown`。掛載狀態用上一次套用共用資料夾記下的結果，不為此另外問 Linux。刪除的對話立刻從這份列表（記憶體與檔案）拿掉，刪除前就開始的列表晚到也不會把它帶回來。
 - **哪些是對話。** 只看專案資料夾裡的 `<uuid>.jsonl`（不跟隨連結，`subagents/` 等不算），同一個 id 出現兩次時取較新的。這台電腦上，專案資料夾以不跟隨連結的方式打開，紀錄相對於打開的資料夾列出與開啟，讀之前再打開一次時也要是列出時那一個，所以列出後換成連結或別的資料夾都讀不到別處（Windows 沒有這種開法，照舊依路徑拒絕連結）。解析不了的行（不是 JSON、巢狀過深）略過；Linux 裡整份讀不了的紀錄這次不列、下次再讀，其他照常列出。開頭 1 MiB 裡的紀錄用來找 `cwd`、`timestamp` 與第一則使用者打的訊息（規則同 `history.py`，標題規則同 `promptTitle.ts`）；從這 1 MiB 裡開始、超出去的那一行（例如第一句就帶大截圖）整行讀完，單行最多 16 MiB。再長的只看那一行開頭 1 MiB 裡完整的欄位，讀不出是什麼也當作有人打過字，不因此漏掉整段對話；開頭沒有 `cwd` 時從結尾那一段補。結尾最多讀 4 MiB 找 `custom-title`／`ai-title`／`summary`。沒有人打過字、但打過指令（斜線指令、技能或 `!` 指令）而且 Claude 真的回應了（主對話的助手紀錄裡有文字或用了工具，錯誤與只有思考的不算；指令還沒有回應、背景任務或別的對話的訊息就先來時，接著的回應是給它們的，不算）的也是對話：以第一個得到回應的指令和它後面的字代替第一則訊息（例如 `/code-review`），之後有人打字就改用那則訊息；回應先在開頭找，開頭 1 MiB 裡沒有就在結尾那 4 MiB 裡找，不多讀。沒有人打過字、沒有得到回應的指令，也沒有自訂標題的不算（例如只有 `/login`、`/model`、`/clear`）；沒寫 `cwd` 的取同一個專案資料夾裡最新一段有寫的，仍沒有就略過（資料夾名稱無法還原成路徑）。對話庫裡的對話還要 `cwd` 在共用資料夾內才算這個帳號的。

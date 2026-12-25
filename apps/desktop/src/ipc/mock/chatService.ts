@@ -4,7 +4,7 @@
 import type { ChatWatch, ChatWatchHandlers } from '../client';
 import { apiError } from '../errors';
 import type { MethodName } from '../methods';
-import type { Capability, ChatHelloReply, WatchChatParams } from '../types';
+import type { Capability, ChatHello, ChatHelloReply, WatchChatParams } from '../types';
 import type { MockRuntime } from './runtime';
 
 type AnyHandler = (params: unknown) => unknown;
@@ -26,14 +26,16 @@ const CAPABILITIES: Capability[] = [
   'skipQuestions',
   'retry',
   'takeOver',
+  'codex',
 ];
 
 export function chatHelloHandlers(): Partial<Record<MethodName, AnyHandler>> {
-  const hello = (): ChatHelloReply => ({
-    protocol: 1,
-    minProtocol: 1,
-    capabilities: [...CAPABILITIES],
-  });
+  const hello = (params: unknown): ChatHelloReply => {
+    const { capabilities: asked } = params as ChatHello;
+    // Codex is there only for a window that knows it.
+    const isSaid = (each: Capability) => each !== 'codex' || asked.includes(each);
+    return { protocol: 1, minProtocol: 1, capabilities: CAPABILITIES.filter(isSaid) };
+  };
   return { 'chat.hello': hello };
 }
 

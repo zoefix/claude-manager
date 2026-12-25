@@ -49,6 +49,63 @@ describe('what is said once a folder’s conversations opened', () => {
     );
   });
 
+  it('says whose sign-in is missing where those with another agent went on', () => {
+    const error = apiError('engine_signed_out', 'nobody', { account: 'Work', engine: 'cli' });
+    const end = { ...NOTHING, opened: 3, left: 2 };
+    sayOpened({ ...end, stop: { kind: 'refused', error } }, subject);
+    expect(said()?.title).toBe('「Work」沒有登入這個引擎');
+    toastQueue.clear();
+    sayOpened({ ...end, stop: { kind: 'refused', error, agent: 'claude' } }, subject);
+    expect(said()).toMatchObject({
+      title: 'Claude 需要登入',
+      description: '已開啟 3 段，還有 2 段沒有開啟。請先登入，或換成另一個引擎。',
+    });
+    toastQueue.clear();
+    const signedOut = apiError('codex_signed_out', 'nobody');
+    sayOpened({ ...end, stop: { kind: 'refused', error: signedOut, agent: 'codex' } }, subject);
+    expect(said()).toMatchObject({
+      title: 'Codex 需要登入',
+      description: '已開啟 3 段，還有 2 段沒有開啟。請登入 Codex，再試一次。',
+    });
+  });
+
+  it.each([
+    [
+      'zh-TW',
+      'Codex 需要登入',
+      '一段都沒有開啟，還有 4 段。請登入 Codex，再試一次。Claude 需要登入。請重新登入或授權，或換成另一個引擎。',
+    ],
+    [
+      'en',
+      'Codex needs you to sign in',
+      'None of the 4 opened. Sign in to Codex, then try again. Claude needs you to sign in. Sign in or authorize again, or switch to the other engine.',
+    ],
+  ] as const)('says what each of the two needs, in %s', async (language, title, description) => {
+    await i18n.changeLanguage(language);
+    const ended = apiError('engine_sign_in_ended', 'over', { account: 'Work', engine: 'cli' });
+    sayOpened(
+      {
+        ...NOTHING,
+        left: 4,
+        stop: { kind: 'refused', error: apiError('codex_signed_out', 'nobody'), agent: 'codex' },
+        also: [{ error: ended, agent: 'claude' }],
+      },
+      subject,
+    );
+    expect(said()).toMatchObject({ title, description });
+  });
+
+  it('still says what was refused once the person stopped the rest, and waits to be read', () => {
+    const also = [{ error: apiError('codex_signed_out', 'nobody'), agent: 'codex' as const }];
+    sayOpened({ ...NOTHING, opened: 2, left: 3, stop: { kind: 'person' }, also }, subject);
+    expect(said()).toMatchObject({
+      title: '已停下',
+      description: '已開啟 2 段，還有 3 段沒有開啟。Codex 需要登入。請登入 Codex，再試一次。',
+      tone: 'warn',
+    });
+    expect(toastQueue.visibleToasts[0]?.timeout).toBe(0);
+  });
+
   it('tells the ones that took too long from those that could not open', () => {
     const failed = [
       { session: 's1', title: 'One', tabId: 'tab-1' },

@@ -2,9 +2,10 @@
 // whether it is, only once the person has decided.
 import { act, fireEvent, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { type TerminalTab, useTerminalStore } from '@/features/terminal/terminalStore';
 import type { DaemonClient } from '@/ipc/client';
 import { createMockConnection } from '@/ipc/mock';
-import type { OpenConversation } from '@/ipc/types';
+import type { OpenConversation, Provider } from '@/ipc/types';
 import { renderWithProviders } from '@/test/renderWithProviders';
 import type { TakeUpChoice } from './historyActions';
 import { InUseDialog } from './InUseDialog';
@@ -14,8 +15,8 @@ const SESSION = '99999999-2222-4333-8444-555555555555';
 const UNSURE = '還不能確定這段對話有沒有開在別處';
 const takeUp = vi.fn<(choice: TakeUpChoice) => void>();
 
-function PastConversation() {
-  const asked = useAskedTakeUp('tab', SESSION, takeUp);
+function PastConversation({ provider }: { provider?: Provider }) {
+  const asked = useAskedTakeUp('tab', SESSION, takeUp, provider);
   return (
     <>
       <button type="button" aria-busy={asked.isChecking} onClick={asked.request}>
@@ -39,14 +40,14 @@ const nowhereAfter =
     new Promise((resolve) => setTimeout(() => resolve([]), ms));
 
 /** Its button, with `answer` for where it is open. From here on only `pass` moves the clock. */
-async function show(answer?: Answer) {
+async function show(answer?: Answer, provider?: Provider) {
   const connection = createMockConnection({ live: false, latency: 0 });
   const real = connection.client.call.bind(connection.client);
   vi.spyOn(connection.client, 'call').mockImplementation(((method, params) =>
     answer && method === 'conversations.inUse'
       ? answer()
       : real(method, params)) as DaemonClient['call']);
-  renderWithProviders(<PastConversation />, { connection });
+  renderWithProviders(<PastConversation provider={provider} />, { connection });
   const button = await screen.findByRole('button', { name: 'Go on' });
   vi.useFakeTimers();
   return { button, connection };
@@ -57,9 +58,35 @@ const question = () => screen.queryByRole('alertdialog');
 const choose = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
 
 beforeEach(() => takeUp.mockClear());
-afterEach(() => vi.useRealTimers());
+afterEach(() => {
+  vi.useRealTimers();
+  act(() => useTerminalStore.setState({ tabs: {} }));
+});
 
 describe('taking a past conversation up', () => {
+  it.each<[whose: string, said: Provider | undefined, tabs: Provider | undefined]>([
+    ['it is with', 'codex', undefined],
+    ['its tab is with', undefined, 'codex'],
+  ])('asks nobody where the agent %s lets two programs have it open', async (_w, said, tabs) => {
+    useTerminalStore.setState({ tabs: { tab: { provider: tabs } as TerminalTab } });
+    const { button, connection } = await show(never, said);
+    fireEvent.click(button);
+    expect(takeUp).toHaveBeenCalledExactlyOnceWith({});
+    expect(connection.client.call).not.toHaveBeenCalledWith(
+      'conversations.inUse',
+      expect.anything(),
+    );
+  });
+
+  it('asks about one with Claude from a tab with another agent', async () => {
+    useTerminalStore.setState({ tabs: { tab: { provider: 'codex' } as TerminalTab } });
+    const { button } = await show(never, 'claude');
+    fireEvent.click(button);
+    await pass(4000);
+    expect(question()).toHaveAccessibleName(UNSURE);
+    expect(takeUp).not.toHaveBeenCalled();
+  });
+
   it.each<[when: string, ms: number]>([
     ['at once', 0],
     ['with little time left', 3900],

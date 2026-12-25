@@ -1,7 +1,7 @@
 // Claude's own tools for its sub-sessions in plain words, by name where the call has one: 「開了
-// 子對話「登入頁」」. The view of a running conversation gets none of these calls, only the start
-// card; one opened again has them all. What they answered is the plugin's own English
-// (`hooks/sessions.ts`), and no line says more was done than that does.
+// 子對話「登入頁」」. The view of a running conversation with Claude gets none of these calls, only
+// the start card; one opened again has them all, and one with Codex always does. What they answered
+// is the app's own English (`hooks/sessions.ts`), and no line says more was done than that does.
 import type { TFunction } from 'i18next';
 import { nestQuotes, wrapperIn } from '@/lib/quotes';
 import type { ToolChild } from '../chatModel';

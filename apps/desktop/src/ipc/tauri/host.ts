@@ -170,6 +170,7 @@ export function createTauriHost(): HostBridge {
     setBadgeCount: (count) => command('attention_badge', { count }),
     requestAttention: () => command('attention_request'),
     setCanReopen: (canReopen) => command('menu_can_reopen', { canReopen }),
+    setNewTab: (provider) => command('menu_new_tab', { provider }),
     takeNoticePlace: () => command<NoticePlace | null>('notice_open_take'),
     onNoticeOpen: (listener) => on<unknown>(NOTICE_OPEN_EVENT, () => listener()),
     quit: ({ stopAll }) => command('app_quit', { stopAll }),

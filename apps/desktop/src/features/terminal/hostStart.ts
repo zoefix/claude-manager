@@ -1,3 +1,4 @@
+import { saidProvider } from '@/features/claudeChat/provider';
 import type { DaemonClient } from '@/ipc/client';
 import { toApiError } from '@/ipc/errors';
 import type { ApiError, ChatHost, ChatRecord } from '@/ipc/types';
@@ -103,6 +104,7 @@ async function prepare(tabId: string, target: HostTarget): Promise<ChatHost | nu
       instance: target.instance,
       cwd: useTerminalStore.getState().tabs[tabId]?.cwd ?? '',
       record: record as unknown as ChatRecord,
+      ...saidProvider(tab.provider),
     });
   } catch (error) {
     // The background service holds as many as it can, or none at all: the tab says why. What waits

@@ -22,12 +22,12 @@ pub(crate) struct Glance {
     pub(crate) chat: ChatRef,
     pub(crate) status: ChatStatus,
     pub(crate) controls: ChatControls,
-    /// Cards waiting for an answer, in the order they came.
+    /// The cards it waits for an answer to, in the order they came.
     pub(crate) cards: Vec<WaitingCard>,
     /// The cards among its newest items that were answered, wherever that was: each with why the
     /// sub-session it asked for did not start, when it was refused.
     pub(crate) answered: HashMap<String, Option<SubSessionRefusal>>,
-    /// The end of Claude's newest words, plain.
+    /// The end of the agent's newest words, plain.
     pub(crate) last_lines: Option<String>,
     /// What Claude Code said of the last turn, when that failed.
     pub(crate) failure: Option<String>,
@@ -47,7 +47,7 @@ impl ChatService {
             return Err(ApiError::internal("the conversation gave no snapshot"));
         };
         Ok(Glance {
-            cards: waiting_cards(&snapshot.items),
+            cards: waited_for(&snapshot.items),
             answered: answered_cards(&snapshot.items),
             last_lines: last_lines(&snapshot.items, LINES),
             failure: failure(&snapshot.items),
@@ -56,6 +56,13 @@ impl ChatService {
             controls: snapshot.controls,
         })
     }
+}
+
+/// Without what is asked in passing: nothing waits for that, and [`last_lines`] tell of it.
+fn waited_for(items: &[ChatItem]) -> Vec<WaitingCard> {
+    let mut cards = waiting_cards(items);
+    cards.retain(|card| !card.ask.is_in_passing());
+    cards
 }
 
 fn answered_cards(items: &[ChatItem]) -> HashMap<String, Option<SubSessionRefusal>> {
@@ -171,7 +178,25 @@ mod tests {
             answered_cards(&items),
             HashMap::from([("answered".to_owned(), None)])
         );
-        assert_eq!(waiting_cards(&items).len(), 1);
+        assert_eq!(waited_for(&items).len(), 1);
+    }
+
+    #[test]
+    fn what_is_asked_in_passing_does_not_need_the_person() {
+        let card = |id: &str, is_in_passing: bool| {
+            let ask = json!({"kind": "question", "questions": [], "isInPassing": is_in_passing});
+            item(
+                id,
+                json!({"kind": "card", "ask": ask, "state": {"state": "pending"}}),
+            )
+        };
+        let items = [card("passing", true), card("held", false)];
+        let waited: Vec<String> = waited_for(&items)
+            .into_iter()
+            .map(|card| card.card)
+            .collect();
+        assert_eq!(waited, ["held"]);
+        assert_eq!(waiting_cards(&items).len(), 2, "both take an answer");
     }
 
     #[test]

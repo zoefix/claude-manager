@@ -89,6 +89,10 @@ goes to the debug log, and the ones after it are still taken.
 - `stop_task` (`task`) runs the built-in `TaskStop` through `$.tool.call`, with the person's press
   as its consent. The answer is `task_stop` with `ok` and `text` (the refusal, the tool's words or
   the error; at most 300 characters). This call is never mirrored as one of the conversation.
+- `read_task_output` (`task`) is always answered with that task's `task_output`: the end of what a
+  background command has written so far or, once its file is gone or when no call named one, an
+  empty `text` with `isUnreadable` (true, or left out). The app takes few questions at once, and
+  one left unanswered holds its place there for 30 s.
 - `set_fast` (`isOn`) and `set_output_style` (`name`) run `/fast on|off` and
   `/output-style <name>` with `$.command.run`, which waits until the session is idle; a style
   outside the last list the view was given is refused without running anything. The answers are

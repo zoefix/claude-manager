@@ -1,0 +1,11 @@
+idle · mode bypass · model gpt-5.5 · effort unknown
+user "first"
+tool Bash done "echo $CM_TOOLS $OWN > env.txt" · given "{\"command\":\"echo $CM_TOOLS $OWN > env.txt\"}" · gave "" · a command's
+says "one"
+end done · tokens 22 in 14 out 0/0 cache
+user "second\nline"
+says "two"
+end done · tokens 11 in 7 out 0/0 cache
+mcp gone failed ["MCP client for `gone` failed to start: MCP startup failed: No such file or directory (os error 2)"]
+mcp notes connected
+usage 18 of 258400 tokens

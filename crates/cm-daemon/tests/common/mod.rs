@@ -46,6 +46,8 @@ pub fn patience() -> Duration {
 }
 
 pub mod backup;
+pub mod codex;
+pub mod codex_chats;
 pub mod disks;
 pub mod images;
 pub mod login;
@@ -376,6 +378,8 @@ pub async fn create_instance(client: &Client, name: &str, proxy: Option<ProxyId>
             share_sessions: true,
             sync_host_sessions: false,
             claude_version: None,
+            has_claude: true,
+            has_codex: false,
         })
         .await
         .unwrap()

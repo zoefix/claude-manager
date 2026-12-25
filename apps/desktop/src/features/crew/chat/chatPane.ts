@@ -3,6 +3,7 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { create } from 'zustand';
 import type { ChatPane } from '@/features/claudeChat/chatModel';
+import { hasTabTerminal } from '@/features/claudeChat/tabProvider';
 import { useTerminalOpener } from '@/features/claudeChat/terminalOpeners';
 import { fitTerminal, focusTerminal } from '@/features/terminal/terminalRegistry';
 import { terminalKeyOf } from './HostTerminal';
@@ -16,8 +17,9 @@ export function useChatPane(chatKey: string): ChatPane {
   return useChatPanes((state) => state.panes[chatKey] ?? 'chat');
 }
 
-/** Shows the conversation as `pane`, now or whenever it opens next. */
+/** Shows the conversation as `pane`, now or whenever it opens next; never a terminal it has not. */
 export function showPane(chatKey: string, pane: ChatPane): void {
+  if (pane === 'terminal' && !hasTabTerminal(chatKey)) return;
   useChatPanes.setState((state) =>
     (state.panes[chatKey] ?? 'chat') === pane
       ? state
@@ -39,9 +41,11 @@ export function useOwnTerminal(chatKey: string): () => void {
  * Which of a conversation's two views shows, and what switching does: the terminal comes the first
  * time it is asked for and then stays under the conversation, its screen and size kept, until the
  * view closes. The view switched to takes the keyboard; the one it opens with leaves it alone.
+ * One that is no terminal (`canBeTerminal`) has the one view, whatever showed under its key before.
  */
-export function usePaneView(chatKey: string, focusChat: () => void) {
-  const pane = useChatPane(chatKey);
+export function usePaneView(chatKey: string, focusChat: () => void, canBeTerminal = true) {
+  const kept = useChatPane(chatKey);
+  const pane = canBeTerminal ? kept : 'chat';
   const showsTerminal = pane === 'terminal';
   const [hasTerminal, setHasTerminal] = useState(showsTerminal);
   if (showsTerminal && !hasTerminal) setHasTerminal(true);
@@ -62,5 +66,5 @@ export function usePaneView(chatKey: string, focusChat: () => void) {
       latestFocus.current();
     }
   }, [pane, chatKey]);
-  return { pane, showsTerminal, hasTerminal, hasSwitched };
+  return { pane, showsTerminal, hasTerminal: canBeTerminal && hasTerminal, hasSwitched };
 }

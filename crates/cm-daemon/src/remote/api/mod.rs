@@ -37,6 +37,7 @@ mod slash;
 pub(crate) mod terminal;
 pub(crate) mod text;
 mod watch_feed;
+pub(crate) mod whose;
 mod work;
 mod worktrees;
 

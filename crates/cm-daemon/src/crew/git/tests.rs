@@ -314,6 +314,8 @@ async fn a_conflict_names_the_files_and_changes_nothing() {
     // Resolved in its own worktree, it merges.
     let merging = cm_platform::std_child_output(
         Command::new("git")
+            .args(["-c", "user.name=Tester"])
+            .args(["-c", "user.email=tester@example.invalid"])
             .args(["merge", "-q", "cm/goal/oaaaaa"])
             .current_dir(&second.worktree),
     )

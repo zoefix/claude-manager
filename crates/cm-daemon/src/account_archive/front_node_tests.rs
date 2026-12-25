@@ -1,7 +1,6 @@
 //! Account copies whose proxy is a SOCKS5 server behind a front node: schema 5, what else a
 //! copy may say of one, and importing and exporting it, hidden or not. One that is dialed
 //! directly travels as before, and none is ever dialed past its front node.
-#![cfg(any(target_os = "macos", windows))]
 
 use std::num::NonZeroU16;
 

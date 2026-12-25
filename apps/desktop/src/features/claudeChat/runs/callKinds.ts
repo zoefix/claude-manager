@@ -4,9 +4,9 @@ import type { ToolItem } from '../chatModel';
 import { crewToolOf, isCrewCard } from '../crew/crewTools';
 import { pastTeamTool } from '../crew/pastTeam';
 import { isSwitchCall } from '../subSession/switchCall';
-import { isFailed, isRefused, isStopped } from '../toolActivity';
+import { isFailed, isHeldBack, isRefused, isStopped, isTurnedDown } from '../toolActivity';
 import { isReadOnlyTool } from '../toolSummary';
-import { isEndUntold, isLeftRunning, isOnHost, wasMoved } from '../tools/hostCommand';
+import { isCommand, isEndUntold, isLeftRunning, isOnHost, wasMoved } from '../tools/hostCommand';
 import { field, shellOf } from './commandWords';
 import type { ShellLook, ShellRisk } from './shellTables';
 import { toolRisk } from './toolRisk';
@@ -32,7 +32,13 @@ export type CallKind =
   | { family: 'tool'; name: string }
   /** `command` is the part of a shell command that gives the reason. */
   | { family: 'alone'; reason: AloneReason; command: string | null }
-  | { family: 'refused' };
+  | { family: 'refused' }
+  /** The person, or a rule in their stead, turned it down: what it would have done. */
+  | { family: 'turnedDown'; would: 'run'; name: string; rest: string }
+  | { family: 'turnedDown'; would: 'edit'; file: string }
+  | { family: 'turnedDown'; would: 'use'; name: string }
+  /** A command that never ran: a hook turned it away. */
+  | { family: 'heldBack' };
 
 const HOST_TOOL = /^mcp__host__(.+)$/;
 const EDITORS = new Set(['Edit', 'MultiEdit', 'NotebookEdit', 'Write']);
@@ -71,6 +77,15 @@ function toolKind({ tool }: ToolItem): CallKind {
   return reason ? { family: 'alone', reason, command: null } : { family: 'tool', name: tool };
 }
 
+/** Never in one line with those that did run, so it is not taken for one of them. */
+function turnedDownKind(tool: ToolItem): CallKind {
+  const { name, rest } = shellOf(tool);
+  if (name && isCommand(tool)) return { family: 'turnedDown', would: 'run', name, rest };
+  const file = EDITORS.has(tool.tool) ? field(tool.input, 'file_path') : '';
+  if (file) return { family: 'turnedDown', would: 'edit', file };
+  return { family: 'turnedDown', would: 'use', name: tool.tool };
+}
+
 const LOOKS: Readonly<Record<string, LookKind>> = {
   Read: 'read',
   Grep: 'search',
@@ -80,6 +95,7 @@ const LOOKS: Readonly<Record<string, LookKind>> = {
 };
 
 export function callKind(tool: ToolItem): CallKind {
+  if (isTurnedDown(tool)) return turnedDownKind(tool);
   if (isReadOnlyTool(tool.tool)) {
     const path = field(tool.input, 'file_path');
     const look = LOOKS[tool.tool] ?? 'other';
@@ -93,6 +109,7 @@ export function callKind(tool: ToolItem): CallKind {
     const isNew = tool.tool === 'Write';
     return { family: 'edit', paths: path ? [path] : [], isNew, onHost: false };
   }
+  if (isHeldBack(tool)) return { family: 'heldBack' };
   if (tool.tool === 'Bash') return wasMoved(tool) ? startKind(tool) : commandKind(tool);
   if (pastTeamTool(tool.tool) !== null) return { family: 'crew' };
   const crew = crewToolOf(tool.tool);
@@ -114,11 +131,12 @@ export function startedJob(tool: ToolItem): string | null {
 }
 
 /** `ended`: it is over, and nobody says how. */
-export type CallEnd = 'done' | 'failed' | 'stopped' | 'interrupted' | 'ended';
+export type CallEnd = 'done' | 'failed' | 'stopped' | 'interrupted' | 'ended' | 'turnedDown';
 
-/** How a call ended; null while it runs, and when it was left running. */
+/** How a call ended; null while it runs, when it was left running, and when it never ran. */
 export function callEnd(tool: ToolItem): CallEnd | null {
-  if (tool.state === 'running' || isLeftRunning(tool)) return null;
+  if (tool.state === 'running' || isLeftRunning(tool) || isHeldBack(tool)) return null;
+  if (isTurnedDown(tool)) return 'turnedDown';
   if (isFailed(tool)) return 'failed';
   if (isStopped(tool)) return 'stopped';
   if (isEndUntold(tool)) return 'ended';

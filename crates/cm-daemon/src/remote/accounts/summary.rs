@@ -8,15 +8,17 @@ use std::collections::BTreeMap;
 use cm_chat_proto::EngineStanding;
 use cm_model::Language;
 use cm_proto::{
-    BootPhase, ClaudeEngine, ClaudeEngineStanding, ErrorCode, InstanceState, InstanceView,
-    ProxyHealth, SetupState,
+    BootPhase, ClaudeEngine, ClaudeEngineStanding, CodexQuota, ErrorCode, InstanceState,
+    InstanceView, ProxyHealth, SetupState,
 };
 use cm_remote::api::{
-    AccountFault, AccountIdentity, AccountProxy, AccountRun, AccountSeat, AccountSignIn,
-    AccountState, AccountSummary, AccountWork, ComputerTask, ProxyState, SeatRenewal, StartStep,
-    mask_email,
+    AccountFault, AccountIdentity, AccountProxy, AccountQuota, AccountRun, AccountSeat,
+    AccountSignIn, AccountState, AccountSummary, AccountWork, ComputerTask, ProxyState,
+    SeatRenewal, StartStep, mask_email,
 };
+use jiff::Timestamp;
 
+use super::codex::codex_of;
 use super::quota::quota_of;
 use crate::chat_host::HostWork;
 use crate::team::UsageWindow;
@@ -26,7 +28,10 @@ pub(super) struct Facts<'a> {
     pub(super) view: &'a InstanceView,
     /// The proxy's name, when it has one the person gave and its company does not manage it.
     pub(super) proxy_name: Option<String>,
+    /// What its Claude used.
     pub(super) windows: &'a [UsageWindow],
+    /// What its Codex used, as last read.
+    pub(super) codex_quota: Option<CodexQuota>,
     pub(super) work: HostWork,
     /// Why it may not start, as the member's pass says.
     pub(super) start_blocked: Option<cm_proto::ApiError>,
@@ -34,11 +39,14 @@ pub(super) struct Facts<'a> {
     pub(super) is_asking_to_sign_in: bool,
     /// For the sentences that go with errors.
     pub(super) language: Language,
+    pub(super) now: Timestamp,
 }
 
 pub(super) fn summary_of(facts: &Facts<'_>) -> AccountSummary {
     let view = facts.view;
     let status = &view.status;
+    // What was read of a Claude that it had says nothing any more.
+    let has_claude = view.instance.has_claude;
     AccountSummary {
         id: cm_chat_proto::InstanceId::from(view.instance.id.as_uuid()),
         name: cm_remote::fit_text(view.instance.name.as_str(), cm_remote::MAX_NAME_LEN),
@@ -53,21 +61,34 @@ pub(super) fn summary_of(facts: &Facts<'_>) -> AccountSummary {
             &names_of(facts),
             facts.language,
         ),
-        quota: quota_of(facts.windows),
+        quota: if has_claude {
+            quota_of(facts.windows)
+        } else {
+            AccountQuota::default()
+        },
         work: Some(AccountWork {
             conversations: facts.work.conversations,
             working: facts.work.working,
             waiting: facts.work.waiting,
             sessions: status.sessions,
         }),
-        identity: status.signed_in_as.as_deref().map(|email| AccountIdentity {
-            masked: mask_email(email),
-        }),
+        identity: status
+            .signed_in_as
+            .as_deref()
+            .filter(|_| has_claude)
+            .map(|email| AccountIdentity {
+                masked: mask_email(email),
+            }),
         seat: seat_of(view),
         proxy: proxy_of(view, facts.proxy_name.clone()),
         start_blocked: start_blocked(facts),
         avatar: view.instance.avatar.clone(),
         chat_start_blocked: None,
+        has_claude,
+        codex: status
+            .codex
+            .as_ref()
+            .map(|codex| codex_of(codex, facts.codex_quota.as_ref(), facts.now)),
     }
 }
 
@@ -143,7 +164,16 @@ fn run_of(
     language: Language,
 ) -> AccountRun {
     let status = &view.status;
+    let has_claude = view.instance.has_claude;
+    let is_setting_up = matches!(
+        status.setup,
+        Some(SetupState::Pending | SetupState::Running { .. })
+    );
     let state = match &status.state {
+        // What phones say themselves while Claude Code is set up, and as far along.
+        InstanceState::Running if is_setting_up && !has_claude => {
+            AccountState::Starting { percent: Some(90) }
+        }
         InstanceState::Running => AccountState::Running,
         InstanceState::Stopping | InstanceState::Deleting => AccountState::Stopping,
         // Starting it says that it moves.
@@ -153,13 +183,10 @@ fn run_of(
             code: error.code.as_str().to_owned(),
         },
     };
-    let is_setting_up = matches!(
-        status.setup,
-        Some(SetupState::Pending | SetupState::Running { .. })
-    );
     let step = match &status.state {
         InstanceState::Starting { phase } => Some(step_of(*phase)),
-        InstanceState::Running if is_setting_up => Some(StartStep::SettingUpClaude),
+        InstanceState::Running if is_setting_up && has_claude => Some(StartStep::SettingUpClaude),
+        InstanceState::Running if is_setting_up => Some(StartStep::FirstTimeSetup),
         _ => None,
     };
     let error = match &status.state {
@@ -168,8 +195,12 @@ fn run_of(
     };
     // No address read is no sign-in asked for: one signed in with an API key has none.
     let needs_computer = match (&status.state, &status.setup) {
-        (InstanceState::Running, Some(SetupState::Failed { .. })) => Some(ComputerTask::Setup),
-        (InstanceState::Running, _) if !is_setting_up && is_asking_to_sign_in => {
+        (InstanceState::Running, Some(SetupState::Failed { .. })) if has_claude => {
+            Some(ComputerTask::Setup)
+        }
+        // Phones explain `Setup` as Claude Code's, and this as whatever waits at the computer.
+        (InstanceState::Running, Some(SetupState::Failed { .. })) => Some(ComputerTask::Unknown),
+        (InstanceState::Running, _) if has_claude && !is_setting_up && is_asking_to_sign_in => {
             Some(ComputerTask::SignIn)
         }
         _ => None,

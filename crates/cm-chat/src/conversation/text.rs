@@ -20,7 +20,7 @@ pub enum BlockKind {
 
 impl BlockKind {
     /// What an item holds of it, and what is kept of it in all.
-    fn limits(self) -> (usize, usize) {
+    pub(crate) fn limits(self) -> (usize, usize) {
         match self {
             BlockKind::Text => (MAX_ASSISTANT_ITEM_BYTES, MAX_ASSISTANT_BYTES),
             BlockKind::Thinking => (MAX_THINKING_ITEM_BYTES, MAX_THINKING_BYTES),
@@ -33,7 +33,7 @@ impl BlockKind {
     }
 
     /// The kind of an item streamed text makes.
-    pub(super) fn of(body: &ItemBody) -> Option<Self> {
+    pub(crate) fn of(body: &ItemBody) -> Option<Self> {
         match body {
             ItemBody::Assistant { .. } => Some(BlockKind::Text),
             ItemBody::Thinking { .. } => Some(BlockKind::Thinking),
@@ -42,7 +42,12 @@ impl BlockKind {
     }
 
     /// Its item; `ended_at` is when a block that is over had its last piece.
-    fn body(self, text: String, text_total: Option<u32>, ended_at: Option<Timestamp>) -> ItemBody {
+    pub(crate) fn body(
+        self,
+        text: String,
+        text_total: Option<u32>,
+        ended_at: Option<Timestamp>,
+    ) -> ItemBody {
         let is_streaming = ended_at.is_none();
         match self {
             BlockKind::Text => ItemBody::Assistant {

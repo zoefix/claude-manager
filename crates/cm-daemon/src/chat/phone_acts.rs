@@ -184,7 +184,8 @@ impl ChatService {
         live: &Live,
         question: ChatQuestion,
     ) -> Result<BridgeMessage, ApiError> {
-        last_line(live, question).await
+        let line = last_line(live, question).await?;
+        Ok(self.with_codex_in_worktrees(live, line).await)
     }
 }
 

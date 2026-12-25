@@ -2,15 +2,30 @@
 //! the feed that follows.
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use cm_proto::ApiError;
 use cm_proto::chat::{ChatRef, OpenChat};
 
+use super::codex;
 use super::feed::Feed;
 use super::queue::{self, ChatPush};
-use super::runners::EndedChat;
+use super::runners::{EndedChat, Opened, RunnerGone};
 use super::service::{ChatService, Found, Live, Watch, gone};
 use super::viewers::{Viewer, Watching};
+
+/// `live` as a viewer is shown it: one with Codex that is taken up, with its past where that comes
+/// within `patience`.
+pub(super) async fn opened(
+    live: &Live,
+    request: &OpenChat,
+    patience: Duration,
+) -> Result<Opened, RunnerGone> {
+    if live.host.provider.is_claude() {
+        return live.runner.open(request.clone()).await;
+    }
+    codex::opened(&*live.runner, request, patience).await
+}
 
 pub(super) async fn open_live(
     service: &Arc<ChatService>,
@@ -18,7 +33,8 @@ pub(super) async fn open_live(
     live: Arc<Live>,
     request: OpenChat,
 ) -> Result<Watch, ApiError> {
-    let mut opened = live.runner.open(request.clone()).await.map_err(gone)?;
+    let opened = opened(&live, &request, codex::FIRST_LOOK).await;
+    let mut opened = opened.map_err(gone)?;
     service.lead_into_record(&live, &mut opened.opened).await;
     let (outbox, pushes) = queue::outbox();
     let watch = Watch::new(&viewer, opened.opened.clone(), pushes, None);

@@ -1,8 +1,8 @@
 //! A phone of the second contract version seeing a conversation of the daemon's own whole, the
 //! whole way (`remote.md`, 第二期契約, P1): it declares `fullItems` in `computer.get`, follows
 //! Claude's thinking as it comes, reads a tool call whole and the picture it gave back, and
-//! follows the panel beside the conversation as the plugin tells it. A message's `ref` and the
-//! computer's own places never reach it.
+//! follows the panel beside the conversation as the plugin tells it, what a command in the
+//! background wrote included. A message's `ref` and the computer's own places never reach it.
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
@@ -10,7 +10,7 @@ use cm_remote::api::limits::{PANEL_EVENT_BYTES, TOOL_DETAIL_PAGE_BYTES};
 use serde_json::{Value, json};
 
 use crate::setup::{Computer, PhoneLink};
-use crate::support::{SESSION, event};
+use crate::support::{SESSION, commands_until, event};
 
 const REF: &str = "00000000-0000-4000-8000-000000000042";
 const PICTURE: [u8; 8] = [0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a];
@@ -208,5 +208,70 @@ async fn a_phone_given_full_items_sees_the_conversation_whole() {
         STANDARD.decode(picture["data"].as_str().unwrap()).unwrap(),
         PICTURE
     );
+    computer.served.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_phone_keeps_what_a_command_wrote_once_that_cannot_be_read_any_more() {
+    let mut computer = Computer::start().await;
+    let mut phone = computer.pair().await;
+    declare_full_items(&mut phone).await;
+    let resume = json!({"resume": {"session": SESSION, "isFork": false}});
+    let (host, started) = computer.served.start_chat(resume).await;
+    computer.served.hello(&host, 1, SESSION).await;
+    let chat = serde_json::to_value(&started.chat).unwrap();
+    let watching = phone
+        .call("chat.watchPanel", json!({"chat": chat}))
+        .await
+        .unwrap();
+    let panel_stream = watching["subscription"].as_u64().unwrap();
+    // The phone hears of changes once it has read the panel they are to.
+    phone
+        .call("chat.panel", json!({"chat": chat}))
+        .await
+        .unwrap();
+
+    let run = &computer.served.run;
+    run.say(
+        &host,
+        &[
+            event(
+                json!({"kind": "tool_start", "id": "toolu_1", "tool": "Bash",
+                "input": {"command": "npm run build", "run_in_background": true}, "agent": null}),
+            ),
+            event(
+                json!({"kind": "tool_end", "id": "toolu_1", "isError": false, "text": "",
+                "agent": null, "task": {"id": "bash_7", "name": "build"}, "worktree": null}),
+            ),
+            event(json!({"kind": "task_output", "task": "bash_7", "text": "step 1"})),
+        ],
+    );
+    panel_until(&mut phone, panel_stream, |event| {
+        event.to_string().contains("step 1")
+    })
+    .await;
+    let panel = phone
+        .call("chat.panel", json!({"chat": chat}))
+        .await
+        .unwrap();
+    let task = &panel["tasks"][0]["id"];
+
+    let asked = phone.call("chat.taskOutput", json!({"chat": chat, "task": task}));
+    let gone = async {
+        commands_until(&run.bridge(&host), |command| {
+            command["type"] == "read_task_output"
+        })
+        .await;
+        run.say(
+            &host,
+            &[event(
+                json!({"kind": "task_output", "task": "bash_7", "text": "", "isUnreadable": true}),
+            )],
+        );
+    };
+    let (page, ()) = tokio::join!(asked, gone);
+    let page = page.unwrap();
+    assert_eq!(page["output"], "step 1");
+    assert_eq!(page["isRunning"], true);
     computer.served.stop().await;
 }

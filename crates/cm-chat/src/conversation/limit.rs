@@ -11,7 +11,7 @@ use crate::translate::used_up_limit;
 use crate::wire::BridgeEvent;
 
 /// What a failed turn's notice says of the limit beside the CLI's words.
-pub(super) fn params_of(limit: &DesktopUsageLimit) -> impl Iterator<Item = (String, String)> {
+pub(crate) fn params_of(limit: &DesktopUsageLimit) -> impl Iterator<Item = (String, String)> {
     let kind = Some((notice::KIND, notice::USAGE_LIMIT.to_owned()));
     let window = limit.window.clone().map(|name| (notice::WINDOW, name));
     let resets_at = limit

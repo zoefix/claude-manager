@@ -1,0 +1,17 @@
+idle · mode bypass · model gpt-5.5 · effort unknown
+user "hello"
+says "hello"
+end done · tokens 11 in 7 out 0/0 cache
+notice submit_failed · detail "Not here, please."
+notice submit_failed · detail "Not here, please."
+user "a long answer"
+says "w0 "
+end done
+notice submit_failed · detail "Not here, please."
+user "a long answer"
+says "w0 "
+end done
+user "go on"
+says "fine"
+end done · tokens 11 in 7 out 0/0 cache
+usage 18 of 258400 tokens

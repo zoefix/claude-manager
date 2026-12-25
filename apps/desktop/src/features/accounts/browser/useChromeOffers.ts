@@ -18,8 +18,8 @@ const OFFER_MS = 5 * 60 * 1000;
 /**
  * A program in an account's Linux asked for a web page while the account's Chrome is closed:
  * nothing opens by itself, so one word per account offers to open Chrome, which then shows the
- * page. The word goes once Chrome opens, the daemon no longer has the page waiting, or the
- * person puts it away.
+ * page. The word goes once Chrome opens, after as long as the daemon keeps such a page, or when
+ * the person puts it away. Nobody tells of a page that a sign-in took back as it ended.
  */
 export function useChromeOffers(): void {
   const { t } = useTranslation();

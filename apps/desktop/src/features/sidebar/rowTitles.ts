@@ -34,6 +34,8 @@ export interface RowTitleWords {
   thisComputer: string;
   newConversation: string;
   shell: string;
+  /** Of a tab in which a conversation goes on as a terminal; its row stands under that one's. */
+  terminal: string;
 }
 
 export interface RowTitleInputs {
@@ -63,7 +65,7 @@ export function rowTitles(tree: SidebarTree, inputs: RowTitleInputs): Map<string
           ? words.thisComputer
           : baseName(node.projectPath);
     if (node.kind === 'shell') {
-      const title = words.shell;
+      const title = node.tab.continues ? words.terminal : words.shell;
       result.set(node.key, { title, isNamed: false, isCustom: false, automatic: title, place });
       continue;
     }

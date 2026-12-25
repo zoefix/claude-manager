@@ -5,8 +5,8 @@ mod common;
 use cm_chat_proto::{
     AttentionReason, CannotResume, CannotSend, ChatControls, ChatEndReason, ChatEvent,
     ChatEventBatch, ChatEventBody, ChatItem, ChatNeed, ChatOpened, ChatSnapshot, ChatStatus,
-    CloseChat, ConversationState, ItemBody, ModelChoice, OpenChat, PermissionModeId, QueuedMessage,
-    Switching,
+    CloseChat, ConversationState, ItemBody, KeptCopy, ModelChoice, OpenChat, PermissionModeId,
+    Provider, QueuedMessage, Switching,
 };
 use common::{AT, at, chat, chat_json, pins};
 use serde_json::{Value, json};
@@ -56,6 +56,7 @@ fn status() -> ChatStatus {
         is_unseen: false,
         engine_block: None,
         cannot_start: None,
+        codex_block: None,
     }
 }
 
@@ -234,6 +235,8 @@ fn pins_each_need_state_and_reason() {
         (CannotResume::FolderGone, "folderGone"),
         (CannotResume::EngineOff, "engineOff"),
         (CannotResume::EnginePaused, "enginePaused"),
+        (CannotResume::Archived, "archived"),
+        (CannotResume::Missing, "missing"),
     ] {
         pins(&reason, json!(text));
     }
@@ -259,6 +262,7 @@ fn pins_each_need_state_and_reason() {
 fn snapshot() -> ChatSnapshot {
     ChatSnapshot {
         chat: chat(),
+        provider: Provider::Claude,
         epoch: "e-1".to_owned(),
         next: 13,
         title: "Fix auth".to_owned(),
@@ -268,6 +272,7 @@ fn snapshot() -> ChatSnapshot {
         queue: vec![queued()],
         items: vec![assistant()],
         earlier: Some("c-1".to_owned()),
+        kept: None,
     }
 }
 
@@ -284,6 +289,36 @@ fn snapshot_json() -> Value {
         "items": [assistant_json()],
         "earlier": "c-1",
     })
+}
+
+#[test]
+fn a_snapshot_says_when_it_is_what_the_computer_kept() {
+    for (is_cut, kept) in [
+        (false, json!({ "until": AT })),
+        (true, json!({ "until": AT, "isCut": true })),
+    ] {
+        let mut shown = snapshot();
+        shown.kept = Some(KeptCopy {
+            until: at(),
+            is_cut,
+        });
+        let mut expected = snapshot_json();
+        expected["kept"] = kept;
+        pins(&shown, expected);
+    }
+}
+
+/// A snapshot of Claude's says nothing of a provider, and one that says nothing is Claude's, as
+/// before there was another.
+#[test]
+fn only_a_snapshot_that_is_not_claudes_names_its_provider() {
+    assert_eq!(snapshot_json().get("provider"), None);
+    pins(&snapshot(), snapshot_json());
+    let mut codex = snapshot();
+    codex.provider = Provider::Codex;
+    let mut json = snapshot_json();
+    json["provider"] = json!("codex");
+    pins(&codex, json);
 }
 
 #[test]

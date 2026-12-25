@@ -365,7 +365,13 @@ async fn nor_does_a_disk_that_sleeps() {
     let hosts = &lab.chat.surroundings.hosts;
     let record = ChatRecord(serde_json::json!({"v": 1}));
     let host = hosts
-        .create(slow.id, FOLDER.to_owned(), record, "0.1.0".to_owned())
+        .create(
+            slow.id,
+            cm_model::Provider::Claude,
+            FOLDER.to_owned(),
+            record,
+            "0.1.0".to_owned(),
+        )
         .await
         .unwrap();
 

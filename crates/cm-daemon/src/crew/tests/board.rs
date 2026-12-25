@@ -40,11 +40,9 @@ async fn a_card_runs_as_many_as_its_seats_in_the_order_handed_out() {
     let elsewhere = fixture.start("Codex 2").await;
     assert_eq!(fixture.engines.next().await.spec.task, elsewhere);
     first.end(End::Refused { detail: "x".into() });
-    assert_eq!(
-        fixture.engines.next().await.spec.task,
-        urgent,
-        "ahead of the rest"
-    );
+    // Kept to the end: a run the test drops gives its seat back at once.
+    let third = fixture.engines.next().await;
+    assert_eq!(third.spec.task, urgent, "ahead of the rest");
     second.end(End::Refused { detail: "x".into() });
     assert_eq!(fixture.engines.next().await.spec.task, tasks[2]);
 }

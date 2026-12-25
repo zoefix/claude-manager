@@ -109,6 +109,11 @@ impl fmt::Debug for AwakeGuard {
     }
 }
 
+#[cfg(target_os = "linux")]
+fn platform_backend() -> super::linux::Unsupported {
+    super::linux::Unsupported
+}
+
 #[cfg(target_os = "macos")]
 fn platform_backend() -> super::macos::Assertions {
     super::macos::Assertions

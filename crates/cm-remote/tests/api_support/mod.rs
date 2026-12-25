@@ -87,6 +87,8 @@ pub fn account() -> Account {
         is_startable: true,
         avatar: None,
         chat_start_blocked: None,
+        has_claude: true,
+        codex: None,
     }
 }
 
@@ -200,6 +202,7 @@ pub fn sound_requests() -> Vec<ApiRequest> {
         ApiRequest::Forget(Forget {}),
         ApiRequest::AccountOptions(AccountOptionsQuery {
             account: instance(),
+            provider: None,
         }),
         ApiRequest::MarkSeen(MarkChatSeen { chat: chat() }),
         ApiRequest::AccountsOverview(GetOverview {}),
@@ -267,6 +270,8 @@ pub fn summary() -> AccountSummary {
         start_blocked: None,
         avatar: None,
         chat_start_blocked: None,
+        has_claude: true,
+        codex: None,
     }
 }
 
@@ -436,6 +441,7 @@ impl Computer for FakeComputer {
         Ok(ChatItemsPage {
             items: Vec::new(),
             earlier: None,
+            kept: None,
         })
     }
 

@@ -9,15 +9,18 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 mod disk_location;
+mod fake_codex;
 mod fake_guest;
 mod fake_query_helper;
 mod fake_vm;
+mod guest_mcp;
 mod guest_scripts;
 mod held_folders;
 mod image;
 mod socks;
 
 pub use disk_location::{disk_location, write_location_marker};
+pub use fake_codex::{CODEX_VERSION, CodexService, EARLIER_CODEX_VERSION, FakeCodex};
 pub use fake_guest::GuestOs;
 pub use fake_vm::{Behavior, FAKE_REPORTING_ORDER, FakeHypervisor, FakeVm};
 pub use held_folders::HeldFolder;

@@ -1,0 +1,50 @@
+idle · mode bypass · model gpt-5.5 · effort unknown
+user "go"
+tool Bash done "echo hello" · given "{\"command\":\"echo hello\"}" · gave "hello\n" · a command's
+says "fine"
+end done · tokens 22 in 14 out 0/0 cache
+user "go"
+tool Bash stopped [refused] "这台 Linux 不编译 (builds run on the host)." · gave "这台 Linux 不编译 (builds run on the host).\nUse host_run instead."
+says "fine"
+end done · tokens 22 in 14 out 0/0 cache
+user "go"
+tool Bash done "echo wrapped; pwd; echo say-rewrite" · given "{\"command\":\"echo wrapped; pwd; echo say-rewrite\"}" · gave "wrapped\n/home/lab/work/sub\nsay-rewrite\n" · a command's
+says "fine"
+end done · tokens 22 in 14 out 0/0 cache
+user "go"
+tool Bash stopped [refused] "这台 Linux 不编译 (builds run on the host)." · gave "这台 Linux 不编译 (builds run on the host).\nUse host_run instead."
+says "fine"
+end done · tokens 22 in 14 out 0/0 cache
+user "go"
+tool Bash stopped [refused] "这台 Linux 不编译 (builds run on the host)." · gave "这台 Linux 不编译 (builds run on the host).\nUse host_run instead."
+says "fine"
+end done · tokens 22 in 14 out 0/0 cache
+user "go"
+tool Bash done "echo wrapped; echo say-rewrite" · given "{\"command\":\"echo wrapped; echo say-rewrite\"}" · gave "wrapped\nsay-rewrite\n" · a command's
+says "fine"
+end done · tokens 22 in 14 out 0/0 cache
+user "go"
+tool Bash done "echo say-ask" · given "{\"command\":\"echo say-ask\"}" · gave "say-ask\n" · a command's
+says "fine"
+end done · tokens 22 in 14 out 0/0 cache
+user "go"
+tool Bash done "echo say-exit-1" · given "{\"command\":\"echo say-exit-1\"}" · gave "say-exit-1\n" · a command's
+says "fine"
+end done · tokens 22 in 14 out 0/0 cache
+user "go"
+tool Bash done "echo say-exit-2-silent" · given "{\"command\":\"echo say-exit-2-silent\"}" · gave "say-exit-2-silent\n" · a command's
+says "fine"
+end done · tokens 22 in 14 out 0/0 cache
+user "go"
+tool Bash done "echo say-words" · given "{\"command\":\"echo say-words\"}" · gave "say-words\n" · a command's
+says "fine"
+end done · tokens 22 in 14 out 0/0 cache
+user "go"
+tool Bash done "echo say-context" · given "{\"command\":\"echo say-context\"}" · gave "say-context\n" · a command's
+says "fine"
+end done · tokens 22 in 14 out 0/0 cache
+user "go"
+tool Bash done "echo say-slow" · given "{\"command\":\"echo say-slow\"}" · gave "say-slow\n" · a command's
+says "fine"
+end done · tokens 22 in 14 out 0/0 cache
+usage 18 of 258400 tokens

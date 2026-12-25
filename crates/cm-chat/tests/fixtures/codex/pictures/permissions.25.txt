@@ -1,0 +1,5 @@
+idle · mode default · model gpt-5.5 · effort unknown
+user "go"
+says "went on"
+end done · tokens 22 in 14 out 0/0 cache
+usage 18 of 258400 tokens

@@ -230,6 +230,28 @@ export function useInstanceUsage(
   });
 }
 
+const QUOTA_INTERVAL = 30_000;
+
+/**
+ * What an account has used of its quotas, as last read (`instance.quota`), looked up again while
+ * `isWatching`. The daemon has it at hand: this asks nobody for a newer one, as
+ * `features/quota/useFreshQuota.ts` does.
+ */
+export function useInstanceQuota(instance: InstanceId | null, isWatching: boolean) {
+  const client = useDaemon();
+  return useQuery({
+    queryKey: queryKeys.quota(instance ?? ''),
+    queryFn: () => client.call('instance.quota', { instance: instance ?? '' }),
+    enabled: isWatching && instance !== null,
+    staleTime: 0,
+    gcTime: 5 * 60_000,
+    refetchInterval: QUOTA_INTERVAL,
+    refetchIntervalInBackground: false,
+    refetchOnWindowFocus: 'always',
+    retry: false,
+  });
+}
+
 /**
  * This computer's memory, processors and agent runs (`host.usage`), asked every two seconds
  * while `isWatching` (陣容 on screen, its window in sight) and never otherwise. The last reading

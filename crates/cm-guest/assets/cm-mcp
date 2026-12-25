@@ -142,11 +142,16 @@ def pump(sock, infd, outfd, wait_for_both):
 
 
 def caller():
-    """The Claude Code that started this server: its pid, and the session it began with."""
+    """Who started this server: its pid, and the session Claude Code began with. Codex has one
+    program for all of its conversations, so the host gives the servers of each what tells them
+    apart. Those it gave no conversation in particular say nobody."""
+    if os.environ.get("CM_CONVERSATION") == "any":
+        return None
     found = {"pid": os.getppid()}
-    session = os.environ.get("CLAUDE_CODE_SESSION_ID", "")
-    if SESSION.fullmatch(session):
-        found["session"] = session.lower()
+    for name, variable in (("session", "CLAUDE_CODE_SESSION_ID"), ("conversation", "CM_CONVERSATION")):
+        given = os.environ.get(variable, "")
+        if SESSION.fullmatch(given):
+            found[name] = given.lower()
     return found
 
 
@@ -154,9 +159,10 @@ def checked_caller(value):
     if not isinstance(value, dict) or type(value.get("pid")) is not int or not 1 < value["pid"] < 2**31:
         return None
     found = {"pid": value["pid"]}
-    session = value.get("session")
-    if isinstance(session, str) and SESSION.fullmatch(session):
-        found["session"] = session
+    for name in ("session", "conversation"):
+        given = value.get(name)
+        if isinstance(given, str) and SESSION.fullmatch(given):
+            found[name] = given
     return found
 
 

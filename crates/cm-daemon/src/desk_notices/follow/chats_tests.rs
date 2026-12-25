@@ -26,6 +26,7 @@ struct Chats {
 fn entry_of(glance: &Glance) -> ChatListEntry {
     ChatListEntry {
         chat: glance.chat.clone(),
+        provider: cm_chat_proto::Provider::Claude,
         title: "Fix login".to_owned(),
         project: "app".to_owned(),
         worktree: None,
@@ -373,6 +374,37 @@ async fn many_that_lost_their_sign_in_are_one_card() {
     assert_eq!(kit.now().await.notices.len(), 1, "the other still stands");
     kit.is(replying("t"));
     assert!(kit.now().await.notices.is_empty());
+}
+
+/// The list says whom a conversation is with.
+#[tokio::test(start_paused = true)]
+async fn one_with_codex_that_lost_its_sign_in_asks_for_codex_s() {
+    let kit = Kit::start(vec![replying("s"), replying("t")]);
+    kit.now().await;
+    for (session, said) in [("s", "Please sign in again."), ("t", "Please run /login")] {
+        let glance = failed_with(session, said);
+        let entry = ChatListEntry {
+            provider: cm_chat_proto::Provider::Codex,
+            ..entry_of(&glance)
+        };
+        kit.source.put(glance);
+        kit.chats.send(ChatChange::Listed(Box::new(entry))).unwrap();
+    }
+    let list = kit.after(SECOND * 3).await;
+    let mut shown: Vec<_> = list.notices.iter().map(|notice| &notice.body).collect();
+    shown.sort_by_key(|body| matches!(body, DeskNoticeBody::ChatFailed { .. }));
+    assert_eq!(
+        shown,
+        [
+            &DeskNoticeBody::SignInNeeded {
+                provider: cm_model::Provider::Codex,
+                chat: Some(chat("s")),
+            },
+            &DeskNoticeBody::ChatFailed {
+                text: Some("Please run /login".to_owned()),
+            },
+        ]
+    );
 }
 
 #[tokio::test(start_paused = true)]

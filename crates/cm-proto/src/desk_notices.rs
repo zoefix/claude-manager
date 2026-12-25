@@ -9,10 +9,13 @@
 //! text, never as markup or links. Who a card is about is in `source`, which only the daemon
 //! fills: nothing written in a card says it.
 
+use std::collections::BTreeMap;
+
 use cm_chat_proto::{ChatRef, PermissionModeId, SubSessionRefusal};
-use cm_model::{Color, InstanceId};
+use cm_model::{Color, InstanceId, Provider};
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 use crate::crew::CrewProblem;
 use crate::crew_asks::CrewDueStage;
@@ -248,7 +251,14 @@ pub struct DeskNoticePlugin {
 pub enum DeskNoticeBody {
     /// `needsYou`: questions to answer one by one, a conversation's or 協作's alike. The
     /// person's own words may always take the options' place.
-    Question { questions: Vec<DeskNoticeQuestion> },
+    Question {
+        questions: Vec<DeskNoticeQuestion>,
+        /// Where the daemon itself asks: each line of the card by a code. An answer still goes by
+        /// the words in `questions`.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        #[cfg_attr(feature = "ts", ts(as = "Option<Vec<DeskNoticeWords>>", optional))]
+        words: Vec<DeskNoticeWords>,
+    },
     /// `needsYou`: may this run?
     Approval {
         /// Claude Code's name for the tool; absent for a member's command.
@@ -290,6 +300,11 @@ pub enum DeskNoticeBody {
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         #[cfg_attr(feature = "ts", ts(as = "Option<bool>", optional))]
         is_worktree: bool,
+        /// Whose agent it is to be with, where that is not the conversation's own: Claude's name
+        /// written too.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(feature = "ts", ts(optional))]
+        provider: Option<Provider>,
     },
     /// `needsYou`: Claude Code waits in its terminal for what only the person answers there.
     Terminal {
@@ -366,8 +381,12 @@ pub enum DeskNoticeBody {
         #[cfg_attr(feature = "ts", ts(optional))]
         text: Option<String>,
     },
-    /// `failed`: the account has to sign in to Claude again.
+    /// `failed`: the account has to sign in again.
     SignInNeeded {
+        /// To whom; absent for Claude.
+        #[serde(default, skip_serializing_if = "Provider::is_claude")]
+        #[cfg_attr(feature = "ts", ts(as = "Option<Provider>", optional))]
+        provider: Provider,
         /// The conversation that stopped for it.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[cfg_attr(feature = "ts", ts(optional))]
@@ -375,6 +394,10 @@ pub enum DeskNoticeBody {
     },
     /// `failed`: a member of a project cannot work.
     MemberDown {
+        /// Whose agent it is in its account; absent for a program of this computer.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(feature = "ts", ts(optional))]
+        provider: Option<Provider>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[cfg_attr(feature = "ts", ts(optional))]
         problem: Option<CrewProblem>,
@@ -390,11 +413,30 @@ pub enum DeskNoticeBody {
     },
     /// `failed`: the account's Linux disk is at its new place, where the account did not start.
     DiskNotStarted,
-    /// `computer`: the account's `window` (Claude Code's name for it, such as `five_hour`) is
-    /// used up until then.
-    QuotaReached { window: String, until: Timestamp },
+    /// `computer`: the account's `window` (Claude Code's name for it, such as `five_hour`;
+    /// `other` for one of another length) is used up until then.
+    QuotaReached {
+        /// Whose window it is, where that is to be said: of an account that has Claude alone
+        /// nothing is.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(feature = "ts", ts(optional))]
+        provider: Option<Provider>,
+        window: String,
+        until: Timestamp,
+    },
+    /// `computer`: the same, where nobody says until when. `window` `workspace` is what the
+    /// company or the workspace allows.
+    QuotaReachedUndated {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(feature = "ts", ts(optional))]
+        provider: Option<Provider>,
+        window: String,
+    },
     /// `computer`: the account's `window` has room again.
     QuotaRestored {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(feature = "ts", ts(optional))]
+        provider: Option<Provider>,
         window: String,
         /// Messages kept for it in the account's conversations, which the person sends.
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -407,6 +449,9 @@ pub enum DeskNoticeBody {
     },
     /// `computer`: what a member, or a goal's 駕駛員, runs on is nearly used up.
     QuotaNearlyFull {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(feature = "ts", ts(optional))]
+        provider: Option<Provider>,
         /// Whose sign-in: an account's or an agent's name.
         name: String,
         window: String,
@@ -454,6 +499,19 @@ pub struct DeskNoticeQuestion {
     pub options: Vec<DeskNoticeOption>,
     #[serde(default)]
     pub is_multi: bool,
+}
+
+/// One line of a card of the daemon's own, for the window to say in the person's language.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct DeskNoticeWords {
+    pub code: String,
+    #[serde(default)]
+    #[cfg_attr(feature = "ts", ts(type = "Record<string, unknown>"))]
+    pub params: BTreeMap<String, Value>,
+    /// The line as it stands on the card: what is shown for a code nobody knows.
+    pub text: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -566,6 +624,10 @@ pub enum DeskNoticePlace {
     /// The account, where it signs in.
     Account {
         instance: InstanceId,
+        /// To whom; absent for Claude.
+        #[serde(default, skip_serializing_if = "Provider::is_claude")]
+        #[cfg_attr(feature = "ts", ts(as = "Option<Provider>", optional))]
+        provider: Provider,
     },
     /// The account's page after a move of its Linux disk. With `trouble`, how that went wrong,
     /// also the sheet that says so, from where it moves again or back.
@@ -708,6 +770,129 @@ mod tests {
         assert_eq!(notice.answer, None);
         assert!(!notice.can_allow);
         assert_eq!(notice.stays_secs, None);
+    }
+
+    #[test]
+    fn only_a_question_of_the_daemons_own_has_words_by_codes() {
+        let asked = json!([{"text": "继续吗？", "options": [], "isMulti": false}]);
+        for wire in [
+            json!({"kind": "question", "questions": asked}),
+            json!({"kind": "question", "questions": asked, "words": [
+                {"code": "sub_session_exchanges", "params": {"count": 10}, "text": "继续吗？"},
+            ]}),
+        ] {
+            let body: DeskNoticeBody = serde_json::from_value(wire.clone()).unwrap();
+            assert_eq!(serde_json::to_value(&body).unwrap(), wire);
+        }
+    }
+
+    /// Claude's read as they always did, without a word of the provider.
+    #[test]
+    fn only_a_sign_in_that_is_not_to_claude_names_the_provider() {
+        let chat = json!({"instance": ACCOUNT, "session": "s-1"});
+        for (wire, to) in [
+            (json!({"kind": "signInNeeded"}), Provider::Claude),
+            (
+                json!({"kind": "signInNeeded", "chat": chat}),
+                Provider::Claude,
+            ),
+            (
+                json!({"kind": "signInNeeded", "provider": "codex"}),
+                Provider::Codex,
+            ),
+        ] {
+            let body: DeskNoticeBody = serde_json::from_value(wire.clone()).unwrap();
+            assert_eq!(serde_json::to_value(&body).unwrap(), wire);
+            let DeskNoticeBody::SignInNeeded { provider, .. } = body else {
+                panic!("{body:?}");
+            };
+            assert_eq!(provider, to);
+        }
+        for (wire, to) in [
+            (
+                json!({"kind": "account", "instance": ACCOUNT}),
+                Provider::Claude,
+            ),
+            (
+                json!({"kind": "account", "instance": ACCOUNT, "provider": "codex"}),
+                Provider::Codex,
+            ),
+        ] {
+            let place: DeskNoticePlace = serde_json::from_value(wire.clone()).unwrap();
+            assert_eq!(serde_json::to_value(&place).unwrap(), wire);
+            let DeskNoticePlace::Account { provider, .. } = place else {
+                panic!("{place:?}");
+            };
+            assert_eq!(provider, to);
+        }
+    }
+
+    /// Of an account that has Claude alone they read as they always did.
+    #[test]
+    fn a_limit_names_the_provider_only_where_that_is_to_be_said() {
+        let until = "2026-12-22T14:00:00Z";
+        for (wire, to) in [
+            (
+                json!({"kind": "quotaReached", "window": "five_hour", "until": until}),
+                None,
+            ),
+            (
+                json!({
+                    "kind": "quotaReached", "provider": "codex", "window": "five_hour",
+                    "until": until,
+                }),
+                Some(Provider::Codex),
+            ),
+            (
+                json!({"kind": "quotaReachedUndated", "provider": "codex", "window": "workspace"}),
+                Some(Provider::Codex),
+            ),
+            (
+                json!({"kind": "quotaRestored", "window": "seven_day"}),
+                None,
+            ),
+            (
+                json!({"kind": "quotaRestored", "provider": "claude", "window": "seven_day"}),
+                Some(Provider::Claude),
+            ),
+            (
+                json!({
+                    "kind": "quotaNearlyFull", "name": "Work", "window": "seven_day",
+                    "percent": 95, "holds": true,
+                }),
+                None,
+            ),
+            (
+                json!({
+                    "kind": "quotaNearlyFull", "provider": "codex", "name": "Work",
+                    "window": "seven_day", "percent": 95, "holds": true,
+                }),
+                Some(Provider::Codex),
+            ),
+        ] {
+            let body: DeskNoticeBody = serde_json::from_value(wire.clone()).unwrap();
+            assert_eq!(serde_json::to_value(&body).unwrap(), wire);
+            let (DeskNoticeBody::QuotaReached { provider, .. }
+            | DeskNoticeBody::QuotaReachedUndated { provider, .. }
+            | DeskNoticeBody::QuotaRestored { provider, .. }
+            | DeskNoticeBody::QuotaNearlyFull { provider, .. }) = body
+            else {
+                panic!("{body:?}");
+            };
+            assert_eq!(provider, to);
+        }
+    }
+
+    /// As a window reads what a newer daemon says.
+    #[test]
+    fn a_card_shows_all_the_same_with_more_on_it_than_the_window_knows() {
+        let body: DeskNoticeBody =
+            serde_json::from_value(json!({"kind": "signInNeeded", "later": {"a": 1}})).unwrap();
+        assert!(matches!(body, DeskNoticeBody::SignInNeeded { .. }));
+        let place: DeskNoticePlace =
+            serde_json::from_value(json!({"kind": "account", "instance": ACCOUNT, "later": 1}))
+                .unwrap();
+        assert!(matches!(place, DeskNoticePlace::Account { .. }));
     }
 
     #[test]

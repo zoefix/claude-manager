@@ -6,12 +6,14 @@
 //!   switch nobody watches must not stall on it. The prompt refuses keys for a moment after it
 //!   opens, so it is answered only once it has shown for [`SETTLE`] on a screen quiet for
 //!   [`QUIET`]: arrow keys onto Yes, then Enter once the cursor is seen there, then the prompt
-//!   must go. At most [`MAX_TRIES`] times, each logged.
+//!   must go. At most [`MAX_TRIES`] times, each logged. One whose Yes would trust the home folder
+//!   as well is the person's to answer: the lead is stuck there.
 //! - Its question whether to turn on Code Mode is the person's, and nobody is there: the runner
 //!   says so at once, and whoever started it decides (`crew::lead::code_mode`).
 //! - A `claude` whose plugin did not say `hello` within `LeadLaunch::ready_within` of its
 //!   terminal opening, or whose trust prompt could not be answered, is stuck: the runner says
-//!   so in its status, and the goal waits with the reason (`crew::lead::live`).
+//!   so in its status, and the goal waits with the reason (`crew::lead::live`). The terminal
+//!   opens once its tools are ready, which has a bound of its own (`mcp::session`).
 //!
 //! An ordinary chat's prompt is left to the person in the terminal.
 
@@ -22,8 +24,11 @@ use cm_chat_screen::trust_prompt::{self, TrustPrompt};
 use tokio::time::Instant;
 
 use super::Runner;
+use super::start_prompt::Shown;
 use crate::chat::effects::typing::TrustKey;
 use crate::chat::handle::ClaudeStuck;
+use crate::chat_host::TapRole;
+use crate::mcp::session::CREW_LIMIT;
 
 /// How long the prompt must have shown before a key goes in.
 pub(crate) const SETTLE: Duration = Duration::from_millis(600);
@@ -52,8 +57,9 @@ enum Step {
 #[derive(Debug)]
 pub(crate) struct LeadStart {
     ready_within: Duration,
-    /// When its terminal opened, for the bound.
+    /// When its terminal opened, for the bound; while that `is_opening`, when it began to.
     opened_at: Option<Instant>,
+    is_opening: bool,
     /// When the screen is looked at next.
     next_look: Option<Instant>,
     step: Step,
@@ -69,6 +75,7 @@ impl LeadStart {
         Self {
             ready_within,
             opened_at: None,
+            is_opening: false,
             next_look: None,
             step: Step::Watching { since: None },
             tries: 0,
@@ -97,6 +104,23 @@ impl LeadStart {
         }
     }
 
+    /// Whether its terminal still opens: the bound starts again once it is open.
+    fn opening(&mut self, is_opening: bool, now: Instant) {
+        if self.is_opening && !is_opening {
+            self.opened(now);
+        }
+        self.is_opening = is_opening;
+    }
+
+    fn is_late(&self, now: Instant) -> bool {
+        let bound = match self.is_opening {
+            true => CREW_LIMIT + self.ready_within,
+            false => self.ready_within,
+        };
+        self.opened_at
+            .is_some_and(|opened| now.saturating_duration_since(opened) >= bound)
+    }
+
     /// The plugin said `hello`: it got going.
     pub(crate) fn linked(&mut self) {
         self.is_linked = true;
@@ -123,10 +147,7 @@ impl LeadStart {
         now: Instant,
     ) -> Result<Option<Vec<TrustKey>>, ClaudeStuck> {
         self.next_look = Some(now + LOOK_EVERY);
-        if self
-            .opened_at
-            .is_some_and(|opened| now.saturating_duration_since(opened) >= self.ready_within)
-        {
+        if self.is_late(now) {
             return Err(ClaudeStuck::NotReady);
         }
         let is_quiet = last_output.is_none_or(|at| now.saturating_duration_since(at) >= QUIET);
@@ -142,6 +163,11 @@ impl LeadStart {
         };
         match self.step {
             Step::Watching { since } => {
+                if prompt.options.is_empty() {
+                    // Not drawn yet, or a row like its question out of an earlier turn.
+                    self.step = Step::Watching { since: None };
+                    return Ok(None);
+                }
                 let since = since.unwrap_or(now);
                 self.step = Step::Watching { since: Some(since) };
                 let shown = now.saturating_duration_since(since);
@@ -230,7 +256,7 @@ impl Runner {
 
     /// Looks at a 駕駛員's screen while its `claude` gets going: answers its trust prompt, or
     /// says it is stuck.
-    pub(crate) fn look_at_lead_start(&mut self) {
+    pub(crate) async fn look_at_lead_start(&mut self) {
         let Some(start) = self.lead_start.as_mut() else {
             return;
         };
@@ -241,10 +267,14 @@ impl Runner {
             start.opened(now);
             return;
         }
-        let prompt = self
+        start.opening(
+            terminal.is_some_and(|role| role.state == TapRole::Starting),
+            now,
+        );
+        let tail = self
             .screen
-            .read_tail(trust_prompt::TAIL_ROWS, trust_prompt::is_fresh_enough)
-            .and_then(|tail| trust_prompt::trust_prompt(&tail));
+            .read_tail(trust_prompt::TAIL_ROWS, trust_prompt::is_fresh_enough);
+        let prompt = tail.as_deref().and_then(trust_prompt::trust_prompt);
         let asks_code_mode = self
             .screen
             .read_tail(code_mode_prompt::TAIL_ROWS, code_mode_prompt::is_shown)
@@ -265,8 +295,16 @@ impl Runner {
                 start.stuck = Some(stuck);
                 tracing::warn!(host = %self.host.id, ?stuck, "a 駕駛員's Claude Code did not get going");
                 self.refresh_status();
+                return;
             }
         }
+        // What it asks that is known is answered here; anything else may need the person.
+        let shown = match Shown::of(tail.as_deref()) {
+            Shown::Other if !asks_code_mode => Shown::Other,
+            Shown::Unreadable => Shown::Unreadable,
+            _ => Shown::Nothing,
+        };
+        self.tell_start_prompt(shown).await;
     }
 }
 
@@ -352,6 +390,29 @@ mod tests {
         assert_eq!(enters, MAX_TRIES);
     }
 
+    /// Taken up again, a conversation may show a row like the question out of an earlier turn.
+    #[test]
+    fn a_row_like_the_question_without_its_options_asks_nothing() {
+        let start = Instant::now();
+        let mut lead = LeadStart::new(Duration::from_secs(90));
+        lead.opened(start);
+        let row = TrustPrompt {
+            wording: TrustWording::Titled("Trust this folder?".into()),
+            options: Vec::new(),
+            cursor: None,
+        };
+        for after in [Duration::ZERO, SETTLE, UNKNOWN_WAIT, 2 * UNKNOWN_WAIT] {
+            assert_eq!(lead.next(Some(&row), None, start + after), Ok(None));
+        }
+        // Once they are there, it has to settle like any other.
+        let drawn = start + 2 * UNKNOWN_WAIT + LOOK_EVERY;
+        assert_eq!(lead.next(Some(&prompt(1)), None, drawn), Ok(None));
+        assert_eq!(
+            lead.next(Some(&prompt(1)), None, drawn + SETTLE),
+            Ok(Some(vec![TrustKey::Enter]))
+        );
+    }
+
     #[test]
     fn a_prompt_it_cannot_read_and_a_claude_that_never_gets_going_are_stuck() {
         let start = Instant::now();
@@ -366,6 +427,22 @@ mod tests {
             lead.next(Some(&unknown), None, start + UNKNOWN_WAIT),
             Err(ClaudeStuck::TrustPrompt)
         );
+        // Its Yes would trust the home folder too: nothing goes in, wherever the cursor is.
+        let mut wide = LeadStart::new(Duration::from_secs(90));
+        wide.opened(start);
+        let home = TrustPrompt {
+            options: vec![
+                "No, exit".into(),
+                "Yes, I trust this repository and my home folder".into(),
+            ],
+            ..prompt(1)
+        };
+        assert_eq!(wide.next(Some(&home), None, start), Ok(None));
+        assert_eq!(wide.next(Some(&home), None, start + SETTLE), Ok(None));
+        assert_eq!(
+            wide.next(Some(&home), None, start + UNKNOWN_WAIT),
+            Err(ClaudeStuck::TrustPrompt)
+        );
         let mut late = LeadStart::new(Duration::from_secs(90));
         late.opened(start);
         assert_eq!(
@@ -374,6 +451,17 @@ mod tests {
         );
         assert_eq!(
             late.next(None, None, start + Duration::from_secs(90)),
+            Err(ClaudeStuck::NotReady)
+        );
+        let mut opening = LeadStart::new(Duration::from_secs(90));
+        opening.opened(start);
+        opening.opening(true, start);
+        let at = |s: u64| start + Duration::from_secs(s);
+        assert_eq!(opening.next(None, None, at(179)), Ok(None), "its tools");
+        opening.opening(false, at(179));
+        assert_eq!(opening.next(None, None, at(268)), Ok(None), "it runs");
+        assert_eq!(
+            opening.next(None, None, at(269)),
             Err(ClaudeStuck::NotReady)
         );
         let mut linked = LeadStart::new(Duration::from_secs(90));

@@ -1,7 +1,7 @@
 use std::io::IsTerminal;
 use std::str::FromStr;
 
-use cm_model::{ClaudeVersion, Color, Proxy};
+use cm_model::{ClaudeVersion, Color, Instance, Provider, Proxy};
 use cm_proto::method;
 use cm_proto::{
     ApiError, ClaudeVersionChange, DeleteInstance, Event, InstancePatch, InstanceState,
@@ -9,6 +9,7 @@ use cm_proto::{
     UpdateInstance,
 };
 
+use super::providers;
 use crate::app::{App, Failure};
 use crate::cli::{AccountSettings, Switch, Targets};
 use crate::i18n::Texts;
@@ -36,6 +37,8 @@ pub(crate) async fn list(app: &mut App, json: bool) -> Result<i32, Failure> {
 }
 
 pub(crate) fn accounts_table(texts: Texts, instances: &[InstanceView], proxies: &[Proxy]) -> Table {
+    // Without an account that has it, the list says nothing of Codex.
+    let has_codex = instances.iter().any(|view| view.status.codex.is_some());
     let headers = [
         "list.account",
         "list.command",
@@ -44,9 +47,11 @@ pub(crate) fn accounts_table(texts: Texts, instances: &[InstanceView], proxies: 
         "list.sessions",
         "list.signed_in",
     ]
-    .iter()
+    .into_iter()
+    .chain(has_codex.then_some("list.codex"))
     .map(|key| texts.get(key).to_owned())
     .collect();
+    let nothing = || "—".to_owned();
     let mut table = Table::new(headers);
     for view in instances {
         // A hidden proxy is managed by the company; the daemon never says where it is.
@@ -56,19 +61,21 @@ pub(crate) fn accounts_table(texts: Texts, instances: &[InstanceView], proxies: 
             view.instance
                 .proxy_id
                 .and_then(|id| proxies.iter().find(|proxy| proxy.id == id))
-                .map_or_else(|| "—".to_owned(), |proxy| proxy.name.to_string())
+                .map_or_else(nothing, |proxy| proxy.name.to_string())
         };
-        table.push(vec![
+        let mut row = vec![
             view.instance.name.to_string(),
-            view.instance.slot.command(),
+            view.instance.command(),
             labels::state(texts, &view.status.state),
             proxy,
             view.status.sessions.to_string(),
-            view.status
-                .signed_in_as
-                .clone()
-                .unwrap_or_else(|| "—".to_owned()),
-        ]);
+            view.status.signed_in_as.clone().unwrap_or_else(nothing),
+        ];
+        if has_codex {
+            let codex = view.status.codex.as_ref();
+            row.push(codex.map_or_else(nothing, |codex| labels::codex(texts, codex)));
+        }
+        table.push(row);
     }
     table
 }
@@ -77,6 +84,7 @@ pub(crate) async fn create(
     app: &mut App,
     name: String,
     proxy: &str,
+    with: &[Provider],
     settings: &AccountSettings,
 ) -> Result<i32, Failure> {
     let texts = app.texts();
@@ -93,23 +101,33 @@ pub(crate) async fn create(
         share_sessions: false,
         sync_host_sessions: settings.sync_host_sessions.is_none_or(Switch::is_on),
         claude_version: claude_version_choice(settings)?.map(|version| version.to_string()),
+        has_claude: with.is_empty() || with.contains(&Provider::Claude),
+        has_codex: with.contains(&Provider::Codex),
     };
     let view = app.call::<method::InstanceCreate>(params).await?;
-    let command = view.instance.slot.command();
-    println!(
-        "{}",
-        app.texts().format(
-            "create.done",
-            &[("name", &view.instance.name), ("command", &command)]
-        )
-    );
+    println!("{}", created(app.texts(), &view.instance));
     Ok(0)
+}
+
+/// The new account and the command of each agent it has.
+fn created(texts: Texts, account: &Instance) -> String {
+    let name = &account.name;
+    if account.has_claude && account.has_codex {
+        let [claude, codex] = Provider::ALL.map(|provider| account.slot.command(provider));
+        return texts.format(
+            "create.done_both",
+            &[("name", name), ("claude", &claude), ("codex", &codex)],
+        );
+    }
+    let command = account.command();
+    texts.format("create.done", &[("name", name), ("command", &command)])
 }
 
 /// What `cm edit` changes beside the settings `cm create` also takes.
 pub(crate) struct Changes {
     pub(crate) name: Option<String>,
     pub(crate) proxy: Option<String>,
+    pub(crate) provider: Option<providers::Change>,
     pub(crate) lan_access: Option<Switch>,
     /// `ID=on|off`, as typed.
     pub(crate) launch_options: Vec<String>,
@@ -125,6 +143,7 @@ pub(crate) async fn edit(
     let Changes {
         name,
         proxy,
+        provider,
         lan_access,
         launch_options,
         task_limit,
@@ -163,6 +182,13 @@ pub(crate) async fn edit(
             }),
         ..InstancePatch::default()
     };
+    if let Some(change) = provider {
+        // First: what else is changed may be a setting of what is added.
+        providers::change(app, &current, change).await?;
+        if patch == InstancePatch::default() {
+            return Ok(0);
+        }
+    }
     let view = app
         .call::<method::InstanceUpdate>(UpdateInstance {
             id: current.instance.id,
@@ -175,10 +201,7 @@ pub(crate) async fn edit(
         texts.format("edit.done", &[("name", &view.instance.name)])
     );
     if view.status.pending_restart {
-        let hint = texts.format(
-            "edit.restart",
-            &[("command", &view.instance.slot.command())],
-        );
+        let hint = texts.format("edit.restart", &[("command", &view.instance.command())]);
         anstream::println!("{DIM}{hint}{DIM:#}");
     }
     if has_new_options {
@@ -196,7 +219,7 @@ pub(crate) async fn delete(
 ) -> Result<i32, Failure> {
     let view = get(app, account).await?;
     let texts = app.texts();
-    let command = view.instance.slot.command();
+    let command = view.instance.command();
     let confirm = match confirm {
         Some(confirm) => confirm,
         None if std::io::stdin().is_terminal() && std::io::stderr().is_terminal() => {
@@ -369,10 +392,11 @@ mod tests {
         Environment, HardwareProfile, Instance, InstanceId, InstanceName, Language, Locale,
         ProxyId, Resources, Slot, Timezone,
     };
-    use cm_proto::InstanceStatus;
+    use cm_proto::{CodexSetup, CodexSignIn, CodexStatus, InstanceStatus};
     use jiff::Timestamp;
 
     use super::*;
+    use crate::output::BOLD;
 
     fn view(name: &str, proxy_hidden: bool) -> InstanceView {
         InstanceView {
@@ -398,6 +422,8 @@ mod tests {
                 task_limit: None,
                 build_place: Default::default(),
                 engine: Default::default(),
+                has_claude: true,
+                has_codex: false,
                 claude_version: None,
                 avatar: None,
                 disk_location: None,
@@ -450,6 +476,112 @@ mod tests {
         let text = cm_proto::catalog::describe(&error, Language::ZhTw);
         assert!(text.title.contains("2.1.300"), "{}", text.title);
         assert!(text.hint.contains("2.1.325"), "{}", text.hint);
+    }
+
+    /// An account signed in to Claude as `claude`, with its Codex if it has one.
+    fn signed_in(name: &str, claude: Option<&str>, codex: Option<CodexStatus>) -> InstanceView {
+        let mut view = view(name, false);
+        view.status.signed_in_as = claude.map(str::to_owned);
+        view.status.codex = codex;
+        view
+    }
+
+    fn codex(setup: CodexSetup, sign_in: CodexSignIn) -> CodexStatus {
+        CodexStatus {
+            setup,
+            version: None,
+            sign_in,
+            signing_in: None,
+        }
+    }
+
+    #[test]
+    fn a_list_without_codex_is_the_one_it_always_was() {
+        let accounts = [
+            signed_in("Work", Some("me@example.com"), None),
+            signed_in("Home", None, None),
+        ];
+        let english = accounts_table(Texts::new(Language::En), &accounts, &[]).render();
+        assert_eq!(
+            english,
+            format!(
+                "{BOLD}ACCOUNT  COMMAND  STATUS   PROXY  SESSIONS  SIGNED IN AS{BOLD:#}\n\
+                 Work     claude1  Stopped  —      0         me@example.com\n\
+                 Home     claude1  Stopped  —      0         —\n"
+            )
+        );
+        let simplified = accounts_table(Texts::new(Language::ZhCn), &accounts, &[]).render();
+        assert_eq!(
+            simplified,
+            format!(
+                "{BOLD}账号  命令     状态    代理服务器  会话  登录账号{BOLD:#}\n\
+                 Work  claude1  已停止  —           0     me@example.com\n\
+                 Home  claude1  已停止  —           0     —\n"
+            )
+        );
+    }
+
+    #[test]
+    fn each_provider_has_a_column_once_an_account_has_codex() {
+        let zoe = CodexSignIn::SignedIn {
+            email: Some("zoe@example.com".to_owned()),
+            plan: Some("plus".to_owned()),
+            is_key: false,
+        };
+        let accounts = [
+            signed_in("Work", Some("me@example.com"), None),
+            signed_in("Lab", None, Some(codex(CodexSetup::Ready, zoe))),
+        ];
+        let list = accounts_table(Texts::new(Language::En), &accounts, &[]).render();
+        assert_eq!(
+            list,
+            format!(
+                "{BOLD}ACCOUNT  COMMAND  STATUS   PROXY  SESSIONS  SIGNED IN AS    CODEX{BOLD:#}\n\
+                 Work     claude1  Stopped  —      0         me@example.com  —\n\
+                 Lab      claude1  Stopped  —      0         —               zoe@example.com\n"
+            )
+        );
+    }
+
+    #[test]
+    fn a_codex_nobody_is_named_in_says_why() {
+        let signed_in = |is_key| CodexSignIn::SignedIn {
+            email: None,
+            plan: None,
+            is_key,
+        };
+        let failed = CodexSetup::Failed {
+            error: ApiError::internal("no room"),
+        };
+        for (setup, sign_in, said) in [
+            (CodexSetup::Ready, signed_in(true), "API key"),
+            (CodexSetup::Ready, signed_in(false), "Signed in"),
+            (CodexSetup::Ready, CodexSignIn::SignedOut, "Not signed in"),
+            (
+                CodexSetup::Ready,
+                CodexSignIn::Ended {
+                    email: Some("zoe@example.com".to_owned()),
+                },
+                "Needs to sign in again",
+            ),
+            (
+                CodexSetup::Waiting,
+                CodexSignIn::Unread,
+                "Not installed yet",
+            ),
+            (
+                CodexSetup::Installing { percent: Some(4) },
+                CodexSignIn::Unread,
+                "Installing",
+            ),
+            (failed, CodexSignIn::Unread, "Not working"),
+            (CodexSetup::Ready, CodexSignIn::Unread, "Sign-in unknown"),
+            (CodexSetup::Unknown, CodexSignIn::Unknown, "Sign-in unknown"),
+        ] {
+            let status = codex(setup, sign_in);
+            let texts = Texts::new(Language::En);
+            assert_eq!(labels::codex(texts, &status), said, "{status:?}");
+        }
     }
 
     #[test]

@@ -104,8 +104,10 @@ mod tests {
             body: ItemBody::Card(Box::new(Card {
                 ask: CardAsk::Question {
                     questions: Vec::new(),
+                    is_in_passing: false,
                 },
                 state: CardState::Pending,
+                words: Vec::new(),
             })),
         }
     }
@@ -116,6 +118,7 @@ mod tests {
                 instance: "0194e3a0-0000-7000-8000-000000000001".parse().unwrap(),
                 session: "33333333-2222-4333-8444-555555555555".into(),
             },
+            provider: cm_proto::chat::Provider::Claude,
             epoch: epoch.into(),
             next: 9,
             title: "t".into(),
@@ -131,11 +134,13 @@ mod tests {
                 is_unseen: false,
                 engine_block: None,
                 cannot_start: None,
+                codex_block: None,
             },
             controls: ChatControls::default(),
             queue: Vec::new(),
             items,
             earlier: Some("hn".into()),
+            kept: None,
         }
     }
 

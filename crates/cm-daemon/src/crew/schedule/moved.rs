@@ -7,7 +7,6 @@ use std::collections::{HashMap, HashSet};
 use cm_model::InstanceId;
 use cm_proto::{
     CrewEventKind, CrewStop, CrewStopCause, CrewStopReason, CrewTaskState, Event, InstanceState,
-    TeamMemberRef,
 };
 use jiff::Timestamp;
 use tokio::sync::broadcast::Receiver;
@@ -126,10 +125,7 @@ impl Moves {
                 .values()
                 .filter(|task| stopped_for_move(task) && !self.seen.contains(&task.id))
                 .map(|task| {
-                    let account = match task.worker {
-                        TeamMemberRef::Account(account) => Some(account),
-                        TeamMemberRef::Agent(_) => None,
-                    };
+                    let account = task.worker.account();
                     (task.id.clone(), task.goal.clone(), account)
                 })
                 .collect()

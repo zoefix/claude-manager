@@ -175,6 +175,7 @@ impl Chats {
                 instance: "Work".into(),
                 cwd: self.project.path().to_str().unwrap().into(),
                 record: ChatRecord(json!({"v": 2, "tab": "t1"})),
+                provider: None,
             })
             .await
             .unwrap()

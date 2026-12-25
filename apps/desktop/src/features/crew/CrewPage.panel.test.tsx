@@ -337,7 +337,7 @@ describe('a folder wider than the project', () => {
     });
     const about = await screen.findByText((text) => text.includes(`專案在「${folder.path}」裡面`));
     expect(about).toBeVisible();
-    expect(screen.getByTitle('Personal 還不能用專案的資料夾')).toBeVisible();
+    expect(screen.getByTitle('還不能用專案的資料夾')).toBeVisible();
     await press(screen.getByRole('button', { name: /^讓 Personal 使用/ }));
     await waitFor(async () => {
       const [now] = await connection.client.call('folder.list', null);

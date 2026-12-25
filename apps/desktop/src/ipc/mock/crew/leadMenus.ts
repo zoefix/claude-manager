@@ -8,11 +8,12 @@ import type { HeldTerminalSession, TerminalHandlers } from '../../client';
 import { apiError, DaemonError } from '../../errors';
 import type { ChatRef } from '../../types';
 import { type ChatLog, IDLE } from '../chats/chatLog';
-import { readyFrame } from '../chats/desktopFrame';
+import { codexFrame, readyFrame } from '../chats/desktopFrame';
 import type { MockRuntime } from '../runtime';
 import { LEAD_USAGE, leadMcpServers, MENU_TOLD_MS } from './leadDesktop';
 import type { Conversation } from './leadLog';
 import { LeadTerminal, leadHostOf } from './leadTerminals';
+import { FOLDER } from './samples';
 
 /** A menu of Claude Code's own holds the terminal: nothing goes in until it closes. */
 const IN_MENU: ChatStatus = {
@@ -104,6 +105,8 @@ export class LeadMenus {
 
   /** `chat.desktopCommand` for a lead's conversation. */
   command({ action }: ChatDesktopCommand, conversation: Conversation): null {
+    // What these bring is Claude Code's, and there is no terminal with a menu.
+    if (conversation.provider === 'codex') return null;
     switch (action.kind) {
       case 'closeMenu':
         this.close(conversation);
@@ -130,6 +133,9 @@ export class LeadMenus {
 
   /** The desktop frame a watcher of `conversation` gets. */
   frame(conversation: Conversation, chat: ChatRef): ChatDesktop {
+    if (conversation.provider === 'codex') {
+      return codexFrame(chat, FOLDER, {}, { cards: [], tasks: [], outcomes: [] });
+    }
     return { ...readyFrame(chat), ...conversation.desktop };
   }
 

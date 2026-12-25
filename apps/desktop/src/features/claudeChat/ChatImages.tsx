@@ -2,12 +2,13 @@ import { ImageOff } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import styles from './ChatImages.module.css';
-import type { SavedImages } from './chatModel';
+import type { PastImage, SavedImages } from './chatModel';
 import { useSavedImages } from './history/useSavedImages';
 import { ImageViewer } from './kit/ImageViewer';
 import { ICON_SM } from './kit/icons';
 import { stillWhenUnseen } from './kit/stillWhenUnseen';
 import { type ImageShape, noteShape, shapeOf } from './transcript/imageShapes';
+import { PastImageSlot } from './transcript/PastImageSlot';
 
 const NO_IMAGES: readonly string[] = [];
 
@@ -19,19 +20,26 @@ const NO_IMAGES: readonly string[] = [];
 export function ChatImages({
   tabId,
   images = NO_IMAGES,
+  past = images.map((url) => ({ id: url, url })),
   saved,
 }: {
   tabId: string;
   images?: readonly string[];
+  /** All of them in place of `images`, where some are still to be read: each reads itself. */
+  past?: readonly PastImage[] | undefined;
   saved?: SavedImages | undefined;
 }) {
   const { t } = useTranslation();
   const slots = useSavedImages(tabId, saved);
   const [openUrl, setOpenUrl] = useState<string | null>(null);
-  const urls = [...images, ...slots.flatMap((slot) => (slot.state === 'ready' ? [slot.url] : []))];
+  const urls = [
+    ...past.flatMap(({ url }) => url ?? []),
+    ...slots.flatMap((slot) => (slot.state === 'ready' ? [slot.url] : [])),
+  ];
   const openIndex = openUrl === null ? -1 : urls.indexOf(openUrl);
+  const count = past.length + slots.length;
 
-  if (images.length === 0 && slots.length === 0) return null;
+  if (count === 0) return null;
   const thumb = (url: string, shape?: ImageShape | null) => (
     <button
       key={url}
@@ -50,11 +58,14 @@ export function ChatImages({
     </button>
   );
   return (
-    <div
-      className={styles.images}
-      data-layout={images.length + slots.length > 1 ? 'tiles' : 'single'}
-    >
-      {images.map((url) => thumb(url))}
+    <div className={styles.images} data-layout={count > 1 ? 'tiles' : 'single'}>
+      {past.map(({ id, url, session }) =>
+        url === null ? (
+          <PastImageSlot key={id} tabId={tabId} id={id} session={session} />
+        ) : (
+          thumb(url)
+        ),
+      )}
       {slots.map((slot, index) => {
         const shape = saved?.sizes?.[index];
         if (slot.state === 'ready') return thumb(slot.url, shape);

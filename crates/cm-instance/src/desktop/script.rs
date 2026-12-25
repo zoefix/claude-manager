@@ -12,8 +12,8 @@ use crate::packages::scripts::{AptLine, DOWNLOAD_SIZE, parse_line, settle};
 /// Anthropic's key for its Linux packages; the downloaded key must be exactly this one.
 pub(super) const KEY_URL: &str = "https://downloads.claude.ai/claude-desktop/key.asc";
 pub(super) const KEY_FINGERPRINT: &str = "31DDDE24DDFAB679F42D7BD2BAA929FF1A7ECACE";
-const KEYRING_PATH: &str = "/usr/share/keyrings/claude-desktop-archive-keyring.asc";
-const LIST_PATH: &str = "/etc/apt/sources.list.d/claude-desktop.list";
+pub(super) const KEYRING_PATH: &str = "/usr/share/keyrings/claude-desktop-archive-keyring.asc";
+pub(super) const LIST_PATH: &str = "/etc/apt/sources.list.d/claude-desktop.list";
 /// Relative to apt's own folder, for an update of this list alone.
 const LIST_NAME: &str = "sources.list.d/claude-desktop.list";
 const REPOSITORY: &str = "deb [arch=amd64,arm64 signed-by=/usr/share/keyrings/claude-desktop-archive-keyring.asc] https://downloads.claude.ai/claude-desktop/apt/stable stable main";
@@ -86,8 +86,9 @@ pub(super) fn parse(line: &str) -> Line {
     }
 }
 
-/// Installs whatever of Claude Desktop is missing, then our files from stdin (the display
-/// program, checked against `hashes`), the launcher and the portal's files, then the stamp.
+/// Installs whatever of Claude Desktop is missing, its repository included, then our files from
+/// stdin (the display program, checked against `hashes`), the launcher and the portal's files,
+/// then the stamp.
 pub(super) fn install(root: &str, hashes: &Hashes) -> String {
     let packages = PACKAGES.join(" ");
     let repository = cm_guest::quote(REPOSITORY);
@@ -118,7 +119,7 @@ missing=
 for name in {packages}; do
     [ "$(dpkg-query -W -f='${{db:Status-Status}}' "$name" 2>/dev/null)" = installed ] || missing="$missing $name"
 done
-if [ -n "$missing" ]; then
+if [ -n "$missing" ] || [ ! -s "$root{KEYRING_PATH}" ] || [ ! -s "$root{LIST_PATH}" ]; then
     echo "installing:$missing"
 {settle}    echo "{PHASE}network"
     if ! command -v curl >/dev/null || ! command -v gpg >/dev/null || [ ! -s /etc/ssl/certs/ca-certificates.crt ]; then

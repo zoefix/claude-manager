@@ -2,26 +2,31 @@
 //! conversation it is now (`/clear`, a fork named), the list entry to tell (none for a fork's
 //! stand-in), whether a plugin still has it, when a limit it keeps messages for is over, and
 //! what it holds while nobody watches. A conversation that ended and nobody watched for ten
-//! minutes is let go; one nobody watches that holds more than 24 MiB drops its full texts.
+//! minutes is let go, and a turn it may have left running goes on; one nobody watches that holds
+//! more than 24 MiB drops its full texts.
 
 use std::sync::{Arc, Weak};
 
+use cm_model::Provider;
 use cm_proto::chat::{
     ChatControls, ChatEventBody, ChatOpened, ChatRef, ItemBody, OpenChat, Timestamp,
 };
+use cm_proto::{ChatHostRecovery, ChatRecoveryState};
 use tokio::sync::broadcast;
-use tokio::sync::broadcast::error::RecvError;
+use tokio::sync::broadcast::error::{RecvError, TryRecvError};
 use tokio::time::Instant;
 
 use super::engines::Remembered;
 use super::handle::RunnerStatus;
 use super::limit_over::{LimitClock, LimitOver};
 use super::list::{Throttle, entry};
+use super::phone_hosts::is_tabs;
 use super::plugin_chats::runs_for_plugin;
 use super::record_lookup::says_gone;
 use super::runners::RunnerEvent;
 use super::running_tasks::TaskThrottle;
 use super::service::{ChatChange, ChatService, Live, MAX_UNWATCHED_BYTES};
+use crate::chat_host::Host;
 
 pub(super) fn spawn(service: &Arc<ChatService>, live: &Arc<Live>) {
     tokio::spawn(run(Arc::downgrade(service), Arc::clone(live)));
@@ -46,7 +51,8 @@ async fn subscribe(
 }
 
 /// What a conversation's controls tell of its account's new conversations. `era`: the default
-/// the account's Claude Code had when it started (`KnownControls::era`).
+/// the account's Claude Code had when it started (`KnownControls::era`). One with Codex tells
+/// nothing: its models are none of Claude Code's.
 fn learn(
     service: &Weak<ChatService>,
     live: &Live,
@@ -54,6 +60,9 @@ fn learn(
     chat: &ChatRef,
     controls: &ChatControls,
 ) {
+    if !live.host.provider.is_claude() {
+        return;
+    }
     let Some(service) = service.upgrade() else {
         return;
     };
@@ -63,6 +72,43 @@ fn learn(
         status.running.model.is_none() && !status.is_resumed
     };
     service.known.saw(chat.instance, era, controls, is_own_pick);
+}
+
+/// What the conversation told: which one it is now, what its account's new ones start with, its
+/// cards (`teller`: none for a team's), and what its sub-sessions' rules make of it.
+fn heard(
+    service: &Weak<ChatService>,
+    teller: &Weak<ChatService>,
+    live: &Arc<Live>,
+    era: u64,
+    event: RunnerEvent,
+) {
+    let Some(strong) = service.upgrade() else {
+        return;
+    };
+    match event {
+        RunnerEvent::Succeeded { previous, next } => {
+            strong.succeeded(&live.host.id, previous, next);
+        }
+        RunnerEvent::Events { chat, events } => {
+            for event in events.iter() {
+                if let ChatEventBody::ControlsChanged { controls } = &event.body {
+                    learn(service, live, era, &chat, controls);
+                }
+            }
+            strong.sub_sessions.saw(live, &events);
+            if events.iter().any(|event| is_of_card(&event.body))
+                && let Some(teller) = teller.upgrade()
+            {
+                teller.tell_cards(&chat);
+            }
+        }
+        RunnerEvent::AppRequest(request) => {
+            strong.sub_sessions.request(live, request);
+        }
+        RunnerEvent::Named { chat, .. } => strong.renamed(&live.host.id, &chat),
+        RunnerEvent::DesktopChanged => {}
+    }
 }
 
 async fn recv(
@@ -79,6 +125,34 @@ fn leave_plugin(live: &Live, now: &RunnerStatus) {
     if !runs_for_plugin(now) {
         live.host.set_runs_for_plugin(false);
     }
+}
+
+/// What the person gave the conversation, its title and its pin, goes with it from the id it
+/// went by so far to `now`: Codex names it only once it is open, and again where it forgot one.
+/// `/clear` leaves an earlier conversation, which keeps its own.
+async fn carry_label(
+    service: &Weak<ChatService>,
+    live: &Live,
+    goes_by: &mut ChatRef,
+    now: &ChatRef,
+) {
+    if goes_by == now {
+        return;
+    }
+    let former = std::mem::replace(goes_by, now.clone());
+    let is_same = match live.host.provider {
+        Provider::Claude => live.is_stand_in(&former),
+        Provider::Codex => true,
+    };
+    let Some(service) = service.upgrade().filter(|_| is_same) else {
+        return;
+    };
+    let archive = Arc::clone(&service.surroundings.archive);
+    drop(service);
+    let account = live.host.instance;
+    archive
+        .carry_label(account, &former.session, &now.session)
+        .await;
 }
 
 async fn sleep_or_never(at: Option<Instant>) {
@@ -134,7 +208,6 @@ async fn run(service: Weak<ChatService>, live: Arc<Live>) {
     let mut throttle = Throttle::default();
     let mut tasks = TaskThrottle::default();
     let mut limit = LimitClock::default();
-    let mut ended_at: Option<Instant> = None;
     let mut engine = Remembered::default();
     let mut tick = tokio::time::interval(
         service
@@ -142,9 +215,19 @@ async fn run(service: Weak<ChatService>, live: Arc<Live>) {
             .map_or(super::service::TICK, |service| service.tick()),
     );
     let first = status.borrow_and_update().clone();
+    // Its start may be refused before anybody looks.
+    let mut ended_at = over_since(&live, &first, is_teams);
+    // It may have got its id, or come up, before anybody listened.
+    if let Some(service) = service.upgrade() {
+        service.renamed(&host, &first.chat);
+        service.sub_sessions.changed(&live, &first);
+    }
+    let mut goes_by = live.stand_in.clone().unwrap_or_else(|| first.chat.clone());
+    carry_label(&service, &live, &mut goes_by, &first.chat).await;
     leave_plugin(&live, &first);
     let remember = |engine: &mut Remembered, now: &RunnerStatus| {
-        if live.is_stand_in(&now.chat) {
+        // The engines are Claude Code's.
+        if !live.host.provider.is_claude() || live.is_stand_in(&now.chat) {
             return;
         }
         let Some(service) = service.upgrade() else {
@@ -191,50 +274,18 @@ async fn run(service: Weak<ChatService>, live: Arc<Live>) {
                 strong.renamed(&host, &now.chat);
                 strong.sub_sessions.changed(&live, &now);
                 remember(&mut engine, &now);
-                if now.ended.is_some() && ended_at.is_none() {
-                    ended_at = Some(Instant::now());
-                    if !is_teams {
-                        note_gone_record(&live, &now);
-                    }
+                if ended_at.is_none() {
+                    ended_at = over_since(&live, &now, is_teams);
                 }
                 drop(strong);
+                carry_label(&service, &live, &mut goes_by, &now.chat).await;
                 if !live.is_stand_in(&now.chat) {
                     tell(&teller, throttle.offer(entry(&live, &now), Instant::now()));
                     tell_tasks(&teller, tasks.offer(&now.chat, &now.tasks, Instant::now()));
                 }
             }
             received = recv(&mut events) => match received {
-                Ok(RunnerEvent::Succeeded { previous, next }) => {
-                    if let Some(service) = service.upgrade() {
-                        service.succeeded(&host, previous, next);
-                    }
-                }
-                Ok(RunnerEvent::Events { chat, events: batch }) => {
-                    for event in batch.iter() {
-                        if let ChatEventBody::ControlsChanged { controls } = &event.body {
-                            learn(&service, &live, era, &chat, controls);
-                        }
-                    }
-                    if let Some(service) = service.upgrade() {
-                        service.sub_sessions.saw(&live, &batch);
-                    }
-                    if batch.iter().any(|event| is_of_card(&event.body))
-                        && let Some(service) = teller.upgrade()
-                    {
-                        service.tell_cards(&chat);
-                    }
-                }
-                Ok(RunnerEvent::AppRequest(request)) => {
-                    if let Some(service) = service.upgrade() {
-                        service.sub_sessions.request(&live, request);
-                    }
-                }
-                Ok(RunnerEvent::Named { chat, .. }) => {
-                    if let Some(service) = service.upgrade() {
-                        service.renamed(&host, &chat);
-                    }
-                }
-                Ok(_) => {}
+                Ok(event) => heard(&service, &teller, &live, era, event),
                 Err(RecvError::Lagged(skipped)) => {
                     tracing::warn!(%host, skipped, "the chat service fell behind a conversation");
                     events = subscribe(&service, &live, era).await;
@@ -261,13 +312,24 @@ async fn run(service: Weak<ChatService>, live: Arc<Live>) {
             _ = tick.tick() => {
                 let Some(service) = service.upgrade() else { return };
                 if look_over(&service, &live, ended_at).await {
-                    live.runner.close().await;
+                    live.runner.give_way().await;
                     is_let_go = true;
                     break;
                 }
             }
         }
     }
+    // What it told as it ended may still be unread, its end above all; what it asked goes with it.
+    while let Some(events) = &mut events {
+        match events.try_recv() {
+            Ok(RunnerEvent::AppRequest(_)) | Err(TryRecvError::Lagged(_)) => {}
+            Ok(event) => heard(&service, &teller, &live, era, event),
+            Err(TryRecvError::Empty | TryRecvError::Closed) => break,
+        }
+    }
+    // It may have been named as it ended.
+    let last = status.borrow().chat.clone();
+    carry_label(&service, &live, &mut goes_by, &last).await;
     // Nothing ends it with its plugin from here on.
     live.host.set_runs_for_plugin(false);
     tell_tasks(&teller, tasks.finish());
@@ -280,6 +342,16 @@ async fn run(service: Weak<ChatService>, live: Arc<Live>) {
     if is_let_go && let Some(service) = service.upgrade() {
         service.let_go(&live.host).await;
     }
+}
+
+/// Since when a conversation is over, as it is first seen to be: that Claude Code has no record
+/// of it is told then.
+fn over_since(live: &Live, now: &RunnerStatus, is_teams: bool) -> Option<Instant> {
+    now.ended?;
+    if !is_teams && live.host.provider.is_claude() {
+        note_gone_record(live, now);
+    }
+    Some(Instant::now())
 }
 
 /// A conversation that ended because Claude Code has no record of it: its host tells the window,
@@ -340,6 +412,7 @@ async fn look_over(service: &ChatService, live: &Live, ended_at: Option<Instant>
         .unwatched_since(&chat, ended_at.unwrap_or(now));
     if let (Some(_), Some(since)) = (ended_at, unwatched)
         && now.saturating_duration_since(since) >= service.kept()
+        && !waits_in_its_tab(&live.host)
     {
         tracing::info!(host = %live.host.id, "let go of a conversation that ended");
         return true;
@@ -353,3 +426,17 @@ async fn look_over(service: &ChatService, live: &Live, ended_at: Option<Instant>
     }
     false
 }
+
+/// One with Codex that broke too often: its server may go on with what it ran, which only its
+/// runner stops should the person close the tab instead of going on with it.
+fn waits_in_its_tab(host: &Host) -> bool {
+    let state = host.lock();
+    let is_stopped = |recovery: &ChatHostRecovery| recovery.state == ChatRecoveryState::Stopped;
+    !host.provider.is_claude()
+        && state.recovery.as_ref().is_some_and(is_stopped)
+        && is_tabs(&state.record)
+}
+
+#[cfg(all(test, feature = "fake", unix))]
+#[path = "monitor_tests.rs"]
+mod tests;

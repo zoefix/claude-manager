@@ -1,0 +1,236 @@
+{
+  "cases": [
+    {
+      "name": "the conversations of a folder: named, only ever run by a command, named by nothing yet",
+      "bridge": {
+        "type": "history_list",
+        "requestId": "h-1",
+        "sessions": [
+          {
+            "id": "11111111-2222-4333-8444-555555555555",
+            "title": "Fix the login",
+            "prompt": "The login fails",
+            "updatedAt": 1798000000000
+          },
+          {
+            "id": "22222222-2222-4333-8444-555555555555",
+            "title": "Nightly report",
+            "prompt": "Write the report",
+            "updatedAt": 1797999999000,
+            "headless": true
+          },
+          {
+            "id": "55555555-2222-4333-8444-555555555555",
+            "title": "",
+            "prompt": "",
+            "updatedAt": 1797999998000
+          }
+        ],
+        "isPartial": true
+      },
+      "daemon": {
+        "type": "history_list",
+        "requestId": "h-1",
+        "sessions": [
+          {
+            "id": "11111111-2222-4333-8444-555555555555",
+            "title": "Fix the login",
+            "prompt": "The login fails",
+            "updatedAt": 1798000000000
+          },
+          {
+            "id": "22222222-2222-4333-8444-555555555555",
+            "title": "Nightly report",
+            "prompt": "Write the report",
+            "updatedAt": 1797999999000,
+            "isHeadless": true
+          },
+          {
+            "id": "55555555-2222-4333-8444-555555555555",
+            "title": "",
+            "prompt": "",
+            "updatedAt": 1797999998000
+          }
+        ],
+        "isPartial": true
+      }
+    },
+    {
+      "name": "what was said and done in one",
+      "bridge": {
+        "type": "history_chunk",
+        "requestId": "h-2",
+        "items": [
+          {
+            "k": "user",
+            "text": "Look at these",
+            "images": 2,
+            "ref": "33333333-2222-4333-8444-555555555555",
+            "sizes": [[1600, 1000], null]
+          },
+          { "k": "thinking", "text": "Two pictures" },
+          {
+            "k": "tool",
+            "id": "call-1",
+            "name": "Agent",
+            "input": { "description": "Find the calls" },
+            "isError": false,
+            "output": "Three places",
+            "ended": { "status": "completed", "summary": "Found them" },
+            "agentModel": "claude-haiku-5-5",
+            "agentEffort": "medium"
+          },
+          {
+            "k": "tool",
+            "id": "call-2",
+            "name": "Bash",
+            "input": { "command": "false" },
+            "isError": true,
+            "output": "exit 1"
+          },
+          {
+            "k": "tool",
+            "id": "call-3",
+            "name": "Bash",
+            "input": { "command": "sleep 60" },
+            "isError": false,
+            "output": "",
+            "isOpen": true
+          },
+          { "k": "text", "text": "The button is too low." },
+          { "k": "stopped" }
+        ]
+      },
+      "daemon": {
+        "type": "history_chunk",
+        "requestId": "h-2",
+        "items": [
+          {
+            "k": "user",
+            "text": "Look at these",
+            "images": 2,
+            "ref": "33333333-2222-4333-8444-555555555555",
+            "sizes": [[1600, 1000], null]
+          },
+          { "k": "thinking", "text": "Two pictures" },
+          {
+            "k": "tool",
+            "id": "call-1",
+            "name": "Agent",
+            "input": { "description": "Find the calls" },
+            "isError": false,
+            "output": "Three places",
+            "isOpen": false,
+            "ended": { "status": "completed", "summary": "Found them" },
+            "agentRun": { "model": "claude-haiku-5-5", "effort": "medium" }
+          },
+          {
+            "k": "tool",
+            "id": "call-2",
+            "name": "Bash",
+            "input": { "command": "false" },
+            "isError": true,
+            "output": "exit 1",
+            "isOpen": false,
+            "ended": null,
+            "agentRun": null
+          },
+          {
+            "k": "tool",
+            "id": "call-3",
+            "name": "Bash",
+            "input": { "command": "sleep 60" },
+            "isError": false,
+            "output": "",
+            "isOpen": true,
+            "ended": null,
+            "agentRun": null
+          },
+          { "k": "text", "text": "The button is too low." },
+          { "k": "stopped" }
+        ]
+      }
+    },
+    {
+      "name": "the end of it, of which the beginning is not there",
+      "bridge": { "type": "history_end", "requestId": "h-2", "chunks": 1, "isPartial": true },
+      "daemon": { "type": "history_end", "requestId": "h-2", "chunks": 1, "isPartial": true }
+    },
+    {
+      "name": "a part of a picture",
+      "bridge": { "type": "history_image_chunk", "requestId": "h-3", "data": "iVBORw0KGgo=" },
+      "daemon": { "type": "history_image_chunk", "requestId": "h-3", "data": "iVBORw0KGgo=" }
+    },
+    {
+      "name": "the end of a picture",
+      "bridge": {
+        "type": "history_image_end",
+        "requestId": "h-3",
+        "chunks": 1,
+        "mediaType": "image/png"
+      },
+      "daemon": {
+        "type": "history_image_end",
+        "requestId": "h-3",
+        "chunks": 1,
+        "mediaType": "image/png"
+      }
+    },
+    {
+      "name": "a copy of one up to a message",
+      "bridge": {
+        "type": "session_copied",
+        "requestId": "h-4",
+        "id": "44444444-2222-4333-8444-555555555555",
+        "prompt": "Make it larger",
+        "images": 1
+      },
+      "daemon": {
+        "type": "session_copied",
+        "requestId": "h-4",
+        "id": "44444444-2222-4333-8444-555555555555",
+        "prompt": "Make it larger",
+        "images": 1
+      }
+    },
+    {
+      "name": "a copy up to the first message, which has nothing in it",
+      "bridge": {
+        "type": "session_copied",
+        "requestId": "h-5",
+        "id": null,
+        "prompt": "The login fails",
+        "images": 0
+      },
+      "daemon": {
+        "type": "session_copied",
+        "requestId": "h-5",
+        "id": null,
+        "prompt": "The login fails",
+        "images": 0
+      }
+    },
+    {
+      "name": "the title a person gave",
+      "bridge": {
+        "type": "session_title",
+        "requestId": "h-6",
+        "id": "11111111-2222-4333-8444-555555555555",
+        "title": "Fix the login",
+        "isCustom": true
+      },
+      "daemon": {
+        "type": "session_title",
+        "requestId": "h-6",
+        "id": "11111111-2222-4333-8444-555555555555",
+        "title": "Fix the login",
+        "isCustom": true
+      }
+    },
+    {
+      "name": "one that cannot be read",
+      "bridge": { "type": "history_failed", "requestId": "h-7" },
+      "daemon": { "type": "history_failed", "requestId": "h-7" }
+    }
+  ]
+}

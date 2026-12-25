@@ -2,15 +2,21 @@
 // that asked for it may be gone by then.
 import { describeAccountError } from '@/features/accounts/hiddenProxy';
 import { accountTabHolding, endedTabHolding } from '@/features/claudeChat/history/historyActions';
+import { providerName } from '@/features/claudeChat/provider';
 import { useTerminalStore } from '@/features/terminal/terminalStore';
 import { currentLanguage, i18n, languageTag } from '@/i18n';
+import type { ErrorText } from '@/i18n/errorText';
+import type { ErrorCode, Provider } from '@/ipc/types';
 import { formatList } from '@/lib/format';
 import { showToast } from '@/ui/Toast';
 import type { NotOpened, OpenEnd } from './openRun';
+import type { Refusal } from './refusal';
 import type { Stays } from './unfinished';
 
 const MAX_NAMES = 5;
 const MAX_TITLE = 28;
+/** Their words speak of 「這個引擎」, which says little beside conversations with another agent. */
+const NAMES_NO_AGENT: readonly ErrorCode[] = ['engine_signed_out', 'engine_sign_in_ended'];
 
 /** Sentences one after another, as the language sets them apart. */
 export function joinSentences(sentences: readonly string[]): string {
@@ -46,6 +52,12 @@ function tabOf(slot: number, { session, tabId }: NotOpened): string | null {
   return accountTabHolding(slot, session) ?? endedTabHolding(slot, session);
 }
 
+function describeRefusal({ error, agent }: Refusal, subject: EndSubject): ErrorText {
+  const said = describeAccountError(error, subject, currentLanguage());
+  if (!agent || !NAMES_NO_AGENT.includes(error.code)) return said;
+  return { ...said, title: i18n.t('sidebar.bulk.end.signIn', { agent: providerName(agent) }) };
+}
+
 function headline({ stop, failed, opened }: OpenEnd, subject: EndSubject): string {
   const { account } = subject;
   switch (stop?.kind) {
@@ -55,7 +67,7 @@ function headline({ stop, failed, opened }: OpenEnd, subject: EndSubject): strin
     case 'memory':
       return i18n.t(`sidebar.bulk.end.memory.${stop.of}`, { name: account });
     case 'refused':
-      return describeAccountError(stop.error, subject, currentLanguage()).title;
+      return describeRefusal(stop, subject).title;
     case 'accountDown':
     case 'accountFailed':
       return i18n.t(`sidebar.bulk.end.${stop.kind}`, { name: account });
@@ -68,7 +80,7 @@ function headline({ stop, failed, opened }: OpenEnd, subject: EndSubject): strin
 
 /** Says how many opened, which ones did not, and why it stopped short. */
 export function sayOpened(end: OpenEnd, subject: EndSubject): void {
-  const { stop, failed, opened, left } = end;
+  const { stop, failed, opened, left, also = [] } = end;
   if (stop?.kind === 'closing') return;
   // All of them were opened by hand meanwhile.
   if (!stop && failed.length === 0 && opened === 0) return;
@@ -83,10 +95,14 @@ export function sayOpened(end: OpenEnd, subject: EndSubject): void {
     words.push(i18n.t('sidebar.bulk.end.rest', { count: opened }));
   if (stop?.kind === 'memory' && stop.of === 'account')
     words.push(i18n.t('sidebar.bulk.end.raise'));
-  if (stop?.kind === 'refused')
-    words.push(describeAccountError(stop.error, subject, currentLanguage()).hint);
+  if (stop?.kind === 'refused') words.push(describeRefusal(stop, subject).hint);
+  for (const refusal of also) {
+    const { title, hint } = describeRefusal(refusal, subject);
+    words.push(title + (currentLanguage() === 'en' ? '. ' : '。') + hint);
+  }
   const first = failed.find((one) => tabOf(subject.slot, one));
-  const isWell = failed.length === 0 && (stop === null || stop.kind === 'person');
+  const isWell =
+    failed.length === 0 && also.length === 0 && (stop === null || stop.kind === 'person');
   showToast(
     {
       title: headline(end, subject),
@@ -111,8 +127,12 @@ export function sayOpened(end: OpenEnd, subject: EndSubject): void {
   );
 }
 
-export function sayAllOpen(name: string): void {
-  showToast({ title: i18n.t('sidebar.bulk.end.allOpen', { name }) });
+/** Of the folder `name`: all of its conversations, or those with `agent`. */
+export function sayAllOpen(name: string, agent?: Provider): void {
+  const title = agent
+    ? i18n.t('sidebar.bulk.end.allOpenWith', { name, agent: providerName(agent) })
+    : i18n.t('sidebar.bulk.end.allOpen', { name });
+  showToast({ title });
 }
 
 export function sayClosed(count: number, stays: Stays): void {

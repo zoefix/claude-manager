@@ -1,18 +1,21 @@
 //! A daemon on scripted Claude Code with the accounts Boss (the lead) and Lucky, Codex on this
-//! computer, and a git repository on `main` that is shared with Boss.
+//! computer, and a git repository on `main` that is shared with Boss. Where a test asks for it,
+//! both accounts have Codex too, which their simulated Linux plays.
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use cm_client::Client;
 use cm_daemon::testing::{
-    LeadConnection, ScriptedConversation, ScriptedRunners, open_crew_tools, script_next_chats,
+    CodexPerson, GuestCodex, LeadConnection, ScriptedConversation, ScriptedRunners, chat_now,
+    guest_codex, open_codex_crew_tools, open_crew_tools, script_next_chats,
+    script_next_claude_chats,
 };
 use cm_daemon::{Endpoints, Options, RuntimeChoice};
-use cm_model::InstanceId;
-use cm_proto::chat::ChatRef;
+use cm_model::{InstanceId, Provider};
+use cm_proto::chat::{CardAnswer, ChatAction, ChatCommand, ChatCommandResult, ChatRef};
 use cm_proto::{
-    CrewGoal, CrewLineup, CrewLineupQuery, CrewProject, CrewProjectTarget, CrewTask,
+    AddProvider, CrewGoal, CrewLineup, CrewLineupQuery, CrewProject, CrewProjectTarget, CrewTask,
     CrewTaskDetail, CrewTaskState, CrewTaskTarget, CrewTasksQuery, NewCrewProject, OpenCrewGoal,
     StartCrewGoal, UpdateCrewProject, method,
 };
@@ -21,7 +24,8 @@ use tempfile::TempDir;
 
 use crate::codex::Codex;
 use crate::common::{
-    TestDaemon, canonical, fast_timing, project_dir, ready_instance, share, test_shortcuts,
+    TestDaemon, canonical, codex as accounts, fast_timing, project_dir, ready_instance, share,
+    test_shortcuts,
 };
 use crate::crew_chat::{entered, filled, hello, took, turn_end};
 
@@ -38,18 +42,31 @@ pub struct Whole {
     pub codex: Codex,
     pub repo: PathBuf,
     folder: TempDir,
+    /// The accounts have Codex.
+    has_codex: bool,
 }
+
+type Script = fn(&Path, Duration, Duration) -> ScriptedRunners;
 
 /// The conversations of the daemon that starts next on `dir` run on these.
 pub fn scripted(dir: &TempDir) -> ScriptedRunners {
-    cm_daemon::testing::forget_memory();
-    let (kept, tick) = (Duration::from_millis(400), Duration::from_millis(100));
-    script_next_chats(&dir.path().join("data"), kept, tick)
+    scripted_by(script_next_chats, dir)
 }
 
-/// A daemon on `dir`, its conversations on scripted runners from its start.
-async fn launch(dir: TempDir) -> (TestDaemon, ScriptedRunners) {
-    let runners = scripted(&dir);
+fn scripted_by(script: Script, dir: &TempDir) -> ScriptedRunners {
+    cm_daemon::testing::forget_memory();
+    let (kept, tick) = (Duration::from_millis(400), Duration::from_millis(100));
+    script(&dir.path().join("data"), kept, tick)
+}
+
+/// A daemon on `dir`, its conversations on scripted runners from its start; where the accounts
+/// have Codex, only those with Claude.
+async fn launch(dir: TempDir, has_codex: bool) -> (TestDaemon, ScriptedRunners) {
+    let runners = if has_codex {
+        scripted_by(script_next_claude_chats, &dir)
+    } else {
+        scripted(&dir)
+    };
     let shortcuts = test_shortcuts(dir.path(), "/bin/zsh");
     let home = shortcuts.home.clone();
     let daemon = TestDaemon::launch_with(dir, move |paths, secrets, open_app| Options {
@@ -103,8 +120,41 @@ pub fn commit(worktree: &Path, file: &str, text: &str) {
 
 impl Whole {
     pub async fn start() -> Self {
-        let (daemon, runners) = launch(TempDir::new().unwrap()).await;
+        let (daemon, runners) = launch(TempDir::new().unwrap(), false).await;
         Self::on(daemon, runners).await
+    }
+
+    /// The same, both accounts having Codex beside Claude, somebody signed in to it.
+    pub async fn start_with_codex() -> Self {
+        let (daemon, runners) = launch(TempDir::new().unwrap(), true).await;
+        let whole = Self {
+            has_codex: true,
+            ..Self::on(daemon, runners).await
+        };
+        whole.give_codex(whole.boss, "boss@example.com").await;
+        whole.give_codex(whole.lucky, "lucky@example.com").await;
+        whole
+    }
+
+    /// `account` has Codex beside Claude from now on, somebody with this email signed in to it.
+    pub async fn give_codex(&self, account: InstanceId, email: &str) {
+        let window = accounts::window(&self.daemon).await;
+        let person = CodexPerson::SignedIn(email.into());
+        self.guest(account).set_person(person);
+        let asked = AddProvider {
+            instance: account.to_string(),
+            provider: Provider::Codex,
+        };
+        let added = window.call::<method::InstanceAddProvider>(asked).await;
+        assert!(added.unwrap().instance.has_codex);
+        accounts::start(&window, account).await;
+        let expected = accounts::signed_in(email);
+        accounts::until(&window, account, |codex| codex.sign_in == expected).await;
+    }
+
+    /// The Codex of `account`, for the test to play.
+    pub fn guest(&self, account: InstanceId) -> GuestCodex {
+        guest_codex(self.data(), account).unwrap()
     }
 
     /// The accounts, Codex and the repository on `daemon`.
@@ -139,6 +189,7 @@ impl Whole {
             codex,
             repo,
             folder,
+            has_codex: false,
         }
     }
 
@@ -152,7 +203,7 @@ impl Whole {
         let state = self.daemon.paths.state_db();
         let dir = self.daemon.stop().await;
         between(&state);
-        let (daemon, runners) = launch(dir).await;
+        let (daemon, runners) = launch(dir, self.has_codex).await;
         let cli = daemon.client().await;
         Self {
             daemon,
@@ -172,12 +223,18 @@ impl Whole {
 
     /// Its pilots hear each piece of news as it comes, which these tests follow, not at a pace.
     pub async fn project(&self) -> CrewProject {
+        self.project_led_by(None).await
+    }
+
+    /// One whose first lead is Boss's agent of `provider`.
+    pub async fn project_led_by(&self, provider: Option<Provider>) -> CrewProject {
         let project = self
             .cli
             .call::<method::CrewCreateProject>(NewCrewProject {
                 name: Some("Editor".into()),
                 folders: vec![self.repo.to_str().unwrap().into()],
                 lead: Some(self.boss),
+                lead_provider: provider,
             })
             .await
             .unwrap();
@@ -307,19 +364,22 @@ impl Whole {
 
     /// A goal whose lead got going, took its first message in and works on it.
     pub async fn goal(&self, project: &str, text: &str) -> Lead {
-        let goal = self
-            .cli
-            .call::<method::CrewStartGoal>(StartCrewGoal {
-                project: project.into(),
-                text: text.into(),
-                images: Vec::new(),
-                folder: None,
-                lead: None,
-                base: None,
-            })
-            .await
-            .unwrap();
-        self.lead(project, &goal.id, text).await
+        let goal = self.begin(project, text).await;
+        self.lead(project, &goal, text).await
+    }
+
+    /// The person begins a goal with `text`; its id.
+    pub async fn begin(&self, project: &str, text: &str) -> String {
+        let goal = StartCrewGoal {
+            project: project.into(),
+            text: text.into(),
+            images: Vec::new(),
+            folder: None,
+            lead: None,
+            base: None,
+        };
+        let begun = self.cli.call::<method::CrewStartGoal>(goal).await;
+        begun.unwrap().id
     }
 
     /// The goal's conversation, which the person opened and then said `text` to, once it took
@@ -386,6 +446,45 @@ impl Whole {
             .unwrap()
     }
 
+    /// The crew's tools of a conversation with `account`'s Codex: a lead's, or a member's.
+    pub async fn codex_tools(
+        &self,
+        account: InstanceId,
+        thread: &str,
+        is_lead: bool,
+    ) -> LeadConnection {
+        open_codex_crew_tools(self.data(), account, thread, is_lead)
+            .await
+            .unwrap()
+            .unwrap()
+    }
+
+    /// The person answers the card that waits in conversation `chat`, once one does.
+    pub async fn decides(&self, chat: &ChatRef, answer: CardAnswer) {
+        let waiting = tokio::time::timeout(PATIENCE, async {
+            loop {
+                let now = chat_now(self.data(), chat).await.unwrap().unwrap();
+                if let Some(waiting) = now.cards.into_iter().next() {
+                    return waiting;
+                }
+                tokio::time::sleep(Duration::from_millis(30)).await;
+            }
+        })
+        .await
+        .expect("a card waits");
+        let command = ChatCommand {
+            chat: chat.clone(),
+            key: format!("k{}", waiting.since.as_microsecond()),
+            action: ChatAction::Answer {
+                card: waiting.card,
+                answer,
+            },
+            viewer: None,
+        };
+        let sent = self.cli.call::<method::ChatCommandSend>(command).await;
+        assert_eq!(sent.unwrap(), ChatCommandResult::Done);
+    }
+
     /// The tools of a run on this computer.
     pub async fn agent_tools(&self, server: &str) -> LeadConnection {
         open_crew_tools(self.data(), None, server)
@@ -403,19 +502,25 @@ impl Whole {
 
     /// Adds Lucky as 後端 and Codex as 前端, as the app does.
     pub async fn add_members(&self, project: &str) {
-        for (name, worker) in [
-            ("後端", json!({"account": self.lucky})),
-            ("前端", json!({"agent": self.agent})),
-        ] {
-            let member = json!({
-                "project": project,
-                "member": {"name": name, "worker": worker, "isLead": false, "seats": 2},
-            });
-            self.cli
-                .call::<method::CrewAddMember>(serde_json::from_value(member).unwrap())
-                .await
-                .unwrap();
-        }
+        self.add_member(project, "後端", json!({"account": self.lucky}))
+            .await;
+        self.add_member(project, "前端", json!({"agent": self.agent}))
+            .await;
+    }
+
+    pub async fn add_member(&self, project: &str, name: &str, worker: Value) {
+        self.add_card(project, name, worker, false).await;
+    }
+
+    pub async fn add_card(&self, project: &str, name: &str, worker: Value, is_lead: bool) {
+        let member = json!({
+            "project": project,
+            "member": {"name": name, "worker": worker, "isLead": is_lead, "seats": 2},
+        });
+        self.cli
+            .call::<method::CrewAddMember>(serde_json::from_value(member).unwrap())
+            .await
+            .unwrap();
     }
 
     pub fn worktrees(&self) -> Vec<String> {
@@ -450,7 +555,7 @@ pub struct Lead {
 impl Lead {
     /// Calls tool `name`; its answer.
     pub async fn call(&mut self, name: &str, arguments: Value) -> Value {
-        answer(self.tools.call(name, arguments).await.unwrap()).unwrap()
+        call(&mut self.tools, name, arguments).await
     }
 
     /// Waits until news with `words` in it reached the lead, and has it read it.
@@ -485,17 +590,27 @@ impl Lead {
 
     /// Starts `tasks`; their ids.
     pub async fn start(&mut self, tasks: Value) -> Vec<String> {
-        let answer = self.call("start", json!({ "tasks": tasks })).await;
-        answer["tasks"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|task| {
-                assert!(task.get("error").is_none(), "{task}");
-                task["id"].as_str().unwrap().to_owned()
-            })
-            .collect()
+        start(&mut self.tools, tasks).await
     }
+}
+
+/// What a lead's tool `name` answers over `tools`.
+pub async fn call(tools: &mut LeadConnection, name: &str, arguments: Value) -> Value {
+    answer(tools.call(name, arguments).await.unwrap()).unwrap()
+}
+
+/// Starts `tasks` over a lead's `tools`; their ids.
+pub async fn start(tools: &mut LeadConnection, tasks: Value) -> Vec<String> {
+    let answer = call(tools, "start", json!({ "tasks": tasks })).await;
+    answer["tasks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|task| {
+            assert!(task.get("error").is_none(), "{task}");
+            task["id"].as_str().unwrap().to_owned()
+        })
+        .collect()
 }
 
 /// What a `tools/call` answered.

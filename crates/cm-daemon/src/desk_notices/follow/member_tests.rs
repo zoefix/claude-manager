@@ -1,5 +1,6 @@
 use std::time::Duration;
 
+use cm_model::Provider;
 use cm_proto::{DeskNoticeBody, DeskNoticeGroup, DeskNoticePlace, PluginNotice};
 
 use super::super::testing::{Watched, ids, last_left};
@@ -20,7 +21,10 @@ fn waits(watched: &Watched) {
         "a".to_owned(),
         DeskNoticeGroup::NeedsYou,
         at(),
-        DeskNoticeBody::SignInNeeded { chat: None },
+        DeskNoticeBody::SignInNeeded {
+            provider: Provider::Claude,
+            chat: None,
+        },
         DeskNoticePlace::App,
     );
     let owner = Owner::Chat("s".to_owned());

@@ -210,6 +210,7 @@ mod tests {
         assert!(output.status.success(), "{stderr}");
     }
 
+    #[cfg_attr(target_os = "linux", ignore = "macOS only: runs codesign")]
     #[test]
     fn reads_a_real_adhoc_signature() {
         let dir = tempfile::TempDir::new().unwrap();
@@ -227,6 +228,7 @@ mod tests {
         assert_eq!(signature.entitlements, virtualization_only());
     }
 
+    #[cfg_attr(target_os = "linux", ignore = "macOS only: runs codesign")]
     #[test]
     fn reports_a_real_unsigned_program() {
         let dir = tempfile::TempDir::new().unwrap();
@@ -242,6 +244,7 @@ mod tests {
         assert!(is_not_signed, "{error:?}");
     }
 
+    #[cfg_attr(target_os = "linux", ignore = "macOS only: runs codesign")]
     #[test]
     fn a_missing_program_is_unreadable() {
         let dir = tempfile::TempDir::new().unwrap();

@@ -1,6 +1,7 @@
 //! What of 協作 waits for the person, a card each, from the inbox of a project (`crew.inbox`):
 //! what a member or 駕駛員 asks, what waits for their yes, and what is decided on its own page.
 
+use cm_model::Provider;
 use cm_proto::{
     CrewAdvice, CrewAsk, CrewGoal, CrewHandInState, CrewInboxItem, CrewInboxKind, CrewMember,
     CrewPost, CrewPostKind, CrewPosterKind, CrewProblem, CrewProject, CrewQuestion,
@@ -74,20 +75,24 @@ fn waits(item: &CrewInboxItem) -> Card {
     .only_in_app(DeskNoticeOpenFor::AppOnly)
 }
 
-/// A member's own question; one that Claude Code itself asks is answered where it asks.
+/// A member's own question; one that its program itself asks is answered where it asks.
 fn question(item: &CrewInboxItem, around: &Around) -> Card {
-    let is_claudes = asked_of(around).is_some_and(|question| {
-        matches!(
-            question.kind,
-            Some(
-                CrewQuestionKind::Permission | CrewQuestionKind::Plan | CrewQuestionKind::Terminal
-            )
-        )
-    });
-    if is_claudes {
-        let menu = around.menu.clone();
-        return standing(item, DeskNoticeBody::Terminal { menu })
-            .only_in_app(DeskNoticeOpenFor::AppOnly);
+    let is_programs = asked_of(around)
+        .and_then(|question| question.kind)
+        .is_some_and(CrewQuestionKind::is_answered_there);
+    if is_programs {
+        let worker = around.task.as_ref().map(|task| &task.worker);
+        let body = match worker.and_then(TeamMemberRef::provider) {
+            // It has no terminal.
+            Some(Provider::Codex) => DeskNoticeBody::Waits {
+                what: CrewInboxKind::ChatCard,
+                text: None,
+            },
+            Some(Provider::Claude) | None => DeskNoticeBody::Terminal {
+                menu: around.menu.clone(),
+            },
+        };
+        return standing(item, body).only_in_app(DeskNoticeOpenFor::AppOnly);
     }
     let answer = item
         .task
@@ -130,6 +135,7 @@ fn asks(item: &CrewInboxItem, said: &str, answer: Option<DeskNoticeAnswer>) -> C
                 options,
                 is_multi: false,
             }],
+            words: Vec::new(),
         },
     );
     match (against, answer) {
@@ -279,6 +285,7 @@ pub(super) fn waiting_task(
             text: None,
         },
         Some(_) => DeskNoticeBody::MemberDown {
+            provider: task.worker.provider(),
             problem: None,
             text: None,
         },
@@ -320,7 +327,7 @@ fn trouble_of(item: &CrewInboxItem, around: &Around) -> Card {
     };
     match &item.worker {
         Some(worker) => trouble(&worker.worker, &worker.name, problem, None, item.at),
-        None => down(format!("crew:{}", item.key), problem, None, item.at)
+        None => down(format!("crew:{}", item.key), None, problem, None, item.at)
             .of(source_of(item, around), about(item, around)),
     }
 }
@@ -338,12 +345,9 @@ pub(super) fn trouble(
     detail: Option<&str>,
     at: Timestamp,
 ) -> Card {
-    let instance = match worker {
-        TeamMemberRef::Account(instance) => Some(*instance),
-        TeamMemberRef::Agent(_) => None,
-    };
+    let instance = worker.account();
     if let (Some(instance), CrewProblem::SignedOut) = (instance, problem) {
-        return sign_in(instance, at, None);
+        return sign_in(instance, worker.provider().unwrap_or_default(), at, None);
     }
     let source = DeskNoticeSource {
         account: instance.map(account),
@@ -354,15 +358,22 @@ pub(super) fn trouble(
         }),
         ..DeskNoticeSource::default()
     };
-    down(worker_id(worker), problem, detail, at).of(source, About::default())
+    down(worker_id(worker), worker.provider(), problem, detail, at).of(source, About::default())
 }
 
-fn down(id: String, problem: CrewProblem, detail: Option<&str>, at: Timestamp) -> Card {
+fn down(
+    id: String,
+    provider: Option<Provider>,
+    problem: CrewProblem,
+    detail: Option<&str>,
+    at: Timestamp,
+) -> Card {
     Card::standing(
         id,
         DeskNoticeGroup::Failed,
         at,
         DeskNoticeBody::MemberDown {
+            provider,
             problem: Some(problem),
             text: text::prose_of(detail),
         },

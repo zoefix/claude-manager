@@ -14,7 +14,9 @@ describe('general settings', () => {
     expect(await screen.findByText('系統匣圖示')).toBeVisible();
     expect(screen.getByRole('switch', { name: '系統匣圖示' })).toBeInTheDocument();
     expect(screen.getByRole('switch', { name: '登入時開啟' })).toBeInTheDocument();
-    expect(screen.getByText('這台電腦的剪貼簿內容不會傳進沙箱')).toBeVisible();
+    expect(
+      screen.getByText('這台電腦的剪貼簿只在你貼上、或程式助手控制它時，才會進沙箱'),
+    ).toBeVisible();
 
     expect(screen.queryByText('選單列圖示')).toBeNull();
     expect(screen.queryByRole('switch', { name: '選單列圖示' })).toBeNull();
@@ -33,9 +35,12 @@ describe('general settings', () => {
 
     expect(await screen.findByText('選單列圖示')).toBeVisible();
     expect(screen.getByRole('switch', { name: '選單列圖示' })).toBeInTheDocument();
-    expect(screen.getByText('Mac 的剪貼簿內容不會傳進沙箱')).toBeVisible();
+    expect(
+      screen.getByText('Mac 的剪貼簿只在你貼上、或程式助手控制這台電腦時，才會進沙箱'),
+    ).toBeVisible();
 
-    const text = document.body.textContent;
+    // 控制這台電腦 is what the feature is called, on a Mac too.
+    const text = document.body.textContent?.replace('控制這台電腦', '');
     expect(text).not.toContain('系統匣');
     expect(text).not.toContain('Windows');
     expect(text).not.toContain('這台電腦');
@@ -136,7 +141,11 @@ describe('general settings', () => {
 
     expect(await screen.findByText('System tray icon')).toBeVisible();
     expect(screen.getByRole('switch', { name: 'System tray icon' })).toBeInTheDocument();
-    expect(screen.getByText('This PC’s clipboard is never sent to the sandbox')).toBeVisible();
+    expect(
+      screen.getByText(
+        'This PC’s clipboard goes in only when you paste, or when a coding agent controls it',
+      ),
+    ).toBeVisible();
     expect(screen.queryByText('Menu bar icon')).toBeNull();
     expect(document.body.textContent).not.toContain('Mac');
     unmount();

@@ -165,7 +165,7 @@ pnpm exec vite --port 1421 --host 127.0.0.1
 - [ ] 記下從送出到對話第一列「已建立 worktree …」出現要多久；在大型儲存庫再記一次。
 - [ ] 起點選「從目前的分支開始」：worktree 的 HEAD 和主要資料夾的 HEAD 相同（`git log -1` 比對）；設定檔裡的 `worktree.symlinkDirectories`、`worktree.sparsePaths` 仍然有效。在 `.claude/settings.json` 寫 `"worktree": {"baseRef": "head"}` 後開新分頁：起點選單預設就是「從目前的分支開始」。
 - [ ] 草稿帶進新分頁：純文字、附一張圖、斜線指令（例如 `/context`）各試一次，送出的內容完整，而且是在終端機的輸入框出現之後才送。
-- [ ] 一個從沒信任過的資料夾：一般分頁先在終端機檢視出現 CLI 的信任詢問；回答後再開 worktree。`--worktree` 仍然失敗時，失敗那一行顯示 CLI 的原因。
+- [ ] 一個從沒信任過的資料夾：新對話的輸入框上方寫著它停在終端機裡、等你選要不要信任這個資料夾，列表那一列標著在等你；先傳的訊息寫「在終端機裡選好後送出」。按「到終端機裡選」就是 CLI 的那一問，選好以後自己回到對話，訊息自己送出。之後再開 worktree。`--worktree` 仍然失敗時，失敗那一行顯示 CLI 的原因。
 - [ ] 請 Claude「在 worktree 裡做」：`EnterWorktree` 變成「進入 worktree …」一列，分頁與標籤跟著換；再請它離開並保留、離開並移除，列與分頁都正確。
 - [ ] 在 worktree 對話裡請 Claude 改主要資料夾的檔案、在主要資料夾執行 git：被擋下的呼叫是說明樣式（「這段對話在 worktree 裡，不能改主要資料夾的檔案」）；如果顯示成一般的失敗，記下 CLI 的原文。
 - [ ] 關閉 worktree 分頁：記下 CLI 被掛斷時有沒有自己移除乾淨的 worktree、留下鎖或印出什麼。有工作時在對話框選［移除並關閉］：10 秒內 `git worktree list` 與 `git branch` 都沒有它。

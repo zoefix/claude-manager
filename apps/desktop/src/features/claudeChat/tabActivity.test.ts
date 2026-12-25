@@ -45,8 +45,22 @@ describe('tabActivityOf', () => {
     expect(tabActivityOf({ ...RUNNING, attention })).toBe('waiting');
   });
 
+  it('counts what the CLI asks before it begins, with no chat up yet', () => {
+    const startPrompt = { title: 'Is this a project you created or one you trust?' };
+    expect(tabActivityOf({ ...INITIAL_CHAT, startPrompt })).toBe('waiting');
+    expect(tabActivityOf(INITIAL_CHAT)).toBeNull();
+  });
+
   it('no longer waits once the card is answered', () => {
     expect(tabActivityOf({ ...RUNNING, items: [{ ...CARD, state: 'moved' }] })).toBe('working');
+  });
+
+  it('does not wait for what was asked in passing', () => {
+    const asked: ChatItem = { ...CARD, request: 'question', isInPassing: true };
+    expect(tabActivityOf({ ...RUNNING, items: [asked] })).toBe('working');
+    expect(tabActivityOf({ ...ACTIVE, items: [asked] })).toBeNull();
+    expect(tabActivityOf({ ...ACTIVE, hasUnseenEnd: true, items: [asked] })).toBe('unseen');
+    expect(tabActivityOf({ ...RUNNING, items: [asked, CARD] })).toBe('waiting');
   });
 
   it('tells a conversation whose background tasks still run from an idle one', () => {

@@ -14,6 +14,7 @@ use cm_chat_proto::{
     ChatSnapshot, ChatStarted, ChatStatus, ConversationState, ImageType, InstanceId, ItemTextPage,
     ItemTextQuery, ModelChoice, OpenChat, PermissionModeId, StartChat, Timestamp,
 };
+use cm_model::Provider;
 use cm_proto::ApiError;
 use tokio::sync::{broadcast, mpsc};
 
@@ -27,6 +28,8 @@ pub(crate) fn account() -> InstanceId {
     InstanceId::from(uuid::Uuid::from_bytes([0xa1; 16]))
 }
 pub(crate) const SESSION: &str = "33333333-2222-4333-8444-555555555555";
+/// Where a conversation of [`live`]'s works.
+pub(crate) const FOLDER: &str = "/Users/me/app";
 
 pub(crate) fn chat() -> ChatRef {
     ChatRef {
@@ -39,6 +42,8 @@ pub(crate) fn chat() -> ChatRef {
 pub(crate) fn live(mode: PermissionModeId) -> ChatState {
     ChatState {
         title: "Fix login".to_owned(),
+        provider: Provider::Claude,
+        folder: FOLDER.to_owned(),
         status: ChatStatus {
             state: ConversationState::Idle,
             need: None,
@@ -50,6 +55,7 @@ pub(crate) fn live(mode: PermissionModeId) -> ChatState {
             is_unseen: false,
             engine_block: None,
             cannot_start: None,
+            codex_block: None,
         },
         controls: ChatControls {
             mode: Some(mode),
@@ -81,6 +87,7 @@ pub(crate) fn live(mode: PermissionModeId) -> ChatState {
 pub(crate) fn entry(state: ConversationState, is_unseen: bool) -> ChatListEntry {
     ChatListEntry {
         chat: chat(),
+        provider: cm_chat_proto::Provider::Claude,
         title: "Fix login".to_owned(),
         project: "app".to_owned(),
         worktree: None,
@@ -97,6 +104,8 @@ pub(crate) fn entry(state: ConversationState, is_unseen: bool) -> ChatListEntry 
 
 #[derive(Default)]
 struct State {
+    /// What `chat.list` gives; one conversation of the first account's until a test says others.
+    listed: Option<Vec<ChatListEntry>>,
     current: HashMap<ChatRef, ChatState>,
     /// What `current` gives before the state set, oldest first: what a check reads while the
     /// conversation moves on under it.
@@ -148,6 +157,10 @@ impl FakeChats {
 
     pub(crate) fn set(&self, chat: ChatRef, state: ChatState) {
         self.state().current.insert(chat, state);
+    }
+
+    pub(crate) fn list_these(&self, entries: Vec<ChatListEntry>) {
+        self.state().listed = Some(entries);
     }
 
     /// `current` gives `state` once before what was set: the conversation has moved on since.
@@ -296,6 +309,7 @@ impl Chats for FakeChats {
         }
         let snapshot = ChatSnapshot {
             chat: request.chat,
+            provider: cm_chat_proto::Provider::Claude,
             epoch: "e1".to_owned(),
             next: 1,
             title: "Fix login".to_owned(),
@@ -305,6 +319,7 @@ impl Chats for FakeChats {
             queue: Vec::new(),
             items,
             earlier: None,
+            kept: None,
         };
         Ok((
             ChatOpened::Snapshot(Box::new(snapshot)),
@@ -314,8 +329,9 @@ impl Chats for FakeChats {
 
     async fn list(&self, _query: ChatListQuery) -> Result<ChatListPage, ApiError> {
         self.called("list");
+        let listed = self.state().listed.clone();
         Ok(ChatListPage {
-            live: vec![entry(ConversationState::Idle, false)],
+            live: listed.unwrap_or_else(|| vec![entry(ConversationState::Idle, false)]),
             recent: Vec::new(),
             cursor: None,
         })
@@ -330,6 +346,7 @@ impl Chats for FakeChats {
         Ok(ChatItemsPage {
             items: self.state().items.clone(),
             earlier: None,
+            kept: None,
         })
     }
 
@@ -441,6 +458,12 @@ impl Chats for FakeChats {
             return Some(stale);
         }
         state.current.get(chat).cloned()
+    }
+
+    async fn provider_of(&self, chat: &ChatRef) -> Provider {
+        let state = self.state();
+        let current = state.current.get(chat);
+        current.map_or(Provider::Claude, |current| current.provider)
     }
 
     fn subscribe(&self) -> broadcast::Receiver<ChatChange> {

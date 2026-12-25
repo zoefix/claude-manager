@@ -56,6 +56,13 @@ describe('an account’s page', () => {
     expect(onScreen(at('/accounts/2'), kept())).toEqual(nothing);
   });
 
+  it('shows the conversation that goes on in a terminal there', () => {
+    const continues = { provider: 'codex', session: 'beside', folder: '/work' } as const;
+    const tabs = { b: { id: 'b', kind: 'shell' as const, continues } };
+    const seen = onScreen(at('/accounts/1'), kept({ tabs, viewers: {} }));
+    expect(seen).toEqual({ chats: [chat('beside')] });
+  });
+
   it('is the only page a tab shows on', () => {
     for (const path of ['/', '/accounts', '/settings/general', '/team']) {
       expect(onScreen(at(path), kept())).toEqual({ chats: [] });

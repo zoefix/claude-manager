@@ -3,6 +3,7 @@ import { Button, CheckboxGroup } from 'react-aria-components';
 import { useTranslation } from 'react-i18next';
 import { isActive, stateLabel, stateTone } from '@/features/accounts/accountStatus';
 import { AccountAvatar } from '@/features/accounts/avatar/AccountAvatar';
+import { someGetToolsOnly } from '@/features/plugins/toolsOnly';
 import type { InstanceView } from '@/ipc/types';
 import { Checkbox } from '@/ui/Checkbox';
 import { StatusDot } from '@/ui/StatusDot';
@@ -59,6 +60,11 @@ export function AccountPicker({ accounts, value, onChange, isDisabled }: Account
       </CheckboxGroup>
       {accounts.some((view) => !isActive(view.status.state)) && (
         <p className={styles.footnote}>{t('store.install.stoppedNote')}</p>
+      )}
+      {someGetToolsOnly(accounts, value) && (
+        <p className={styles.footnote} role="status">
+          {t('plugins.accounts.toolsOnly')}
+        </p>
       )}
     </section>
   );

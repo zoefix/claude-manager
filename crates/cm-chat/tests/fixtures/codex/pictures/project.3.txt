@@ -1,0 +1,14 @@
+idle · mode acceptedits · model gpt-5.5 · effort unknown
+user "go"
+tool Bash done "git status --short --branch" · given "{\"command\":\"git status --short --branch\"}" · gave "## side\n" · a command's
+says "went on"
+end done · tokens 22 in 14 out 0/0 cache
+user "go"
+tool Bash done "echo two > b.txt" · given "{\"command\":\"echo two > b.txt\"}" · gave "" · a command's
+says "went on"
+end done · tokens 22 in 14 out 0/0 cache
+user "go"
+tool Bash error "git add b.txt && git -c user.name=a -c user.email=a@example.com commit -qm more" · given "{\"command\":\"git add b.txt && git -c user.name=a -c user.email=a@example.com commit -qm more\"}" · gave "Exit code 128\nCommand denied by sandbox"
+says "went on"
+end done · tokens 22 in 14 out 0/0 cache
+usage 18 of 258400 tokens

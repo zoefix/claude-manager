@@ -57,3 +57,66 @@ it.each<[string, Answer]>([
   expect(button).toHaveTextContent('Asia/Tokyo confirmed');
   unmount();
 });
+
+function RestartHint() {
+  const view = useInstanceById(ids.work);
+  const { mutate, isSuccess } = useInstanceMutation('instance.update');
+  if (!view) return null;
+  return (
+    <button
+      type="button"
+      onClick={() => mutate({ id: ids.work, patch: { resources: { memoryMib: 6144 } } })}
+    >
+      {view.instance.resources.memoryMib} {view.status.pendingRestart ? 'restart' : 'current'}{' '}
+      {isSuccess ? 'answered' : 'waiting'}
+    </button>
+  );
+}
+
+it('shows what an event says of the account after the answer', async () => {
+  const connection = createMockConnection({ live: false, latency: 0 });
+  const { client } = connection;
+  const [call, subscribe] = [client.call.bind(client), client.subscribe.bind(client)];
+  const listeners = new Set<Parameters<typeof client.subscribe>[0]>();
+  client.subscribe = (listener) => {
+    listeners.add(listener);
+    // The mock would tell of the change before it answers.
+    return subscribe((event) => event.event === 'instance.changed' || listener(event));
+  };
+  let now: InstanceView['status'] | undefined;
+  client.call = (async (method, params) => {
+    const answer = await call(method, params);
+    if (method !== 'instance.update') return answer;
+    const view = answer as InstanceView;
+    now = view.status;
+    return { ...view, status: { ...now, pendingRestart: false } };
+  }) as typeof client.call;
+  const { user, unmount } = renderWithProviders(<RestartHint />, { connection });
+  await user.click(await screen.findByRole('button', { name: /current waiting$/ }));
+  await screen.findByRole('button', { name: '6144 current answered' });
+
+  const status = now as InstanceView['status'];
+  act(() => {
+    for (const tell of listeners) {
+      tell({ event: 'instance.status', data: { instance: ids.work, status } });
+    }
+  });
+  expect(await screen.findByRole('button', { name: '6144 restart answered' })).toBeVisible();
+  unmount();
+});
+
+it('keeps the status an event brought when the answer was made before it', async () => {
+  const connection = createMockConnection({ live: false, latency: 0 });
+  const original = connection.client.call.bind(connection.client);
+  connection.client.call = (async (method, params) => {
+    const answer = await original(method, params);
+    if (method !== 'instance.update') return answer;
+    const view = answer as InstanceView;
+    return { ...view, status: { ...view.status, pendingRestart: false } };
+  }) as typeof connection.client.call;
+  const { user, unmount } = renderWithProviders(<RestartHint />, { connection });
+  await user.click(await screen.findByRole('button', { name: /current waiting$/ }));
+  const button = await screen.findByRole('button', { name: /answered$/ });
+  expect(button).toHaveTextContent('6144 restart answered');
+  unmount();
+});

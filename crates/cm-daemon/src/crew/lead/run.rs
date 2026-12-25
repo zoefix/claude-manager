@@ -14,8 +14,8 @@ use tokio::sync::{mpsc, oneshot};
 use tokio::time::Instant;
 
 use super::live::Next;
-use super::pending::{self, Handover, Stood};
-use super::pick::{Lead, named};
+use super::pending::{self, Handover, Left, Stood};
+use super::pick::Lead;
 use super::start::TakeUp;
 use super::waiting::Again;
 use super::{By, Leads, Slot, due, files};
@@ -113,7 +113,7 @@ impl Leads {
             let Some(daemon) = self.daemon.upgrade() else {
                 return false;
             };
-            let outcome = self.take_up(&daemon, slot, handover.as_ref()).await;
+            let outcome = self.take_up(&daemon, slot, handover).await;
             drop(daemon);
             for reply in settled.drain(..) {
                 let _ = reply.send(());
@@ -150,12 +150,11 @@ impl Leads {
                             stuck,
                             ready_within,
                             session,
+                            unfinished,
                         } => {
+                            *handover = unfinished;
                             // One too large to ever get going on is left at once.
-                            if self
-                                .leave_too_large(&slot.goal, lead.account, &session)
-                                .await
-                            {
+                            if self.leave_too_large(&slot.goal, &lead, &session).await {
                                 continue;
                             }
                             slow_starts += 1;
@@ -167,7 +166,14 @@ impl Leads {
                                 self.starts_again(&lead, stuck, slow_starts).await
                             };
                             let started = self
-                                .wait_to_start(slot, &lead, stuck, again, commands, settled)
+                                .wait_to_start(
+                                    slot,
+                                    (&lead, &mut *handover),
+                                    stuck,
+                                    again,
+                                    commands,
+                                    settled,
+                                )
                                 .await;
                             match started {
                                 Some(Again::In(_)) => {}
@@ -190,11 +196,12 @@ impl Leads {
 
     /// Waits until `lead`, whose Claude Code could not get going (`stuck`), is to start again:
     /// what it waited for by then, `None` once the goal is to end. An account that stops
-    /// meanwhile is not started for it, and a goal the person stops waits for them alone.
+    /// meanwhile is not started for it, and a goal the person stops waits for them alone, its
+    /// `unfinished` turn stopped too.
     async fn wait_to_start(
         &self,
         slot: &Slot,
-        lead: &Lead,
+        (lead, unfinished): (&Lead, &mut Option<Handover>),
         stuck: (ClaudeStuck, Duration),
         mut again: Again,
         commands: &mut mpsc::UnboundedReceiver<Command>,
@@ -202,7 +209,8 @@ impl Leads {
     ) -> Option<Again> {
         let mut stopped_by: Option<oneshot::Sender<()>> = None;
         loop {
-            self.wait_not_ready(slot, lead, stuck, again).await;
+            self.wait_not_ready(slot, lead, unfinished.as_ref(), stuck, again)
+                .await;
             if let Some(reply) = stopped_by.take() {
                 let _ = reply.send(());
             }
@@ -214,6 +222,9 @@ impl Leads {
                 Waited::Off => Again::OnceUp,
                 Waited::Stopped(reply) => {
                     stopped_by = Some(reply);
+                    *unfinished = None;
+                    self.change_pending(&slot.goal, pending::Pending::stop_going_on)
+                        .await;
                     Again::Never
                 }
                 Waited::Ends => return None,
@@ -247,20 +258,13 @@ impl Leads {
                     settled.extend(reply);
                     return Waited::GoesOn;
                 }
-                Some(Command::Interrupt(reply)) if again != Again::Never => {
-                    return Waited::Stopped(reply);
-                }
+                Some(Command::Interrupt(reply)) => return Waited::Stopped(reply),
                 Some(Command::Recheck) => match again {
                     Again::In(_) if self.is_off(account) => return Waited::Off,
                     Again::OnceUp if self.is_back(account) => return Waited::GoesOn,
                     _ => {}
                 },
-                Some(
-                    Command::News
-                    | Command::Interrupt(_)
-                    | Command::Anew
-                    | Command::Measured { .. },
-                ) => {}
+                Some(Command::News | Command::Anew | Command::Measured { .. }) => {}
                 Some(Command::Archive) | None => return Waited::Ends,
                 Some(Command::End(reply)) => {
                     let _ = reply.send(());
@@ -344,22 +348,20 @@ pub(super) fn starting() -> LeadUpdate {
     }
 }
 
-/// The goal starts on another lead, for the reason it left the last.
-pub(super) fn handover_delay(handover: &Handover) -> CrewGoalDelay {
-    CrewGoalDelay {
+/// The goal starts on another lead, for the reason it left the last, if it left one.
+pub(super) fn handover_delay(handover: &Handover) -> Option<CrewGoalDelay> {
+    let is_change = handover.from.is_some() || handover.cause.is_some();
+    is_change.then(|| CrewGoalDelay {
         reason: CrewGoalDelayReason::Handover,
         since: Timestamp::now(),
-        worker: handover
-            .from
-            .as_ref()
-            .map(|from| named(from.account, from.name.clone())),
+        worker: handover.from.as_ref().map(Left::named),
         cause: handover.cause,
-    }
+    })
 }
 
 fn changing_hands(handover: &Handover) -> LeadUpdate {
     LeadUpdate {
-        delay: Some(Some(handover_delay(handover))),
+        delay: Some(handover_delay(handover)),
         ..starting()
     }
 }

@@ -162,7 +162,10 @@ fn names_paths_as_linux_does() {
         guest_folder(r"\\?\D:\x").as_deref(),
         Some("/mnt/cm-host/d/x")
     );
-    assert_eq!(guest_folder(r"C:\a\..\b"), None);
+    assert_eq!(guest_folder(r"D:\").as_deref(), Some("/mnt/cm-host/d"));
+    for unseen in [r"C:\a\..\b", r"\\server\share\app", "C:app"] {
+        assert_eq!(guest_folder(unseen), None, "{unseen}");
+    }
     assert_eq!(
         guest_path("src/../lib", "/Users/a").as_deref(),
         Some("/Users/a/lib")

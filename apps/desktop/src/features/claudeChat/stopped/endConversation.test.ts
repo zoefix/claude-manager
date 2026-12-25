@@ -4,11 +4,19 @@ import { type TerminalTab, useTerminalStore } from '@/features/terminal/terminal
 import type { ChatEndReason } from '@/gen/proto';
 import { useChatStore } from '../chatStore';
 import { forgetChat } from '../chatTabs';
+import { closeAgentTabs, openAgentTab } from '../viewer/agentTabKit';
 import { showPane } from '../viewer/daemonChat';
 import { startDaemonTab } from '../viewer/daemonStart';
-import { FakeChatClient, freshHost } from '../viewer/daemonTestKit';
+import { FakeChatClient, freshHost, settle } from '../viewer/daemonTestKit';
 import { showEarlier } from '../viewer/daemonWatch';
-import { chatRef, DaemonLog, INSTANCE, NEXT_SESSION } from '../viewer/fixtures/daemonLog';
+import {
+  chatRef,
+  DaemonLog,
+  INSTANCE,
+  iso,
+  NEXT_SESSION,
+  START_MS,
+} from '../viewer/fixtures/daemonLog';
 import { userBody } from '../viewer/fixtures/messages';
 import { LIVES_ON_MS } from './endConversation';
 import { isChatOver, isChatShown } from './endedChat';
@@ -132,6 +140,33 @@ describe('a conversation whose session ends with it', () => {
     showEarlier(tabId);
     expect(fake.sent('chat.items')).toEqual([]);
     expect(useChatStore.getState().viewers[tabId]?.viewer.pastProblem).toBe('ended');
+  });
+});
+
+describe('a conversation with Codex that is over', () => {
+  afterEach(closeAgentTabs);
+
+  it('still goes back to what was said before, and shows nothing as going on', async () => {
+    const over = await openAgentTab('codex');
+    const page = {
+      items: [{ id: 'u-a', order: 9_000_000, at: iso(START_MS), body: userBody('long ago') }],
+    };
+    over.fake.answer('chat.items', () => page);
+    const ending = new DaemonLog(chatRef(), 'epoch2');
+    ending.add('user-9', userBody('first'));
+    ending.setStatus({ state: 'replying', turnStartedAt: iso(START_MS) });
+    over.fake.watch.push('opened', { ...ending.opened(200, 'o9'), provider: 'codex' });
+    expect(over.chat().isRunning).toBe(true);
+    ending.ended('exited');
+    over.fake.watch.push('events', ending.batch());
+    expect(over.chat()).toMatchObject({ phase: 'unavailable', isRunning: false });
+    showEarlier(over.id);
+    await settle();
+    expect(over.fake.sent('chat.items')).toEqual([{ chat: chatRef(), cursor: 'o9' }]);
+    const said = over.chat().items.map((item) => ('text' in item ? item.text : item.kind));
+    expect(said).toEqual(['long ago', 'first']);
+    // The conversation is read by asking alone: nothing of it is followed any more.
+    expect(over.fake.watches.every(({ isClosed }) => isClosed)).toBe(true);
   });
 });
 

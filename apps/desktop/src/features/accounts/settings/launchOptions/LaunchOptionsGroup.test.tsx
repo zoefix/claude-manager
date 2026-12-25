@@ -46,6 +46,12 @@ async function press(control: HTMLElement, user: { keyboard: (keys: string) => P
   await user.keyboard(' ');
 }
 
+/** What is worth knowing of an option, behind its ⓘ. */
+async function about(user: ReturnType<typeof renderWithProviders>['user'], name: string) {
+  await user.click(screen.getByRole('button', { name }));
+  return screen.findByRole('dialog', { name });
+}
+
 describe('an account’s Claude launch options', () => {
   it('shows one switch per catalog entry, with its flags and what it does', async () => {
     const connection = quiet();
@@ -57,7 +63,7 @@ describe('an account’s Claude launch options', () => {
     expect(chrome).toHaveAccessibleDescription(expect.stringContaining('用這個帳號的瀏覽器開網頁'));
     expect(chrome).toHaveAccessibleDescription(expect.stringContaining('--chrome'));
     expect(screen.getByText('--dangerously-skip-permissions')).toBeVisible();
-    const group = screen.getByRole('region', { name: 'Claude 啟動參數' });
+    const group = screen.getByRole('group', { name: '啟動參數' });
     expect(within(group).getAllByRole('switch')).toHaveLength(MOCK_LAUNCH_OPTIONS.length);
     expect(group).toHaveTextContent('已在執行的工作階段維持原本的參數');
     unmount();
@@ -159,22 +165,24 @@ describe('an account’s Claude launch options', () => {
 
   it('marks Code Mode experimental, with the variable it sets and what to know first', async () => {
     const connection = quiet();
-    const { unmount } = renderWithProviders(<General id={ids.research} />, { connection });
+    const { user, unmount } = renderWithProviders(<General id={ids.research} />, { connection });
     const codeMode = await screen.findByRole('switch', { name: 'Code Mode' });
     expect(codeMode).not.toBeChecked();
     expect(screen.getByText('實驗性')).toBeVisible();
     expect(screen.getByText(CODE_MODE_VARIABLE)).toBeVisible();
-    expect(screen.getByText('第一次使用時，Claude Code 會在終端機請你確認。')).toBeVisible();
+    for (const part of ['實驗性', '執行較久的指令時也能繼續回覆你', CODE_MODE_VARIABLE]) {
+      expect(codeMode).toHaveAccessibleDescription(expect.stringContaining(part));
+    }
+    const note = await about(user, '關於 Code Mode');
+    expect(within(note).getByText('第一次使用時，Claude Code 會在終端機請你確認。')).toBeVisible();
     for (const part of [
-      '實驗性',
-      '執行較久的指令時也能繼續回覆你',
       '以 claude\u00a0-p 執行的不會使用',
       '只能在 Code Mode 開啟時接續',
       '並改用一般模式繼續',
-      CODE_MODE_VARIABLE,
     ]) {
-      expect(codeMode).toHaveAccessibleDescription(expect.stringContaining(part));
+      expect(note.textContent).toContain(part);
     }
+    await user.keyboard('{Escape}');
     // Only experimental options carry the mark.
     expect(screen.getAllByText('實驗性')).toHaveLength(1);
     for (const name of ['略過權限確認', '全螢幕介面']) {
@@ -213,15 +221,17 @@ describe('an account’s Claude launch options', () => {
     const fullscreen = await screen.findByRole('switch', { name: '全螢幕介面' });
     expect(fullscreen).toBeChecked();
     expect(screen.getByText('CLAUDE_CODE_NO_FLICKER=1')).toBeVisible();
+    expect(fullscreen).toHaveAccessibleDescription(expect.stringContaining('佔滿整個視窗'));
+    const note = await about(user, '關於全螢幕介面');
     for (const part of [
-      '佔滿整個視窗',
       'App 裡的終端機與對話分頁維持原本的畫面',
       '按 Ctrl+O 再按 /',
       'tmux\u00a0-CC',
       'CLAUDE_CODE_NO_FLICKER=0',
     ]) {
-      expect(fullscreen).toHaveAccessibleDescription(expect.stringContaining(part));
+      expect(note.textContent).toContain(part);
     }
+    await user.keyboard('{Escape}');
     expect(fullscreen).not.toHaveAccessibleDescription(expect.stringContaining('實驗性'));
 
     await press(fullscreen, user);
@@ -234,11 +244,13 @@ describe('an account’s Claude launch options', () => {
     const agent = vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Windows NT 10.0');
     const view = sampleInstance('research');
     view.instance.claudeOptions = ['fullscreen'];
-    const { unmount } = renderWithProviders(<LaunchOptionsGroup view={view} onChange={vi.fn()} />);
-    const fullscreen = await screen.findByRole('switch', { name: '全螢幕介面' });
-    expect(fullscreen).toHaveAccessibleDescription(
-      expect.stringContaining('經 SSH 連進這台電腦時'),
+    const { user, unmount } = renderWithProviders(
+      <LaunchOptionsGroup view={view} onChange={vi.fn()} />,
     );
+    const fullscreen = await screen.findByRole('switch', { name: '全螢幕介面' });
+    const note = await about(user, '關於全螢幕介面');
+    expect(note.textContent).toContain('經 SSH 連進這台電腦時');
+    expect(note.textContent).not.toMatch(/Mac|tmux/);
     expect(fullscreen).not.toHaveAccessibleDescription(expect.stringContaining('Mac'));
     expect(fullscreen).not.toHaveAccessibleDescription(expect.stringContaining('tmux'));
     unmount();

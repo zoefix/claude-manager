@@ -141,6 +141,20 @@ async fn a_daemon_that_starts_again_keeps_to_it() {
     crew.stop().await;
 }
 
+/// However soon after that the person opens it.
+#[tokio::test(flavor = "multi_thread")]
+async fn one_opened_as_the_daemon_starts_again_is_held_no_longer() {
+    let crew = Crew::start(Setup::default()).await;
+    held(&crew).await;
+    let crew = crew.restarted().await;
+    crew.leads.open(GOAL).await.unwrap();
+    let goal = crew.until_on(GOAL, crew.work).await;
+    let again = crew.conversation(goal.chat.as_ref().unwrap()).await;
+    again.lines(hello());
+    entered(&again, DONE).await;
+    crew.stop().await;
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn held_news_keeps_no_program_running() {
     let crew = Crew::start(Setup::default()).await;

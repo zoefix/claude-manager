@@ -2,6 +2,7 @@ import { TriangleAlert } from 'lucide-react';
 import { startTransition, useId, useOptimistic } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AccountAvatar } from '@/features/accounts/avatar/AccountAvatar';
+import { canSyncConversations } from '@/features/claudeChat/provider';
 import {
   type AccountSync,
   accountSync,
@@ -156,7 +157,7 @@ export function ConversationsSettings() {
       await updatePreferences.mutateAsync({ conversationSync }).catch(() => undefined);
     });
   const windows = isWindows();
-  const accounts = instances ?? [];
+  const accounts = (instances ?? []).filter((view) => canSyncConversations(view.instance));
   const byAccount = new Map<string, ConversationSyncStatus>(
     (statuses ?? []).map((status) => [status.instance, status]),
   );

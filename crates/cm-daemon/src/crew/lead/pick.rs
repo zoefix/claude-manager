@@ -1,20 +1,26 @@
-//! Who runs a goal's conversation: the account that ran it last, else the lead card the person
+//! Who runs a goal's conversation: the lead that ran it last, else the lead card the person
 //! asked for, else the first of the project's lead cards, in their order, that can take it now;
 //! after a change of leads, the next one after the one that could not go on (wrapping round).
-//! Only accounts lead, since the conversation must go on in the same session. A card cannot
-//! take it while the person holds it, or its account is gone, signed out, passed over after a
-//! limit, at its limit as the usage readings say, or cannot be given the goal's folder (one
-//! that does not have it yet is given it as it takes the goal), or while the card runs as many
-//! goals as its seats. The card chosen is the goal's at once ([`super::Leads::claim`]): two
+//! Only an account's own agents lead: a conversation of theirs is one the person can talk in. A
+//! card cannot take it while the person holds it, or its account is gone, signed out, passed over
+//! after a limit, at its limit as the usage readings say, or cannot be given the goal's folder
+//! (one that does not have it yet is given it as it takes the goal), or while the card runs as
+//! many goals as its seats. The card chosen is the goal's at once ([`super::Leads::claim`]): two
 //! goals starting together never both take one card's last seat.
+//!
+//! A goal goes on with another account's Claude by itself, and with no other agent
+//! ([`moves_by_itself_to`]): to that one only the person puts it ([`may_go_to`]), or what they
+//! turned on for a lead whose usage is used up ([`super::next_account`]).
 
-use cm_model::InstanceId;
+use cm_model::{InstanceId, Provider};
 use cm_proto::{
     ClaudeEngine, CrewGoalWaitReason, CrewGoalWaitWhy, CrewGoalWaiting, CrewMember, CrewProblem,
     CrewWiderFolder, TeamHandoverCause, TeamMemberName, TeamMemberRef,
 };
 use jiff::Timestamp;
 
+use super::limits::nearly_full;
+use super::next_account::NextAccounts;
 use super::pending::Left;
 use super::{Leads, Slot, account, share};
 use crate::crew::lead_port::LeadGoal;
@@ -27,58 +33,64 @@ pub(super) struct Lead {
     /// The card's name, which the conversation calls it by.
     pub(super) name: String,
     pub(super) account: InstanceId,
-    /// The account's own name.
-    pub(super) account_name: String,
+    /// Whose agent there it is.
+    pub(super) provider: Provider,
+    /// What the crew calls it.
+    pub(super) worker_name: String,
     pub(super) model: Option<String>,
     pub(super) effort: Option<String>,
-    /// Whose sign-in it works with; `None` follows the account's setting.
+    /// Whose sign-in a Claude works with; `None` follows the account's setting.
     pub(super) engine: Option<ClaudeEngine>,
     /// Goals at once.
     pub(super) seats: usize,
     pub(super) is_held: bool,
+    /// By the person, not by a plugin.
+    pub(super) is_held_by_person: bool,
 }
 
 impl Lead {
     pub(super) fn of(card: &CrewMember) -> Option<Self> {
-        let TeamMemberRef::Account(account) = card.worker else {
-            return None;
-        };
         Some(Self {
             card: card.id.clone(),
             name: card.name.clone(),
-            account,
-            account_name: card.worker_name.clone(),
+            account: card.worker.account()?,
+            provider: card.worker.provider()?,
+            worker_name: card.worker_name.clone(),
             model: card.model.clone(),
             effort: card.effort.clone(),
             engine: card.engine,
             seats: card.seats as usize,
             is_held: card.is_held,
+            is_held_by_person: card.is_held && card.held_by.is_none(),
         })
     }
 
+    pub(super) fn worker(&self) -> TeamMemberRef {
+        TeamMemberRef::of(self.account, self.provider)
+    }
+
     pub(super) fn named(&self) -> TeamMemberName {
-        named(self.account, self.account_name.clone())
+        TeamMemberName {
+            worker: self.worker(),
+            name: self.worker_name.clone(),
+        }
     }
 
     /// As what the goal leaves.
     pub(super) fn left(&self) -> Left {
         Left {
             account: self.account,
+            provider: self.provider,
             card: self.name.clone(),
-            name: self.account_name.clone(),
+            name: self.worker_name.clone(),
         }
-    }
-}
-
-pub(super) fn named(account: InstanceId, name: String) -> TeamMemberName {
-    TeamMemberName {
-        worker: TeamMemberRef::Account(account),
-        name,
     }
 }
 
 pub(super) enum Choice {
     Take(Lead),
+    /// It came to this one, whose usage is used up, and leaves it for the next account's.
+    Leave(Lead),
     Wait(CrewGoalWaiting),
 }
 
@@ -88,12 +100,33 @@ pub(super) enum Order {
     First,
     /// The card the person asked for, then the others in order.
     Card(String),
-    /// The account that ran it last, then the others in order.
-    From(InstanceId),
-    /// The one after the account it leaves, which comes last.
-    After(InstanceId),
-    /// The card a switch planned ahead goes to, then as [`Order::After`] the account it leaves.
-    To(String, InstanceId),
+    /// The lead that ran it last, then the others in order.
+    From(TeamMemberRef),
+    /// The one after the lead it leaves, which comes last.
+    After(TeamMemberRef),
+    /// The card a switch planned ahead goes to, then as [`Order::After`] the lead it leaves.
+    To(String, TeamMemberRef),
+}
+
+impl Order {
+    /// The lead the goal is with.
+    fn own(&self) -> Option<&TeamMemberRef> {
+        match self {
+            Self::First | Self::Card(_) => None,
+            Self::From(worker) | Self::After(worker) | Self::To(_, worker) => Some(worker),
+        }
+    }
+
+    /// Where to go on once `lead`, which it came to, could not start.
+    pub(super) fn past(self, lead: &Lead) -> Self {
+        match self {
+            // It is with nobody yet: along the cards as before, `lead` passed over by now.
+            Self::First => Self::First,
+            Self::Card(_) | Self::From(_) | Self::After(_) | Self::To(..) => {
+                Self::After(lead.worker())
+            }
+        }
+    }
 }
 
 /// What the goal needs of its lead.
@@ -123,6 +156,37 @@ impl Blocked {
             wider: None,
         }
     }
+
+    /// Whether it is at a usage limit.
+    fn is_resting(&self) -> bool {
+        self.reason == CrewGoalWaitReason::Resting
+    }
+}
+
+/// Whether a goal goes on with `provider`'s agent when nobody asked for it, as at a limit.
+fn moves_by_itself_to(provider: Provider) -> bool {
+    match provider {
+        Provider::Claude => true,
+        Provider::Codex => false,
+    }
+}
+
+/// Whether the goal may go to `lead`, one of `leads`, which stand in `order`. One it does not
+/// move to by itself has it where it is that one's already, or where the person put it: they asked
+/// for it, or all before it, the goal's own lead among them, are off by what they did (`is_off`).
+/// A new goal, which is with nobody, goes past a lead it would move to by itself as well.
+fn may_go_to(lead: &Lead, leads: &[Lead], order: &Order, is_off: impl Fn(&Lead) -> bool) -> bool {
+    let own = order.own();
+    let is_own = |lead: &Lead| own == Some(&lead.worker());
+    if moves_by_itself_to(lead.provider) || is_own(lead) {
+        return true;
+    }
+    let is_new = *order == Order::First;
+    leads
+        .iter()
+        .take_while(|before| before.card != lead.card)
+        .chain(leads.iter().filter(|other| is_own(other)))
+        .all(|before| is_off(before) || (is_new && moves_by_itself_to(before.provider)))
 }
 
 /// The lead cards in the order to try.
@@ -141,19 +205,20 @@ fn in_order(cards: &[CrewMember], order: &Order) -> Vec<Lead> {
     match order {
         Order::First => leads,
         Order::Card(card) => first(leads.iter().position(|lead| lead.card == *card)),
-        Order::From(account) => first(leads.iter().position(|lead| lead.account == *account)),
-        Order::After(account) => {
-            let at = leads.iter().position(|lead| lead.account == *account);
+        Order::From(worker) => first(leads.iter().position(|lead| lead.worker() == *worker)),
+        Order::After(worker) => {
+            let at = leads.iter().position(|lead| lead.worker() == *worker);
             let after = at.map_or(0, |at| at + 1);
             let (others, own): (Vec<Lead>, Vec<Lead>) = leads[after..]
                 .iter()
                 .chain(&leads[..after])
                 .cloned()
-                .partition(|lead| lead.account != *account);
+                .partition(|lead| lead.worker() != *worker);
             others.into_iter().chain(own).collect()
         }
-        Order::To(card, account) => {
-            let (to, others): (Vec<Lead>, Vec<Lead>) = in_order(cards, &Order::After(*account))
+        Order::To(card, worker) => {
+            let after = Order::After(worker.clone());
+            let (to, others): (Vec<Lead>, Vec<Lead>) = in_order(cards, &after)
                 .into_iter()
                 .partition(|lead| lead.card == *card);
             to.into_iter().chain(others).collect()
@@ -162,7 +227,8 @@ fn in_order(cards: &[CrewMember], order: &Order) -> Vec<Lead> {
 }
 
 impl Leads {
-    /// Who takes `slot`'s goal now, trying `cards` in `order`; the one chosen is the goal's.
+    /// Who takes `slot`'s goal now, trying `cards` in `order`, the `next` accounts' before the
+    /// others; the one chosen is the goal's.
     pub(super) async fn choose(
         &self,
         daemon: &Daemon,
@@ -170,21 +236,43 @@ impl Leads {
         wanted: &Wanted<'_>,
         cards: &[CrewMember],
         order: &Order,
+        next: &mut NextAccounts<'_>,
     ) -> Choice {
         let now = Timestamp::now();
         let mut soonest: Option<(Lead, Blocked)> = None;
         // Said whoever it waits for: with it, another could take the goal at once.
         let mut wider: Option<CrewWiderFolder> = None;
-        for mut lead in in_order(cards, order) {
-            if lead.engine.is_none() {
-                lead.engine = account::last_engine(daemon, wanted.goal, lead.account).await;
+        let leads = in_order(cards, order);
+        let is_off = |lead: &Lead| lead.is_held_by_person || account::is_lead_gone(daemon, lead);
+        for mut lead in next.first(&leads, order) {
+            let is_next = next.is_open(&lead);
+            let may_go = may_go_to(&lead, &leads, order, is_off);
+            if !may_go && !is_next {
+                continue;
             }
-            let blocked = match self.blocked(daemon, &lead, wanted, now).await {
+            if lead.engine.is_none() {
+                lead.engine = account::last_engine(daemon, wanted.goal, &lead).await;
+            }
+            let blocked = self.blocked(daemon, &lead, wanted, now).await;
+            if is_next && self.is_used_up(&lead, blocked.as_ref()) {
+                next.pass(&lead);
+                if !may_go {
+                    continue;
+                }
+            }
+            let blocked = match blocked {
                 None if self.claim(slot, &lead) => return Choice::Take(lead),
                 None => Blocked::because(CrewGoalWaitReason::SeatsFull),
                 Some(blocked) => blocked,
             };
+            if blocked.is_resting() && next.leaves(&lead) {
+                return Choice::Leave(lead);
+            }
             wider = wider.or_else(|| blocked.wider.clone());
+            // The goal waits for its own lead, not for one the person did not put it to.
+            if !may_go {
+                continue;
+            }
             let is_sooner = match (&soonest, blocked.until) {
                 (None, _) => true,
                 (Some((_, earlier)), Some(until)) => earlier.until.is_none_or(|at| until < at),
@@ -216,17 +304,16 @@ impl Leads {
         })
     }
 
-    /// Another lead card than `from`'s account's that could take `slot`'s goal over now, and
-    /// whose account is not `nearly_full` either: card `first` if it can, else the first after
-    /// `from`, in the cards' order. Its seat is held for the goal's switch planned ahead
-    /// (`bind_seat`).
+    /// Another lead than `from` that `slot`'s goal could go on with by itself now, and that has
+    /// not nearly used up a window either: card `first` if it can, else the first after `from`,
+    /// the next accounts' before the others, in the cards' order. Its seat is held for the goal's
+    /// switch planned ahead (`bind_seat`).
     pub(super) async fn spare(
         &self,
         daemon: &Daemon,
         slot: &Slot,
-        from: InstanceId,
+        from: &TeamMemberRef,
         first: Option<&str>,
-        nearly_full: impl Fn(&Lead) -> bool,
     ) -> Option<Lead> {
         let goal = self.core.goal(&slot.goal)?;
         let cards = self.core.leads(&goal.project);
@@ -237,22 +324,37 @@ impl Leads {
         };
         let now = Timestamp::now();
         let order = match first {
-            Some(card) => Order::To(card.to_owned(), from),
-            None => Order::After(from),
+            Some(card) => Order::To(card.to_owned(), from.clone()),
+            None => Order::After(from.clone()),
         };
-        for mut lead in in_order(&cards, &order) {
-            if lead.account == from {
+        let next = self.next_accounts_after(&goal, &cards, from);
+        for mut lead in next.first(&in_order(&cards, &order), &order) {
+            let may_go = moves_by_itself_to(lead.provider) || next.is_open(&lead);
+            if lead.worker() == *from || !may_go {
                 continue;
             }
             if lead.engine.is_none() {
-                lead.engine = account::last_engine(daemon, &goal, lead.account).await;
+                lead.engine = account::last_engine(daemon, &goal, &lead).await;
             }
-            let is_free = self.blocked(daemon, &lead, &wanted, now).await.is_none();
-            if is_free && !nearly_full(&lead) && self.bind_seat(slot, &lead) {
+            let blocked = self.blocked(daemon, &lead, &wanted, now).await;
+            let is_free = blocked.is_none() && !self.is_nearly_full(&lead);
+            if is_free && self.bind_seat(slot, &lead) {
                 return Some(lead);
             }
         }
         None
+    }
+
+    fn is_nearly_full(&self, lead: &Lead) -> bool {
+        nearly_full(&self.core.usage(&lead.worker(), lead.engine)).is_some()
+    }
+
+    /// Whether a goal that left another account for its usage finds the same here.
+    fn is_used_up(&self, lead: &Lead, blocked: Option<&Blocked>) -> bool {
+        match blocked {
+            Some(blocked) => blocked.is_resting(),
+            None => self.is_nearly_full(lead),
+        }
     }
 
     async fn blocked(
@@ -262,9 +364,9 @@ impl Leads {
         wanted: &Wanted<'_>,
         now: Timestamp,
     ) -> Option<Blocked> {
-        if account::is_gone(daemon, lead.account) {
+        if account::is_lead_gone(daemon, lead) {
             return Some(Blocked {
-                detail: Some(format!("{} is gone", lead.account_name)),
+                detail: Some(format!("{} is gone", lead.worker_name)),
                 why: Some(CrewGoalWaitWhy::Gone),
                 ..Blocked::because(CrewGoalWaitReason::Unavailable)
             });
@@ -272,14 +374,14 @@ impl Leads {
         if lead.is_held {
             return Some(Blocked::because(CrewGoalWaitReason::Held));
         }
-        if let Some(problem) = account::trouble(daemon, lead.account, lead.engine) {
+        if let Some(problem) = account::trouble(daemon, lead) {
             return Some(Blocked::because(match problem {
                 CrewProblem::NeedsAuthorization => CrewGoalWaitReason::NeedsAuthorization,
                 _ => CrewGoalWaitReason::SignedOut,
             }));
         }
         let key = account::key(daemon, lead);
-        let resting = self.core.resting(lead.account, lead.engine);
+        let resting = self.core.resting(&lead.worker(), lead.engine);
         // The core knows a limit that is over before its time: the person ended the rest.
         if resting.is_none() {
             self.book.forget_limit(key);
@@ -313,7 +415,7 @@ impl Leads {
                     folder,
                     path,
                     account: lead.account,
-                    name: lead.account_name.clone(),
+                    name: lead.worker_name.clone(),
                 }),
                 ..Blocked::because(CrewGoalWaitReason::FolderNotShared)
             }),
@@ -377,14 +479,18 @@ pub(super) mod tests {
         ];
         let order = |order: Order| names(in_order(&cards, &order));
         assert_eq!(order(Order::First), ["Work", "Personal", "Third"]);
-        assert_eq!(order(Order::After(personal)), ["Third", "Work", "Personal"]);
+        let account = TeamMemberRef::Account;
         assert_eq!(
-            order(Order::After(InstanceId::generate())),
+            order(Order::After(account(personal))),
+            ["Third", "Work", "Personal"]
+        );
+        assert_eq!(
+            order(Order::After(account(InstanceId::generate()))),
             ["Work", "Personal", "Third"],
             "one no longer there starts from the first"
         );
         assert_eq!(
-            order(Order::From(personal)),
+            order(Order::From(account(personal))),
             ["Personal", "Work", "Third"],
             "the lead that ran it goes on with it"
         );
@@ -399,12 +505,12 @@ pub(super) mod tests {
             "an agent never leads"
         );
         assert_eq!(
-            order(Order::To("mthird".into(), work)),
+            order(Order::To("mthird".into(), account(work))),
             ["Third", "Personal", "Work"],
             "a switch planned ahead goes to its card, and leaves the account it leaves last"
         );
         assert_eq!(
-            order(Order::To("mgone".into(), work)),
+            order(Order::To("mgone".into(), account(work))),
             ["Personal", "Third", "Work"],
             "a card no longer there is as any change of leads"
         );
@@ -419,9 +525,156 @@ pub(super) mod tests {
             card("mwork2", "Work again", TeamMemberRef::Account(work)),
         ];
         assert_eq!(
-            names(in_order(&cards, &Order::After(work))),
+            names(in_order(
+                &cards,
+                &Order::After(TeamMemberRef::Account(work))
+            )),
             ["Personal", "Work again", "Work"],
             "the account it leaves comes last, on either card"
         );
+    }
+
+    /// An account with both, a Claude of another, and a third account's Codex.
+    fn mixed() -> ([CrewMember; 4], [InstanceId; 3]) {
+        let [work, personal, third] = std::array::from_fn(|_| InstanceId::generate());
+        let cards = [
+            card("mwork1", "Work", TeamMemberRef::Account(work)),
+            card("mwork2", "Work Codex", TeamMemberRef::Codex(work)),
+            card("mpers1", "Personal", TeamMemberRef::Account(personal)),
+            card("mthird", "Third Codex", TeamMemberRef::Codex(third)),
+        ];
+        (cards, [work, personal, third])
+    }
+
+    /// Who may take a goal in `order`, one after another, while those `off` are off by what the
+    /// person did.
+    fn open_to(cards: &[CrewMember], order: &Order, off: &[&str]) -> Vec<String> {
+        let leads = in_order(cards, order);
+        let is_off = |lead: &Lead| off.contains(&lead.name.as_str());
+        let open = leads
+            .iter()
+            .filter(|lead| may_go_to(lead, &leads, order, is_off));
+        names(open.cloned().collect())
+    }
+
+    #[test]
+    fn an_accounts_two_agents_are_two_leads() {
+        let (cards, [work, ..]) = mixed();
+        let order = |order: Order| names(in_order(&cards, &order));
+        assert_eq!(
+            order(Order::First),
+            ["Work", "Work Codex", "Personal", "Third Codex"]
+        );
+        assert_eq!(
+            order(Order::From(TeamMemberRef::Codex(work))),
+            ["Work Codex", "Work", "Personal", "Third Codex"]
+        );
+        assert_eq!(
+            order(Order::After(TeamMemberRef::Codex(work))),
+            ["Personal", "Third Codex", "Work", "Work Codex"],
+            "only the one it leaves comes last"
+        );
+        let lead = Lead::of(&cards[1]).unwrap();
+        assert_eq!(lead.worker(), TeamMemberRef::Codex(work));
+        assert_eq!(lead.named().worker, lead.worker());
+        assert_eq!(lead.left().worker(), lead.worker());
+    }
+
+    #[test]
+    fn a_goal_goes_on_by_itself_with_a_claude_only() {
+        let (cards, [work, personal, _]) = mixed();
+        let open = |order: Order, off: &[&str]| open_to(&cards, &order, off);
+        let claude = Order::From(TeamMemberRef::Account(work));
+        assert_eq!(open(claude, &[]), ["Work", "Personal"]);
+        let codex = Order::From(TeamMemberRef::Codex(work));
+        assert_eq!(open(codex, &[]), ["Work Codex", "Work", "Personal"]);
+        for order in [
+            Order::After(TeamMemberRef::Codex(work)),
+            Order::To("mpers1".into(), TeamMemberRef::Codex(work)),
+        ] {
+            assert_eq!(
+                open(order, &["Work", "Personal"]),
+                ["Personal", "Work", "Work Codex"],
+                "never from one Codex to the next, with no Claude left either"
+            );
+        }
+        assert_eq!(
+            open(Order::After(TeamMemberRef::Account(personal)), &[]),
+            ["Work", "Personal"],
+            "nor to a Codex, from a Claude at its limit"
+        );
+    }
+
+    #[test]
+    fn a_goal_goes_to_a_codex_the_person_put_it_to() {
+        let (cards, [work, ..]) = mixed();
+        let open = |order: Order, off: &[&str]| open_to(&cards, &order, off);
+        assert_eq!(
+            open(Order::Card("mthird".into()), &[]),
+            ["Third Codex", "Work", "Personal"],
+            "asked for"
+        );
+        let claude = Order::From(TeamMemberRef::Account(work));
+        assert_eq!(
+            open(claude.clone(), &["Work"]),
+            ["Work", "Work Codex", "Personal"],
+            "next to one they hold, or removed"
+        );
+        assert_eq!(
+            open(claude, &["Work", "Work Codex", "Personal"]),
+            ["Work", "Work Codex", "Personal", "Third Codex"]
+        );
+        let after = Order::After(TeamMemberRef::Codex(work));
+        assert_eq!(
+            open(after, &["Work Codex", "Personal"]),
+            ["Personal", "Third Codex", "Work", "Work Codex"],
+            "once they hold the lead it leaves"
+        );
+        let gone = Order::From(TeamMemberRef::Codex(InstanceId::generate()));
+        assert_eq!(
+            open_to(&cards[1..2], &gone, &[]),
+            ["Work Codex"],
+            "once its own card is none of the project's any more"
+        );
+    }
+
+    #[test]
+    fn a_new_goal_goes_along_the_cards_but_never_from_one_codex_to_the_next() {
+        let (cards, _) = mixed();
+        assert_eq!(
+            open_to(&cards, &Order::First, &[]),
+            ["Work", "Work Codex", "Personal"]
+        );
+        assert_eq!(
+            open_to(&cards, &Order::First, &["Work Codex"]),
+            ["Work", "Work Codex", "Personal", "Third Codex"]
+        );
+        let lead = Lead::of(&cards[1]).unwrap();
+        assert_eq!(
+            Order::First.past(&lead),
+            Order::First,
+            "one that could not start is passed over for that"
+        );
+        for order in [
+            Order::Card("mwork2".into()),
+            Order::From(lead.worker()),
+            Order::After(TeamMemberRef::Account(lead.account)),
+        ] {
+            assert_eq!(order.past(&lead), Order::After(lead.worker()));
+        }
+    }
+
+    #[test]
+    fn a_card_a_plugin_holds_was_not_put_away_by_the_person() {
+        let (mut cards, _) = mixed();
+        cards[0].is_held = true;
+        assert!(Lead::of(&cards[0]).unwrap().is_held_by_person);
+        cards[0].held_by = Some(cm_proto::PluginActor {
+            id: "p1".into(),
+            slug: "quiet-hours".into(),
+            name: "Quiet hours".into(),
+        });
+        let lead = Lead::of(&cards[0]).unwrap();
+        assert!(lead.is_held && !lead.is_held_by_person);
     }
 }

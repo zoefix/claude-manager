@@ -159,6 +159,17 @@ describe('what only tells', () => {
     expect(within(folded).getByText('(Claude Desktop)')).toBeInTheDocument();
   });
 
+  it('shows when a used-up limit is back in a part of its own, which nothing cuts', async () => {
+    const until = new Date(Date.now() + 90 * 60_000).toISOString();
+    const body = { kind: 'quotaReached', provider: 'codex', window: 'five_hour', until } as const;
+    await open([noticeOf('q', body, { group: 'computer', answer: undefined }), finished('f')]);
+    expect(onCards().getByText('Codex 的 5 小時額度用完了')).toBeInTheDocument();
+    await press('Work：brief of f');
+    const folded = button(/^Work：Codex 5 小時額度已滿，.*\d:\d\d 恢復$/);
+    expect(within(folded).getByText('Codex 5 小時額度已滿，')).toBeInTheDocument();
+    expect(within(folded).getByText(/^[^，]*\d:\d\d 恢復$/)).toBeInTheDocument();
+  });
+
   it('can be written back to', async () => {
     const { shell } = await open([finished('f')]);
     type('回覆', 'and the list page');

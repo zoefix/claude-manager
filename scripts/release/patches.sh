@@ -212,17 +212,19 @@ patch_trouble() {
 }
 
 # The pointer <tag> published for <platform>, verified as the app verifies it: prints
-# "<version> <file> <size> <sha256>", or returns 1 when it cannot be read or does not verify.
+# "<version> <file> <size> <sha256>", or returns 1 when it cannot be read or does not verify and
+# 2 without an answer.
 tag_pointer() {
     local url="$download_base/download/$1/latest-$2.json" work code
     work="$(mktemp -d "$tmp/source.XXXXXX")" || return 1
     code="$(fetch "$url" "$work/latest.json")"
+    [[ $code != 000 ]] || return 2
     if [[ $code != 200 ]]; then
         say "$url: HTTP $code"
         return 1
     fi
     (open_document "$work/latest.json" "$work" >/dev/null) || return 1
-    py pointer-facts "$work/payload.json" "$2"
+    py pointer-facts "$work/payload.json" "$2" || return 1
 }
 
 # Writes the versions to make <platform>'s patches from to $tmp/patch-sources-<platform>, newest
@@ -230,14 +232,16 @@ tag_pointer() {
 # $tmp/patch-source-<platform>-<version>: the newest versions from patch_since on that the
 # published releases' pointers name (a release that did not build the platform names an older one).
 choose_patch_sources() {
-    local platform=$1 since listed tags=() tag facts named file size digest last="" found=()
+    local platform=$1 since listed tags=() tag facts failed named file size digest last="" found=()
     : >"$tmp/patch-sources-$platform"
     since="$(patch_since "$platform")"
     [[ -n $since ]] || return 0
     if [[ -n ${CM_RELEASE_PATCH_TAGS+set} ]]; then
         listed=$CM_RELEASE_PATCH_TAGS
-    elif ! listed="$(github api "repos/$github_repo/releases?per_page=100" --paginate \
-        --jq '.[] | select(.draft == false and .prerelease == false) | .tag_name' 2>/dev/null)"; then
+    elif github_ask "$tmp/published" api "repos/$github_repo/releases?per_page=100" --paginate \
+        --jq '.[] | select(.draft == false and .prerelease == false) | .tag_name'; then
+        listed="$(<"$tmp/published")"
+    else
         patch_trouble "could not list the releases of $github_repo; there are no $platform patches"
         return 0
     fi
@@ -247,7 +251,12 @@ choose_patch_sources() {
     read -r -d '' -a tags <<<"$listed" || true
     # Newest first, the pointers name ever older versions: stop once enough are found.
     for tag in ${tags[@]+"${tags[@]}"}; do
-        if ! facts="$(tag_pointer "$tag" "$platform")"; then
+        failed=0
+        facts="$(tag_pointer "$tag" "$platform")" || failed=$?
+        if ((failed == 2)); then
+            patch_trouble "GitHub did not answer, so the $platform pointer of $tag could not be checked; no patch is made from it"
+            continue
+        elif ((failed)); then
             patch_trouble "the $platform pointer of $tag does not check out; no patch is made from it"
             continue
         fi

@@ -124,6 +124,7 @@ async fn second_place_reports_nothing(second: &str) {
         os.signed_in_email = Some(SEAT.to_owned());
         os.second_email = Some(second.to_owned());
         os.desktop_account = Some(second.to_owned());
+        os.claudes_stay = true;
     }
     start(&client).await;
     eventually(|| async { daemon.hypervisor.os.lock().unwrap().monitor_files.is_some() }).await;

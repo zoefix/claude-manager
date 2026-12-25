@@ -52,7 +52,7 @@ pub(crate) async fn status(daemon: &Daemon) -> Result<Vec<ConversationSyncStatus
             let account = handle.as_ref().and_then(|handle| handle.account()).cloned();
             Asked {
                 id: instance.id,
-                is_wanted: is_on_for_all && instance.sync_host_sessions,
+                is_wanted: is_on_for_all && instance.syncs_conversations(),
                 is_running,
                 report: Box::pin(async move {
                     match account {

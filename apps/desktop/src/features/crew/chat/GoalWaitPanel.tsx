@@ -30,7 +30,7 @@ import { useWhen } from '../useWhen';
 import { useEngineOf } from '../useWorkers';
 import conversation from './Conversation.module.css';
 import styles from './GoalWaitPanel.module.css';
-import { goalWaitDetail, goalWaitWords } from './goalWords';
+import { goalWaitDetail, goalWaitWords, leadProgram } from './goalWords';
 import { useTakeOver } from './takeOver/useTakeOver';
 
 /** Why it waits. `stopped`, with no reason of its own: until the person lets it go on. */
@@ -134,7 +134,10 @@ export function GoalWaitPanel({ goal, onSettings }: { goal: CrewGoal; onSettings
         {startsAnew && (
           <p className={styles.body}>
             {record
-              ? t('crew.goalWait.anewLarge', { size: bytes(record.bytes) })
+              ? t('crew.goalWait.anewLarge', {
+                  size: bytes(record.bytes),
+                  program: leadProgram(goal.waiting?.worker),
+                })
               : t('crew.goalWait.anew')}
           </p>
         )}
@@ -181,7 +184,7 @@ export function GoalWaitPanel({ goal, onSettings }: { goal: CrewGoal; onSettings
         )}
         {signsIn && (
           <EngineFixButton
-            account={worker.account}
+            worker={worker}
             engine={reason === 'needs_authorization' ? 'desktop' : engineOf(worker, card?.engine)}
             look="primary"
             onDone={again}

@@ -2,6 +2,7 @@ import {
   CircleAlert,
   CircleCheck,
   Clock3,
+  CornerDownRight,
   File as FileIcon,
   Hourglass,
   ImageIcon,
@@ -19,17 +20,21 @@ import type { PluginActor } from '@/ipc/types';
 import { shortcutLabel } from '@/lib/platform';
 import { announce } from '@/ui/LiveRegion';
 import { splitAttachedFiles } from '../attachmentNote';
-import type { ChatState, QueuedPrompt } from '../chatModel';
+import { type ChatState, isWaitedFor, type QueuedPrompt } from '../chatModel';
 import { useChatStore } from '../chatStore';
 import { ChatIconButton } from '../kit/ChatButton';
 import { ChatTooltip } from '../kit/ChatTooltip';
 import { ICON_SM, ICON_XS } from '../kit/icons';
-import { limitKeeping, type UsageLimit } from '../limit/limitModel';
+import { isWindow, limitKeeping, type UsageLimit } from '../limit/limitModel';
 import { useHasReset, useLimitWords } from '../limit/useLimit';
 import { useTabPlugin } from '../pluginChat';
+import { useProgramName, useTabProvider } from '../tabProvider';
+import { type GoesAfter, handedWords, queueTitle } from './handedWords';
 import { hasUnsent } from './sendButton';
 import { wasTakenBack } from './takenBack';
+import { hasToTell, isHandedOver } from './tellNow';
 import styles from './WaitingList.module.css';
+import { tellNow } from './waitingQueue';
 
 const NO_WAITING: readonly QueuedPrompt[] = [];
 const SEND_NOW_KEYS = '⌘↩';
@@ -37,9 +42,13 @@ const SEND_NOW_KEYS = '⌘↩';
 /** A card waits for the person: the turn, and so what waits for its end, goes on only after it. */
 function isAsking(chat: ChatState | undefined): boolean {
   if (!chat || chat.waiting.length === 0) return false;
-  return chat.items.some(
-    (item) => item.kind === 'request' && item.state === 'pending' && !item.isAnswering,
-  );
+  return chat.items.some((item) => isWaitedFor(item) && !item.isAnswering);
+}
+
+/** What the terminal asks before the conversation begins comes before all else. */
+function goesAfter(chat: ChatState | undefined): GoesAfter {
+  if (chat?.startPrompt) return chat.startPrompt.title ? 'choice' : 'start';
+  return isAsking(chat) ? 'answer' : 'turn';
 }
 
 function isLost(element: Element | null): boolean {
@@ -49,7 +58,8 @@ function isLost(element: Element | null): boolean {
 /**
  * What was sent while Claude was busy, at the top of the message box: a quiet list, one line a
  * message, that goes when the turn ends. Each line can go back into the box or be deleted. After a
- * turn that a used-up limit ended it stays until the person sends it.
+ * turn that a used-up limit ended it stays until the person sends it. An agent that takes something
+ * in while it works can be told right away, and what it was given stays here until it read it.
  */
 export function WaitingList({
   tabId,
@@ -62,23 +72,42 @@ export function WaitingList({
   onTakeBack: (entryId: string) => void;
   onDiscard: (entryId: string) => void;
   onSendNow: () => void;
-  /** The last entry left while the keyboard was in the list. */
+  /** The keyboard was in the list, and nothing there is left to take it. */
   onEmptied: () => void;
 }) {
   const { t } = useTranslation();
+  const provider = useTabProvider(tabId);
   const waiting = useChatStore((state) => state.chats[tabId]?.waiting ?? NO_WAITING);
-  const waitsForAnswer = useChatStore((state) => isAsking(state.chats[tabId]));
+  const after = useChatStore((state) => goesAfter(state.chats[tabId]));
+  const program = useProgramName(tabId);
+  const canTell = useChatStore((state) => hasToTell(state.chats[tabId], provider));
   const limit = useChatStore((state) => limitKeeping(state.chats[tabId]));
   const hasReset = useHasReset(limit);
   const seen = useRef(waiting);
   const hasFocus = useRef(false);
   const head = useRef<HTMLButtonElement>(null);
   const entries = useRef<HTMLUListElement>(null);
+  const isFailed = hasUnsent(waiting) && !limit;
+  // Nothing goes in before the conversation begins, however soon it is asked to.
+  const hasBegun = after !== 'choice' && after !== 'start';
+  const canSendNow = hasBegun || isFailed || limit !== null;
+
+  /** The button that had the keyboard is gone: another takes it, or the box. */
+  const keepKeyboard = () => {
+    if (!hasFocus.current || !isLost(document.activeElement)) return;
+    if (waiting.length > 0 && head.current) {
+      head.current.focus({ preventScroll: true });
+    } else {
+      hasFocus.current = false;
+      onEmptied();
+    }
+  };
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: looks each time the list changes.
   useEffect(() => {
     const present = new Set(waiting.map((entry) => entry.id));
     const known = new Set(seen.current === waiting ? [] : seen.current.map((entry) => entry.id));
+    const wasHanded = new Set(seen.current.filter(isHandedOver).map((entry) => entry.id));
     let isSent = false;
     for (const entry of seen.current) {
       if (!present.has(entry.id) && !wasTakenBack(entry.id)) isSent = true;
@@ -87,18 +116,17 @@ export function WaitingList({
     // The newest message sits nearest the box: a full list scrolls to show it.
     const list = entries.current;
     if (list && waiting.some((entry) => !known.has(entry.id))) list.scrollTop = list.scrollHeight;
+    const handed = waiting.some((entry) => isHandedOver(entry) && !wasHanded.has(entry.id));
     if (isSent && useChatStore.getState().chats[tabId]?.phase === 'active') {
       announce(t('chat.queue.sent'));
+    } else if (handed) {
+      announce(queueTitle(waiting.filter(isHandedOver), 'turn', program, t));
     }
-    // The button that had the keyboard went with its entry.
-    if (!hasFocus.current || !isLost(document.activeElement)) return;
-    if (waiting.length > 0) {
-      head.current?.focus({ preventScroll: true });
-    } else {
-      hasFocus.current = false;
-      onEmptied();
-    }
+    keepKeyboard();
   }, [waiting]);
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: looks each time the button may go.
+  useEffect(keepKeyboard, [canSendNow]);
 
   // The turn's own row tells of the limit; what that means for these is told here, once each.
   const keeps = limit && (hasReset ? 'unsent' : 'kept');
@@ -118,9 +146,11 @@ export function WaitingList({
   };
 
   if (waiting.length === 0) return null;
-  const isFailed = hasUnsent(waiting) && !limit;
   const action = isFailed ? t('chat.queue.retry') : t('chat.queue.sendNow');
-  const hint = limit ? 'chat.limit.sendNowHint' : 'chat.queue.sendNowHint';
+  const limitHint =
+    limit && !isWindow(limit, provider) ? 'chat.limit.tryNowHint' : 'chat.limit.sendNowHint';
+  const hint = limit ? limitHint : 'chat.queue.sendNowHint';
+  const isAllHanded = waiting.every(isHandedOver);
 
   return (
     <section
@@ -133,34 +163,43 @@ export function WaitingList({
     >
       <div className={styles.head}>
         {limit ? (
-          <KeptTitle limit={limit} hasReset={hasReset} count={waiting.length} />
+          <KeptTitle tabId={tabId} limit={limit} hasReset={hasReset} count={waiting.length} />
         ) : (
           <span className={styles.title} data-failed={isFailed || undefined}>
             {isFailed && <CircleAlert {...ICON_XS} className={styles.alert} />}
             <span className={styles.titleText}>
-              {isFailed
-                ? t('chat.queue.failedTitle')
-                : t(waitsForAnswer ? 'chat.queue.titleAsking' : 'chat.queue.title', {
-                    count: waiting.length,
-                  })}
+              {isFailed ? t('chat.queue.failedTitle') : queueTitle(waiting, after, program, t)}
             </span>
           </span>
         )}
-        <ChatTooltip
-          content={action}
-          description={isFailed || hasReset ? undefined : t(hint)}
-          keys={shortcutLabel(SEND_NOW_KEYS)}
-        >
-          <Button
-            ref={head}
-            className={styles.sendNow}
-            data-primary={hasReset || undefined}
-            onPress={onSendNow}
+        {canTell && (
+          <ChatTooltip
+            content={t('codex.chat.queue.tellNow')}
+            description={t('codex.chat.queue.tellNowHint')}
           >
-            {isFailed && <RotateCw {...ICON_XS} />}
-            {action}
-          </Button>
-        </ChatTooltip>
+            <Button className={styles.sendNow} onPress={() => tellNow(tabId)}>
+              <CornerDownRight {...ICON_XS} />
+              {t('codex.chat.queue.tellNow')}
+            </Button>
+          </ChatTooltip>
+        )}
+        {canSendNow && (
+          <ChatTooltip
+            content={action}
+            description={isFailed || hasReset ? undefined : t(hint)}
+            keys={shortcutLabel(SEND_NOW_KEYS)}
+          >
+            <Button
+              ref={head}
+              className={styles.sendNow}
+              data-primary={hasReset || undefined}
+              onPress={onSendNow}
+            >
+              {isFailed && <RotateCw {...ICON_XS} />}
+              {action}
+            </Button>
+          </ChatTooltip>
+        )}
       </div>
       <ul ref={entries} className={styles.entries}>
         {waiting.map((entry) => (
@@ -169,6 +208,7 @@ export function WaitingList({
             tabId={tabId}
             entry={entry}
             isKept={limit !== null}
+            stage={isHandedOver(entry) && !isAllHanded ? handedWords(entry, t) : null}
             onTakeBack={() => onTakeBack(entry.id)}
             onDiscard={() => onDiscard(entry.id)}
           />
@@ -183,16 +223,18 @@ export function WaitingList({
  * and the person's next message takes them along.
  */
 function KeptTitle({
+  tabId,
   limit,
   hasReset,
   count,
 }: {
+  tabId: string;
   limit: UsageLimit;
   hasReset: boolean;
   count: number;
 }) {
   const { t } = useTranslation();
-  const used = useLimitWords(limit);
+  const used = useLimitWords(limit, tabId);
   const Glyph = hasReset ? CircleCheck : Hourglass;
   return (
     <span className={styles.kept} data-reset={hasReset || undefined}>
@@ -219,6 +261,7 @@ function WaitingEntry({
   tabId,
   entry,
   isKept,
+  stage,
   onTakeBack,
   onDiscard,
 }: {
@@ -226,11 +269,14 @@ function WaitingEntry({
   entry: QueuedPrompt;
   /** A used-up limit keeps the list: nothing went wrong with the message itself. */
   isKept: boolean;
+  /** Where it is, beside others that are not there yet; else the list's own line says it. */
+  stage: string | null;
   onTakeBack: () => void;
   onDiscard: () => void;
 }) {
   const { t } = useTranslation();
   const isFailed = entry.state === 'failed' && !isKept;
+  const isHanded = isHandedOver(entry);
   const photos = entry.images.length;
   // A plugin's words wait under its name, and never go into the person's box.
   const said = pluginWords(entry.text);
@@ -238,12 +284,12 @@ function WaitingEntry({
   const { words, files } = splitAttachedFiles(said?.text ?? entry.text);
   const full = [speaker, words, ...files.map((file) => file.name)].filter(Boolean).join('\n');
   return (
-    <li className={styles.entry} data-state={isFailed ? 'failed' : 'waiting'}>
-      {isFailed ? (
-        <CircleAlert {...ICON_SM} className={styles.alert} />
-      ) : (
-        <Clock3 {...ICON_SM} className={styles.clock} />
-      )}
+    <li
+      className={styles.entry}
+      data-state={isFailed ? 'failed' : 'waiting'}
+      data-handed={isHanded || undefined}
+    >
+      <EntryGlyph isFailed={isFailed} isHanded={isHanded} />
       <span className={styles.body} title={full || undefined}>
         {isFailed && <span className={styles.failed}>{t('chat.queue.failedTitle')}</span>}
         {speaker && (
@@ -266,26 +312,36 @@ function WaitingEntry({
           </span>
         )}
       </span>
-      <span className={styles.actions}>
-        {!said && (
+      {isHanded ? (
+        <span className={styles.stage}>{stage}</span>
+      ) : (
+        <span className={styles.actions}>
+          {!said && (
+            <ChatIconButton
+              label={t('chat.queue.takeBack')}
+              hint={t('chat.queue.takeBackHint')}
+              size="small"
+              isMuted
+              icon={<Undo2 {...ICON_SM} />}
+              onPress={onTakeBack}
+            />
+          )}
           <ChatIconButton
-            label={t('chat.queue.takeBack')}
-            hint={t('chat.queue.takeBackHint')}
+            label={t('chat.queue.discard')}
+            hint={t('chat.queue.discardHint')}
             size="small"
             isMuted
-            icon={<Undo2 {...ICON_SM} />}
-            onPress={onTakeBack}
+            icon={<X {...ICON_SM} />}
+            onPress={onDiscard}
           />
-        )}
-        <ChatIconButton
-          label={t('chat.queue.discard')}
-          hint={t('chat.queue.discardHint')}
-          size="small"
-          isMuted
-          icon={<X {...ICON_SM} />}
-          onPress={onDiscard}
-        />
-      </span>
+        </span>
+      )}
     </li>
   );
+}
+
+function EntryGlyph({ isFailed, isHanded }: { isFailed: boolean; isHanded: boolean }) {
+  if (isFailed) return <CircleAlert {...ICON_SM} className={styles.alert} />;
+  const Glyph = isHanded ? CornerDownRight : Clock3;
+  return <Glyph {...ICON_SM} className={styles.clock} />;
 }

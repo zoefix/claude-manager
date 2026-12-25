@@ -75,6 +75,7 @@ fn asks(id: &str, session: &str, minute: i64) -> Card {
                 }],
                 is_multi: false,
             }],
+            words: Vec::new(),
         },
         DeskNoticePlace::Chat {
             chat: chat(session),
@@ -657,6 +658,23 @@ fn of_a_limit_and_of_what_a_conversation_kept_only_the_newest_word_stands() {
         assert_eq!(left(&list), [("quota:1", DeskNoticeEnd::Over)]);
     }
     let list = told_after(used_up("five_hour", 0), restored("five_hour", &[], 1));
+    assert_eq!(ids(&list), ["quota:2"]);
+}
+
+/// They go by the same names.
+#[test]
+fn a_limit_of_one_provider_s_leaves_the_other_s_told() {
+    for (older, newer) in [
+        (used_up("five_hour", 0), used_up("codex_five_hour", 1)),
+        (used_up("codex_five_hour", 0), restored("five_hour", &[], 1)),
+        (used_up("seven_day", 0), restored("codex_weekly", &[], 1)),
+    ] {
+        let said = newer.notice.body.clone();
+        let list = told_after(older, newer);
+        assert_eq!(ids(&list), ["quota:1", "quota:2"], "{said:?}");
+    }
+    let back = restored("codex_five_hour", &[], 1);
+    let list = told_after(used_up("codex_five_hour", 0), back);
     assert_eq!(ids(&list), ["quota:2"]);
 }
 

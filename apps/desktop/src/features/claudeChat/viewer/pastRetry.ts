@@ -1,9 +1,9 @@
 // Asking again, by itself, for a conversation's past that did not come: soon at first, then once
 // a minute for as long as it takes; one that came with nothing, a few times only. The waits start
 // over once something else keeps it away, and the connection coming back asks at once.
-import { type DaemonLink, linkOf } from './daemonLink';
+import { isSettled, type PastProblem } from './chatViewer';
+import { type DaemonLink, readerOf } from './daemonLink';
 import { daemonChatOf } from './daemonStore';
-import type { PastProblem } from './viewerTypes';
 
 const WAITS_MS: readonly number[] = [1500, 3000, 6000, 12_000, 30_000];
 const LAST_WAIT_MS = 60_000;
@@ -27,7 +27,7 @@ function startOver(retry: Retry): void {
 }
 
 function askAgain(tabId: string, link: DaemonLink, ask: Ask): void {
-  if (linkOf(tabId) !== link) return;
+  if (readerOf(tabId) !== link) return;
   if (daemonChatOf(tabId)?.viewer.pastProblem) ask(tabId);
 }
 
@@ -50,14 +50,14 @@ function begin(tabId: string, link: DaemonLink, problem: PastProblem, ask: Ask):
 
 /** Looks at the tab's past after anything its viewer was given, and has `ask` called in a while. */
 export function followPast(tabId: string, ask: Ask): void {
-  const link = linkOf(tabId);
+  const link = readerOf(tabId);
   if (!link) return;
   const viewer = daemonChatOf(tabId)?.viewer;
-  if (!viewer?.pastProblem) {
+  if (!viewer?.pastProblem || isSettled(viewer.pastProblem)) {
     link.stopPast?.();
     return;
   }
-  if (viewer.loadingEarlier !== null) return;
+  if (viewer.loadingEarlier !== null || viewer.isOpening) return;
   const problem = viewer.pastProblem;
   const retry = retries.get(link) ?? begin(tabId, link, problem, ask);
   if (retry.problem !== problem) {

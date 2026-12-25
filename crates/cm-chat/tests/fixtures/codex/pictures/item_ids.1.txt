@@ -1,0 +1,8 @@
+idle · mode bypass · model gpt-5.5 · effort unknown
+user "work"
+thinks "thinking"
+tool Bash done "echo hi" · given "{\"command\":\"echo hi\"}" · gave "hi\n" · a command's
+tool+ Write done "a.txt" · /home/lab/work/a.txt +1 -0 [created] · given "{\"content\":\"one\\n\",\"file_path\":\"/home/lab/work/a.txt\"}" · gave "" · a patch "+one" [new file]
+says "done"
+end done · tokens 33 in 21 out 0/0 cache · /home/lab/work/a.txt +1 -0 [created]
+usage 18 of 258400 tokens

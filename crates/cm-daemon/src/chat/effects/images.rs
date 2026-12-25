@@ -123,23 +123,19 @@ impl SendImages {
         }
     }
 
+    /// The image `id` as it was given; none once the host no longer has it.
+    pub(crate) async fn read(&self, host: &Arc<Host>, id: &str) -> Option<(ImageKind, Vec<u8>)> {
+        let stored = self.kept.get(id)?.clone();
+        let (folder, kind) = (host.folder.clone(), stored.kind);
+        let read = tokio::task::spawn_blocking(move || files::read(&folder, &stored)).await;
+        Some((kind, read.ok()?.ok()?))
+    }
+
     /// The bridge's `image` for `id`: what Linux saves for the CLI to attach. One the host no
     /// longer has goes empty, which the bridge answers with `image_failed`.
     pub(crate) async fn command(&mut self, host: &Arc<Host>, id: &str) -> BridgeCommand {
-        let read = match self.kept.get(id) {
-            Some(stored) => {
-                let (folder, stored) = (host.folder.clone(), stored.clone());
-                let kind = stored.kind;
-                tokio::task::spawn_blocking(move || files::read(&folder, &stored))
-                    .await
-                    .ok()
-                    .and_then(Result::ok)
-                    .map(|bytes| (kind, STANDARD.encode(bytes)))
-            }
-            None => None,
-        };
-        let (ext, data) = match read {
-            Some((kind, data)) => (extension(kind), data),
+        let (ext, data) = match self.read(host, id).await {
+            Some((kind, bytes)) => (extension(kind), STANDARD.encode(bytes)),
             None => {
                 tracing::warn!(host = %host.id, "an image to send was not kept");
                 ("png", String::new())

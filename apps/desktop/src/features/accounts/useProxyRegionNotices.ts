@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
+import { hasClaude } from '@/features/codexAccount/codexModel';
 import { useHost } from '@/ipc/DaemonProvider';
 import { type DesktopAppBridge, desktopAppFor } from '@/ipc/desktopApp';
 import { useInstances } from '@/ipc/queries';
@@ -34,7 +35,7 @@ async function isChromeOpen(bridge: DesktopAppBridge, id: InstanceId): Promise<b
  * The background service keeps the time zone and language of an account that follows its proxy
  * in step with where the proxy comes out. What is open in the account may not: Claude reads
  * its time zone, and Google Chrome its language, only as they start. Whoever has them open is
- * told.
+ * told. Codex's own program the service starts anew by itself.
  */
 export function useProxyRegionNotices(): void {
   const { t, i18n } = useTranslation();
@@ -53,7 +54,8 @@ export function useProxyRegionNotices(): void {
       environments.current.set(id, environment);
       if (!before || !followsProxy(instance)) continue;
       const isTimezoneNew = environment.timezone !== before.timezone;
-      if (isTimezoneNew && status.sessions > 0 && isNews(toldAt.current, id)) {
+      const isClaudeOpen = hasClaude({ instance }) && status.sessions > 0;
+      if (isTimezoneNew && isClaudeOpen && isNews(toldAt.current, id)) {
         const { t: say, language } = words.current;
         showToast({
           title: say('accountSettings.timezoneFollowed.title', {

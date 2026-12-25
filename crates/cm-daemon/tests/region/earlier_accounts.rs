@@ -87,6 +87,8 @@ fn account_from_before(store: &mut Store, address: SocketAddr) -> (ProxyId, Inst
             sync_host_sessions: false,
             claude_version: None,
             disk_location: None,
+            has_claude: true,
+            has_codex: false,
             created_at: now,
         })
         .unwrap();

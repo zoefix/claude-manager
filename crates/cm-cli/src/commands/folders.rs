@@ -190,10 +190,7 @@ async fn read_only(
     };
     let message = app.texts().format(
         key,
-        &[
-            ("path", &folder.path),
-            ("command", &instance.slot.command()),
-        ],
+        &[("path", &folder.path), ("command", &instance.command())],
     );
     println!("{message}");
     Ok(0)
@@ -233,7 +230,7 @@ fn commands(instances: &[InstanceView], ids: &[InstanceId]) -> String {
     instances
         .iter()
         .filter(|view| ids.contains(&view.instance.id))
-        .map(|view| view.instance.slot.command())
+        .map(|view| view.instance.command())
         .collect::<Vec<_>>()
         .join(", ")
 }

@@ -80,6 +80,14 @@ describe('what a failed turn’s words say', () => {
     expect(turnErrorKind({ detail, limit })).toBe('limit');
   });
 
+  it('takes one of Codex’s that is no window by its words, as any other', () => {
+    const limit = { window: null, resetsAt: null };
+    const kindOfCodex = (detail: string) => turnErrorKind({ detail, limit }, 'codex');
+    expect(kindOfCodex('Your workspace is out of credits. Add credits to continue.')).toBeNull();
+    expect(kindOfCodex('API Error: 429 · Slow down')).toBe('busy');
+    expect(turnErrorKind({ detail: '', limit })).toBe('limit');
+  });
+
   it('knows which trouble passes by itself', () => {
     expect((['overloaded', 'server', 'busy', 'network'] as const).every(passes)).toBe(true);
     const stays = [

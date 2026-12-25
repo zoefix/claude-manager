@@ -16,6 +16,7 @@ mod message;
 mod message_codec;
 mod notification;
 mod rotation;
+mod words;
 
 use std::fmt;
 

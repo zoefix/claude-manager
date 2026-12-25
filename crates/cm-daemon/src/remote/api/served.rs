@@ -46,6 +46,8 @@ pub(crate) const FEATURES: &[PhoneFeature] = &[
     PhoneFeature::ChatTerminal,
     // The terminal following the phone's width: `ChatTerminalFit`.
     PhoneFeature::ChatTerminalFit,
+    // An account's Codex: `Codex`.
+    PhoneFeature::Codex,
 ];
 
 pub(crate) fn serves(method: Method) -> bool {

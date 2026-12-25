@@ -10,6 +10,7 @@ use cm_chat_proto::{EngineId, EngineStanding, InstanceId, Timestamp};
 use serde::{Deserialize, Serialize};
 
 use super::codec::{DecodeError, PhoneRequest, parse};
+use super::codex::AccountCodex;
 use super::computer::{AccountState, ChatStartBlock, ComputerPlatform};
 use super::quota::AccountQuota;
 
@@ -149,6 +150,17 @@ pub struct AccountSummary {
         deserialize_with = "super::lenient::or_unknown"
     )]
     pub chat_start_blocked: Option<ChatStartBlock>,
+    /// The same as [`Account::has_claude`](super::Account::has_claude). Without Claude, `quota`
+    /// and `identity` have nothing to say.
+    #[serde(
+        default = "super::codex::has_it",
+        skip_serializing_if = "super::codex::is_had"
+    )]
+    pub has_claude: bool,
+    /// Its Codex, apart from everything above, which is Linux's and Claude's. None when it has
+    /// none, and from an older computer.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub codex: Option<AccountCodex>,
 }
 
 /// Where the account's Linux stands.

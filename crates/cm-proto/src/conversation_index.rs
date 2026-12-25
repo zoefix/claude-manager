@@ -2,7 +2,7 @@
 //! conversation Claude Code kept for it, grouped by the folder it started in, with the links the
 //! app keeps between sub-sessions and their parents and the order the person gave the folders.
 
-use cm_model::InstanceId;
+use cm_model::{InstanceId, Provider};
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
@@ -62,8 +62,12 @@ pub enum ConversationStart {
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct IndexedConversation {
-    /// Claude Code's session id, in lower case.
+    /// Claude Code's session id, or the id Codex gave it, in lower case.
     pub session: String,
+    /// Whom it is with; absent for Claude.
+    #[serde(default, skip_serializing_if = "Provider::is_claude")]
+    #[cfg_attr(feature = "ts", ts(as = "Option<Provider>", optional))]
+    pub provider: Provider,
     /// `IndexedProject::path` of its folder.
     pub project: String,
     /// Where it started: the project folder, or a worktree in it.
@@ -164,4 +168,41 @@ pub struct LinkConversation {
 #[serde(rename_all = "camelCase")]
 pub struct ConversationIndexChanged {
     pub instance: InstanceId,
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    /// A conversation with Claude says nothing of a provider, and one that says nothing is
+    /// Claude's, as before there was another.
+    #[test]
+    fn only_a_conversation_that_is_not_claudes_names_its_provider() {
+        let earlier = json!({
+            "session": "33333333-2222-4333-8444-555555555555",
+            "project": "/Users/me/app",
+            "cwd": "/Users/me/app",
+            "title": "Fix auth",
+            "isTitleCustom": false,
+            "isPasteOnly": false,
+            "updatedAt": "2026-12-01T08:00:00Z",
+            "isOpen": false,
+            "isHeadless": false,
+        });
+        let mut conversation: IndexedConversation =
+            serde_json::from_value(earlier.clone()).unwrap();
+        assert_eq!(conversation.provider, Provider::Claude);
+        assert_eq!(serde_json::to_value(&conversation).unwrap(), earlier);
+
+        conversation.provider = Provider::Codex;
+        let mut codexs = earlier;
+        codexs["provider"] = json!("codex");
+        assert_eq!(serde_json::to_value(&conversation).unwrap(), codexs);
+        assert_eq!(
+            serde_json::from_value::<IndexedConversation>(codexs).unwrap(),
+            conversation
+        );
+    }
 }

@@ -1,0 +1,6 @@
+idle · mode bypass · model gpt-5.5 · effort unknown
+user "look"
+tool Bash done "echo CM=$CM_TEST ANOTHER=$ANOTHER PATH=${PATH:+set} HOME=$HOME THREAD=$CODEX_THREAD_ID" · given "{\"command\":\"echo CM=$CM_TEST ANOTHER=$ANOTHER PATH=${PATH:+set} HOME=$HOME THREAD=$CODEX_THREAD_ID\"}" · gave "CM=from-config-toml ANOTHER= PATH=set HOME=/home/lab THREAD=ID\n" · a command's
+says "ok"
+end done · tokens 22 in 14 out 0/0 cache
+usage 18 of 258400 tokens

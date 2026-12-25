@@ -2,6 +2,8 @@ import { act, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SHORTCUTS, triggerShortcut } from '@/app/shortcuts';
 import { useAccountActions } from '@/features/accounts/useAccountActions';
+import { forgetFolderPrefs } from '@/features/claudeChat/prefs/folderPrefs';
+import { rememberProvider } from '@/features/claudeChat/prefs/startProvider';
 import { requestCloseTab } from '@/features/claudeChat/worktree/worktreeClose';
 import { CONVERSATION_FIELD_ATTRIBUTE } from '@/features/terminal/listFocus';
 import { subscribeTerminalFocus } from '@/features/terminal/terminalFocus';
@@ -34,6 +36,7 @@ const press = (chord: string) =>
 
 afterEach(() => {
   useTerminalStore.getState().closeAll();
+  forgetFolderPrefs();
   vi.mocked(requestCloseTab).mockClear();
 });
 
@@ -116,6 +119,26 @@ describe('⌘T and ⌥⌘T', () => {
       { kind: 'shell', cwd: website },
       { kind: 'claude', cwd: '/Users/me/Research/papers' },
       { kind: 'claude', cwd: '/Users/me/Research/papers' },
+    ]);
+  });
+
+  it('⌘T starts with the agent the folder had last', async () => {
+    pretendPlatform('mac');
+    const sample = sampleInstance('work');
+    const view = { ...sample, instance: { ...sample.instance, hasCodex: true } };
+    const { queryClient } = renderWithProviders(<Workspace view={view} />);
+    await waitFor(() => expect(queryClient.getQueryData(queryKeys.folders)).toBeDefined());
+    act(() => {
+      noteFolder(1, website);
+      rememberProvider(view.instance.id, website, 'codex');
+    });
+    await press('⌘T');
+    act(() => noteFolder(1, '/Users/me/Developer/app'));
+    await press('⌘T');
+    const opened = Object.values(useTerminalStore.getState().tabs);
+    expect(opened.map(({ cwd, provider }) => [cwd, provider])).toEqual([
+      [website, 'codex'],
+      ['/Users/me/Developer/app', undefined],
     ]);
   });
 });

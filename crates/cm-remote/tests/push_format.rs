@@ -3,7 +3,7 @@
 //! see, and what the phone reads before and after it opens the push.
 #![allow(clippy::unwrap_used)]
 
-use cm_chat_proto::{Card, CardAsk, CardState};
+use cm_chat_proto::{Card, CardAsk, CardState, Provider};
 use cm_remote::api::{NotificationPrefs, PhoneCapabilities};
 use cm_remote::{
     COMPUTER_ID_TEXT_LEN, ComputerId, MAX_PUSH_TEXT_LEN, PushKey, PushKeyRing, PushMessage,
@@ -23,6 +23,7 @@ fn approval_card() -> Card {
             detail_total: None,
         },
         state: CardState::Pending,
+        words: Vec::new(),
     }
 }
 
@@ -47,6 +48,7 @@ fn a_card_becomes_a_notification_the_phone_can_answer() {
         computer,
         account: [2; 16],
         conversation: Some([3; 16]),
+        provider: Provider::Claude,
         title: "Fix login",
         collapse_tag: "Qm9vazEyMzQ1Njc4OTAx",
         created_at_millis: 1_795_000_000_000,
@@ -123,6 +125,7 @@ fn a_withdrawal_names_the_same_notification() {
         computer,
         account: [2; 16],
         conversation: Some([3; 16]),
+        provider: Provider::Claude,
         title: "Fix login",
         collapse_tag: "Qm9vazEyMzQ1Njc4OTAx",
         created_at_millis: 2,

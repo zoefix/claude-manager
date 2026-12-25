@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { forgetPastAgents } from './pastAgents';
 
 export interface TasksPanelState {
   isOpen: boolean;
@@ -43,6 +44,7 @@ export function closeTasksPanel(tabId: string): void {
 }
 
 export function forgetTasksPanel(tabId: string): void {
+  forgetPastAgents(tabId);
   useTasksPanelStore.setState((state) => {
     const { [tabId]: _removed, ...tabs } = state.tabs;
     return { tabs };

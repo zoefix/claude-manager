@@ -2,8 +2,10 @@
 // or an account's on one task. The chat's own viewer, link and watch, under a key of its own; the
 // chat's transcript and cards read it as they read a tab. When another account takes it up its
 // `chat` changes and the viewer starts afresh there.
-import { useEffect } from 'react';
+import { useEffect, useLayoutEffect } from 'react';
 import { useChatStore } from '@/features/claudeChat/chatStore';
+import type { SaidProvider } from '@/features/claudeChat/provider';
+import { noteProvider } from '@/features/claudeChat/tabProvider';
 import { DESKTOP_CAPABILITIES } from '@/features/claudeChat/viewer/chatContract';
 import { forgetDaemonChat } from '@/features/claudeChat/viewer/daemonLeave';
 import { linkOf, putLink } from '@/features/claudeChat/viewer/daemonLink';
@@ -89,6 +91,7 @@ export function bindChat(key: string, client: DaemonClient, chat: ChatRef): void
 export function releaseChat(key: string): void {
   forgetDaemonChat(key);
   useChatStore.getState().remove(key);
+  noteProvider(key, null);
 }
 
 /**
@@ -100,15 +103,21 @@ export function useWatchedChat(
   chat: ChatRef | undefined,
   /** The goal's or task's state: taken up again it is watched again, even on the same account. */
   state?: string,
+  /** Whose agent it is with: what the chat shows and says of it follows from that. */
+  provider?: SaidProvider,
 ): string {
   const client = useDaemon();
   const instance = chat?.instance;
   const session = chat?.session;
+  // Before anything of it is drawn.
+  useLayoutEffect(() => noteProvider(key, provider), [key, provider]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new state is the moment to look again.
   useEffect(() => {
+    // The view it moved from, if any, let go of it only now.
+    noteProvider(key, provider);
     if (!instance || !session) return;
     bindChat(key, client, { instance, session });
-  }, [client, key, instance, session, state]);
+  }, [client, key, instance, session, state, provider]);
   useEffect(() => holdChat(key), [key]);
   return key;
 }

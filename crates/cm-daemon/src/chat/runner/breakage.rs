@@ -45,10 +45,31 @@ impl Runner {
             && self.host.is_steady()
     }
 
-    /// `cause` ended under the conversation: true once the runner stops to be rebuilt; else
-    /// the caller tells the engine.
+    /// One taken up again by itself whose account stopped meanwhile ends with it, as every other
+    /// one in that account did: its host is told, and the runner hears of it from there
+    /// (`follow`). False while the account is up, and for one that a person opened.
+    pub(super) fn end_with_account(&self) -> bool {
+        if self.config.rebuild.is_none() || self.is_account_told || self.conversation.is_ended() {
+            return false;
+        }
+        let Some(why) = self.opener.account_down(&self.host) else {
+            return false;
+        };
+        tracing::info!(host = %self.host.id, ?why, "the account of a conversation to be rebuilt does not run; it ends with it");
+        self.host.account_ended(why);
+        true
+    }
+
+    /// `cause` ended under the conversation: true once the runner stops to be rebuilt, or the
+    /// conversation ends with its account; else the caller tells the engine.
     pub(super) fn break_off(&mut self, cause: Breakage) -> bool {
-        if self.is_done || self.recovery.is_off() || !self.may_rebuild() {
+        if self.is_done || self.recovery.is_off() {
+            return false;
+        }
+        if self.end_with_account() {
+            return true;
+        }
+        if !self.may_rebuild() {
             return false;
         }
         if !self.recovery.has_room(Instant::now()) {
@@ -126,3 +147,7 @@ impl Runner {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "breakage_tests.rs"]
+mod tests;

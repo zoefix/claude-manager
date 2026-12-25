@@ -1,0 +1,10 @@
+idle · mode bypass · model gpt-5.5 · effort unknown
+user "go"
+tool Bash done "echo hello" · given "{\"command\":\"echo hello\"}" · gave "hello\n" · a command's
+says "fine"
+end done · tokens 22 in 14 out 0/0 cache
+user "go"
+tool Bash done "echo hello" · given "{\"command\":\"echo hello\"}" · gave "hello\n" · a command's
+says "fine"
+end done · tokens 22 in 14 out 0/0 cache
+usage 18 of 258400 tokens

@@ -1,4 +1,4 @@
-import { ChevronDown, ChevronRight, CircleAlert, Info, SquareTerminal } from 'lucide-react';
+import { ChevronDown, ChevronRight, CircleAlert, Info, SquareTerminal, Unplug } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import styles from '../ChatTranscript.module.css';
@@ -6,13 +6,17 @@ import type { ChatItem, ChatMode } from '../chatModel';
 import { useOpenOnFind } from '../find/findReveal';
 import { ICON_SM } from '../kit/icons';
 import { PLAN_FOLLOW_MODES } from '../plan/planFollowUp';
+import { hasTerminal, providerName } from '../provider';
+import { useTabProvider } from '../tabProvider';
 import { openTasksPanel } from '../tasks/tasksActions';
 import { useCloseMenu, useMenuOffer } from '../useCloseMenu';
 import { NOT_KEPT } from '../viewer/attachmentsNotKept';
 import { notSentKey } from '../viewer/notSent';
+import { codexNoticeWords } from './codexNotices';
 import { ResumedMark } from './ResumedMark';
 import { TurnErrorRow } from './TurnErrorRow';
 import { turnErrorKind } from './turnErrors';
+import { unsentImageWords } from './unsentImageWords';
 
 const MODE_NAMES: readonly ChatMode[] = [
   'default',
@@ -50,7 +54,7 @@ export function SystemRow({
  * A card nobody answered in time: Claude Code asks it in the computer's terminal now, where only
  * the person answers it.
  */
-export function ExpiredRow({ onShowTerminal }: { onShowTerminal?: () => void }) {
+export function ExpiredRow({ onShowTerminal }: { onShowTerminal?: (() => void) | undefined }) {
   const { t } = useTranslation();
   return (
     <SystemRow icon={<SquareTerminal {...ICON_SM} />}>
@@ -91,18 +95,32 @@ export function NoticeRow({
   /** The conversation it is in: a menu that holds its terminal can be closed from the row. */
   tabId?: string;
   item: NoticeItem;
-  onShowTerminal: () => void;
+  /** Left out where the conversation has no terminal. */
+  onShowTerminal?: (() => void) | undefined;
 }) {
   const { t } = useTranslation();
+  const provider = useTabProvider(tabId);
+  const name = providerName(provider);
   const menu = useMenuOffer(tabId, item);
   const plain = (text: string) => <SystemRow itemId={item.id}>{text}</SystemRow>;
   if (item.code === 'turn_stopped') return <StoppedRow tabId={tabId} item={item} />;
   if (item.code === 'turn_stopped_for_person') return plain(t('chat.turnStoppedForYou'));
   if (item.code === 'history_partial') return plain(t('chat.history.resumePartial'));
-  if (item.code === 'history_failed') return plain(t('chat.history.resumeFailed'));
-  if (item.code === 'events_lost') return plain(t('chat.eventsLost'));
+  if (item.code === 'history_failed') return plain(t('chat.history.resumeFailed', { name }));
+  if (item.code === 'events_lost') {
+    return plain(t(hasTerminal(provider) ? 'chat.eventsLost' : 'codex.chat.eventsLost'));
+  }
   if (item.code === 'replay_truncated') return plain(t('chat.host.truncated'));
   if (item.code === 'host_ended') return <ResumedMark item={item} />;
+  const codexWords = codexNoticeWords(item, t);
+  if (codexWords !== null) {
+    const icon = item.code === 'codex_retrying' ? <Unplug {...ICON_SM} /> : undefined;
+    return (
+      <SystemRow itemId={item.id} icon={icon}>
+        <span className={styles.commandText}>{codexWords}</span>
+      </SystemRow>
+    );
+  }
   if (item.code === 'model_reread') return plain(t('chat.model.reread', { name: item.detail }));
   if (item.code === 'effort_reread') return plain(t('chat.effort.reread', { name: item.detail }));
   if (item.code === 'file_failed' && item.detail === NOT_KEPT) {
@@ -134,7 +152,7 @@ export function NoticeRow({
   if (item.code === 'turn_interrupted') {
     return (
       <SystemRow itemId={item.id} isError>
-        {t('chat.turnInterrupted')}
+        {t('chat.turnInterrupted', { name })}
       </SystemRow>
     );
   }
@@ -146,7 +164,7 @@ export function NoticeRow({
       </SystemRow>
     );
   }
-  const failure = item.code === 'turn_error' ? turnErrorKind(item) : null;
+  const failure = item.code === 'turn_error' ? turnErrorKind(item, provider) : null;
   if (failure) {
     return (
       <TurnErrorRow tabId={tabId} item={item} kind={failure} onShowTerminal={onShowTerminal} />
@@ -179,7 +197,7 @@ export function NoticeRow({
             ? t(notSent)
             : item.detail
               ? t('chat.failedWith', { what: title, why: item.detail })
-              : title;
+              : (unsentImageWords(item, name, t) ?? title);
   return (
     <div className={styles.error} role="alert" data-item-id={item.id}>
       <CircleAlert {...ICON_SM} />
@@ -188,9 +206,11 @@ export function NoticeRow({
         {isNotStarted && item.detail && <q className={styles.errorQuote}>{item.detail}</q>}
       </span>
       {menu && tabId && <CloseMenuButton tabId={tabId} />}
-      <button type="button" className={styles.errorAction} onClick={onShowTerminal}>
-        {t('chat.showTerminal')}
-      </button>
+      {onShowTerminal && (
+        <button type="button" className={styles.errorAction} onClick={onShowTerminal}>
+          {t('chat.showTerminal')}
+        </button>
+      )}
     </div>
   );
 }
@@ -222,7 +242,7 @@ export function CommandRow({
   onShowTerminal,
 }: {
   item: Extract<ChatItem, { kind: 'command' }>;
-  onShowTerminal: () => void;
+  onShowTerminal?: (() => void) | undefined;
 }) {
   const { t } = useTranslation();
   const [isOpen, setIsOpen] = useState(false);
@@ -232,9 +252,11 @@ export function CommandRow({
     return (
       <SystemRow itemId={item.id}>
         {t('chat.commandInTerminal', { name })}{' '}
-        <button type="button" className={styles.link} onClick={onShowTerminal}>
-          {t('chat.showTerminal')}
-        </button>
+        {onShowTerminal && (
+          <button type="button" className={styles.link} onClick={onShowTerminal}>
+            {t('chat.showTerminal')}
+          </button>
+        )}
       </SystemRow>
     );
   }

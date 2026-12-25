@@ -27,7 +27,7 @@ fn shown(item: &CrewInboxItem) -> DeskNotice {
 }
 
 fn labels(notice: &DeskNotice) -> Vec<(&str, bool)> {
-    let DeskNoticeBody::Question { questions } = &notice.body else {
+    let DeskNoticeBody::Question { questions, .. } = &notice.body else {
         panic!("{:?}", notice.body);
     };
     questions[0]
@@ -88,6 +88,39 @@ fn what_claude_code_asks_itself_is_answered_there() {
             DeskNoticeBody::Terminal {
                 menu: Some("Trust this folder?".to_owned()),
             }
+        );
+        assert_eq!(notice.answer, None);
+        assert_eq!(notice.open_for, Some(DeskNoticeOpenFor::AppOnly));
+        assert_eq!(
+            notice.reminder,
+            Some(DeskNoticeReminder::Waited { minutes: 10 })
+        );
+    }
+}
+
+/// An account's Codex has no terminal: what it asks waits on a card in its conversation.
+#[test]
+fn what_an_accounts_codex_asks_itself_waits_in_its_conversation() {
+    let project = project();
+    let item = asked("Which port?", &[]);
+    for kind in ["permission", "plan", "question"] {
+        let mut around = around(&project, &item);
+        around.task = Some(task(json!({
+            "worker": {"codex": instance()},
+            "state": "asking",
+            "question": {
+                "id": "q1", "text": "", "to": "you", "at": "2026-12-22T09:00:00Z", "kind": kind,
+                "reminded": {"minutes": 10, "at": "2026-12-22T09:10:00Z"},
+            },
+        })));
+        let notice = card_of(&item, &around).unwrap().notice;
+        assert_eq!(
+            notice.body,
+            DeskNoticeBody::Waits {
+                what: CrewInboxKind::ChatCard,
+                text: None,
+            },
+            "{kind}"
         );
         assert_eq!(notice.answer, None);
         assert_eq!(notice.open_for, Some(DeskNoticeOpenFor::AppOnly));
@@ -263,7 +296,7 @@ fn a_thread_shows_the_question_the_answer_goes_to() {
     ]));
     let notice = card_of(&item, &around).unwrap().notice;
     assert_eq!(notice.id, "crew:thread:h1:p2");
-    let DeskNoticeBody::Question { questions } = &notice.body else {
+    let DeskNoticeBody::Question { questions, .. } = &notice.body else {
         panic!("{:?}", notice.body);
     };
     assert_eq!(questions[0].text, "The person knows: 80 or 8080?");
@@ -325,8 +358,18 @@ fn a_report_s_line_is_read_or_answered() {
 fn a_signed_out_account_has_the_account_s_card() {
     let name = json!({"worker": {"account": instance()}, "name": "Work"});
     let signed_out = shown(&item("sign_in", "sign_in:x", json!({"worker": name})));
-    assert_eq!(signed_out.id, sign_in_id(instance()));
+    assert_eq!(signed_out.id, sign_in_id(instance(), Provider::Claude));
     assert_eq!(signed_out.group, DeskNoticeGroup::Failed);
+    let codex = json!({"worker": {"codex": instance()}, "name": "Work · Codex"});
+    let signed_out = shown(&item("sign_in", "sign_in:z", json!({"worker": codex})));
+    assert_eq!(signed_out.id, sign_in_id(instance(), Provider::Codex));
+    assert_eq!(
+        signed_out.body,
+        DeskNoticeBody::SignInNeeded {
+            provider: Provider::Codex,
+            chat: None,
+        }
+    );
     let agent = json!({"worker": {"agent": "a7k2"}, "name": "Codex"});
     let notice = shown(&item("sign_in", "sign_in:y", json!({"worker": agent})));
     assert_eq!(notice.id, "worker:agent:a7k2");
@@ -336,11 +379,30 @@ fn a_signed_out_account_has_the_account_s_card() {
     assert_eq!(
         notice.body,
         DeskNoticeBody::MemberDown {
+            provider: Some(Provider::Claude),
             problem: Some(CrewProblem::NeedsAuthorization),
             text: None,
         }
     );
     assert_eq!(notice.source.account.unwrap().id, instance());
+}
+
+#[test]
+fn an_account_s_trouble_says_which_of_its_two_it_is_and_a_program_s_does_not() {
+    let of = |worker: &TeamMemberRef| {
+        let card = trouble(worker, "Work", CrewProblem::CannotStart, None, at());
+        let DeskNoticeBody::MemberDown { provider, .. } = card.notice.body else {
+            panic!("another card");
+        };
+        provider
+    };
+    for (worker, provider) in [
+        (TeamMemberRef::Account(instance()), Some(Provider::Claude)),
+        (TeamMemberRef::Codex(instance()), Some(Provider::Codex)),
+        (TeamMemberRef::Agent("codex".to_owned()), None),
+    ] {
+        assert_eq!(of(&worker), provider, "{worker:?}");
+    }
 }
 
 #[test]
@@ -357,6 +419,7 @@ fn a_worker_s_trouble_stands_until_it_is_over() {
     assert_eq!(
         card.notice.body,
         DeskNoticeBody::MemberDown {
+            provider: None,
             problem: Some(CrewProblem::ProgramMissing),
             text: Some("not found[0m".to_owned()),
         }
@@ -403,6 +466,7 @@ fn a_task_that_cannot_go_on_says_what_for() {
         }))
     };
     let down = |problem| DeskNoticeBody::MemberDown {
+        provider: Some(Provider::Claude),
         problem,
         text: None,
     };

@@ -37,6 +37,8 @@ fn new_instance(name: &str, proxy_id: Option<ProxyId>) -> NewInstanceRecord {
         sync_host_sessions: false,
         claude_version: None,
         disk_location: None,
+        has_claude: true,
+        has_codex: false,
         created_at: now(),
     }
 }
@@ -181,11 +183,77 @@ fn proxies_in_use_cannot_be_deleted() {
         .unwrap();
 
     match store.delete_proxy(tokyo.id) {
-        Err(StoreError::ProxyInUse { users }) => assert_eq!(users, vec![slot(1), slot(2)]),
+        Err(StoreError::ProxyInUse { users, commands }) => {
+            assert_eq!(users, vec![slot(1), slot(2)]);
+            assert_eq!(commands, ["claude1", "claude2"]);
+        }
         other => panic!("expected ProxyInUse, got {other:?}"),
     }
     assert_eq!(store.proxy_users(tokyo.id).unwrap().len(), 2);
     assert!(store.proxy(tokyo.id).unwrap().is_some());
+}
+
+#[test]
+fn an_account_goes_by_what_it_has_and_its_claude_comes_back_as_it_was_set() {
+    let mut store = Store::open_in_memory().unwrap();
+    let tokyo = proxy("tokyo");
+    store.create_proxy(&tokyo).unwrap();
+    let account = store
+        .create_instance(NewInstanceRecord {
+            has_claude: false,
+            has_codex: true,
+            ..new_instance("Work", Some(tokyo.id))
+        })
+        .unwrap();
+    let in_use = |store: &mut Store| match store.delete_proxy(tokyo.id) {
+        Err(StoreError::ProxyInUse { commands, .. }) => commands,
+        other => panic!("expected ProxyInUse, got {other:?}"),
+    };
+    assert_eq!(in_use(&mut store), ["codex1"]);
+
+    let later = now() + jiff::SignedDuration::from_secs(60);
+    let both = store.set_has_claude(account.id, true, later).unwrap();
+    let expected = Instance {
+        has_claude: true,
+        updated_at: later,
+        ..account.clone()
+    };
+    assert_eq!(both, expected);
+    assert_eq!(in_use(&mut store), ["claude1"]);
+    let chosen = Instance {
+        claude_options: Vec::new(),
+        claude_version: Some(cm_model::ClaudeVersion::MINIMUM),
+        ..both
+    };
+    store.update_instance(&chosen).unwrap();
+    let left = store.set_has_claude(account.id, false, later).unwrap();
+    assert!(!left.has_claude && left.has_codex);
+    assert_eq!(
+        store.set_has_claude(account.id, true, later).unwrap(),
+        chosen
+    );
+
+    store.set_has_codex(account.id, false, later).unwrap();
+    store
+        .set_has_claude(account.id, false, later)
+        .expect_err("an account has at least one");
+    assert!(store.instance(account.id).unwrap().unwrap().has_claude);
+    assert!(matches!(
+        store.set_has_claude(InstanceId::generate(), true, later),
+        Err(StoreError::NotFound { .. })
+    ));
+}
+
+#[test]
+fn a_name_from_before_codex_had_commands_stays() {
+    let mut store = Store::open_in_memory().unwrap();
+    let named = |name: &str| NewInstanceRecord {
+        name: InstanceName::kept(name).unwrap(),
+        ..new_instance("Work", None)
+    };
+    let old = store.create_instance(named("codex7")).unwrap();
+    assert_eq!(store.instance(old.id).unwrap().unwrap(), old);
+    assert_eq!(store.instance_by_name("Codex7").unwrap(), Some(old));
 }
 
 #[test]

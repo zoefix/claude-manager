@@ -1,6 +1,7 @@
 use cm_model::Instance;
 use cm_proto::{
-    ApiError, BootPhase, DiskMoveStage, InstanceState, InstanceStatus, OldDisk, SessionInfo,
+    ApiError, BootPhase, CodexStatus, DiskMoveStage, InstanceState, InstanceStatus, OldDisk,
+    SessionInfo,
 };
 use tokio::sync::oneshot;
 use tokio_util::sync::CancellationToken;
@@ -104,6 +105,8 @@ pub(crate) enum Command {
     /// What the last move of the account's disk left where the disk was, for the status clients
     /// see.
     SetOldDisk(Option<Box<OldDisk>>),
+    /// How the account's Codex is, for the status clients see.
+    SetCodex(Box<CodexStatus>),
 }
 
 /// How far the move of an account's disk is, as its status shows it.

@@ -77,12 +77,12 @@ pub struct TranscriptListing {
     pub is_partial: bool,
 }
 
-/// Fails when Linux could not list them.
+/// Fails when Linux could not list them, and without Claude: those it left are still there.
 pub(crate) async fn list(
     inner: &Arc<Inner>,
     known: &[KnownTranscript],
 ) -> Result<TranscriptListing> {
-    let machine = inner.ready_machine()?;
+    let machine = inner.claude_machine()?;
     let client = machine.connected_client().await?;
     let options = RunOpts {
         timeout: TIMEOUT,

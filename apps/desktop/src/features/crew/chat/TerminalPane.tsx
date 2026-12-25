@@ -1,7 +1,7 @@
 import { type CSSProperties, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { PANE_SWITCH_KEYS } from '@/features/claudeChat/ChatPaneSwitch';
 import { useChatStore } from '@/features/claudeChat/chatStore';
+import { PANE_SWITCH_KEYS } from '@/features/claudeChat/paneSwitchKeys';
 import { useCloseMenu } from '@/features/claudeChat/useCloseMenu';
 import { PhoneTerminalBar } from '@/features/phoneRemote/PhoneTerminalBar';
 import { TerminalFitBanner } from '@/features/phoneRemote/TerminalFitBanner';

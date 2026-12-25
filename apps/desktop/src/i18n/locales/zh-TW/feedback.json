@@ -106,13 +106,13 @@
     },
     "claude": {
       "toast": {
-        "title": "Claude 已送出回報",
+        "title": "已自動送出一份回報",
         "description": "{account} · {summary}",
         "view": "查看內容"
       },
       "sheet": {
-        "title": "Claude 送出的回報",
-        "description": "{account} 的 Claude 在 {time} 直接送出了這份回報。以下就是開發團隊收到的完整內容。",
+        "title": "自動送出的回報",
+        "description": "{account} 的程式助手在 {time} 直接送出了這份回報。以下就是開發團隊收到的完整內容。",
         "loading": "正在讀取回報…",
         "missing": "這份回報的副本已不在這台電腦上",
         "account": "帳號",
@@ -122,12 +122,12 @@
         "noPreview": "無法顯示預覽",
         "files": "附上的檔案",
         "noFiles": "沒有附上記錄或診斷資料。",
-        "privacy": "送出前，密碼、權杖、代理伺服器位址、分享連結和其他人的 email 都已在這台電腦上移除，包括 Claude 寫的文字。截圖會照原樣送出。",
-        "manage": "管理 Claude 回報權限"
+        "privacy": "送出前，密碼、權杖、代理伺服器位址、分享連結和其他人的 email 都已在這台電腦上移除，包括程式助手寫的文字。截圖會照原樣送出。",
+        "manage": "管理自動回報的權限"
       },
       "list": {
-        "title": "Claude 自動送出的回報",
-        "description": "帳號裡的 Claude 遇到 Claude Manager 本身的問題，或想到改進建議時，會用內建的 cm-feedback 工具直接回報。",
+        "title": "自動送出的回報",
+        "description": "帳號裡的程式助手遇到 Claude Manager 本身的問題，或想到改進建議時，會用內建的 cm-feedback 工具直接回報。",
         "detail": "{account} · {time} · 回報編號 {reference}",
         "view": "查看",
         "viewNamed": "查看「{summary}」",

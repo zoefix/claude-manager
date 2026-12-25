@@ -49,8 +49,8 @@
         "thisComputer": "開啟的帳號能以你的權限在這台電腦上執行它",
         "forwarded": "開啟的帳號能透過它操作這台電腦上的軟體"
       },
-      "claudeFeedback": "預設開啟。Claude 遇到 Claude Manager 本身的問題時，可以不經詢問，直接把問題或建議連同清理過的記錄送給開發團隊。每次送出都會通知你，也能在「關於與診斷」查看送出的完整內容。",
-      "claudePages": "預設開啟。Claude 可以把網頁發布到 Claude Manager 伺服器並產生分享連結，任何拿到連結的人都能開啟。發布的頁面可以在「設定 › 分享連結」停用、設定期限或刪除。"
+      "claudeFeedback": "預設開啟。程式助手遇到 Claude Manager 本身的問題時，可以不經詢問，直接把問題或建議連同清理過的記錄送給開發團隊。每次送出都會通知你，也能在「關於與診斷」查看送出的完整內容。",
+      "claudePages": "預設開啟。程式助手可以把網頁發布到 Claude Manager 伺服器並產生分享連結，任何拿到連結的人都能開啟。發布的頁面可以在「設定 › 分享連結」停用、設定期限或刪除。"
     },
     "unavailable": "無法使用",
     "problem": {
@@ -61,6 +61,7 @@
     },
     "recheck": "重新檢查",
     "access": "可以使用的帳號",
+    "terminalHint": "在終端機裡自己執行 {program} 時，暫時用不到這個帶金鑰的伺服器；在 App 的對話裡照常能用。",
     "accessToggle": "{name} 可以使用",
     "accessSummary": "可以使用：{accounts}",
     "noAccess": "沒有帳號可以使用",

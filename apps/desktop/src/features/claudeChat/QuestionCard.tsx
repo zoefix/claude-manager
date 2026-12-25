@@ -1,20 +1,28 @@
+import type { TFunction } from 'i18next';
 import { Fragment, type ReactNode, useId, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import { readCardDraft, useCardDraft } from './cardDraft/cardDraftStore';
 import { answerQuestion, answerRequest } from './chatActions';
 import type { ChatItem } from './chatModel';
 import { ChatButton } from './kit/ChatButton';
-import { isComposing } from './kit/isComposing';
 import styles from './PermissionCard.module.css';
+import { askedWords, isDaemonsOwn } from './permission/cardLines';
+import { cardWords } from './permission/ownLines';
+import { InPassingNote } from './question/InPassingNote';
+import { OwnWords } from './question/OwnWords';
+import { SecretWords } from './question/SecretWords';
+import { NOTHING, usePicks } from './question/usePicks';
+import { useAgentName } from './tabProvider';
 import { usePrimaryShortcut } from './usePrimaryShortcut';
 import { useCanSkip } from './viewer/useEngineLimits';
 
 type RequestItem = Extract<ChatItem, { kind: 'request' }>;
 
-interface Question {
+export interface Question {
   question: string;
   header?: string;
   multiSelect?: boolean;
+  /** The answer is for who asks alone: it is not shown here, nor kept. */
+  isSecret?: boolean;
   options: { label: string; description?: string }[];
 }
 
@@ -23,8 +31,6 @@ export interface Picked {
   isOther: boolean;
   other: string;
 }
-
-const NOTHING: Picked = { labels: [], isOther: false, other: '' };
 
 export function questionsOf(input: unknown): Question[] {
   const raw = (input as { questions?: unknown } | null)?.questions;
@@ -36,6 +42,7 @@ export function questionsOf(input: unknown): Question[] {
         question: entry.question,
         header: typeof entry.header === 'string' ? entry.header : undefined,
         multiSelect: entry.multiSelect === true,
+        isSecret: entry.isSecret === true,
         options: entry.options.flatMap((option: { label?: unknown; description?: unknown }) =>
           typeof option?.label === 'string'
             ? [
@@ -50,6 +57,12 @@ export function questionsOf(input: unknown): Question[] {
       },
     ];
   });
+}
+
+/** What was asked first, as it reads, for what a card leaves in the conversation. */
+export function firstQuestion(item: RequestItem, t: TFunction): string | undefined {
+  const asked = questionsOf(item.input)[0]?.question;
+  return asked && askedWords(asked, item.words ?? [], t);
 }
 
 /** One question's answer in the form the CLI takes; empty until something is picked. */
@@ -76,22 +89,19 @@ export function QuestionCard({
   keys?: ReactNode;
 }) {
   const { t } = useTranslation();
+  const lines = item.words ?? [];
+  const agent = useAgentName(tabId);
+  const name = isDaemonsOwn(lines) ? 'Claude Manager' : agent;
   const canSkip = useCanSkip(tabId);
   const skipNote = useId();
   const questions = questionsOf(item.input);
-  const [picks = [], setPicks] = useCardDraft(tabId, item.id, 'picks');
+  const [picks, update] = usePicks(tabId, item.id, questions);
   const submitButton = useRef<HTMLButtonElement>(null);
   const otherOptions = useRef<(HTMLInputElement | null)[]>([]);
 
-  const update = (index: number, change: (picked: Picked) => Picked) => {
-    const current = readCardDraft(tabId, item.id).picks ?? [];
-    setPicks(
-      questions.map((_, at) => {
-        const picked = current[at] ?? NOTHING;
-        return at === index ? change(picked) : picked;
-      }),
-    );
-  };
+  /** As it reads; an answer goes by the question as it came. */
+  const words = (question: Question, index: number) =>
+    index === 0 ? askedWords(question.question, lines, t) : question.question;
   const answers = questions.map((question, index) => answerOf(question, picks[index] ?? NOTHING));
   const isComplete = answers.every((answer) => answer.length > 0);
   const submit = () => {
@@ -104,21 +114,40 @@ export function QuestionCard({
       ),
     );
   };
-  usePrimaryShortcut(submitButton, isFirst, isComplete ? submit : null);
+  // The keys also send what is in the queue: one that nothing waits for leaves them until it is
+  // answered.
+  const takesKeys = isFirst && (isComplete || !item.isInPassing);
+  usePrimaryShortcut(submitButton, takesKeys, isComplete ? submit : null);
 
   return (
-    <section className={styles.card} aria-label={t('chat.question.label')}>
+    <section className={styles.card} aria-label={t('chat.question.label', { name })}>
+      {item.isInPassing && <InPassingNote name={name} />}
       {questions.map((question, index) => {
         const picked = picks[index] ?? NOTHING;
+        const hasOptions = question.options.length > 0;
         const type = question.multiSelect ? 'checkbox' : 'radio';
         const group = `${item.id}-${index}`;
+        const asked = words(question, index);
+        const ownWords = {
+          label: hasOptions
+            ? t('chat.question.otherLabel', { question: asked })
+            : t('chat.question.answerLabel', { question: asked }),
+          value: picked.other,
+          isAlone: !hasOptions,
+          onChange: (other: string) =>
+            update(index, (current) => ({ ...current, isOther: true, other })),
+          onSubmit: submit,
+          onLeave: hasOptions
+            ? () => otherOptions.current[index]?.focus({ preventScroll: true })
+            : undefined,
+        };
         return (
           <Fragment key={question.question}>
             {index > 0 && <div className={styles.separator} aria-hidden="true" />}
             <fieldset className={styles.block}>
               <legend className={styles.legend}>
                 {question.header && <span className={styles.badge}>{question.header}</span>}
-                <span className={styles.legendText}>{question.question}</span>
+                <span className={styles.legendText}>{asked}</span>
                 {index === 0 && badge}
               </legend>
               <div className={styles.options}>
@@ -148,57 +177,46 @@ export function QuestionCard({
                         }
                       />
                       <span className={styles.optionText}>
-                        <span className={styles.optionLabel}>{option.label}</span>
+                        <span className={styles.optionLabel}>
+                          {cardWords(option.label, lines, t)}
+                        </span>
                         {option.description && (
-                          <span className={styles.optionDetail}>{option.description}</span>
+                          <span className={styles.optionDetail}>
+                            {cardWords(option.description, lines, t)}
+                          </span>
                         )}
                       </span>
                     </label>
                   );
                 })}
-                <label className={styles.option} data-checked={picked.isOther || undefined}>
-                  <input
-                    ref={(element) => {
-                      otherOptions.current[index] = element;
-                    }}
-                    type={type}
-                    name={group}
-                    checked={picked.isOther}
-                    onChange={() =>
-                      update(index, (current) =>
-                        question.multiSelect
-                          ? { ...current, isOther: !current.isOther }
-                          : { ...current, isOther: true, labels: [] },
-                      )
-                    }
-                  />
-                  <span className={styles.optionText}>
-                    <span className={styles.optionLabel}>{t('chat.question.other')}</span>
-                  </span>
-                </label>
-                {picked.isOther && (
-                  <input
-                    className={styles.input}
-                    data-other
-                    aria-label={t('chat.question.otherLabel', { question: question.question })}
-                    placeholder={t('chat.question.otherPlaceholder')}
-                    value={picked.other}
-                    onChange={(event) =>
-                      update(index, (current) => ({ ...current, other: event.target.value }))
-                    }
-                    onKeyDown={(event) => {
-                      if (isComposing(event)) return;
-                      if (event.key === 'Enter' && !event.shiftKey) {
-                        event.preventDefault();
-                        submit();
-                      } else if (event.key === 'Escape') {
-                        // Leaves the field only: unhandled, Esc would stop the turn.
-                        event.preventDefault();
-                        otherOptions.current[index]?.focus({ preventScroll: true });
+                {hasOptions && (
+                  <label className={styles.option} data-checked={picked.isOther || undefined}>
+                    <input
+                      ref={(element) => {
+                        otherOptions.current[index] = element;
+                      }}
+                      type={type}
+                      name={group}
+                      checked={picked.isOther}
+                      onChange={() =>
+                        update(index, (current) =>
+                          question.multiSelect
+                            ? { ...current, isOther: !current.isOther }
+                            : { ...current, isOther: true, labels: [] },
+                        )
                       }
-                    }}
-                  />
+                    />
+                    <span className={styles.optionText}>
+                      <span className={styles.optionLabel}>{t('chat.question.other')}</span>
+                    </span>
+                  </label>
                 )}
+                {(picked.isOther || !hasOptions) &&
+                  (question.isSecret ? (
+                    <SecretWords {...ownWords} name={name} />
+                  ) : (
+                    <OwnWords {...ownWords} />
+                  ))}
               </div>
             </fieldset>
           </Fragment>

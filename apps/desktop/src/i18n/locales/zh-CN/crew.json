@@ -131,19 +131,19 @@
       "no_lead": "还没有驾驶员",
       "seats_full": "驾驶员都在忙，有空就开始",
       "folder_not_shared": "文件夹没有共享给 {name}",
-      "claude_not_ready": "{name} 的 Claude Code 没有准备好",
+      "claude_not_ready": "{name} 的 {program} 没有准备好",
       "sandboxBusy": "{name} 的沙箱很忙，稍后自动重试",
-      "triedAgainAt": "Claude Code 启动得太慢。{time} 会再试一次，不用你做什么。",
+      "triedAgainAt": "{program} 启动得太慢。{time} 会再试一次，不用你做什么。",
       "why": {
         "trust_prompt": "Claude Code 在问要不要信任这个文件夹，Claude Manager 没能替你回答。",
         "code_mode": "Claude Code 在问要不要开启 Code Mode。先在{name}的对话里回答一次，再试一次。",
-        "timed_out": "Claude Code 启动后太久没有准备好。",
+        "timed_out": "{program} 启动后太久没有准备好。",
         "gone": "{name}已经不在了。",
         "wider_folder": "项目在更大的共享文件夹里面，要你同意才给。",
         "not_the_projects": "这个文件夹已经不是项目的，所以没有给驾驶员。把它加回项目，或共享给{name}。",
         "not_shared": "这个文件夹已经不在共享文件夹里。",
         "records_not_mounted": "{name}的对话文件夹还没连上，连上就自动接着做。",
-        "record_not_found": "Claude Code 找不到这段对话的记录。可以再试一次，或开新对话接手。",
+        "record_not_found": "{program} 找不到这段对话的记录。可以再试一次，或开新对话接手。",
         "records_account_stopped": "{name}没有在运行，要它的沙箱开着，这段对话才接得完整。按“再试一次”会重新打开它，准备好就自动接着做。"
       },
       "paused": "全部暂停中",
@@ -153,7 +153,7 @@
       "lineup": "看阵容",
       "folders": "项目文件夹",
       "anew": "开新对话接手会带上目标、未办事项和手册；之前最后一次压缩的摘要读得到才会带上。旧对话的记录会保留，但之后不会再换回去。",
-      "anewLarge": "对话记录已有 {size}，Claude Code 要整份读完才准备得好，多半就卡在这里。开新对话接手会带上目标、未办事项和手册；之前最后一次压缩的摘要读得到才会带上。旧对话的记录会保留，但之后不会再换回去。",
+      "anewLarge": "对话记录已有 {size}，{program} 要整份读完才准备得好，多半就卡在这里。开新对话接手会带上目标、未办事项和手册；之前最后一次压缩的摘要读得到才会带上。旧对话的记录会保留，但之后不会再换回去。",
       "again": "再试一次"
     },
     "old": {
@@ -178,7 +178,11 @@
       "linux": "{name}的内存不够，可在账号设置调高",
       "connections": "{name}的 MCP 连接满了，空出来就开始",
       "files": "这台电脑打开的文件快到上限，降下来就开始",
-      "plain": "内存不够，空出来就开始"
+      "plain": "内存不够，空出来就开始",
+      "beside": {
+        "linux": "内存不够，可在账号设置调高",
+        "connections": "MCP 连接满了，空出来就开始"
+      }
     },
     "lead": {
       "name": "驾驶员",
@@ -216,7 +220,7 @@
         "record_too_large": "对话记录变大了，{to} 开了新对话接手 · {time}",
         "started_anew": "按你的要求，{to} 开了新对话接手 · {time}",
         "record_missing": "之前的对话记录不在了，{to} 开了新对话接手 · {time}",
-        "sign_in": "之前的对话不能用现在的 Claude 登录接着做，{to} 从摘要开了新对话接手 · {time}",
+        "sign_in": "之前的对话不能用现在的 {agent} 登录接着做，{to} 从摘要开了新对话接手 · {time}",
         "other": "{to} {cause}，从摘要开了新对话接手 · {time}"
       },
       "ahead": {
@@ -451,7 +455,11 @@
         "paused": "全部暂停中",
         "pausedByPlugin": "插件“{name}”暂停了全部工作",
         "folder": "{name}还不能用项目的文件夹",
-        "plain": "排队中"
+        "plain": "排队中",
+        "beside": {
+          "seat": "等它有空",
+          "folder": "还不能用项目的文件夹"
+        }
       },
       "asking": {
         "you": "问你：{text}",
@@ -768,10 +776,11 @@
         "signed_out": "{name}要重新登录",
         "needs_authorization": "{name}要授权一次",
         "program_missing": "找不到{name}的程序",
-        "version_not_allowed": "{name}的组织不允许这个版本",
+        "version_not_allowed": "组织不允许{name}用这个版本",
         "cannot_start": "{name}启动不了",
         "plain": "{name}现在不能用"
-      }
+      },
+      "whose": "{name}的 {provider}"
     },
     "refused": {
       "name": "这个名字已经有了，换个名字吧",
@@ -812,7 +821,7 @@
     },
     "delay": {
       "linux": "{name} 的 Linux 正在开机…",
-      "claude": "Claude Code 正在启动…",
+      "claude": "{program} 正在启动…",
       "compacting": "正在压缩对话，压缩完就回你…",
       "handover": {
         "to": "{from} {cause}，正在换 {to} 接手…",
@@ -911,6 +920,8 @@
       "windowOf": "{name} {window}",
       "quotaRoom": "现在还有余力的卡片：{cards}",
       "quotaNoRoom": "现在没有卡片还有余力",
+      "nextAccount": "{who}已达用量上限，还没开始的“{title}”自动改由{to}来做",
+      "nextAccountNearly": "{who}的额度快用完了，还没开始的“{title}”自动改由{to}来做",
       "review": "关于“{title}”的审查",
       "variantsMerged": "“{title}”已合并其中一版，还有 {count} 版开着",
       "variantsSettled": "“{title}”的 {count} 个版本都有结果了",

@@ -5,16 +5,17 @@
 //! A fork has no id of its own until its plugin names it: until then it goes by a stand-in the
 //! runner makes (never the id it came from, which another tab may have open), which its start
 //! answers with. Once named, its viewers follow it to its own id (`followed`), and the stand-in
-//! only answers `other_chat`.
+//! only answers `other_chat`. So does a new conversation with Codex, whose server names it.
 
 use std::collections::HashMap;
 use std::sync::Arc;
 
+use cm_model::Provider;
 use cm_proto::chat::desktop::DesktopWorktreeBase;
 use cm_proto::chat::limits::{MAX_TERMINAL_COLS, MAX_TERMINAL_ROWS};
 use cm_proto::chat::{
-    ChatAction, ChatCommand, ChatCommandResult, ChatRef, ChatStarted, PermissionModeId, SendWhen,
-    StartChat, ViewerRequest,
+    ChatAction, ChatCommand, ChatCommandResult, ChatRef, ChatStarted, InstanceId, PermissionModeId,
+    SendWhen, StartChat, ViewerRequest,
 };
 use cm_proto::{ApiError, ErrorCode, PluginActor, TtySize};
 use tokio::time::Instant;
@@ -23,6 +24,7 @@ use super::handlers::check;
 use super::keys::Remembered;
 use super::plugin_chats;
 use super::plugin_tier::{self, PluginLaunch};
+use super::provider::Said;
 use super::runner::config::WorktreeBase;
 use super::runners::{DeliveredImage, LaunchChoice, LaunchStart, RunnerConfig, WorktreeLaunch};
 use super::service::{ChatRefStart, ChatService, Found, Live};
@@ -79,6 +81,10 @@ impl ChatService {
                 session: resume.session.to_ascii_lowercase(),
             });
         let takes_over = start.resume.as_ref().is_some_and(|resume| resume.take_over);
+        let by_saved = match &start.resume {
+            Some(resume) => Some(self.provider_of(model_id(instance), &resume.session).await),
+            None => None,
+        };
         // A disk takes its time to answer: the starts of other accounts do not wait for it. Where
         // the conversation is open is asked last: that it is open nowhere holds for seconds only.
         let ready = self
@@ -87,7 +93,9 @@ impl ChatService {
             .check_ready(model_id(instance))
             .await;
         let ahead = match &resumed {
-            Some(chat) if !takes_over => self.ahead(chat, self.open_in_desktop(chat)).await,
+            Some(chat) if !takes_over && by_saved == Some(Provider::Claude) => {
+                self.ahead(chat, self.open_in_desktop(chat)).await
+            }
             _ => None,
         };
         let mut starts = self.starts.lock().await;
@@ -126,12 +134,27 @@ impl ChatService {
                 ));
             }
         }
+        let said = Said {
+            by_start: start.provider.and_then(cm_proto::provider::known),
+            by_saved,
+            by_host: tab_host.as_ref().map(|host| host.provider),
+        };
+        let has = self
+            .surroundings
+            .archive
+            .providers(model_id(instance))
+            .await;
+        let provider = said.settle(&has, plugin.is_some())?;
+        // Claude Desktop and the app's own engine run conversations with Claude alone.
+        let is_claudes = provider.is_claude();
         let mut left = None;
         if let Some(chat) = &resumed {
-            self.refuse_what_goes_to_desktop(&chat.session)?;
+            if is_claudes {
+                self.refuse_what_goes_to_desktop(&chat.session)?;
+            }
             // One `claude` for one conversation, under whichever account sees it: the app's own
             // engine may run this one.
-            if self.surroundings.hosts.app_runs_claude(&chat.session) {
+            if is_claudes && self.surroundings.hosts.app_runs_claude(&chat.session) {
                 return Err(super::claims::runs_on_app());
             }
             let ended = match self.find(&self.resolve(chat)) {
@@ -141,14 +164,16 @@ impl ChatService {
                 Found::Live(live) => Some(live),
                 Found::Ended { .. } | Found::Closed => None,
             };
-            if !takes_over && let Some(found) = self.still(ahead, self.open_in_desktop(chat)).await
+            if is_claudes
+                && !takes_over
+                && let Some(found) = self.still(ahead, self.open_in_desktop(chat)).await
             {
                 tracing::info!(instance = %found.account, unsure = found.is_unsure, "a start was kept from a conversation Claude Desktop has open");
                 return Err(super::claims::open_in_desktop(found));
             }
             // One that ended only stays to be read: it gives way to the start that takes it up.
             if let Some(live) = ended {
-                live.runner.close().await;
+                live.runner.give_way().await;
                 left = Some(live.host.id.clone());
             }
         }
@@ -156,13 +181,16 @@ impl ChatService {
         // Made once nothing else can refuse the start.
         let host = match tab_host {
             Some(host) => host,
-            None => match self.own_host(&start, own_record(plugin.as_deref())).await {
-                Ok(host) => host,
-                Err(error) => {
-                    self.images.put_back(instance, &start.images);
-                    return Err(error);
+            None => {
+                let record = own_record(plugin.as_deref());
+                match self.own_host(&start, provider, record).await {
+                    Ok(host) => host,
+                    Err(error) => {
+                        self.images.put_back(instance, &start.images);
+                        return Err(error);
+                    }
                 }
-            },
+            }
         };
         let kept = match &start.resume {
             Some(resume) => {
@@ -171,7 +199,7 @@ impl ChatService {
             }
             None => None,
         };
-        let mut config = config(&start);
+        let mut config = config(&start, provider);
         if worktree.is_some() {
             config.launch.worktree = worktree;
         }
@@ -179,13 +207,16 @@ impl ChatService {
             config.launch.plugin = Some(PluginLaunch::new(PluginActor::clone(plugin)));
             config.launch.mode = Some(plugin_tier::mode(start.mode));
         }
-        self.inherit_engine(&start, &mut config.launch).await;
+        if is_claudes {
+            self.inherit_engine(&start, &mut config.launch).await;
+        }
         if let Some(kept) = &kept
             && let Some(saved) = kept.config(&host).await
         {
             config = taken_up(saved, config);
         }
         config.recovery = self.recovery();
+        let is_stand_in = config.has_stand_in();
         let runner = match self.starter().start(Arc::clone(&host), config) {
             Ok(runner) => runner,
             Err(error) => {
@@ -199,11 +230,11 @@ impl ChatService {
         if let Some(kept) = kept {
             kept.forget_queue().await;
         }
-        let live = Arc::new(Live::new(runner, host, is_fork));
+        let live = Arc::new(Live::new(runner, host, is_stand_in));
         live.host.set_runs_for_plugin(plugin.is_some());
         self.add(Arc::clone(&live));
         super::monitor::spawn(self, &live);
-        tracing::info!(host = %live.host.id, instance = %instance, is_fork, "started a conversation");
+        tracing::info!(host = %live.host.id, instance = %instance, %provider, is_fork, "started a conversation");
         let chat = live.chat();
         let started = ChatStarted {
             chat: chat.clone(),
@@ -212,7 +243,7 @@ impl ChatService {
         remembered(&mut starts, &start).put(&key, started.clone(), Instant::now());
         drop(starts);
         if viewer.is_desktop() && start.resume.is_none() && start.parent.is_none() {
-            self.known.desktop_started(instance, start.mode);
+            self.known.desktop_started(instance, provider, start.mode);
         }
         let has_message = !start.text.trim().is_empty() || !start.images.is_empty();
         if has_message {
@@ -226,6 +257,21 @@ impl ChatService {
                 .await;
         }
         Ok(started)
+    }
+
+    /// What the start `key` in `instance` is answered when it is sent again, instead of `was`;
+    /// with none it starts anew.
+    pub(super) async fn change_start(
+        &self,
+        instance: InstanceId,
+        key: &str,
+        was: &ChatStarted,
+        now: Option<ChatStarted>,
+    ) {
+        let mut starts = self.starts.lock().await;
+        if let Some(remembered) = starts.get_mut(&model_id(instance)) {
+            remembered.change(key, was, now);
+        }
     }
 
     /// Queues a new conversation's first message: what the conversation made of it.
@@ -287,11 +333,11 @@ fn remembered<'a>(starts: &'a mut Starts, start: &StartChat) -> &'a mut Remember
     starts.entry(model_id(start.instance)).or_default()
 }
 
-fn model_id(instance: cm_proto::chat::InstanceId) -> cm_model::InstanceId {
+fn model_id(instance: InstanceId) -> cm_model::InstanceId {
     cm_model::InstanceId::from(instance.as_uuid())
 }
 
-fn config(start: &StartChat) -> RunnerConfig {
+fn config(start: &StartChat, provider: Provider) -> RunnerConfig {
     let launch = match &start.resume {
         Some(resume) if resume.is_fork => LaunchStart::Fork {
             session: resume.session.to_ascii_lowercase(),
@@ -304,9 +350,11 @@ fn config(start: &StartChat) -> RunnerConfig {
         },
     };
     let choice = LaunchChoice {
+        provider,
         mode: start.mode,
         model: start.model.clone(),
         effort: start.effort.clone(),
+        tier: None,
         worktree: worktree_launch(start),
         engine: start.engine,
         last_engine: None,
@@ -318,6 +366,7 @@ fn config(start: &StartChat) -> RunnerConfig {
         rows: size.rows.min(MAX_TERMINAL_ROWS),
     });
     config.parent.clone_from(&start.parent);
+    config.brings_back = start.resume.as_ref().is_some_and(|resume| resume.unarchive);
     // A tab another conversation started is Claude's own: it counts toward the task limit.
     config.is_sub_session = start.parent.is_some();
     config
@@ -354,20 +403,24 @@ fn taken_up(mut kept: RunnerConfig, asked: RunnerConfig) -> RunnerConfig {
         size,
         parent,
         is_sub_session,
+        brings_back,
         ..
     } = asked;
     let kept_mode = match kept.launch.mode {
         Some(PermissionModeId::Bypass) if kept.owned.is_none() => Some(PermissionModeId::Default),
         mode => mode,
     };
+    kept.launch.provider = launch.provider;
     kept.launch.mode = launch.mode.or(kept_mode);
     kept.launch.model = launch.model.or(kept.launch.model);
     kept.launch.effort = launch.effort.or(kept.launch.effort);
+    kept.launch.tier = launch.tier.or(kept.launch.tier);
     kept.launch.engine = launch.engine.or(kept.launch.engine);
     kept.launch.last_engine = launch.last_engine.or(kept.launch.last_engine);
     kept.size = size.or(kept.size);
     kept.parent = parent.or(kept.parent);
     kept.is_sub_session |= is_sub_session;
+    kept.brings_back = brings_back;
     kept
 }
 
@@ -388,6 +441,14 @@ mod tests {
                 ..LaunchChoice::default()
             },
         )
+    }
+
+    #[test]
+    fn one_is_brought_back_for_the_start_that_says_so() {
+        let mut asked = resumed(None);
+        asked.brings_back = true;
+        assert!(taken_up(resumed(None), asked).brings_back);
+        assert!(!taken_up(resumed(None), resumed(None)).brings_back);
     }
 
     /// Such as one a phone started with full access, taken up from the computer.

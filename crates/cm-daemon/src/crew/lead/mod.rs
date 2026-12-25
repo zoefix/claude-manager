@@ -18,6 +18,7 @@ mod live;
 mod memory;
 mod menu;
 mod missing;
+mod next_account;
 mod notes;
 mod owned;
 mod pending;
@@ -41,10 +42,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, RwLock, Weak};
 use std::time::Duration;
 
-use cm_model::InstanceId;
 use cm_proto::{
     ApiError, CrewGoalWaiting, CrewHandoverNote, CrewHandoverPlan, CrewWaitingMessage,
-    TeamQuotaWindow,
+    TeamMemberRef, TeamQuotaWindow,
 };
 use jiff::Timestamp;
 use tokio::sync::{mpsc, oneshot};
@@ -213,8 +213,8 @@ pub(crate) struct Leads {
     /// The daemon stops: goals that wait for a lead wait again once it starts.
     is_stopping: AtomicBool,
     /// Until when the person counts as told that no other lead card could take a goal over
-    /// from an account nearly out of a window.
-    told_alone: Mutex<HashMap<(String, InstanceId, TeamQuotaWindow), Timestamp>>,
+    /// from a worker nearly out of a window.
+    told_alone: Mutex<HashMap<(String, TeamMemberRef, TeamQuotaWindow), Timestamp>>,
 }
 
 impl std::fmt::Debug for Leads {
@@ -326,8 +326,8 @@ impl Leads {
     }
 
     /// Tells the person, once until the window resets, that no other lead card could take
-    /// `goal` over from `account`, which has nearly used it up.
-    fn tell_alone(&self, goal: &str, account: InstanceId, usage: LeadUsage) {
+    /// `goal` over from `worker`, which has nearly used it up.
+    fn tell_alone(&self, goal: &str, worker: &TeamMemberRef, usage: LeadUsage) {
         let now = Timestamp::now();
         let length = match usage.window {
             TeamQuotaWindow::FiveHour => jiff::SignedDuration::from_hours(5),
@@ -340,14 +340,14 @@ impl Leads {
         {
             let mut told = lock(&self.told_alone);
             told.retain(|_, until| *until > now);
-            let key = (goal.to_owned(), account, usage.window);
+            let key = (goal.to_owned(), worker.clone(), usage.window);
             if told.contains_key(&key) {
                 return;
             }
             told.insert(key, until);
         }
-        tracing::info!(goal, instance = %account, percent = usage.percent, "a goal's lead has nearly used up a window and no other lead card can take over; the person is told");
-        self.core.lead_alone(goal, account, usage);
+        tracing::info!(goal, worker = %worker.key(), percent = usage.percent, "a goal's lead has nearly used up a window and no other lead card can take over; the person is told");
+        self.core.lead_alone(goal, worker, usage);
     }
 
     /// Keeps the note a goal's lead wrote before it handed over.
@@ -449,12 +449,12 @@ impl Leads {
         false
     }
 
-    /// Goals `account` leads now, in order.
-    fn led_by(&self, account: InstanceId) -> Vec<String> {
+    /// Goals `worker` leads now, in order.
+    fn led_by(&self, worker: &TeamMemberRef) -> Vec<String> {
         let mut led: Vec<String> = self
             .slots()
             .values()
-            .filter(|slot| slot.running().is_some_and(|lead| lead.account == account))
+            .filter(|slot| slot.running().is_some_and(|lead| lead.worker() == *worker))
             .map(|slot| slot.goal.clone())
             .collect();
         led.sort();

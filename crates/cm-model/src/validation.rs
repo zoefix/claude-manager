@@ -74,7 +74,7 @@ impl fmt::Display for NameProblem {
             Self::TooLong => "must be at most 40 characters",
             Self::ControlCharacter => "must not contain control characters",
             Self::OnlyDigits => "must not consist of digits only",
-            Self::LooksLikeCommand => "must not look like a claudeN command",
+            Self::LooksLikeCommand => "must not look like a claudeN or codexN command",
             Self::LooksLikeId => "must not look like an id",
         })
     }

@@ -18,6 +18,11 @@ export interface ChatViewState {
   phase: ChatPhase;
   reason: UnavailableReason | null;
   pane: ChatPane;
+  /**
+   * The terminal shows for what it asks before the conversation begins (`startPrompt`), and only
+   * as long as it asks: after that the tab is back in its `pane`.
+   */
+  isAtStart: boolean;
   /** The CLI's version, when this app learned it: the contract does not carry it. */
   cli: string | null;
   hasDraft: boolean;
@@ -38,6 +43,7 @@ export const INITIAL_VIEW: ChatViewState = {
   phase: 'starting',
   reason: null,
   pane: 'terminal',
+  isAtStart: false,
   cli: null,
   hasDraft: false,
   isLoadingHistory: false,
@@ -58,6 +64,18 @@ export function activateView(view: ChatViewState, cli: string | null = view.cli)
 export function showViewPane(view: ChatViewState, pane: ChatPane): ChatViewState {
   const isOpen = view.phase === 'active' || view.phase === 'unavailable';
   return !isOpen || view.pane === pane ? view : { ...view, pane };
+}
+
+/** As `showViewPane`, while the terminal asks something before the conversation begins. */
+export function showViewAtStart(view: ChatViewState, pane: ChatPane): ChatViewState {
+  const isAtStart = pane === 'terminal';
+  const shown = isAtStart ? view : showViewPane(view, pane);
+  return shown.isAtStart === isAtStart ? shown : { ...shown, isAtStart };
+}
+
+/** The terminal is done asking. */
+export function leaveViewStart(view: ChatViewState): ChatViewState {
+  return view.isAtStart ? { ...view, isAtStart: false } : view;
 }
 
 export function setViewDraft(view: ChatViewState, hasDraft: boolean): ChatViewState {
@@ -131,7 +149,7 @@ export function fallBackView(view: ChatViewState, reason: UnavailableReason): Ch
 
 /** The conversation ended: what was said in it stays to be read, in the pane it was in. */
 export function endView(view: ChatViewState, reason: UnavailableReason): ChatViewState {
-  return { ...view, phase: 'unavailable', reason, pendingRewind: null };
+  return { ...view, phase: 'unavailable', reason, isAtStart: false, pendingRewind: null };
 }
 
 /** Why a conversation's end leaves only the terminal, in the words the tab already has. */

@@ -30,4 +30,4 @@ boardIgnored?: Array<string>,
 /**
  * A verifier card's id; empty: none.
  */
-defaultVerifier?: string, newsMinutes?: number, maxWatches?: number, };
+defaultVerifier?: string, newsMinutes?: number, maxWatches?: number, switchCodexAccounts?: boolean, };

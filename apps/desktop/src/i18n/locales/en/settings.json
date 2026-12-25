@@ -40,11 +40,11 @@
       "quitKeep": "Keep running",
       "quitStop": "Stop all",
       "copyFromLinux": "Copy from the sandbox to the clipboard",
-      "copyFromLinuxDescription": "Your Mac’s clipboard is never sent to the sandbox",
+      "copyFromLinuxDescription": "Your Mac’s clipboard goes in only when you paste, or when a coding agent controls this computer",
       "windows": {
         "menuBar": "System tray icon",
         "copyFromLinux": "Copy from the sandbox to the clipboard",
-        "copyFromLinuxDescription": "This PC’s clipboard is never sent to the sandbox"
+        "copyFromLinuxDescription": "This PC’s clipboard goes in only when you paste, or when a coding agent controls it"
       }
     },
     "appearance": {
@@ -423,7 +423,7 @@
         "ready": "Ready",
         "error": "Unavailable"
       },
-      "risk": "An app that can use these commands fully controls that account’s sandbox, including its Claude sign-in.",
+      "risk": "An app that can use these commands fully controls that account’s sandbox, including its sign-ins.",
       "stopped": "A connection fails while the account is stopped; it never starts it, and it does not keep an idle account running.",
       "files": "The settings are an Include at the top of ~/.ssh/config, with keys in ~/.ssh/claude-manager.d; both are removed once every account is off."
     },
@@ -506,14 +506,14 @@
         "canAnswer": "“{name}” can now answer approvals and questions",
         "canStartStop": "“{name}” can now start and stop accounts"
       },
-      "fullAccessNote": "Can let Claude run commands without asking: switch to Auto or Full access, or choose Always allow when approving. Can also change conversations: send slash commands, change the reasoning effort, fast mode and output style, rewind and fork, start sub-sessions, start or remove worktrees. Can also direct collaboration: speak to pilots and members, hand out and merge tasks, approve members’ commands, change projects and members, clean up old worktrees. Can also delete conversations, which can’t be undone.",
+      "fullAccessNote": "Can let commands run without asking: switch to Auto or Full access, or choose Always allow when approving. Can also change conversations: send slash commands, change the reasoning effort, fast mode and output style, rewind and fork, start sub-sessions, start or remove worktrees. Can also direct collaboration: speak to pilots and members, hand out and merge tasks, approve members’ commands, change projects and members, clean up old worktrees. Can also delete conversations, which can’t be undone.",
       "canStartStop": "Start and stop accounts",
       "canStartStopNote": "Can start an account that is stopped, or stop one that runs. Stopping ends the conversations going on in that account; the phone says how many first and asks you to confirm.",
       "canUseTerminal": "Use the terminal",
       "terminalNote": "Can see and work the terminal of conversations on this computer: press keys and send whole texts, run any command, and switch to bypass permissions mode. Each time, the phone asks for Face ID, a fingerprint or its passcode before it opens.",
       "fullAccess": {
         "title": "Let “{name}” use full access?",
-        "body": "This phone can switch conversations to Auto or Full access and keep them going there, and choose Always allow when approving, so Claude changes files and runs commands without asking. It can also send slash commands, change the reasoning effort, fast mode and output style, rewind or fork conversations, start sub-sessions, and start or remove worktrees. It can also direct collaboration: speak to pilots and members, hand out and merge tasks, approve the commands members want to run, change projects and members, and clean up old worktrees, and they do as it says. It can also delete conversations, which can’t be undone.",
+        "body": "This phone can switch conversations to Auto or Full access and keep them going there, and choose Always allow when approving, so files are changed and commands run without asking. It can also send slash commands, change the reasoning effort, fast mode and output style, rewind or fork conversations, start sub-sessions, and start or remove worktrees. It can also direct collaboration: speak to pilots and members, hand out and merge tasks, approve the commands members want to run, change projects and members, and clean up old worktrees, and they do as it says. It can also delete conversations, which can’t be undone.",
         "confirm": "Give full access",
         "granted": "“{name}” can now use full access"
       },
@@ -667,9 +667,9 @@
           "unverifiedHint": "Windows Hello isn’t available on this computer, so only the app’s own confirmation was used."
         }
       },
-      "remoteNote": "See and use the Claude conversations on this computer from Agent Manager on your phone, end-to-end encrypted.",
+      "remoteNote": "See and use the conversations on this computer from Agent Manager on your phone, end-to-end encrypted.",
       "emptyBody": "Once one is added, you can see and use this computer’s conversations from it.",
-      "canAnswerNote": "Can approve or deny what Claude asks for, answer its questions and plans, and switch to Accept edits.",
+      "canAnswerNote": "Can approve or deny requests, answer questions and plans, and switch to Accept edits.",
       "needs": {
         "send": "Turn on Send messages first.",
         "answer": "Turn on Answer approvals and questions first.",
@@ -702,7 +702,7 @@
     },
     "conversations": {
       "sync": "Sync conversations",
-      "syncLead": "Conversations in shared folders are kept as one copy, so every account and Claude Code on this Mac can carry them on.",
+      "syncLead": "Conversations with Claude in shared folders are kept as one copy, so every account and Claude Code on this Mac can carry them on.",
       "accounts": "Accounts",
       "syncAccount": "Sync {name}’s conversations",
       "state": {
@@ -725,17 +725,17 @@
       "scope": "An account only sees conversations in the shared folders it can use; conversations elsewhere stay where they are. Accounts can’t delete the conversation records on this Mac.",
       "notice": {
         "title": "Your conversations now follow you",
-        "everywhere": "On by default: every account and Claude Code on this Mac share one copy of each conversation, so you can carry on anywhere.",
+        "everywhere": "On by default: every account and Claude Code on this Mac share one copy of each conversation with Claude, so you can carry on anywhere.",
         "scope": "Only in shared folders; conversations elsewhere stay where they are.",
         "turnOff": "Don’t want it? Turn it off in Settings › Conversations, for every account or just one.",
         "openSettings": "Open Settings",
         "done": "Got it",
         "windows": {
-          "everywhere": "On by default: every account and Claude Code on this PC share one copy of each conversation, so you can carry on anywhere."
+          "everywhere": "On by default: every account and Claude Code on this PC share one copy of each conversation with Claude, so you can carry on anywhere."
         }
       },
       "windows": {
-        "syncLead": "Conversations in shared folders are kept as one copy, so every account and Claude Code on this PC can carry them on.",
+        "syncLead": "Conversations with Claude in shared folders are kept as one copy, so every account and Claude Code on this PC can carry them on.",
         "scope": "An account only sees conversations in the shared folders it can use; conversations elsewhere stay where they are. Accounts can’t delete the conversation records on this PC."
       }
     },
@@ -780,7 +780,7 @@
       "restoreConfirm": "Restore",
       "restored": "Restored the backup.",
       "createRow": "Create a backup",
-      "createRowDescription": "Doesn’t include sandbox disks or Claude sign-ins",
+      "createRowDescription": "Doesn’t include sandbox disks or sign-ins",
       "restoreRow": "Restore from a backup",
       "passwordTooLong": "This password is too long. Use a shorter one.",
       "replaceTitle": "“{file}” already exists",

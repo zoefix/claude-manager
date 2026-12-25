@@ -116,19 +116,21 @@ const DRIVE_PATH = /^(?:\\\\\?\\)?([A-Za-z]):\\(.*)$/;
 
 /**
  * Where a folder of this computer appears inside Linux, as `cm_model::guest_path` has it: the
- * same path on the Mac; on Windows, `C:\…` under `/mnt/cm-host/c/…`. Null for a Windows path
- * Linux cannot see that way.
+ * same path on the Mac; on Windows, `C:\…` under `/mnt/cm-host/c/…`, the root of a drive too.
+ * Null for a Windows path Linux cannot see that way.
  */
 export function guestFolder(hostPath: string): string | null {
   if (hostPath.startsWith('/')) return hostPath;
   const drive = DRIVE_PATH.exec(hostPath);
   if (!drive?.[1]) return null;
-  const parts = (drive[2] ?? '').split('\\');
+  const root = `/mnt/cm-host/${drive[1].toLowerCase()}`;
+  if (!drive[2]) return root;
+  const parts = drive[2].split('\\');
   const isPlain = parts.every(
     (part) =>
       part !== '' && part !== '.' && part !== '..' && !/[:/]/.test(part) && !/\p{Cc}/u.test(part),
   );
-  return isPlain ? `/mnt/cm-host/${drive[1].toLowerCase()}/${parts.join('/')}` : null;
+  return isPlain ? `${root}/${parts.join('/')}` : null;
 }
 
 const GUEST_DRIVE = /^\/mnt\/cm-host\/([a-z])(?:\/(.*))?$/;

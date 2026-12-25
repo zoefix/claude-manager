@@ -7,7 +7,9 @@ import type {
   ChatNeed,
   ChatRef,
   ChatStatus,
+  KeptCopy,
   ModelChoice,
+  ModelTier,
   PermissionModeId,
   QueuedMessage,
   QueuedStage,
@@ -97,6 +99,14 @@ const STATES = [
   'failed',
 ] as const;
 const REASONS = ['question', 'plan', 'permission', 'elicitation', 'dialog', 'menu'] as const;
+const CANNOT_RESUME = [
+  'noRecord',
+  'folderGone',
+  'engineOff',
+  'enginePaused',
+  'archived',
+  'missing',
+] as const;
 
 export function readMode(value: unknown): PermissionModeId {
   return word(value, MODES);
@@ -149,6 +159,8 @@ export function readStatus(value: unknown): ChatStatus | null {
     value.cannotSend === undefined
       ? undefined
       : word(value.cannotSend, ['inTerminal', 'queueFull', 'inUse', 'notRunning'] as const);
+  const cannotResume =
+    value.cannotResume === undefined ? undefined : word(value.cannotResume, CANNOT_RESUME);
   return {
     state: word(value.state, STATES),
     ...optional('need', readNeed(value.need)),
@@ -156,8 +168,34 @@ export function readStatus(value: unknown): ChatStatus | null {
     ...optional('turnStartedAt', turnStartedAt),
     turnTokens: count(value.turnTokens) ?? 0,
     ...optional('cannotSend', cannotSend),
+    ...optional('cannotResume', cannotResume),
     ...optional('isUnseen', bool(value.isUnseen)),
   };
+}
+
+/** What it says of a copy it comes from; null for what comes from the record itself. */
+export function readKept(value: unknown): KeptCopy | null {
+  if (!isRecord(value) || millis(value.until) === null) return null;
+  return {
+    until: str(value.until) ?? '',
+    ...(value.isCut === true ? { isCut: true } : {}),
+  };
+}
+
+/** The speeds a model or a conversation lists; one with no id is none. */
+export function readTiers(value: unknown): ModelTier[] {
+  return (
+    list(value, (entry) => {
+      if (!isRecord(entry)) return null;
+      const id = str(entry.id);
+      if (!id) return null;
+      return {
+        id,
+        label: str(entry.label) || id,
+        ...optional('description', str(entry.description)),
+      };
+    }) ?? []
+  );
 }
 
 function readChoice(value: unknown): ModelChoice | null {
@@ -170,7 +208,9 @@ function readChoice(value: unknown): ModelChoice | null {
     ...optional('description', str(value.description)),
     ...optional('model', str(value.model)),
     ...optional('efforts', Array.isArray(value.efforts) ? strings(value.efforts) : undefined),
+    ...optional('defaultEffort', str(value.defaultEffort)),
     ...optional('hasFast', bool(value.hasFast)),
+    ...optional('tiers', value.tiers === undefined ? undefined : readTiers(value.tiers)),
     ...(value.isOlder === true ? { isOlder: true } : {}),
   };
 }

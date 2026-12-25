@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 use std::sync::atomic::Ordering;
 
-use cm_instance::{ExportedDisk, InstanceError};
+use cm_instance::{ExportFound, ExportedDisk, InstanceError};
 use tokio_util::sync::CancellationToken;
 
 use crate::fixture::Fixture;
@@ -20,15 +20,18 @@ async fn signed_in(email: Option<&str>) -> (Fixture, PathBuf) {
 }
 
 /// Exports through a gate that answers `allow`; the result and every address it was asked.
-async fn export(
+pub async fn export(
     fixture: &Fixture,
     workspace: PathBuf,
     allow: bool,
 ) -> (Result<ExportedDisk, InstanceError>, Vec<Option<String>>) {
     let asked = Mutex::new(Vec::new());
-    let gate = |email: Option<&str>| {
-        asked.lock().unwrap().push(email.map(str::to_owned));
-        allow
+    let gate = |found: ExportFound<'_>| match found {
+        ExportFound::ClaudeSignIn(email) => {
+            asked.lock().unwrap().push(email.map(str::to_owned));
+            allow
+        }
+        ExportFound::CodexWorktrees(count) => panic!("{count} worktrees"),
     };
     let result = fixture
         .runtime
@@ -87,6 +90,54 @@ async fn an_allowed_sign_in_goes_on_to_the_copy() {
         "{result:?}"
     );
     assert_worker_removed(&fixture);
+}
+
+/// What the account's worktrees come to, and how often the copier copied.
+async fn export_with_worktrees(count: u32, allow: bool) -> (InstanceError, Vec<u32>, usize) {
+    let (fixture, workspace) = signed_in(Some("zoe@example.com")).await;
+    fixture.hypervisor.os.lock().unwrap().codex_worktrees = count;
+    let asked = Mutex::new(Vec::new());
+    let gate = |found: ExportFound<'_>| match found {
+        ExportFound::ClaudeSignIn(_) => true,
+        ExportFound::CodexWorktrees(count) => {
+            asked.lock().unwrap().push(count);
+            allow
+        }
+    };
+    let error = fixture
+        .runtime
+        .export_disk_without_sessions(workspace, &CancellationToken::new(), None, &gate)
+        .await
+        .unwrap_err();
+    assert_worker_removed(&fixture);
+    let copies = fixture
+        .hypervisor
+        .os
+        .lock()
+        .unwrap()
+        .archive_copier_runs(false);
+    (error, asked.into_inner().unwrap(), copies)
+}
+
+#[tokio::test]
+async fn worktrees_that_would_stay_behind_are_asked_about_before_anything_is_copied() {
+    let (error, asked, copies) = export_with_worktrees(3, false).await;
+    assert!(
+        matches!(error, InstanceError::CodexWorktreesLeftOut(3)),
+        "{error:?}"
+    );
+    assert_eq!((asked, copies), (vec![3], 0), "the copier never copied");
+
+    // The fake guest has no disks to copy.
+    let (error, asked, copies) = export_with_worktrees(3, true).await;
+    assert!(
+        matches!(error, InstanceError::GuestCommand { .. }),
+        "{error:?}"
+    );
+    assert_eq!((asked, copies), (vec![3], 1));
+
+    let (_, asked, copies) = export_with_worktrees(0, false).await;
+    assert_eq!((asked, copies), (vec![], 1), "nothing to ask about");
 }
 
 #[tokio::test]

@@ -3,6 +3,7 @@
 //! tests write them, a clock, timers that go off when time is advanced, and a viewer that applies
 //! every event the way a viewer of the contract does.
 
+pub mod own;
 pub mod typing;
 mod viewer;
 

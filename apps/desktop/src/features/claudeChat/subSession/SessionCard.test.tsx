@@ -1,4 +1,4 @@
-import { act, fireEvent, renderHook, screen } from '@testing-library/react';
+import { act, fireEvent, renderHook, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useTerminalStore } from '@/features/terminal/terminalStore';
 import { useOpenedTab } from '@/features/workspace/currentFolder';
@@ -71,6 +71,38 @@ describe('the start card', () => {
     expect(startAsked).toHaveBeenCalledWith(parent, 'request-4');
     await user.click(screen.getByRole('button', { name: '略過' }));
     expect(skipAsked).toHaveBeenCalledWith(parent, 'request-4');
+  });
+});
+
+describe('the start card of a sub-session with another agent', () => {
+  const draw = (own: 'claude' | 'codex', provider?: 'claude' | 'codex') => {
+    const tab = useTerminalStore.getState().openTab(1, 'claude', '/Users/me/app', {
+      chat: true,
+      ...(own === 'codex' && { provider: own }),
+    });
+    const input = { ...INPUT, ...(provider && { provider }) };
+    return renderWithProviders(
+      <RequestCard tabId={tab} item={item({ input })} position={1} total={1} onLink={vi.fn()} />,
+    );
+  };
+
+  it.each([
+    ['claude', 'codex', 'Claude 想把這件事交給一段新的對話。', '交給 Codex'],
+    ['codex', 'claude', 'Codex 想把這件事交給一段新的對話。', '交給 Claude'],
+  ] as const)('says who asks, and whom it goes to: %s to %s', async (own, other, lead, words) => {
+    const { unmount } = draw(own, other);
+    const card = await screen.findByRole('region', { name: '開始子對話？' });
+    expect(card).toHaveTextContent(lead);
+    expect(within(card).getByText(words)).toBeInTheDocument();
+    unmount();
+    // One with its own agent names nobody else.
+    for (const same of [undefined, own]) {
+      const view = draw(own, same);
+      const plain = await screen.findByRole('region', { name: '開始子對話？' });
+      expect(plain).toHaveTextContent(lead);
+      expect(within(plain).queryByText(/^交給/)).toBeNull();
+      view.unmount();
+    }
   });
 });
 

@@ -198,6 +198,7 @@ fn cut(body: ItemBody) -> ItemBody {
     let mut page = ChatItemsPage {
         items: vec![item(body)],
         earlier: Some("e1".into()),
+        kept: None,
     };
     cut_page(&mut page);
     assert_eq!(page.earlier.as_deref(), Some("e1"));
@@ -835,7 +836,13 @@ mod service {
             .chat
             .surroundings
             .hosts
-            .create(account, "/work/app".into(), tabs(), "0.1.69".into())
+            .create(
+                account,
+                cm_model::Provider::Claude,
+                "/work/app".into(),
+                tabs(),
+                "0.1.69".into(),
+            )
             .await
             .unwrap();
         let resume =

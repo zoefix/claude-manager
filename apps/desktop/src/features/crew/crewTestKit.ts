@@ -3,6 +3,7 @@ import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMockConnection, type MockConnection } from '@/ipc/mock';
 import { latestMockCrew, type MockCrew } from '@/ipc/mock/crew';
+import type { Provider } from '@/ipc/types';
 import { resetTrayNews } from './chat/trayNews';
 
 /** The app as it starts, with the sample project. */
@@ -32,4 +33,10 @@ export const rowOf = (rail: HTMLElement, id: string) =>
 export async function unfoldRail(rail: HTMLElement, group: string, user = userEvent.setup()) {
   const head = await within(rail).findByRole('button', { name: new RegExp(`^${group}，`) });
   if (head.getAttribute('aria-expanded') === 'false') await user.click(head);
+}
+
+/** Whose agent the face in `place` says it is; null where it says nothing. */
+export function markIn(place: Element | null): Provider | null {
+  if (place?.querySelector('.lucide-code-xml')) return 'codex';
+  return place?.querySelector('.lucide-sparkle') ? 'claude' : null;
 }

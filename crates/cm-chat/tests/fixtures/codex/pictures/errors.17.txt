@@ -1,0 +1,6 @@
+idle · mode bypass · model gpt-5.5 · effort unknown
+user "go"
+notice codex_warning · detail "Your account was flagged for potentially high-risk cyber activity and this request was rou" … "s.openai.com/codex/concepts/cyber-safety" (279 characters) · in words "Codex 提醒：“Your account was flagged for potentially high-risk cyber activity and this reque" … ".openai.com/codex/concepts/cyber-safety”" (290 characters)
+says "hello"
+end done · tokens 11 in 7 out 0/0 cache
+usage 18 of 258400 tokens · five_hour 64% · seven_day 41%

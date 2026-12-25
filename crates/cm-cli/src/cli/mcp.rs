@@ -16,7 +16,7 @@ pub(crate) enum McpCommand {
     Disable(McpChoice),
     /// Add a server in Claude Manager: a command to run on this computer, or a URL.
     Add {
-        /// The name Claude Code knows it by.
+        /// The name conversations know it by.
         name: String,
         /// The server's URL, instead of a command.
         #[arg(long, conflicts_with = "command")]
@@ -49,7 +49,7 @@ pub(crate) enum McpCommand {
 pub(crate) struct McpChoice {
     /// The server's id, or its name when no other server has it.
     pub(crate) server: String,
-    /// Account name, number, claudeN command, or id.
+    /// Account name, number, claudeN or codexN command, or id.
     #[arg(long)]
     pub(crate) account: String,
 }

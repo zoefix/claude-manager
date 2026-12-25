@@ -15,6 +15,7 @@ import { draftKeyOf } from '../../model/inbox';
 import { MemberAvatar } from '../../people/MemberAvatar';
 import { WorkerFace } from '../../people/WorkerFace';
 import { commandParts } from '../../task/commandText';
+import { programPrompt } from '../../task/taskModel';
 import { TalkButton } from '../../ui/TalkButton';
 import { CardHead, CardText } from './CardParts';
 import type { CardProps } from './cardSetting';
@@ -75,14 +76,14 @@ export function QuestionAsk(props: CardProps) {
   const isWriting = useReplies((state) => state.open[card] === true);
   const write = useRef<HTMLButtonElement>(null);
   const title = task?.title ?? item.title ?? '';
-  const kind = task?.question?.kind;
+  const prompt = task && programPrompt(task.question, task.worker);
   const { task: id, id: question } = item;
   // Claude Manager's own cards are answered where the program shows them.
-  if (kind === 'permission' || kind === 'plan' || kind === 'terminal') {
+  if (prompt) {
     return (
       <>
         <MemberHead {...props} />
-        <CardText text={t(`crewRail.question.you.${kind}`)} />
+        <CardText text={t(`crewRail.question.you.${prompt}`)} />
         <div className={styles.actions}>
           <TalkButton size="small" onPress={() => id && setting.onOpen(id, 'side')}>
             {t('crewRail.tray.openTask')}

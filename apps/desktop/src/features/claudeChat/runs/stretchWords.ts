@@ -20,6 +20,7 @@ import {
   subSessionCallTitle,
   subSessionMessage,
 } from '../tools/subSessionCalls';
+import { isNamedTool } from '../tools/turnedDown';
 import type { CallKind } from './callKinds';
 import {
   aboutSentence,
@@ -30,8 +31,9 @@ import {
   stageOf,
 } from './commandWords';
 import { crewPhrases, crewTitle, editPhrases, kindsOf, lookPhrases, phrased } from './phrases';
-import { lastLine, resultLine } from './resultLine';
+import { firstLine, lastLine, resultLine } from './resultLine';
 import { isJobGoing, type JobNames, type Stretch } from './stretches';
+import { turnedDownFiles, turnedDownLine } from './turnedDownLine';
 import { unique } from './unique';
 
 const MAX_NAMES = 6;
@@ -108,6 +110,7 @@ export function callTitle(
   jobs?: JobNames,
 ): string {
   const isLive = tool.state === 'running';
+  if (kind.family === 'turnedDown') return toolTitle(tool, isLive, t);
   if (kind.family === 'crew' || crewToolOf(tool.tool)) return crewTitle(tool, isLive, t, titleOf);
   return hostJobTitle(tool, isLive, t, jobs) ?? toolTitle(tool, isLive, t);
 }
@@ -145,7 +148,10 @@ export function stretchTitle(
     }
     case 'alone':
     case 'refused':
+    case 'heldBack':
       return callTitle(tool, kind, t, titleOf, stretch.jobs);
+    case 'turnedDown':
+      return turnedDownLine(stretch, t);
   }
 }
 
@@ -170,6 +176,8 @@ export function stretchCount(stretch: Stretch, t: TFunction): string | null {
       const looks = kindsOf(stretch.kinds, 'follow').filter((kind) => kind.starts === null).length;
       return looks > 0 ? t('chat.runs.looked', { count: looks }) : null;
     }
+    case 'turnedDown':
+      return turnedDownFiles(stretch).length > 1 ? null : t('chat.runs.times', { count });
     default:
       return t('chat.runs.times', { count });
   }
@@ -301,6 +309,13 @@ export function stretchDetail(stretch: Stretch, t: TFunction, titleOf?: TitleOfT
       // What these answer is for Claude, ids and all; their words say it to the person.
       if (!isBad && subSessionCallTitle(last, false, t)) return NO_DETAIL;
       return coded(resultLine(last.output, isBad), isBad);
+    case 'turnedDown': {
+      const files = turnedDownFiles(stretch);
+      if (files.length > 1) return named(listed(files, t));
+      return kind.would === 'run' ? coded(kind.rest) : NO_DETAIL;
+    }
+    case 'heldBack':
+      return coded(firstLine(last.output));
     default:
       return NO_DETAIL;
   }
@@ -338,7 +353,8 @@ export function singleDetail(
   if (reason.text) return reason;
   if (stretch.family === 'edit') return named(editedNames(stretch, title, t));
   const detail = stretchDetail(stretch, t, titleOf);
-  return detail.isBad || stretch.family === 'follow' ? detail : NO_DETAIL;
+  const isAlways = stretch.family === 'follow' || stretch.family === 'heldBack';
+  return detail.isBad || isAlways ? detail : NO_DETAIL;
 }
 
 function firstNewLine(tool: ToolItem): string {
@@ -386,6 +402,14 @@ export function innerTitle(
       const plain = plainTitle(tool, tool.state === 'running', t);
       return plain ?? (givenTo(tool) || toolLabel(kind.name));
     }
+    case 'turnedDown': {
+      if (kind.would === 'run') return kind.rest || kind.name;
+      const isOneFile = turnedDownFiles(stretch).length === 1;
+      if (kind.would === 'edit') return (isOneFile && firstNewLine(tool)) || baseName(kind.file);
+      return (isNamedTool(kind.name) && givenTo(tool)) || callTitle(tool, kind, t);
+    }
+    case 'heldBack':
+      return firstLine(tool.output);
     default:
       return callTitle(tool, kind, t, titleOf);
   }

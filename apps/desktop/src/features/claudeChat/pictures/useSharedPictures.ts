@@ -28,10 +28,11 @@ const isTold = (reason: unknown): reason is (typeof TOLD)[number] =>
 
 /**
  * Pictures read from the shared folder they are in when asked for, the last one asked for only.
- * What keeps one from opening is told here.
+ * What keeps one from opening is told here; `agent` is the one that can put it where it opens.
  */
 export function useSharedPictures(
   onRead: (picture: Blob, isChanged: boolean) => void,
+  agent: string,
 ): SharedPictures {
   const { t } = useTranslation();
   const host = useHost();
@@ -52,7 +53,7 @@ export function useSharedPictures(
     if (error.code === 'folder_not_shared') {
       showToast({
         title: t('chat.picture.notSharedTitle'),
-        description: t('chat.picture.notShared', { name }),
+        description: t('chat.picture.notShared', { name, agent }),
         tone: 'error',
       });
     } else if (error.code === 'not_found') {

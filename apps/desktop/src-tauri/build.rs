@@ -30,6 +30,7 @@ const COMMANDS: &[&str] = &[
     "attention_badge",
     "attention_request",
     "menu_can_reopen",
+    "menu_new_tab",
     "folder_pick",
     "ssh_key_pick",
     "avatar_pick",

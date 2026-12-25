@@ -1,18 +1,28 @@
 //! What a phone reads of the daemon's own errors: their category and the names in them, never
 //! their sentences, which may hold a path or another detail of the computer.
 
-use cm_chat_proto::{CannotStart, EngineBlock, EngineId, EngineObstacle, EngineStanding};
+use cm_chat_proto::limits::cut_bytes;
+use cm_chat_proto::{
+    CannotStart, CodexBlock, CodexProblem, EngineBlock, EngineId, EngineObstacle, EngineStanding,
+};
+use cm_model::Provider;
 use cm_proto::ErrorCode;
-use cm_remote::api::{ApiError, BusyReason, Missing, mask_email};
+use cm_remote::api::{ApiError, BusyReason, Missing, OpenPlace, mask_email};
+
+/// The most of an MCP server's name that is told.
+const SERVER_NAME_BYTES: usize = 128;
 
 /// [`to_phone`] for what was asked of `account`: a sign-in of its own that waits for the person
-/// is named.
+/// is named, and so is what keeps its Codex from it.
 pub(crate) fn to_phone_of(
     error: &cm_proto::ApiError,
     account: cm_chat_proto::InstanceId,
 ) -> ApiError {
     if let Some(block) = engine_block(error, account) {
         return ApiError::EngineBlocked { block };
+    }
+    if let Some(block) = codex_block(error, account) {
+        return ApiError::CodexBlocked { block };
     }
     match to_phone(error) {
         // Some errors name the account in words of the computer's.
@@ -53,6 +63,38 @@ pub(crate) fn engine_block(
     })
 }
 
+/// What keeps `account`'s Codex from a conversation, when that is what `error` says. Of its words
+/// only the name of an MCP server is told: those of its settings are the person's own.
+pub(super) fn codex_block(
+    error: &cm_proto::ApiError,
+    account: cm_chat_proto::InstanceId,
+) -> Option<CodexBlock> {
+    let problem = match error.code {
+        ErrorCode::CodexNotInstalled => CodexProblem::NotInstalled,
+        ErrorCode::ProviderMissing if missing_provider(error) == Some(Provider::Codex) => {
+            CodexProblem::NotInstalled
+        }
+        ErrorCode::CodexSignedOut => CodexProblem::SignedOut,
+        ErrorCode::CodexSettingsBroken => CodexProblem::SettingsBroken,
+        ErrorCode::CodexServerFailed => CodexProblem::ServerFailed,
+        _ => return None,
+    };
+    Some(CodexBlock {
+        account,
+        problem,
+        server: error
+            .param("server")
+            .map(|server| cut_bytes(server, SERVER_NAME_BYTES).to_owned()),
+    })
+}
+
+/// Whom the account does not have, as a `provider_missing` names it.
+fn missing_provider(error: &cm_proto::ApiError) -> Option<Provider> {
+    let name = error.param("provider")?;
+    let mut all = Provider::ALL.into_iter();
+    all.find(|provider| provider.name() == name)
+}
+
 /// What its account's Linux lacked for a conversation to start, when that is what `error` says.
 pub(super) fn cannot_start(error: &cm_proto::ApiError) -> Option<CannotStart> {
     match error.code {
@@ -63,9 +105,16 @@ pub(super) fn cannot_start(error: &cm_proto::ApiError) -> Option<CannotStart> {
     }
 }
 
-/// [`to_phone`] for what was read of a conversation: a record in an account's Linux that does not
-/// answer just now, or is still on its way to this computer, is there to ask for again.
-pub(super) fn to_phone_of_a_read(error: &cm_proto::ApiError) -> ApiError {
+/// [`to_phone`] for what was read of a conversation of `account`'s: a record in its Linux that does
+/// not answer just now, or is still on its way to this computer, is there to ask for again. What
+/// was said with its Codex is read through that, which may be what waits for the person.
+pub(super) fn to_phone_of_a_read(
+    error: &cm_proto::ApiError,
+    account: cm_chat_proto::InstanceId,
+) -> ApiError {
+    if let Some(block) = codex_block(error, account) {
+        return ApiError::CodexBlocked { block };
+    }
     match error.code {
         ErrorCode::GuestUnreachable => ApiError::Busy {
             reason: BusyReason::Unknown,
@@ -105,6 +154,13 @@ pub(crate) fn to_phone(error: &cm_proto::ApiError) -> ApiError {
         ErrorCode::DiskMissing => ApiError::AccountStopped {
             account: account_of(error),
         },
+        // A program in a terminal is at work in it, which nothing here ends.
+        ErrorCode::ConversationInUse if error.param("place") == Some("terminal") => {
+            ApiError::ChatOpen {
+                place: OpenPlace::Terminal,
+                account: None,
+            }
+        }
         // Another `claude` runs it: a tab on the app's own engine, or the daemon's.
         ErrorCode::ConversationInUse => ApiError::Busy {
             reason: BusyReason::InUse,
@@ -115,6 +171,14 @@ pub(crate) fn to_phone(error: &cm_proto::ApiError) -> ApiError {
         | ErrorCode::FolderChanged
         | ErrorCode::FolderAccessDenied => ApiError::NotFound {
             what: Missing::Folder,
+        },
+        // It is brought back at the computer alone.
+        ErrorCode::CodexConversationArchived => ApiError::ChatArchived,
+        ErrorCode::CodexConversationMissing => ApiError::NotFound {
+            what: Missing::Conversation,
+        },
+        ErrorCode::ProviderMissing => ApiError::Invalid {
+            field: "provider".to_owned(),
         },
         ErrorCode::InvalidRequest => match reason {
             Some(reason @ ("unsupported" | "slashCommand" | "desktopOnly" | "notOffered")) => {
@@ -208,7 +272,7 @@ mod tests {
         let stopped = cm_proto::ApiError::new(ErrorCode::InstanceNotRunning, "it is off");
         for name in ["instance", "account"] {
             assert_eq!(
-                to_phone_of_a_read(&stopped.clone().with_param(name, account)),
+                to_phone_of_a_read(&stopped.clone().with_param(name, account), account),
                 ApiError::AccountStopped { account }
             );
         }
@@ -223,7 +287,7 @@ mod tests {
     fn a_record_out_of_reach_for_now_is_there_to_ask_for_again() {
         let away = cm_proto::ApiError::new(ErrorCode::GuestUnreachable, "no answer");
         assert_eq!(
-            to_phone_of_a_read(&away),
+            to_phone_of_a_read(&away, cm_chat_proto::InstanceId::from(uuid::Uuid::nil())),
             ApiError::Busy {
                 reason: BusyReason::Unknown
             }
@@ -390,5 +454,83 @@ mod tests {
             assert_eq!((block.reason, block.identity), (None, None));
         }
         assert!(engine_block(&cm_proto::ApiError::internal("x"), account).is_none());
+    }
+
+    #[test]
+    fn what_keeps_an_accounts_codex_from_a_conversation_is_named_without_its_words() {
+        let account = cm_chat_proto::InstanceId::from(uuid::Uuid::from_bytes([7; 16]));
+        for (code, problem) in [
+            (ErrorCode::CodexNotInstalled, CodexProblem::NotInstalled),
+            (ErrorCode::CodexSignedOut, CodexProblem::SignedOut),
+            (ErrorCode::CodexSettingsBroken, CodexProblem::SettingsBroken),
+            (ErrorCode::CodexServerFailed, CodexProblem::ServerFailed),
+        ] {
+            let error = cm_proto::ApiError::new(code, "in /home/me/.codex")
+                .with_param("reason", "/home/me/.codex/config.toml:3: expected `=`");
+            let block = CodexBlock {
+                account,
+                problem,
+                server: None,
+            };
+            let told = ApiError::CodexBlocked { block };
+            // Its past is read through it too.
+            assert_eq!(to_phone_of(&error, account), told, "{code:?}");
+            assert_eq!(to_phone_of_a_read(&error, account), told, "{code:?}");
+            let written = told.to_remote().message;
+            assert!(!written.contains("/home"), "{written}");
+        }
+        let in_two_ways = |name: &str| {
+            let error = cm_proto::ApiError::new(ErrorCode::CodexSettingsBroken, "x")
+                .with_param("server", name);
+            codex_block(&error, account).unwrap().server
+        };
+        assert_eq!(in_two_ways("tools").as_deref(), Some("tools"));
+        let long = in_two_ways(&"x".repeat(2 * SERVER_NAME_BYTES));
+        assert_eq!(long.unwrap().len(), SERVER_NAME_BYTES);
+    }
+
+    #[test]
+    fn whom_an_account_does_not_have_is_named() {
+        let account = cm_chat_proto::InstanceId::from(uuid::Uuid::from_bytes([7; 16]));
+        let codex = cm_proto::provider::missing(Provider::Codex);
+        let ApiError::CodexBlocked { block } = to_phone_of(&codex, account) else {
+            panic!("{codex:?}");
+        };
+        assert_eq!(block.problem, CodexProblem::NotInstalled);
+        let claude = cm_proto::provider::missing(Provider::Claude);
+        assert_eq!(
+            to_phone_of(&claude, account),
+            ApiError::Invalid {
+                field: "provider".to_owned()
+            }
+        );
+    }
+
+    #[test]
+    fn a_conversation_codex_would_not_open_says_why() {
+        let account = cm_chat_proto::InstanceId::from(uuid::Uuid::from_bytes([7; 16]));
+        let in_terminal = cm_proto::ApiError::new(ErrorCode::ConversationInUse, "it runs")
+            .with_param("place", "terminal");
+        let put_away = cm_proto::ApiError::new(ErrorCode::CodexConversationArchived, "x");
+        let missing = cm_proto::ApiError::new(ErrorCode::CodexConversationMissing, "x");
+        for (error, told) in [
+            (
+                in_terminal,
+                ApiError::ChatOpen {
+                    place: OpenPlace::Terminal,
+                    account: None,
+                },
+            ),
+            (put_away, ApiError::ChatArchived),
+            (
+                missing,
+                ApiError::NotFound {
+                    what: Missing::Conversation,
+                },
+            ),
+        ] {
+            assert_eq!(to_phone_of(&error, account), told);
+            assert_eq!(to_phone_of_a_read(&error, account), told);
+        }
     }
 }

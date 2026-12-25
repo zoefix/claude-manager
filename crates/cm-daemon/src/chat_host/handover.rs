@@ -5,7 +5,7 @@
 //! follows, the host ends, and the viewer hears how the last one ended. While the runner starts
 //! a new one, the viewer is told `relaunching`, as is one that attaches meanwhile.
 
-use cm_proto::{ChatHostDetachReason, StreamEvent};
+use cm_proto::{ChatHostDetachReason, Notice, StreamEvent};
 
 use super::host::{Host, HostState};
 use super::outbox::Item;
@@ -54,6 +54,15 @@ impl HostState {
                 .viewer
                 .outbox
                 .push(Item::Detached(ChatHostDetachReason::Relaunched));
+        }
+    }
+
+    /// The account stops, so that no `claude` follows: the kept viewer is told, as the one of a
+    /// `claude` that runs is.
+    pub(crate) fn tell_parked(&self, notice: &Notice) {
+        if let Some(parked) = &self.parked {
+            let told = Item::Event(StreamEvent::Notice(notice.clone()));
+            parked.viewer.outbox.push(told);
         }
     }
 

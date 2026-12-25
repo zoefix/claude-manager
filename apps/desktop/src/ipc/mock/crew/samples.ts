@@ -1,6 +1,7 @@
 // 協作 as the preview shows it (docs/crew.md): 「Claude Manager 開發」 with its member cards,
 // goals whose conversations are the lead chats of `leadChats.ts`, and tasks in every
 // state a person meets.
+import { workerKey } from '@/features/crew/model/workers';
 import type {
   CrewGoal,
   CrewMember,
@@ -9,7 +10,6 @@ import type {
   CrewWorker,
   InstanceId,
   TeamMemberName,
-  TeamMemberRef,
   TeamRoleAvatar,
 } from '../../types';
 import { HOME, ids } from '../fixtures';
@@ -70,9 +70,7 @@ const icon = (
   color: Extract<TeamRoleAvatar, { kind: 'icon' }>['color'],
 ): TeamRoleAvatar => ({ kind: 'icon', icon: name, color });
 
-export function workerKey(worker: TeamMemberRef): string {
-  return 'account' in worker ? `account:${worker.account}` : `agent:${worker.agent}`;
-}
+export { workerKey };
 
 function card(
   id: string,
@@ -243,7 +241,8 @@ function settingsOf(who: CrewMember | undefined, isStarted: boolean): Partial<Cr
   if ('account' in who.worker) {
     return { ...chosen, model: 'claude-opus-5-6', effort: who.effort ?? 'high' };
   }
-  return who.worker.agent === 'a1cx' ? { ...chosen, model: 'gpt-5.5-codex' } : chosen;
+  const isCodex = workerKey(who.worker) === 'agent:a1cx';
+  return isCodex ? { ...chosen, model: 'gpt-5.5-codex' } : chosen;
 }
 
 export function sampleTasks(now: number): CrewTask[] {

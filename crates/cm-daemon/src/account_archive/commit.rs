@@ -157,7 +157,7 @@ pub(super) fn apply_for(
         .map(|instance| instance.name.as_str().to_lowercase())
         .collect();
     manifest.instance.name =
-        InstanceName::parse(&unique_name(manifest.instance.name.as_str(), &names)?)?;
+        InstanceName::kept(&unique_name(manifest.instance.name.as_str(), &names)?)?;
     let slot = store.next_slot()?;
     manifest.instance.slot = slot;
     // Like its service ports, an imported account reaches the LAN only once turned on here.
@@ -244,6 +244,9 @@ pub(super) fn apply_for(
         Marks::None => {}
         Marks::Delivery(delivery) => staged.manage_account(id, delivery, Timestamp::now())?,
         Marks::Watch(email) => staged.watch_copy(id, email, Timestamp::now())?,
+    }
+    if manifest.instance.has_codex {
+        crate::codex::save_left_behind(&mut staged, id)?;
     }
     let stage = stage.keep();
     write_journal(&stage, &journal)?;

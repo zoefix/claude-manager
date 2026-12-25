@@ -59,9 +59,6 @@ fn next_step(app: &App, instances: &[InstanceView], has_no_proxy: bool) -> Strin
     match instances.first() {
         None if has_no_proxy => texts.get("hint.add_proxy").to_owned(),
         None => texts.get("hint.create_account").to_owned(),
-        Some(first) => texts.format(
-            "hint.run_claude",
-            &[("command", &first.instance.slot.command())],
-        ),
+        Some(first) => texts.format("hint.run_claude", &[("command", &first.instance.command())]),
     }
 }

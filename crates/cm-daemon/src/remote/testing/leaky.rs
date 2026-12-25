@@ -40,6 +40,7 @@ fn call(id: &str, name: &str, category: ToolCategory, detail: ToolDetail) -> Ite
         target: Some("app.ts".to_owned()),
         state: ToolState::Done,
         is_blocked: false,
+        is_refused: false,
         file_change: None,
         input: Some(json!({ "command": "echo INPUT-SECRET", "env": "INPUT-SECRET" })),
         output: Some("OUTPUT-SECRET".to_owned()),
@@ -200,8 +201,11 @@ pub(crate) fn items() -> Vec<ChatItem> {
                     session: None,
                     refusal: None,
                     limit: None,
+                    provider: None,
+                    resets_at: None,
                 },
                 state: CardState::Pending,
+                words: Vec::new(),
             })),
         ),
         item(
@@ -284,6 +288,7 @@ pub(crate) fn permission_card() -> Card {
             detail_total: None,
         },
         state: CardState::Pending,
+        words: Vec::new(),
     }
 }
 

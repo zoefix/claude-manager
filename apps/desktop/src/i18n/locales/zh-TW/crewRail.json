@@ -122,6 +122,8 @@
     "wait": {
       "quota": "{name}的額度快用完了",
       "quotaUntil": "{name}的額度快用完了，{time} 恢復",
+      "quotaBeside": "額度快用完了",
+      "quotaUntilBeside": "額度快用完了，{time} 恢復",
       "chats": "等對話空位",
       "handIn": "等「{title}」交件合併",
       "handInUnknown": "等前面的交件合併",
@@ -148,7 +150,6 @@
         "context_full": "對話太長，接不下去",
         "disk_full": "磁碟空間滿了",
         "network": "網路連不上",
-        "signed_out": "帳號已登出",
         "open_files": "開啟的檔案太多",
         "records_not_mounted": "對話資料夾還沒接上",
         "disk_moving": "要用的沙箱正在搬移",
@@ -160,12 +161,14 @@
         "permission": "有個動作要你允許",
         "plan": "計畫寫好了，等你看",
         "terminal": "在它的終端機裡等你",
+        "question": "在對話裡問了一件事，等你回答",
         "command": "要執行指令，等你核准"
       },
       "lead": {
         "permission": "有個權限問題，等駕駛員處理",
         "plan": "計畫寫好了，等駕駛員看",
         "terminal": "停在終端機裡，等駕駛員處理",
+        "question": "在對話裡問了一件事，等你回答",
         "command": "要執行指令，等駕駛員決定"
       }
     },

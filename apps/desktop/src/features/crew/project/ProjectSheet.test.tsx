@@ -3,9 +3,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { latestMockCrew } from '@/ipc/mock/crew';
 import { crewIds } from '@/ipc/mock/crew/samples';
 import { HOME } from '@/ipc/mock/fixtures';
-import type { CrewProject, CrewTask } from '@/ipc/types';
+import type { CrewProject, CrewTask, NewCrewProject, Provider } from '@/ipc/types';
+import { ids } from '@/test/fixtures';
 import { renderWithProviders } from '@/test/renderWithProviders';
 import { toastQueue } from '@/ui/Toast';
+import { markIn } from '../crewTestKit';
 import { crewMock, resetCrew, useSampleProject } from '../lineup/testKit';
 import { NewProjectSheet } from './NewProjectSheet';
 import { ProjectSheet } from './ProjectSheet';
@@ -334,6 +336,38 @@ describe('新專案', () => {
     expect(onCreated.mock.lastCall?.[0].members[0]).toMatchObject({
       isLead: true,
       workerName: 'Research',
+    });
+    view.unmount();
+  });
+
+  it.each<[Provider, string, Partial<NewCrewProject>]>([
+    ['claude', 'Personal · Claude', {}],
+    ['codex', 'Personal · Codex', { leadProvider: 'codex' }],
+  ])('is led by whichever of an account’s two is chosen: %s', async (provider, name, asked) => {
+    const { connection, call } = crewMock();
+    connection.scenarios.codex.play(2, 'signedIn');
+    const folder = `${HOME}/Developer/claude-manager`;
+    vi.spyOn(connection.host, 'pickFolder').mockResolvedValue(folder);
+    const onCreated = vi.fn<(project: CrewProject) => void>();
+    const view = renderWithProviders(
+      <NewProjectSheet isOpen onOpenChange={() => {}} onCreated={onCreated} />,
+      { connection, path: '/team', route: '/team' },
+    );
+    const sheet = within(await screen.findByRole('dialog', { name: '新專案' }));
+    await view.user.click(sheet.getByRole('button', { name: '選擇資料夾…' }));
+    const lead = await sheet.findByRole('radio', { name: new RegExp(`^${name}`) });
+    // Research has Claude alone, which its name says nothing of.
+    const other = sheet.getByRole('radio', { name: /^Research，Claude/ });
+    const markOf = (radio: HTMLElement) => markIn(radio.closest('label'));
+    expect([lead, other].map(markOf)).toEqual([provider, 'claude']);
+    await view.user.click(lead);
+    await view.user.click(sheet.getByRole('button', { name: '建立' }));
+    await waitFor(() => expect(onCreated).toHaveBeenCalled());
+    const [, params] = call.mock.calls.find(([method]) => method === 'crew.createProject') ?? [];
+    expect(params).toEqual({ folders: [folder], lead: ids.personal, ...asked });
+    expect(onCreated.mock.lastCall?.[0].members[0]).toMatchObject({
+      isLead: true,
+      workerName: name,
     });
     view.unmount();
   });

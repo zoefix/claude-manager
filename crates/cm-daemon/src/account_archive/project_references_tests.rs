@@ -30,6 +30,8 @@ fn new_export_omits_project_paths_and_leaves_source_shares_and_files_unchanged()
             sync_host_sessions: account.sync_host_sessions,
             claude_version: None,
             disk_location: None,
+            has_claude: true,
+            has_codex: false,
             created_at: account.created_at,
         })
         .unwrap();
@@ -67,6 +69,7 @@ fn encrypted_legacy_archives_accept_project_references_without_exposing_them() {
     let (_, original) = fixture();
     let mut schemas = vec![1, 2];
     if cfg!(any(
+        target_os = "linux",
         all(target_os = "macos", target_arch = "aarch64"),
         all(windows, target_arch = "x86_64")
     )) {

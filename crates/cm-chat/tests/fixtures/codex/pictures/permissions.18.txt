@@ -1,0 +1,20 @@
+idle · mode default · model gpt-5.5 · effort unknown
+user "go"
+tool Bash done "ls" · given "{\"command\":\"ls\"}" · gave "in.txt\np-on-request-danger-full-access.txt\np-on-request-read-only.txt\np-on-request-workspa" … "nly.txt\np-untrusted-workspace-write.txt\n" (196 characters) · a command's
+says "went on"
+end done · tokens 22 in 14 out 0/0 cache
+user "go"
+tool Bash error "touch in.txt" · given "{\"command\":\"touch in.txt\"}" · gave "Exit code 1\nCommand denied by sandbox"
+says "went on"
+end done · tokens 22 in 14 out 0/0 cache
+user "go"
+tool Bash error "touch /home/lab/out.txt" · given "{\"command\":\"touch /home/lab/out.txt\"}" · gave "Exit code 1\nCommand denied by sandbox"
+says "went on"
+end done · tokens 22 in 14 out 0/0 cache
+user "go"
+says "went on"
+end done · tokens 22 in 14 out 0/0 cache
+user "go"
+says "went on"
+end done · tokens 22 in 14 out 0/0 cache
+usage 18 of 258400 tokens

@@ -11,7 +11,7 @@
 | bridge → UI 頂層 | `ready` `failed` `hello` `permission`（permission／question／plan／session；sessions、session_message、session_model 轉成 `app_request`）`permission_cancel` `image_saved/failed` `files(_failed)` `notes_folder/_failed`；超過 1 MiB 的行變 `dropped` | `cc/protocol.ts:224-266`、`guest/bridge.py:190-196,242-287` |
 | 外掛事件（40 種） | 內容 `user` `user_ref` `turn_start` `text` `thinking` `tool_start` `tool_end` `turn_end` `command_output` `notice` `gap`；卡片 `permission_settled` `attention`；背景 `agent_start/end/step` `task_end` `task_output` `tasks_inflight` `plan`；模式 `step` `model` `effort` `models` `modes` `fast` `output_style` `ultracode`；環境 `tokens` `usage` `context` `commands` `mcp` `cwd` `agent_worktree` `company_announcements` `suggestion`；回答 `prompt_filled` `task_stop` `mcp_reconnect` | `cc/protocol.ts:87-210,608-855` |
 | 歷史、worktree | `history_list/chunk/end` `history_image_chunk/end` `session_copied` `session_title` `history_failed`；`repo_info` `worktree_list/status/removed/ignored/released/failed` | `cc/history/historyProtocol.ts:53-73`、`cc/worktree/worktreeProtocol.ts` |
-| UI → bridge | `init`（第一行）`view` `answer` `image` `list_files` `notes_folder/member` `read_mcp`、歷史 5 種、worktree 6 種 | `guest/bridge.py:905-943`、`cc/protocol.ts:268-336` |
+| UI → bridge | `init`（第一行）`view` `answer` `session_agents` `image` `list_files` `notes_folder/member` `read_mcp`、歷史 5 種、worktree 6 種 | `guest/bridge.py:905-943`、`cc/protocol.ts:268-336` |
 | UI → bridge → 外掛 | `abort` `switch_model` `switch_effort` `set_ultracode` `set_fast` `set_output_style` `fill_prompt` `stop_task` `usage` `context` `list_commands` `list_models` `read_modes` `read_task_output` `reconnect_mcp`；外掛另收 `submit`（`$.prompt.submit`），App 沒用 | `guest/bridge.py:46-63,447-488`、`guest/plugin/hooks/commands.ts:175-241` |
 | UI → 終端機 PTY | 訊息（外掛填框後按 Enter，不行時 bracketed paste）、圖片路徑、斜線指令、Shift+Tab、確認框按 1、開 `/rewind`；並讀 xterm 畫面末端 | `cc/composerSend.ts:47-130`、`cc/modeControl.ts:11-45`、`cc/terminalConfirm.ts:1-6` |
 
@@ -24,7 +24,7 @@
 | 狀態 | `isRunning` `awaitingTurn` `turnStartedAt` `turnTokens` `hasUnseenEnd` `attention`；分頁標記 waiting／working／unseen／tasks（`cc/tabActivity.ts`） |
 | 模式與模型 | `mode`（讀頁尾）`model` `effort` `switching*` `pickedModel` `modelOptions` `models`（daemon 給的清單）`isUltracode` `modes` |
 | 佇列、計畫、背景 | `waiting`（最多 20，113 行）、`plan`、`tasks`（含子代理，`cc/tasks/taskModel.ts:12`）、`teamJobs` |
-| 錯誤 | `NoticeCode`（93-111）：turn_error（`detail` 是 CLI 的原話；因額度用完而結束的另帶 `kind`＝`usage_limit`，知道時再帶 `window`、`resetsAt`）、turn_stopped（還有背景任務在跑時帶 `tasks`＝幾個）、turn_interrupted（最後一輪隨底下的程式一起斷了，之後重新接上：自動重建、［繼續］或手機接續）、turn_not_started（打進終端機後 20 秒內沒有開始一輪，`detail` 是那句話的前 2,000 字；背景任務結束自己引來的一輪不算，那一輪還在跑時從它結束起重新算 20 秒）、events_lost、submit_failed／blocked、image_failed、plan_mode_failed、model／effort_reread、history_* |
+| 錯誤 | `NoticeCode`（93-111）：turn_error（`detail` 是 CLI 的原話；因額度用完而結束的另帶 `kind`＝`usage_limit`，知道時再帶 `window`、`resetsAt`）、turn_stopped（還有背景任務在跑時帶 `tasks`＝幾個）、turn_interrupted（最後一輪隨底下的程式一起斷了，之後重新接上：自動重建、［繼續］或手機接續）、turn_not_started（打進終端機後 20 秒內沒有開始一輪，`detail` 是那句話的前 2,000 字；背景任務結束自己引來的一輪不算，那一輪還在跑時從它結束起重新算 20 秒）、events_lost、submit_failed／blocked、image_failed（Codex 的引擎另帶是哪一張、為什麼：`image`＝第幾張、`images`＝共幾張、`reason`＝`format` 官方讀不了、`size` 太大、`storage` 存不進 Linux、`gone` 這台電腦上已經沒有了）、plan_mode_failed、codex_plan_go_ahead（人同意了 Codex 的計畫：替他送出的官方那句話不顯示；它開了新的一輪時帶 `ref`，和人說的話的一樣）、model／effort_reread、history_* |
 | 其他 | `usage` `context` `mcpServers` `commands` `sessionId` `sessionCwd` `worktree` `baseRef` `org` `companyAnnouncements` `title` `cliTitle` `suggestion` |
 | 只屬於畫面（不進 daemon） | `phase` `reason` `pane` `hasDraft` `sentImages` `ultracodeReply` `pendingRewind` `isLoadingHistory` |
 
@@ -90,7 +90,7 @@ pub struct Card { pub ask: CardAsk, pub state: CardState }               // the 
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum CardAsk {
     Permission { tool: String, subject: String, description: Option<String>, options: Vec<PermissionOption> },
-    Question { questions: Vec<Question> },                               // 1–4: { text, header?, options, isMulti }
+    Question { questions: Vec<Question>, is_in_passing: bool },          // 1–4: { text, header?, options, isMulti, isSecret? }
     PlanReview { plan: String, then: Vec<PermissionModeId> },
     SubSession { title: String, prompt: String },                        // desktop
     #[serde(other)] Unknown,
@@ -104,10 +104,12 @@ pub struct ChatStatus { pub state: ConversationState, pub need: Option<ChatNeed>
 pub struct ChatControls { pub mode: Option<PermissionModeId>, pub modes: Vec<PermissionModeId>, // …/bypass/dontAsk
     pub model: Option<String>, pub models: Vec<ModelChoice>, pub effort: Option<String>, pub efforts: Vec<String>,
     pub switching: Option<Switching> }   // ModelChoice: docs/engines.md 〈模型與思考強度〉; efforts: the running model's own
-pub struct ChatSnapshot { pub chat: ChatRef, pub epoch: String, pub next: u64, pub title: String, pub cwd: String,
+pub struct ChatSnapshot { pub chat: ChatRef, pub provider: Provider, pub epoch: String, pub next: u64, pub title: String, pub cwd: String,
     pub status: ChatStatus, pub controls: ChatControls, pub queue: Vec<QueuedMessage>,
     pub items: Vec<ChatItem>,            // the newest, plus every pending card
-    pub earlier: Option<String> }        // cursor for chat.items
+    pub earlier: Option<String>,         // cursor for chat.items
+    pub kept: Option<KeptCopy> }         // what the computer kept is shown, not the record itself
+pub struct KeptCopy { pub until: Timestamp, pub is_cut: bool }
 pub struct OpenChat { pub chat: ChatRef, pub epoch: Option<String>, pub after: Option<u64> }   // deny_unknown_fields
 pub enum ChatOpened { Events { events: Vec<ChatEvent>, next: u64, has_later: bool }, Snapshot(Box<ChatSnapshot>) }
 ```
@@ -125,7 +127,7 @@ pub enum ChatOpened { Events { events: Vec<ChatEvent>, next: u64, has_later: boo
 pub struct ChatCommand { pub chat: ChatRef, pub key: String, pub action: ChatAction }   // deny_unknown_fields
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum ChatAction {
-    Send { text: String, images: Vec<String>, when: SendWhen },          // ids from chat.addImage; queue | now
+    Send { text: String, images: Vec<String>, when: SendWhen },          // ids from chat.addImage; queue | now | nextStep
     Stop, Answer { card: String, answer: CardAnswer },
     SetMode { mode: PermissionModeId, confirm_dangerous: bool }, SetModel { model: String }, SetEffort { level: String },
     Unqueue { entry: String, is_back_to_box: bool },                     // desktop
@@ -140,7 +142,8 @@ pub enum CardAnswer {
 }
 pub struct StartChat { pub instance: InstanceId, pub folder: String, pub key: String, pub text: String, pub images: Vec<String>,
     pub mode: Option<PermissionModeId>, pub confirm_dangerous: Option<bool>, pub model: Option<String>, pub effort: Option<String>,
-    pub worktree: Option<String>, pub worktree_start: Option<WorktreeStart> }   // + host, resume, size, parent (desktop, stage2.md §3)
+    pub worktree: Option<String>, pub worktree_start: Option<WorktreeStart>,
+    pub provider: Option<Provider> }     // claude | codex; + host, resume, size, parent (desktop, stage2.md §3)
 pub struct WorktreeStart { pub name: Option<String>, pub base: Option<DesktopWorktreeBase>, pub sets_base: Option<bool>, pub is_existing: Option<bool> }
 pub struct AddChatImage { pub instance: InstanceId, pub data: String }  // base64 → { id, image: ChatImage }
 pub enum ChatCommandResult { Done, Queued { position: u8 }, AlreadyAnswered { item: ChatItem } }  // tag = "outcome"
@@ -165,7 +168,7 @@ pub enum ChatCommandResult { Done, Queued { position: u8 }, AlreadyAnswered { it
 ```rust
 pub struct ChatListQuery { pub instance: Option<InstanceId>, pub cursor: Option<String>, pub limit: Option<u32> } // 50, ≤ 200
 pub struct ChatListPage { pub live: Vec<ChatListEntry>, pub recent: Vec<ChatListEntry>, pub cursor: Option<String> }
-pub struct ChatListEntry { pub chat: ChatRef, pub title: String, pub project: String, pub worktree: Option<String>,
+pub struct ChatListEntry { pub chat: ChatRef, pub provider: Provider, pub title: String, pub project: String, pub worktree: Option<String>,
     pub updated_at: Timestamp, pub state: ConversationState, pub need: Option<ChatNeed>,
     pub is_unseen: bool, pub is_linux_only: bool, pub parent: Option<String> }
 pub enum ConversationState { NeedsApproval, NeedsAnswer, NeedsPlanReview, Replying, Idle, Finished, Failed, #[serde(other)] Unknown }
@@ -173,11 +176,12 @@ pub enum ChatNeed { Approval { tool: String, subject: String }, Questions { coun
     Terminal { reason: AttentionReason, is_expired: bool, prompt: Option<TerminalPrompt> }, #[serde(other)] Unknown }
 pub struct TerminalPrompt { pub title: String, pub options: Vec<TerminalOption> }   // options 空時省略
 pub struct TerminalOption { pub number: u8, pub text: String, pub is_selected: bool } // false 時省略
-pub struct ChatItemsQuery { pub chat: ChatRef, pub cursor: String, pub limit: Option<u32> }   // → { items, earlier }
+pub struct ChatItemsQuery { pub chat: ChatRef, pub cursor: String, pub limit: Option<u32> }   // → { items, earlier, kept }
 ```
 
 - `Terminal` 的 `reason`：`question` `plan` `permission` `elicitation` 是外掛說 CLI 在終端等的；`dialog` 是 CLI 自己的確認框；`menu` 是 CLI 自己的選單或畫面（`/mcp`、`/config` 等，聊天畫不出來）：輸入框因對話框拒收訊息，而對話知道的卡片、確認框、切換、回合都不是時才算。提示框下的 footer 回來就結束，被擋的訊息自動重送；桌面可用 `closeMenu` 按 Esc 關掉。舊的檢視者把 `menu` 讀成 `unknown`。
 - `menu` 的 `prompt`（可省略）：daemon 從終端機畫面底部讀到的選單（`cm-chat-screen` 的 `menu_prompt`，只在選單佔著鍵盤時讀最後 40 列）：`title` 是選單的第一列，`options` 是編號選項（最多 8 個，`isSelected` 是 CLI 的 `❯` 游標所在，Enter 會選它），文字各最多 200 字。讀不到（畫面還沒畫好、不像選單）就省略，選單關掉時跟著消失。只供顯示：關選單照舊只用 `closeMenu`（Esc，不選任何選項）。舊的檢視者忽略這個欄位。
+- `dialog` 的 `prompt`（可省略）：Claude Code 還沒開始，就停在終端機裡等人（`runner/start_prompt.rs`，外掛說 `hello` 以前每 0.15 秒看一次畫面，問出來以後每秒一次）。`title` 是它問的那一句，例如要不要信任這個資料夾，`options` 是它的選項；過了 30 秒（要先建 worktree 的是 5 分鐘）還沒開始、畫面不動又認不出來時，`title` 是空的，也沒有 `options`。背景服務只讀畫面，不替人按；使用者先送的話排著，它開始以後自己送進去。說的是使用者自己新開的對話、駕駛員的，和另一家的對話開的子對話；接續的、分岔的，和 Claude 替自己開的子對話不說。插件的對話一遇到就結束（`docs/plugins.md`）。
 - `live` 一律是所有開著的對話（「需要你」只會在這裡），不分頁；`recent` 依 `updatedAt` 分頁，來自 `conversations.index`。`chat.listChanged {entry}`（整筆）在開著的對話狀態改變時送：需要你、或 `isUnseen` 變回沒有時立刻送，其他每段每秒最多一則；`recent` 沿用 `conversations.indexChanged`。
 - `need` 是結構化的；「等你核准：pnpm test -- auth」「Claude 問了 2 個問題」由檢視者依自己的語言組字，daemon 不送翻好的句子。`title` 順序同桌面（`docs/conversation-sync.md:79`）；手機的 `computerId` 由中繼那一層補上。
 - 歷史：`chat.items` 先給記憶體裡的項目（最多 2,000），再往前讀 Claude Code 的紀錄。沒開著的對話，`chat.open` 回 `isLive: false` 的快照、紀錄的最後一頁。解析從 `guest/history.py` 移到 `cm-conversations`（待決定 5）：同步開著時在主機讀；只在 Linux 的到帳號的 Linux 裡一段一段讀，帳號沒開時回 `instance_not_running`（`stage2.md`〈列表與歷史〉）。
@@ -193,7 +197,7 @@ pub struct ChatItemsQuery { pub chat: ChatRef, pub cursor: String, pub limit: Op
 | 送出的文字 | 200,000 字（`cc/composerFiles.ts:4`）；項目內 64 KiB | `invalid_request` |
 | 工具 input／output | 每個字串 16 KiB、整份 32 KiB／16 KiB 取頭尾 | `outputTotal`＋`chat.itemText` |
 | target、subject | 一行、200 字 | 截斷 |
-| 卡片 | 問題 1–4 題、選項 2–4、「其他」2,000 字；權限選項 8 個（`guest/bridge.py:88`） | 超出的卡片只能在桌面回答 |
+| 卡片 | 問題 1–4 題、選項 2–4、「其他」2,000 字；權限選項 8 個（`guest/bridge.py:88`） | 超出的卡片只能在桌面回答；一題有幾個選項，對有能力 `codex` 的手機不算（〈Codex 才會填的卡片欄位〉） |
 | 附圖／項目裡的圖 | 每則 5 張、每張 8 MiB、PNG／JPEG／GIF／WebP（`cc/composerFiles.ts:1-2`）／縮圖 48 KiB、原圖 `chat.image` 每塊 512 KiB | `invalid_request` |
 | 佇列 | 20 則；每則顯示前 2,000 字 | `busy`（`reason: queueFull`）。退回佇列的（停止、程式結束、接回時正在送進去的那一批）不受此限，一則也不丟，檢視者要全部顯示（2026-12-23） |
 | 背景任務（daemon 記的，合計） | 8 MiB（`KEPT_TASK_BYTES`）；每個結果記前 64 KiB、每個步驟的輸出記前 4 KiB、最多 200 個步驟、400 個任務 | 由最舊的往新的：已結束的先只留最新 50 個步驟，再放掉全部步驟、結果只留 4 KiB，再整個放掉；還在跑的最後才同樣變瘦（最新 10 個步驟、不留輸入），但不會被丟掉（超過 800 個在跑才丟最舊的）。面板看到步驟變少（`stepCount` 仍是總數）、結果變短（`resultTotal` 是全長）、最舊的已結束任務消失 |
@@ -208,6 +212,39 @@ pub struct ChatItemsQuery { pub chat: ChatRef, pub cursor: String, pub limit: Op
 - 檢視者逐則解碼（先取 `seq` 再解 `body`），解不開的照樣推進 `seq`，不讓整批失敗（`cm-client` 現在也略過解不開的事件，`docs/protocol.md:31`）。
 - 檢視者送的指令維持 `deny_unknown_fields`（預設拒絕）：新欄位或動作只在 daemon 的 `capabilities` 有列時才送；不認得的回 `invalid_request`（`reason: unsupported`）。
 - `capabilities` v1：`images` `queue` `planModes` `fullAccess` `itemText` `history`；桌面另有 `slashCommands` `tasks` `subSessions` `terminal` `desktopControls`（用量、context、MCP、Ultracode 等）、`skipQuestions`（問題卡整張略過）、`retry`（沒送出的訊息再送一次）與 `takeOver`（`chat.start` 自己查 Claude Desktop 是不是開著要接續的對話，並收 `resume.takeOver`）。
+- App 的視窗還可以宣告 `codex`，見下一節。
+
+## 對話是哪一家（`provider`，2026-12-23）
+
+一段對話是 Claude 的還是 Codex 的，開始時決定、之後不變；怎麼決定、現在還沒有什麼見 `docs/codex.md`。型別 `Provider`（TypeScript 是 `ChatProvider`）是 `claude` 或 `codex`，不認得的讀成 `unknown`。
+
+| 欄位 | 誰送 | 內容 |
+|---|---|---|
+| `StartChat.provider` | 檢視者 | 可省略：新對話要和哪一家。接續的對話與分頁的 host 已經定了是哪一家，寫另一家就拒絕 |
+| `ChatSnapshot.provider` | daemon | 這段對話是哪一家 |
+| `ChatListEntry.provider` | daemon | 同上，不必打開對話就知道 |
+| `ChatSnapshot.kept`、`ChatItemsPage.kept` | daemon | `{until, isCut?}`，可省略：Codex 的紀錄現在讀不到（Linux 停著、問不到，或那邊已經沒有這段），給的是這台電腦自己留的那一份。`until` 是它到什麼時候為止，之後說的不在裡面；`isCut` 是太長，開頭沒有留 |
+| `ChatStatus.cannotResume` 的 `archived`、`missing` | daemon | Codex 把這段收起來了（拿回來就能繼續）／Codex 那邊已經沒有這段（不能接著聊，有留底的照樣讀得到）。App 的視窗也收得到，其他原因照舊只給手機 |
+
+- daemon 送出的兩欄是 Claude 時省略，沒有這一欄的就是 Claude：Claude 的對話讀起來和以前一樣，舊的檢視者也照常讀。
+- 能力 `codex`：`StartChat.provider` 寫 `claude` 以外的要有它。只有 App 的視窗在 `chat.hello` 宣告時才給，不在 `Capability::DESKTOP` 裡，是另外加上的；插件、`cm` 與手機宣告了也拿不到。手機另外由遠端協定的功能 `codex` 決定，拿到的工作階段才有這個能力（`docs/daemon-chat/remote.md`〈Codex〉）。
+- 沒有這個能力卻寫了 `codex`，或寫了 daemon 不認得的一家，都回 `invalid_request`（`reason: unsupported`），什麼都不開始。
+- 寫 `claude` 或不寫都不看能力。兩者不完全一樣：帳號只有 Codex 時，寫 `claude` 是 `provider_missing`，不寫就是 Codex 的對話，手機開的也是。
+
+### Codex 才會填的卡片欄位（2026-12-24）
+
+都可以省略；Claude 的卡片一欄也不寫，寫出來的 JSON 和以前一字不差。除了寫明的，手機都看得到。
+
+| 欄位 | 誰填 | 內容 |
+|---|---|---|
+| `CardAsk.question.isInPassing` | 引擎 | 順口一問：模型不等回答，繼續做。卡片照樣是 `pending`，但沒有人在等它：狀態不是 `needsAnswer`，也沒有 `need`（`Card::is_waited_for` 是假的）。回答就是這個人的下一句話；人直接說了別的話，或按了略過，這一項就變回模型說的話（`assistant`），不能再回答。舊的檢視者把它當成一般的提問卡，答了一樣送得到 |
+| `Question.isSecret` | 引擎 | 答案是密碼之類的祕密：打字時遮住，也不留下。這一題在 `answered` 的 `answers` 裡是空的（沒有 `labels`，也沒有 `other`），檢視者寫「已回答」而不寫內容。有這種題的卡片 `is_answerable_away` 是假的，送給沒有能力 `codex` 的手機時這一題也不帶選項（沒有選項的題目手機留給電腦回答）：不認得這一欄的手機會把打的字照樣顯示出來。有這個能力的照給，也答得了（`CardAsk::is_answerable_by`） |
+| `Question.options` 是空的，或不是 2–4 個 | 引擎 | Codex 會問沒有選項的（順口一問常常這樣），也可能多於四個。沒有選項就用自己的話回答，答案在 `other`。有能力 `codex` 的手機照樣答得了；沒有的留給桌面，和以前一樣 |
+| `Card.words` | 引擎 | 卡片上我們自己寫的句子，一行一項的 `{code?, params, text, place?}`：檢視者照代號用自己的語言寫。只送給有能力 `codex` 的手機；桌面從 `ChatDesktop.cards` 讀同一份 |
+
+對話開不成時，`ChatStatus.codexBlock` 說帳號的 Codex 缺了什麼（`{account, problem, server?}`），也只送給有這個能力的手機；桌面看 host 的錯誤。
+
+計畫卡照做以後可以用哪些模式，照原來的 `CardAsk.planReview.then`：Codex 只有「自動編輯」與「手動批准」，沒有 `auto`，也不提議完整存取。檢視者照這份清單列，不要自己寫死。
 
 ## 桌面不退步的補充欄位（2026-11-21）
 
@@ -222,18 +259,25 @@ pub struct ChatItemsQuery { pub chat: ChatRef, pub cursor: String, pub limit: Op
 | `CardState.answered.label` | 引擎：重播 bridge 紀錄時，不是 daemon 自己給的 `answered.label` | 看得到 | 只知道字時的回答文字；daemon 自己給的回答重播時會完整讀回，不用這欄 |
 | `CardAnswer.question.isSkipped` | 檢視者送（要 `skipQuestions`）；引擎回 bridge `deny` | 能力把關（現在只給桌面） | 整張問題卡略過，`answers` 必須是空的 |
 | `StartChat.resume.takeOver` | 檢視者送（要 `takeOver`） | 能力把關（只給桌面） | Claude Desktop 開著這段對話，使用者選了在這裡也繼續；沒帶時 daemon 不啟動，回 `conversation_in_use`（`place: openInDesktop`） |
+| `StartChat.resume.unarchive` | 檢視者送（要 `codex`） | 能力把關（只給桌面） | 這段對話已經從列表拿掉（`cannotResume` 是 `archived`），使用者選了拿回來；沒帶時接不上，回 `codex_conversation_archived` |
 | `ChatStatus.isUnseen` | 引擎：一輪結束時變真，一輪開始或 `chat.seen` 時變假 | 看得到 | 同列表的 `isUnseen`；`Conversation::seen(now)` 會立刻送 `StatusChanged` |
 | `ChatControls.pickedModel` | 引擎：`--model` 或 `setModel` 的寫法，CLI 收了才記（別名代表的正是現在的模型時，看它說的 `Set model to`），自己換掉時清掉 | 看得到 | 從這個分頁開新分頁時沿用 |
 | `ChatControls.models`、`efforts` | 引擎：daemon 給的帳號清單（開始時的 `Config::models`，之後變了就送 `Input::Models`；`docs/engines.md`〈模型與思考強度〉） | 看得到 | 每一種對話從第一個事件起就有，`/clear`、換 `claude` 之後照舊；清單變了，一輪進行中也立刻送 `ControlsChanged`，內容相同就不送。`efforts` 是正在用的模型那一列的 `efforts`（沒有強度的模型是空的）；它不在清單裡時是各列強度的聯集 |
 | `ModelChoice` 的 `model`、`efforts`、`hasFast`、`isOlder`、`description` | daemon：Claude Code 自己說的 | 看得到 | `model` 是 `id` 現在代表的全名；`isOlder` 是 Claude Code 不再列出、仍可用全名選的舊模型 |
+| `ModelChoice` 的 `tiers`、`defaultEffort` | daemon：Codex 自己說的，Claude 不寫 | 拿到 `codex` 的手機看得到 | `tiers` 是標準以外的檔（`{id, label, description?}`），不列標準；`defaultEffort` 是那個模型自己預設的強度，選單標出是哪一檔 |
+| `ChatDesktop.modes` 的 `tiers`、`tier`、`isSwitchingTier` | 引擎 | 桌面專用 | 下一則訊息可以用的檔、會用的檔（沒有就是標準），以及正在跑的那一輪是不是另一檔。`setTier` 換：`default` 是標準，其他的要在 `tiers` 裡 |
+| `ToolCall.isRefused`、`DesktopTaskStep.isRefused` | 引擎：官方說被拒絕的 | 前一個拿到 `codex` 的手機看得到，任務的步驟只給桌面 | 人或規則沒有准，所以沒有執行；`state` 照舊是 `stopped`。只有 Codex 會有 |
+| `ChatDesktop.commands` 的 `isSkill` | 引擎 | 桌面專用 | 這一項是技能，不是指令 |
+| `DesktopAction.tellNow` | 檢視者送 | 桌面專用 | 排著的話都在正在跑的那一輪裡、下一步就讀，什麼都不停；那幾則照 `SendWhen::NextStep` 走，進度在 `QueuedMessage.stage` |
 | `ChatControls.modelOptions` | 引擎：plugin 的 `models` | 看得到 | CLI 自己選單裡的名稱；daemon 沒有清單時 `models` 用它 |
 | `ChatDesktop.cli` | 引擎：`hello` 的 `cli`，之前用 `ready` 的 | 桌面專用（手機永遠收不到 `ChatDesktop`） | CLI 版本，倒回與分岔判斷能不能做 |
 | `ChatDesktop.outcomes` | 引擎的 `Desktop.outcomes`（最新 16 筆） | 桌面專用 | `{key, action, result, reason?}`：桌面指令最後怎樣了；快速模式畫面上的拒絕理由也在這裡 |
 | `ChatDesktop.cards` | 引擎：等待中的權限卡的 bridge 請求 | 桌面專用 | `{card, input?, canRemember}`：原始輸入（同工具輸入的上限），Edit／MultiEdit／Write 的對照圖與標題用 |
 | `ChatDesktop.isClearing` | 引擎 | 桌面專用 | `/clear` 之後、接班的對話還沒有 session id；這時 `ChatDesktop` 已經是接班者的（組織、用量、還在跑的任務照舊，計畫與 context 清掉），`Conversation::desktop()`、`tasks()` 也一樣 |
+| `ChatDesktop.lacksTools` | 執行者：開對話時 `mcp/session.rs`（Claude）、`mcp/codex/servers.rs`（Codex）說工具沒準備好 | 桌面專用 | 這段對話沒接上 Claude Manager 的工具；關掉再打開就會接上（`docs/mcp.md`〈`claude` 工作階段的設定〉、`docs/codex.md`〈對話用得到的工具〉） |
 | `DesktopTask.isStopping`、`DesktopTaskStep.endedAt` | 引擎：`stopTask` 等 CLI 回答時；子代理的步驟結束時 | 桌面專用 | |
 
-- **把關**：服務送給每位檢視者前呼叫 `redact_for(那位檢視者的 capabilities)`（`ChatItem`、`ChatEvent`、`ChatEventBatch`、`ChatSnapshot`、`ChatOpened`、`ChatItemsPage`、`ChatCommandResult` 都有），串流則經每位檢視者一個的 `StreamRedaction`；有 `terminal` 時什麼都不動。沒有 `terminal` 時拿掉：`ref`、思考的內容（串流片段變空字串）、工具的 `input`／`output`／`outputTotal`／`detail`、斜線指令輸出的 `text`、背景任務結果的 `summary`、子對話卡片的 `prompt`；權限卡的 `detail` 保留（手機要知道自己核准什麼）。`chat.itemText` 依 `ItemBody::is_text_for` 只給人說的話、Claude 的回覆、權限卡與計畫。完整的「手機看得到／看不到」清單在 `docs/protocol.md`〈daemon 執行的對話〉。權限卡的原始輸入、背景任務、用量等一律只放 `ChatDesktop`，手機的串流沒有它，不靠把關。
+- **把關**：服務送給每位檢視者前呼叫 `redact_for(那位檢視者的 capabilities)`（`ChatItem`、`ChatEvent`、`ChatEventBatch`、`ChatSnapshot`、`ChatOpened`、`ChatItemsPage`、`ChatCommandResult` 都有），串流則經每位檢視者一個的 `StreamRedaction`；有 `terminal` 時什麼都不動。沒有 `terminal` 時拿掉：`ref`（人說的話的，和 `codex_plan_go_ahead` 參數裡的）、思考的內容（串流片段變空字串）、工具的 `input`／`output`／`outputTotal`／`detail`、斜線指令輸出的 `text`、背景任務結果的 `summary`、子對話卡片的 `prompt`；權限卡的 `detail` 保留（手機要知道自己核准什麼）。`chat.itemText` 依 `ItemBody::is_text_for` 只給人說的話、Claude 的回覆、權限卡與計畫。完整的「手機看得到／看不到」清單在 `docs/protocol.md`〈daemon 執行的對話〉。權限卡的原始輸入、背景任務、用量等一律只放 `ChatDesktop`，手機的串流沒有它，不靠把關。
 - **回答的 label**：daemon 送 bridge `answer` 時帶 `label`＝這個回答的合約 JSON（太長時 `other` 與 `note` 各截到放得下、後面加「…」，連一個字都放不下才拿掉，再放不下就不帶；`terminal` 不帶），bridge 在 `answered` 原樣送回。重播時讀得回來而且和卡片、decision 對得上，就是完整的回答（問題的選項、計畫核准後的模式、權限的選項與 note）；讀不回的字放 `Answered.label`；是 JSON 卻對不上的不採用。`by` 重播時一律是 `unknown`（檢視者的名稱不送進 Linux）。
 - **縮圖不保證**：項目與佇列的 `ChatImage.thumbnail` 仍可省略（紀錄裡的圖、解不開的圖都可能沒有）。檢視者沒有縮圖時畫一個佔位圖，要看時以 `chat.image` 拿原圖；自己送的圖用本機預覽。不在合約保證縮圖，因為 daemon 不一定解得開每張圖。
 - **接上的部分**（第 2 階段整合）：畫面判讀（`watch/facts.rs`）在快速模式被拒時送 `Observation::FastRefused(第一句)`。daemon 的 `worktree.rs` 送 `Fact::StartedInWorktree` 時帶 `base`（開始時選的，只有新建的 worktree）與 `defaultBranch`（執行者在 `hello` 後以 `repo_info` 問，那一列最多等 10 秒）。

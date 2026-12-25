@@ -296,6 +296,7 @@ fn pins_the_options_of_a_new_conversation() {
     pins(
         &AccountOptionsQuery {
             account: chat().instance,
+            provider: None,
         },
         json!({ "account": INSTANCE }),
     );

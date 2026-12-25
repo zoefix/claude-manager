@@ -1,5 +1,6 @@
 import { act, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { useTerminalStore } from '@/features/terminal/terminalStore';
 import { renderWithProviders } from '@/test/renderWithProviders';
 import { INITIAL_CHAT } from '../chatModel';
 import { send } from '../chatRoute';
@@ -228,6 +229,29 @@ describe('TasksPanel', () => {
     expect(send).not.toHaveBeenCalled();
     await user.click(row);
     expect(send).toHaveBeenCalledWith(TAB, { type: 'read_task_output', task: 'a' });
+  });
+
+  it('does not ask Codex for it, whose output comes with the task', async () => {
+    const { openTab, closeTab } = useTerminalStore.getState();
+    const id = openTab(2, 'claude', '/work', { chat: true, provider: 'codex' });
+    const said = (result: string) =>
+      useChatStore.setState({
+        chats: {
+          [id]: {
+            ...INITIAL_CHAT,
+            phase: 'active',
+            tasks: [task('a', { kind: 'shell', state: 'running', endedAt: null, result })],
+          },
+        },
+      });
+    said('first line');
+    const { user } = renderWithProviders(<TasksPanel tabId={id} onClosed={() => {}} />);
+    await user.click(await screen.findByRole('button', { name: /^進行中任務 a/ }));
+    expect(await screen.findByText('first line')).toBeInTheDocument();
+    act(() => said('second line'));
+    expect(screen.getByText('second line')).toBeInTheDocument();
+    expect(send).not.toHaveBeenCalled();
+    closeTab(id);
   });
 
   it('does not make up details the CLI did not give', async () => {

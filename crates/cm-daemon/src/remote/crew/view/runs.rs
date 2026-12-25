@@ -15,6 +15,7 @@ use cm_remote::api::limits::CREW_RUNS_BYTES;
 
 use super::View;
 use super::text::Places;
+use crate::codex::CodexAccounts;
 use crate::crew::AgentReading;
 use crate::daemon::Daemon;
 
@@ -23,7 +24,8 @@ const UNNAMED: [&str; 2] = ["default", "auto"];
 /// Codex's own names for the speeds it lists.
 const TIERS: [(&str, &str); 2] = [("priority", "Fast"), ("ultrafast", "Ultrafast")];
 
-/// What each account's Claude Code offers (`crate::claude_models`); nothing without a daemon.
+/// What each account's Claude Code (`crate::claude_models`) and Codex offer; nothing without a
+/// daemon.
 #[derive(Clone, Default)]
 pub(crate) struct AccountModels(Weak<Daemon>);
 
@@ -37,6 +39,11 @@ impl AccountModels {
             crate::claude_models::of(&daemon, account, engine).models
         })
     }
+
+    fn of_codex(&self, account: InstanceId) -> Vec<ModelChoice> {
+        let daemon = self.0.upgrade();
+        daemon.map_or_else(Vec::new, |daemon| daemon.codex.models(account).models)
+    }
 }
 
 impl View {
@@ -45,10 +52,12 @@ impl View {
             TeamMemberRef::Account(id) => {
                 (self.claude.of(*id, self.crew.engine_of_card(task)), None)
             }
+            TeamMemberRef::Codex(id) => (self.claude.of_codex(*id), None),
             TeamMemberRef::Agent(id) => {
                 let reading = self.crew.agent_reading(id).unwrap_or_default();
                 (Vec::new(), Some(reading))
             }
+            TeamMemberRef::Unknown => (Vec::new(), None),
         };
         let runs = runs_with(task, &offered, agent.as_ref());
         let clean = |text: Option<String>| {
@@ -73,8 +82,8 @@ fn named(value: Option<&str>) -> Option<&str> {
     (!value.is_empty() && !UNNAMED.contains(&value)).then_some(value)
 }
 
-/// `offered`: what the account's Claude Code offers when an account does the task; `agent`: what
-/// is known of it when an agent does.
+/// `offered`: what the account's Claude Code or Codex offers when an account does the task;
+/// `agent`: what is known of it when an agent does.
 fn runs_with(
     task: &CrewTask,
     offered: &[ModelChoice],

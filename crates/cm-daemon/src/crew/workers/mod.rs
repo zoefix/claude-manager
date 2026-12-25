@@ -5,6 +5,7 @@ mod agents;
 mod back;
 mod chats;
 mod choice;
+mod codex;
 mod families;
 mod forecast;
 mod hold;
@@ -17,7 +18,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::time::Duration;
 
-use cm_model::InstanceId;
+use cm_model::{Instance, Provider};
 use cm_proto::{
     ApiError, ClaudeEngine, CrewProblem, CrewWorker, EndTeamRest, TeamMemberRef, TeamQuotaReading,
 };
@@ -28,6 +29,7 @@ use tokio_util::sync::CancellationToken;
 
 pub(crate) use self::agents::AgentReading;
 pub(in crate::crew) use self::choice::Given;
+pub(in crate::crew) use self::codex::{Codex, limited_until as codex_limited_until};
 pub(crate) use self::sign_in::SignIn;
 use self::sign_in::is_persons;
 pub(in crate::crew) use self::trouble::{Recovers, trouble};
@@ -54,6 +56,23 @@ pub(in crate::crew) enum Wake {
     Nothing,
     /// Its organization's settings were tried less than [`trouble::RETRY_EVERY`] ago.
     TooSoon,
+}
+
+/// What a sign-in's latest readings say.
+#[derive(Debug, Default, PartialEq, Eq)]
+struct Stood {
+    windows: Vec<TeamQuotaReading>,
+    /// It is at a limit: until when, as far as known.
+    limited: Option<Option<Timestamp>>,
+}
+
+impl From<Standing> for Stood {
+    fn from(standing: Standing) -> Self {
+        Self {
+            limited: standing.limited.map(|(_, until)| Some(until)),
+            windows: standing.windows,
+        }
+    }
 }
 
 /// What else keeps tasks from starting: quota nearly used up, and conversations all in use.
@@ -139,6 +158,12 @@ impl Worker {
     }
 }
 
+/// The workers an account is, Claude first, each with what the crew calls it.
+fn account_workers(account: &Instance) -> impl Iterator<Item = (TeamMemberRef, String)> {
+    let provided = Provider::ALL.into_iter().filter(|own| account.has(*own));
+    provided.map(|own| (TeamMemberRef::of(account.id, own), account.worker_name(own)))
+}
+
 /// The workers' states an earlier daemon kept.
 pub(super) fn recall(records: Vec<CrewWorkerStateRecord>) -> HashMap<SignIn, Worker> {
     records
@@ -219,18 +244,20 @@ impl Crew {
         if sign_in.is_second {
             return None;
         }
-        let (_, until) = self.read_limits(sign_in, now).limited?;
-        (until > now).then_some(Some(until))
+        let until = self.read_limits(sign_in, now).limited?;
+        until.is_none_or(|until| until > now).then_some(until)
     }
 
     /// What `sign_in`'s readings say of the windows that limit it.
-    fn read_limits(&self, sign_in: &SignIn, now: Timestamp) -> Standing {
+    fn read_limits(&self, sign_in: &SignIn, now: Timestamp) -> Stood {
         match &sign_in.worker {
-            TeamMemberRef::Account(account) => self.team.standing(*account),
-            TeamMemberRef::Agent(agent) => {
-                self.team
-                    .agent_limits(agent, sign_in.family.as_deref(), now)
-            }
+            TeamMemberRef::Account(account) => self.team.standing(*account).into(),
+            TeamMemberRef::Codex(account) => self.codex_stood(*account, now),
+            TeamMemberRef::Agent(agent) => self
+                .team
+                .agent_limits(agent, sign_in.family.as_deref(), now)
+                .into(),
+            TeamMemberRef::Unknown => Stood::default(),
         }
     }
 
@@ -240,12 +267,9 @@ impl Crew {
         if sign_in.is_second {
             return false;
         }
-        let standing = self.read_limits(sign_in, now);
-        standing.limited.is_none()
-            && standing
-                .windows
-                .iter()
-                .any(|reading| reading.observed_at > since)
+        let stood = self.read_limits(sign_in, now);
+        let mut windows = stood.windows.iter();
+        stood.limited.is_none() && windows.any(|reading| reading.observed_at > since)
     }
 
     /// The worker is at its usage limit, until it resets when that is known.
@@ -371,13 +395,15 @@ impl Crew {
                 since,
             }
         };
-        if let TeamMemberRef::Account(account) = &sign_in.worker
-            && matches!(
-                problem,
-                CrewProblem::SignedOut | CrewProblem::NeedsAuthorization
-            )
-        {
-            self.linux.recheck_sign_in(*account);
+        if matches!(
+            problem,
+            CrewProblem::SignedOut | CrewProblem::NeedsAuthorization
+        ) {
+            match &sign_in.worker {
+                TeamMemberRef::Account(account) => self.linux.recheck_sign_in(*account),
+                TeamMemberRef::Codex(account) => self.codex.doubt(*account),
+                TeamMemberRef::Agent(_) | TeamMemberRef::Unknown => {}
+            }
         }
         if problem == CrewProblem::SignedOut {
             self.team.note_agent_sign_in(&sign_in.worker, false);
@@ -489,13 +515,9 @@ impl Crew {
         self: &Arc<Self>,
         params: EndTeamRest,
     ) -> Result<Vec<CrewWorker>, ApiError> {
-        let worker = match (&params.helper, &params.agent) {
-            (Some(account), None) => TeamMemberRef::Account(*account),
-            (None, Some(agent)) => TeamMemberRef::Agent(agent.clone()),
-            _ => {
-                return Err(ApiError::invalid_request("name an account or an agent"));
-            }
-        };
+        let worker = params
+            .worker()
+            .ok_or_else(|| ApiError::invalid_request("name an account or an agent"))?;
         let mut sign_ins = vec![SignIn::from(&worker)];
         if let TeamMemberRef::Account(account) = worker {
             sign_ins.push(SignIn::second_of(account));
@@ -505,7 +527,7 @@ impl Crew {
         for sign_in in &sign_ins {
             self.start_anyway(sign_in).await;
         }
-        self.team.lift_readings(&worker).await;
+        self.lift_readings(&worker).await;
         // Each of its model families' rests too.
         let kept: Vec<SignIn> = self
             .state()
@@ -520,14 +542,22 @@ impl Crew {
                 self.worker_back(&sign_in, ended);
             }
         }
-        if let TeamMemberRef::Account(account) = worker
-            && let Some(lead) = self.lead()
-        {
-            lead.try_again(account);
+        if let Some(lead) = self.lead() {
+            lead.try_again(&worker);
         }
         self.watch_quota().await;
         self.pass().await;
         self.workers().await
+    }
+
+    /// `worker`'s readings at a limit, or close to one, read as not yet read.
+    async fn lift_readings(&self, worker: &TeamMemberRef) {
+        match worker {
+            TeamMemberRef::Codex(account) => self.codex.lift(*account),
+            TeamMemberRef::Account(_) | TeamMemberRef::Agent(_) | TeamMemberRef::Unknown => {
+                self.team.lift_readings(worker).await;
+            }
+        }
     }
 
     /// A 駕駛員's `members` with `wake`: a worker at a usage limit is read as not yet read, and
@@ -543,7 +573,10 @@ impl Crew {
         }
         let now = Timestamp::now();
         let is_read_limited = match worker {
-            TeamMemberRef::Account(account) => self.team.standing(*account).limited.is_some(),
+            TeamMemberRef::Account(_) | TeamMemberRef::Codex(_) | TeamMemberRef::Unknown => {
+                let own = SignIn::from(worker);
+                self.read_limits(&own, now).limited.is_some()
+            }
             TeamMemberRef::Agent(agent) => self
                 .team
                 .agent_standing(agent, now)
@@ -582,7 +615,7 @@ impl Crew {
             };
         }
         tracing::info!(worker = %worker.key(), "a 駕駛員 has a resting worker try now");
-        self.team.lift_readings(worker).await;
+        self.lift_readings(worker).await;
         for sign_in in &woken {
             // Kept as resting no more: a limit met again is kept anew.
             let (store, key) = (self.store.clone(), sign_in.key());
@@ -592,10 +625,8 @@ impl Crew {
         }
         self.publish_tasks_of_worker(worker);
         self.tell_workers();
-        if let TeamMemberRef::Account(account) = worker
-            && let Some(lead) = self.lead()
-        {
-            lead.try_again(*account);
+        if let Some(lead) = self.lead() {
+            lead.try_again(worker);
         }
         self.watch_quota().await;
         self.pass().await;
@@ -605,10 +636,13 @@ impl Crew {
     /// Looks whether workers that could not work can again, and whether rests are over.
     pub(super) fn start_worker_checks(self: &Arc<Self>, shutdown: CancellationToken) {
         let crew = Arc::clone(self);
+        let mut codex = self.codex.changes();
         tokio::spawn(async move {
             loop {
                 tokio::select! {
                     () = shutdown.cancelled() => return,
+                    // Its sign-in may have ended, or somebody signed in again.
+                    Ok(_) = codex.recv() => {}
                     () = tokio::time::sleep(CHECK_EVERY) => {}
                 }
                 crew.check_workers_now().await;
@@ -660,7 +694,10 @@ impl Crew {
                                     None => self.linux.is_sign_in_ended(*account),
                                 }
                             }
-                            TeamMemberRef::Agent(_) => false,
+                            TeamMemberRef::Codex(account) => {
+                                self.codex.problem(*account) == Some(CrewProblem::SignedOut)
+                            }
+                            TeamMemberRef::Agent(_) | TeamMemberRef::Unknown => false,
                         };
                         let is_signed_in_again = *is_seen_ended && !is_ended;
                         *is_seen_ended = is_ended;
@@ -744,20 +781,20 @@ impl Crew {
             .call(|store| Ok((store.list_instances()?, store.list_host_agents()?)))
             .await?;
         let names = instances
-            .into_iter()
-            .map(|instance| {
-                (
-                    TeamMemberRef::Account(instance.id),
-                    instance.name.as_str().to_owned(),
-                )
-            })
+            .iter()
+            .flat_map(account_workers)
             .chain(
                 agents
                     .into_iter()
                     .map(|agent| (TeamMemberRef::Agent(agent.id), agent.name)),
             )
             .collect();
-        self.state().names = names;
+        let accounts = instances
+            .iter()
+            .map(|account| (account.id, account.name.as_str().to_owned()))
+            .collect();
+        let mut state = self.state();
+        (state.names, state.accounts) = (names, accounts);
         Ok(())
     }
 
@@ -771,14 +808,12 @@ impl Crew {
     /// that at once, so that the next pick passes it over.
     pub(super) fn lead_observed(
         &self,
-        account: InstanceId,
+        worker: &TeamMemberRef,
         choice: Option<ClaudeEngine>,
         until: Option<Timestamp>,
         problem: Option<CrewProblem>,
     ) {
-        let sign_in = self
-            .state()
-            .sign_in_of(&TeamMemberRef::Account(account), choice);
+        let sign_in = self.state().sign_in_of(worker, choice);
         let until = until.filter(|until| *until > Timestamp::now());
         let record = match problem {
             Some(CrewProblem::OrgSettings) => {

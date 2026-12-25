@@ -2,7 +2,7 @@
   "grants": {
     "ask": {
       "title": "Allow “{peer}” to give you remote support through “{plugin}”?",
-      "can": "They can use Claude Manager here as you do: accounts, conversations, the terminal, and Claude and Chrome windows. Claude in your accounts can control this computer, so through it they can also run programs here, read and change your files, see your screen and use other apps.",
+      "can": "They can use Claude Manager here as you do: accounts, conversations, the terminal, and Claude and Chrome windows. The coding agents in your accounts can control this computer, so they can also be used to run programs here, read and change your files, see your screen and use other apps.",
       "cannot": "They can’t delete accounts, install updates, sign you out, pair phones, or install or remove plugins.",
       "always": "Only allow people you trust. You can end it at any time with Disconnect, but programs they started keep running and settings they changed stay changed. Every session is recorded.",
       "timer": "Denied automatically in {time}",

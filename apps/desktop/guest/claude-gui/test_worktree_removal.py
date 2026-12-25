@@ -169,6 +169,13 @@ class RemovalTest(WorktreeCase):
         self.assertEqual(self.listed(), [self.root, outside, self.tree])
         self.assertTrue(all(os.path.isdir(path) for path in (self.root, outside, theirs, self.tree)))
 
+    def test_one_codex_keeps_for_itself_is_refused(self):
+        codexs = self.codexs_worktree(self.root)
+        for is_forced in (False, True):
+            self.assertEqual(self.remove(codexs, is_forced), ("refused", False))
+        self.assertIn(codexs, self.listed())
+        self.assertTrue(os.path.isdir(codexs))
+
     def test_the_worktree_the_tab_itself_stands_in_is_refused(self):
         os.makedirs(os.path.join(self.tree, "src"))
         for folder in (self.tree, os.path.join(self.tree, "src")):
@@ -688,6 +695,71 @@ class LeftLockTest(WorktreeCase):
         self.assertIsNone(process_start(PID, self.proc))
 
 
+class CodexTest(WorktreeCase):
+    """What stands in a worktree for a Codex conversation: Codex's shared server runs its commands and
+    MCP servers, and keeps the latter for long after everybody has left the conversation."""
+
+    SERVER = 300
+    LINE = ("/usr/local/lib/cm/codex/current/bin/codex", "app-server", "--listen", "unix://")
+
+    def setUp(self):
+        super().setUp()
+        self.process(self.SERVER, parent=1, session=self.SERVER, line=self.LINE, folder=self.scratch)
+
+    def process(self, pid, parent, session, line=("node", "server.js"), folder=None):
+        place = os.path.join(self.proc, str(pid))
+        self.write(place, "stat", f"{pid} (a) S 1 (b) S {parent} {pid} {session} 0 -1 0\n")
+        self.write(place, "cmdline", "\0".join(line) + "\0")
+        os.symlink(folder or self.tree, os.path.join(place, "cwd"))
+
+    def is_busy(self):
+        [row] = PROGRAM["list_worktrees"](self.root, False, self.proc)["worktrees"]
+        return row["isBusy"]
+
+    def test_its_mcp_servers_are_nobody_using_the_worktree(self):
+        self.process(301, parent=self.SERVER, session=self.SERVER, line=("sh", "-c", "node server.js; true"))
+        self.process(302, parent=301, session=self.SERVER)
+        self.assertIs(self.is_busy(), False)
+        self.assertEqual(self.remove(self.tree), ("", True))
+
+    def test_nor_are_they_in_one_codex_made_for_itself(self):
+        codexs = self.codexs_worktree(self.root)
+
+        def busy():
+            rows = PROGRAM["list_worktrees"](self.root, False, self.proc)["worktrees"]
+            return {row["name"]: row["isBusy"] for row in rows}
+
+        self.process(301, parent=self.SERVER, session=self.SERVER, folder=codexs)
+        self.assertEqual(busy(), {"fix-login": False, "8f5e": False})
+        self.process(302, parent=self.SERVER, session=302, line=("sleep", "60"), folder=codexs)
+        self.assertEqual(busy(), {"fix-login": False, "8f5e": True})
+
+    def test_a_command_it_runs_is(self):
+        self.process(301, parent=self.SERVER, session=301, line=("sleep", "60"))
+        self.assertIs(self.is_busy(), True)
+        self.assertEqual(self.remove(self.tree, is_forced=True), ("busy", False))
+
+    def test_so_is_what_a_command_of_it_started(self):
+        self.process(301, parent=self.SERVER, session=301, line=("bash", "-c", "make"), folder=self.scratch)
+        self.process(302, parent=301, session=301, line=("make",))
+        self.assertEqual(self.remove(self.tree), ("busy", False))
+
+    def test_so_are_the_servers_of_a_codex_in_a_terminal(self):
+        lines = (("codex",), ("codex", "exec", "look around"), ("node", "app-server"), ())
+        for line in lines:
+            self.process(400, parent=1, session=400, line=line, folder=self.scratch)
+            self.process(401, parent=400, session=400)
+            self.assertEqual(self.remove(self.tree), ("busy", False), line)
+            for pid in ("400", "401"):
+                shutil.rmtree(os.path.join(self.proc, pid))
+
+    def test_so_is_one_nothing_can_be_told_of(self):
+        self.process(301, parent=self.SERVER, session=self.SERVER)
+        for name, text in (("stat", ""), ("stat", "301 (node) S"), ("stat", "301 (node) S x 1 1 1")):
+            self.write(os.path.join(self.proc, "301"), name, text)
+            self.assertIs(self.is_busy(), True, text)
+
+
 class StoppedLinuxRemovalTest(RestartedCase, WorktreeCase):
     """A worktree whose lock a `claude` left when its Linux was stopped under it. How the list takes
     such a lock off is in test_worktrees.py."""
@@ -914,7 +986,7 @@ class IgnoreTest(ScratchCase):
 
     def test_a_folder_in_no_repository_has_nothing_to_write(self):
         self.assertIs(self.ignore(self.scratch), False)
-        self.assertEqual(os.listdir(self.scratch), ["home", "repo"])
+        self.assertEqual(sorted(os.listdir(self.scratch)), ["home", "repo"])
 
 
 if __name__ == "__main__":

@@ -10,13 +10,24 @@ import {
 } from 'react';
 import { Button, Focusable, MenuTrigger } from 'react-aria-components';
 import { useTranslation } from 'react-i18next';
+import {
+  meterSentence,
+  readWords,
+  resetShort,
+  runOutShort,
+  valueWords,
+  windowLabel,
+} from '@/features/quota/barWords';
+import type { CardWindows } from '@/features/quota/quotaBars';
 import type { ClaudeEngine, CrewMember } from '@/ipc/types';
 import { useFormat } from '@/lib/useFormat';
 import { Menu, MenuItem, MenuSeparator } from '@/ui/Menu';
 import { Tooltip } from '@/ui/Tooltip';
+import { accountOf } from '../model/workers';
 import { MemberAvatar } from '../people/MemberAvatar';
 import { StatusRing } from '../people/StatusRing';
 import { WorkerFace } from '../people/WorkerFace';
+import { WorkerName } from '../people/WorkerName';
 import { EngineFixButton } from '../ui/EngineFixButton';
 import { useWhen } from '../useWhen';
 import { isVerifier } from '../verify/fields';
@@ -25,16 +36,7 @@ import { EngineMark } from './EngineMark';
 import styles from './MemberCard.module.css';
 import { type CardLook, canLead } from './model/cards';
 import { cardSentence, lineWords } from './model/words';
-import {
-  meterSentence,
-  readWords,
-  resetShort,
-  runOutShort,
-  valueWords,
-  windowLabel,
-} from './quota/barWords';
 import { CardQuota } from './quota/CardQuota';
-import type { CardWindows } from './quota/quotaBars';
 import { SeatsStepper } from './SeatsStepper';
 import { SpeedMark, useTierLabel } from './SpeedMark';
 
@@ -135,6 +137,7 @@ export function MemberCard({
       .filter(Boolean)
       .join(' · '),
   );
+  const account = accountOf(member.worker);
   const isCut = useIsCut(body, [member.name, member.workerName, line.text, ...resets].join('\n'));
   // A card named for what it does says so already.
   const marksVerifier =
@@ -210,14 +213,17 @@ export function MemberCard({
             </span>
             <span className={styles.who}>
               <WorkerFace worker={member.worker} name={member.workerName} size={14} />
-              <span className={styles.whoName} data-fits="" aria-hidden="true">
-                {member.workerName}
-              </span>
+              <WorkerName
+                worker={member.worker}
+                name={member.workerName}
+                className={styles.whoName}
+                aria-hidden="true"
+              />
               {speed !== null && speedName !== null && (
                 <SpeedMark tier={speed} label={speedName} onPress={onOpen} />
               )}
-              {engine !== null && 'account' in member.worker && (
-                <EngineMark account={member.worker.account} engine={engine} onPress={onOpen} />
+              {engine !== null && account && (
+                <EngineMark account={account} engine={engine} onPress={onOpen} />
               )}
             </span>
           </div>
@@ -231,9 +237,7 @@ export function MemberCard({
               {line.extra}
             </span>
           )}
-          {fixes !== null && 'account' in member.worker && (
-            <EngineFixButton account={member.worker.account} engine={fixes} />
-          )}
+          {fixes !== null && <EngineFixButton worker={member.worker} engine={fixes} />}
           <span className={styles.seatsRoom} />
         </div>
         <CardQuota windows={windows} now={now} />

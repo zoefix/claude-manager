@@ -74,10 +74,13 @@ enum Ended {
     /// It could not be started or followed.
     Failed(InstanceError),
     OutOfTime,
+    /// The account has no Claude any more.
+    TakenAway,
 }
 
 /// Installs Claude Code (the release `pinned`, or the latest when it is `None`), retrying
-/// stalled or failed attempts; a release that does not exist is not retried.
+/// stalled or failed attempts; a release that does not exist is not retried. `NoClaude`, with
+/// nothing left running, as soon as the account loses Claude.
 pub(crate) async fn install(
     inner: &Arc<Inner>,
     machine: &Machine,
@@ -113,6 +116,7 @@ pub(crate) async fn install(
                     INSTALL_DEADLINE.as_secs() / 3600
                 )));
             }
+            Ended::TakenAway => return Err(InstanceError::NoClaude),
         };
         let pause = pause_after(attempt);
         if attempt >= MAX_ATTEMPTS || Instant::now() + pause >= deadline {
@@ -125,7 +129,12 @@ pub(crate) async fn install(
             pause.as_secs()
         ));
         report.retrying(attempt, pause);
-        tokio::time::sleep(pause).await;
+        tokio::select! {
+            () = tokio::time::sleep(pause) => {}
+            () = claude_code::taken_away(inner.has_claude.subscribe()) => {
+                return Err(InstanceError::NoClaude);
+            }
+        }
         attempt += 1;
     }
 }
@@ -182,6 +191,8 @@ async fn follow_attempt(
     let mut output = InstallerOutput::new(inner.events.clone());
     let mut ticks = tokio::time::interval_at(now + SAMPLE_INTERVAL, SAMPLE_INTERVAL);
     ticks.set_missed_tick_behavior(MissedTickBehavior::Delay);
+    let taken_away = claude_code::taken_away(inner.has_claude.subscribe());
+    tokio::pin!(taken_away);
     report.running(attempt, 0, 0, None);
     loop {
         tokio::select! {
@@ -217,6 +228,10 @@ async fn follow_attempt(
             () = tokio::time::sleep_until(deadline) => {
                 stop(&input, &mut events).await;
                 return Ended::OutOfTime;
+            }
+            () = &mut taken_away => {
+                stop(&input, &mut events).await;
+                return Ended::TakenAway;
             }
         }
     }

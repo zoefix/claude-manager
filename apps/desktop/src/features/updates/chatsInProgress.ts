@@ -1,4 +1,4 @@
-// The chat tabs an update would cut short: Claude at work in them, or waiting for the person's
+// The chat tabs an update would cut short: an agent at work in them, or waiting for the person's
 // answer. The chat view knows both for every tab it put back, from the same bridge lines the
 // background service reads for its idle rule (crates/cm-daemon/src/chat_host/turns.rs), which
 // tells the two apart and the service does not.

@@ -1,5 +1,7 @@
 //! Filesystem operations that never traverse a reparse point or symbolic link.
 
+#[cfg(target_os = "linux")]
+mod linux;
 #[cfg(any(windows, test))]
 mod reparse;
 mod types;

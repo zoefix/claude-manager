@@ -319,6 +319,7 @@ pub(crate) fn parse_event(raw: Option<&Value>) -> Option<BridgeEvent> {
         "task_output" => BridgeEvent::TaskOutput {
             task: name(raw.get("task"))?,
             text: text_or_empty(raw.get("text"), MAX_TASK_TEXT_UNITS),
+            is_unreadable: is_true(raw.get("isUnreadable")),
         },
         "user_ref" => BridgeEvent::UserRef {
             reference: session_id(raw.get("ref"))?,

@@ -3,4 +3,12 @@ import type { InstanceName } from "./InstanceName";
 import type { ProxyName } from "./ProxyName";
 import type { Slot } from "./Slot";
 
-export type BackupAccount = { name: InstanceName, slot: Slot, proxyName: ProxyName | null, };
+export type BackupAccount = { name: InstanceName, slot: Slot, proxyName: ProxyName | null, 
+/**
+ * Whether the account has Claude; daemons from before there was a choice do not say.
+ */
+hasClaude?: boolean, 
+/**
+ * Whether the account has OpenAI's Codex.
+ */
+hasCodex?: boolean, };

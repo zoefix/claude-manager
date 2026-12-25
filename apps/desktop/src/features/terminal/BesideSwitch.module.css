@@ -1,0 +1,58 @@
+/* As high as the two-way switch it stands in for (claudeChat/ChatPaneSwitch), and in its type. */
+.button {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--radius-control);
+  color: var(--color-text-secondary);
+  background: var(--color-control);
+  box-shadow: inset 0 0 0 0.5px var(--color-separator);
+  font: var(--weight-medium) var(--text-secondary) / 1 var(--font-ui);
+  white-space: nowrap;
+  outline: none;
+  transition:
+    background-color var(--duration-micro) var(--ease),
+    color var(--duration-micro) var(--ease);
+}
+
+.button svg {
+  width: 14px;
+  height: 14px;
+  stroke-width: 1.85;
+}
+
+/* The name stands a little further in than the icon, as in the switch. */
+.label {
+  margin-right: 2px;
+}
+
+.button[data-hovered] {
+  color: var(--color-text);
+  background: var(--color-control-hover);
+}
+
+.button[data-pressed] {
+  color: var(--color-text);
+  background: var(--color-control-pressed);
+}
+
+.button[data-focus-visible] {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 1px;
+}
+
+/* A narrow tab bar (TerminalArea): the name goes, the icon and the tooltip stay. */
+@container tab-card (width < 640px) {
+  .label {
+    display: none;
+  }
+}
+
+[data-folded~="panes"] .label {
+  display: none;
+}

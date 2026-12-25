@@ -98,6 +98,7 @@ fn choice(found: &ClaudeModel, says_efforts: bool) -> ModelChoice {
         has_fast: (found.has_fast || model.model.is_some()).then_some(found.has_fast),
         model: full,
         is_older: false,
+        ..ModelChoice::default()
     }
 }
 

@@ -1,8 +1,9 @@
 // `chat.ask` for a chat tab's conversation: what its bridge answers, every line in its own shape,
 // from the mock's files, git and history (`scripts/chatFiles.ts`, `worktreeAnswers.ts`,
-// `historyAnswers.ts`). A question the mock's bridge has no answer for fails, as one the daemon
-// could not ask.
-import type { ChatAskAnswer, ChatQuestion } from '@/gen/proto';
+// `historyAnswers.ts`), or what the daemon and Codex answer of the conversations with Codex
+// (`codexRecords.ts`; `codexAgents.ts` for what a subagent did). A question the mock has no
+// answer for fails, as one the daemon could not ask.
+import type { ApiError, ChatAskAnswer, ChatQuestion, ChatRef } from '@/gen/proto';
 import { apiError, DaemonError } from '../../errors';
 import type { MockChatSwitches } from '../chatSwitches';
 import type { MockRuntime } from '../runtime';
@@ -10,6 +11,8 @@ import { createChatFiles } from '../scripts/chatFiles';
 import { createHistoryAnswers } from '../scripts/historyAnswers';
 import { createWorktreeAnswers } from '../scripts/worktreeAnswers';
 import type { MockWorktrees } from '../worktrees';
+import { recordedAgent } from './codexAgents';
+import type { CodexRecords } from './codexRecords';
 import type { TabChat } from './tabChat';
 
 type Line = Record<string, unknown>;
@@ -32,8 +35,16 @@ const LAST_LINES: ReadonlySet<string> = new Set([
   'worktree_failed',
 ]);
 
-/** How long copying the session's file takes. */
+/** How long copying a conversation takes, and how long the list of a folder's with Codex does. */
 const COPY_MS = 150;
+const LIST_MS = 120;
+/** And going through the record for one subagent. */
+const AGENT_MS = 1200;
+
+const unsupported = () =>
+  new DaemonError(
+    apiError('invalid_request', 'the bridge has no answer to that', { reason: 'unsupported' }),
+  );
 
 /**
  * A copy of the conversation's record up to the prompt `at`, or all of it without one, as a
@@ -60,6 +71,8 @@ interface Answerers {
 
 export class TabAsk {
   private readonly answerers = new WeakMap<TabChat, Answerers>();
+  /** The subagents asked after, each as often as it was, by the conversation they are of. */
+  private readonly agents = new Map<string, string[]>();
   private readonly waiting = new Map<string, { lines: Line[]; done: (lines: Line[]) => void }>();
   private count = 0;
 
@@ -67,9 +80,12 @@ export class TabAsk {
     private readonly runtime: MockRuntime,
     private readonly worktrees: MockWorktrees,
     private readonly switches: MockChatSwitches,
+    private readonly records: CodexRecords,
   ) {}
 
   async ask(tab: TabChat, question: ChatQuestion): Promise<ChatAskAnswer> {
+    const line = tab.provider === 'codex' ? await this.askCodex(tab, question) : null;
+    if (line) return { replies: [line] };
     if (question.type === 'notes_member') return { replies: [] };
     if (question.type === 'copy_session') {
       await this.runtime.sleep(COPY_MS);
@@ -85,11 +101,41 @@ export class TabAsk {
     const isTaken = files.answer(command) || history.answer(command) || worktrees.handle(command);
     if (!isTaken) {
       this.waiting.delete(requestId);
-      throw new DaemonError(
-        apiError('invalid_request', 'the bridge has no answer to that', { reason: 'unsupported' }),
-      );
+      throw unsupported();
     }
     return { replies: await lines };
+  }
+
+  /**
+   * What the subagent did that item `item` of `chat` started, which only Codex's own history has;
+   * `why` is what keeps that out of reach.
+   */
+  async subagent({ session }: ChatRef, item: string, why: ApiError | null): Promise<ChatAskAnswer> {
+    await this.runtime.sleep(AGENT_MS);
+    if (why) throw new DaemonError(why);
+    const asked = [...(this.agents.get(session) ?? []), item];
+    this.agents.set(session, asked);
+    const task = recordedAgent(item, asked.filter((one) => one === item).length);
+    return { replies: [{ type: 'subagent', task }] };
+  }
+
+  /** What is answered of the conversations with Codex; null for what is not about them. */
+  private async askCodex(tab: TabChat, question: ChatQuestion): Promise<Line | null> {
+    switch (question.type) {
+      case 'list_sessions':
+        await this.runtime.sleep(LIST_MS);
+        return this.records.sessions(tab);
+      case 'copy_session':
+        await this.runtime.sleep(COPY_MS);
+        return this.records.copy(tab, question.mode === 'all' ? null : question.at);
+      // A past one is read by `chat.watch`, for which nothing has to run.
+      case 'read_session':
+      case 'read_title':
+      case 'read_image':
+        throw unsupported();
+      default:
+        return null;
+    }
   }
 
   private answerersOf(tab: TabChat): Answerers {

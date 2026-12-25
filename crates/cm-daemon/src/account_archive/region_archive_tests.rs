@@ -1,6 +1,5 @@
 //! Whether an account's time zone and language follow its proxy, in account copies: what the
 //! person said travels, and what the proxy confirmed where the copy was made does not.
-#![cfg(any(target_os = "macos", windows))]
 
 use cm_store::{Region, RegionFollow};
 

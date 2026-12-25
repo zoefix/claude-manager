@@ -19,7 +19,7 @@ mod settle;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use cm_model::{ClaudeEngineSetting, InstanceId};
+use cm_model::{ClaudeEngineSetting, InstanceId, Provider};
 use cm_proto::{ApiError, EngineOffer, EngineOfferChanged, Event};
 
 use self::account::{Account, UNKNOWN, askable, normalized};
@@ -129,6 +129,12 @@ impl Offers {
         handle: &InstanceHandle,
         setting: ClaudeEngineSetting,
     ) -> bool {
+        if !handle.has(Provider::Claude) {
+            return self.change(instance, |account| {
+                account.stop_settling();
+                account.asked = None;
+            });
+        }
         // Not as an event says it was: an old one would make news of who signed in long ago.
         let status = handle.status();
         let Some(engines) = status.engines.as_deref() else {

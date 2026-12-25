@@ -43,14 +43,14 @@
       }
     },
     "create": "创建账号",
-    "created": "已创建 {name}，终端命令是 {command}",
+    "created": "已创建 {name}，{count, plural, other {终端命令是 {commands}}}",
     "sheetTitle": "添加账号",
     "nameErrors": {
       "empty": "请输入名称。",
       "too_long": "名称最多 40 个字符。",
       "control_character": "名称不能包含控制字符。",
       "only_digits": "名称不能全是数字。",
-      "looks_like_command": "名称不能像 claude2 这样的命令名。",
+      "looks_like_command": "名称不能像 claude2、codex2 这样的命令名。",
       "looks_like_id": "名称不能像一串标识符。",
       "taken": "已经有名为“{name}”的账号了。"
     }
@@ -72,9 +72,10 @@
     "delete": "删除账号…",
     "restartToApply": "部分更改需要重启后才会生效",
     "saved": "已保存",
+    "names": "{names} 和 {last}",
     "iconBadge": {
       "hide": "隐藏头像标识",
-      "description": "此账号的 Claude 和 Chrome 在 Dock 中只显示应用图标",
+      "description": "此账号的 {apps} 在 Dock 中只显示应用图标",
       "windows": {
         "description": "此账号在任务栏只显示应用图标"
       },
@@ -105,9 +106,9 @@
       "inbound": "如需让局域网设备连入沙箱，请前往<ports>{section}</ports>设置"
     },
     "launchOptions": {
-      "title": "Claude 启动参数",
       "footer": "只对之后新开的 Claude 会话生效；正在运行的会话保持原来的参数。",
       "experimental": "实验性",
+      "about": "关于{option}",
       "items": {
         "chrome": {
           "label": "Claude in Chrome",
@@ -233,9 +234,24 @@
       "nicMacFixed": "此账号固定不变：VM 内的网络配置绑定此地址"
     },
     "personalization": {
-      "title": "Claude Code 个人指令",
-      "description": "此账号的 Claude Code 在每个项目、每次对话中都会遵循这里的指令，例如回复语言、写代码的习惯。内容保存在账号沙箱中的 ~/.claude/CLAUDE.md。",
-      "editorLabel": "CLAUDE.md 内容",
+      "title": "个人指令",
+      "aboutLabel": "关于个人指令",
+      "whose": "要编辑谁的指令",
+      "claude": {
+        "title": "Claude Code 个人指令",
+        "description": "此账号的 Claude Code 在每个项目、每次对话中都会遵循这里的指令，例如回复语言、写代码的习惯。内容保存在账号沙箱中的 ~/.claude/CLAUDE.md。",
+        "editorLabel": "CLAUDE.md 内容",
+        "stoppedDescription": "CLAUDE.md 保存在此账号的沙箱中，启动后才能读取和编辑。",
+        "changedOutside": "你编辑期间，沙箱中的 CLAUDE.md 已被修改（例如 Claude Code 保存了新的记忆）。"
+      },
+      "codex": {
+        "title": "Codex 个人指令",
+        "description": "此账号的 Codex 在每个项目、每次对话中都会遵循这里的指令，例如回复语言、写代码的习惯。内容保存在账号沙箱中的 ~/.codex/AGENTS.md。",
+        "editorLabel": "AGENTS.md 内容",
+        "stoppedDescription": "AGENTS.md 保存在此账号的沙箱中，启动后才能读取和编辑。",
+        "changedOutside": "你编辑期间，沙箱中的 AGENTS.md 已被修改。",
+        "inProjects": "项目里没有 AGENTS.md 时，Codex 会读取那里的 CLAUDE.md，不用另写一份。"
+      },
       "placeholder": "例如：\n- 始终使用简体中文回复\n- 代码注释使用英文\n- 修改前先说明计划，完成后列出验证结果",
       "notCreated": "尚未创建，保存后会自动创建",
       "unsaved": "未保存",
@@ -246,43 +262,73 @@
       "discard": "放弃更改",
       "loading": "正在从沙箱读取…",
       "stoppedTitle": "沙箱未运行",
-      "stoppedDescription": "CLAUDE.md 保存在此账号的沙箱中，启动后才能读取和编辑。",
       "start": "启动沙箱",
       "starting": "沙箱正在启动",
       "stopping": "沙箱正在停止",
       "loadsWhenReady": "启动完成后会自动读取。",
       "draftKept": "沙箱已停止。你的修改会保留在这里，重新启动后即可保存。",
-      "changedOutside": "你编辑期间，沙箱中的 CLAUDE.md 已被修改（例如 Claude Code 保存了新的记忆）。",
       "reload": "加载新版本",
       "keepMine": "保留我的版本"
     },
     "taskLimit": {
       "title": "同时进行的任务",
-      "description": "Claude 自己开的子对话与协作任务，这个账号同时最多几个；你手动开的对话不受限制。",
+      "description": "{names} 自己开的子对话、正在跑的协作任务，合起来同时最多几个；你手动开的对话不受限制。",
       "label": "上限",
       "auto": "自动",
       "autoMeaning": "自动：不另设上限。协作任务按成员卡的同时数，子对话照旧。"
     },
     "claudeVersion": {
       "title": "Claude Code",
-      "label": "版本",
       "installed": "当前安装",
       "nextStart": "下次启动账号时生效"
     },
     "conversationSync": "同步对话",
     "conversationSyncScope": "共享文件夹里的对话，和其他账号及这台 Mac 互通",
     "conversationSyncPaused": "已在“设置 › 对话”中关闭所有账号的同步",
-    "conversationSyncOff": "关闭后，这个账号只使用它自己沙箱里的对话。"
+    "conversationSyncOff": "关闭后，这个账号只使用它自己沙箱里的对话。",
+    "provider": {
+      "list": "编程助手",
+      "standing": "{name}，{state}",
+      "signIn": "登录",
+      "openWith": "打开方式",
+      "launchOptions": "启动参数",
+      "version": "版本",
+      "more": "{name} 的更多操作",
+      "about": {
+        "claude": "Anthropic 的编程助手",
+        "codex": "OpenAI 的编程助手"
+      },
+      "state": {
+        "waiting": "还没安装",
+        "preparing": "正在准备安装",
+        "installing": "正在安装",
+        "notInstalled": "没有装好",
+        "notStarted": "没有启动成功",
+        "signedOut": "还没登录",
+        "signingIn": "正在登录",
+        "signedIn": "已登录",
+        "needsAuthorization": "要授权一次",
+        "ended": "需要重新登录",
+        "leftBehind": "需要重新登录",
+        "unsure": "不确定是否登录"
+      },
+      "add": {
+        "title": "再装一家",
+        "one": "{name}，{about}",
+        "button": "添加 {name}"
+      }
+    }
   },
   "deleteAccount": {
     "title": "要删除“{name}”吗？",
-    "body": "这会删除 {name} 的沙箱及其中的所有数据（包括 Claude 登录信息），Mac 上的文件夹不受影响。",
+    "body": "这会删除 {name} 的沙箱及其中的所有数据（包括登录信息），Mac 上的文件夹不受影响。",
+    "codexConversations": "留在这台电脑上的 Codex 对话也会一起删除。",
     "alsoDeleteProxy": "同时删除代理服务器“{proxy}”",
     "confirmLabel": "输入 {command} 以确认",
     "confirm": "删除账号",
     "deleted": "已删除 {name}",
     "windows": {
-      "body": "这会删除 {name} 的沙箱及其中的所有数据（包括 Claude 登录信息），这台电脑上的文件夹不受影响。"
+      "body": "这会删除 {name} 的沙箱及其中的所有数据（包括登录信息），这台电脑上的文件夹不受影响。"
     }
   },
   "accountTransfer": {
@@ -334,6 +380,16 @@
       "excludesList": "/resume 对话历史、旧项目关联、打开的 Claude 对话、共享文件夹内容",
       "projectLinksExcluded": "保留沙箱里的软件和设置；不带入旧项目关联、打开的 Claude 对话和共享文件夹内容。",
       "compatibility": "只能导入 Windows x64 电脑，对方的应用版本与这台相差 10 个版本以内即可。"
+    },
+    "codex": {
+      "exportHint": "保留原账号，不含对话历史和 Codex 的登录",
+      "excludesList": "所有对话、旧项目关联和共享文件夹的内容",
+      "goes": "会带走你写的设置、指令、技能和子代理，设置里写的密钥也在内。不带登录、对话、图片和工作树，导入后要重新登录 Codex。",
+      "exportAnyway": "仍然导出",
+      "signInAgain": "导入后要重新登录",
+      "historyExcluded": "不包含对话历史",
+      "projectLinksExcluded": "保留沙箱里的软件和设置；不带入旧项目关联、打开的对话和共享文件夹的内容。",
+      "imported": "启动账号后，要重新登录 Codex。"
     },
     "progress": {
       "stage": {
@@ -429,6 +485,7 @@
     "versions": "Claude Code 与 Claude Manager 的版本",
     "notReported": "不会上报对话、提示词、代码、文件名或文件内容。",
     "desktopApp": "桌面版请用这个账号登录；只上报 Code 标签页，不含 Chat 标签页。",
+    "codex": "Claude Manager 不会上报 Codex 的会话和用量。",
     "desktopOnly": {
       "badge": "桌面版纳管",
       "title": "只上报桌面版的对话",
@@ -481,7 +538,7 @@
     "importingUnnamed": "正在导入公司交付的账号",
     "importingShort": "导入中",
     "imported": "公司交付的账号“{name}”已导入",
-    "importedCommand": "终端命令是 {command}",
+    "importedCommand": "{count, plural, other {终端命令是 {commands}}}",
     "open": "打开",
     "failed": "无法导入公司交付的账号",
     "failedNamed": "无法导入公司交付的账号“{name}”",

@@ -48,12 +48,6 @@
   color: var(--color-text);
 }
 
-.command {
-  flex: none;
-  font: var(--text-secondary) / var(--leading-secondary) var(--font-mono);
-  color: var(--color-text-tertiary);
-}
-
 .status {
   display: flex;
   flex: 0 1 auto;
@@ -243,7 +237,7 @@
   }
 }
 
-/* Less room: labels give way to their icons and tooltips, then the command goes. */
+/* Less room: labels give way to their icons and tooltips, then the detail goes with the command. */
 @container workspace-toolbar (width < 610px) {
   .label {
     display: none;
@@ -256,7 +250,6 @@
 }
 
 @container workspace-toolbar (width < 490px) {
-  .command,
   .detail {
     display: none;
   }

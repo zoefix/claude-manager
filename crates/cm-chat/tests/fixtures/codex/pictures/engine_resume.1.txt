@@ -1,0 +1,3 @@
+replying · mode bypass · model gpt-5.5 · effort unknown
+user "go"
+says "w0 w1 w2 w3 w4 w5 w6 w7 w8 w9 w10 w11 w12 w13 " [still typing]

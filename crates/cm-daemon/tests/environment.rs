@@ -28,6 +28,8 @@ async fn an_account_created_without_a_time_zone_does_not_get_this_computers() {
             share_sessions: false,
             sync_host_sessions: true,
             claude_version: None,
+            has_claude: true,
+            has_codex: false,
         })
         .await
         .unwrap()

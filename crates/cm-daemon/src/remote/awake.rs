@@ -289,6 +289,7 @@ mod tests {
                     instance: InstanceId::from(uuid::Uuid::nil()),
                     session: session.to_owned(),
                 },
+                provider: cm_chat_proto::Provider::Claude,
                 title: String::new(),
                 project: String::new(),
                 worktree: None,

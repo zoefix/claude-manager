@@ -443,7 +443,7 @@ async fn publishes_a_demo_page_for_an_existing_user() {
     client
         .call::<method::InstanceDelete>(DeleteInstance {
             id: account,
-            confirm: view.instance.slot.command(),
+            confirm: view.instance.command(),
             delete_proxy: true,
         })
         .await
@@ -465,6 +465,8 @@ async fn create_account(client: &Client) -> cm_model::InstanceId {
             share_sessions: true,
             sync_host_sessions: false,
             claude_version: None,
+            has_claude: true,
+            has_codex: false,
         })
         .await
         .unwrap()

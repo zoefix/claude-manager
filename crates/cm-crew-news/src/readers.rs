@@ -64,7 +64,7 @@ static READERS: LazyLock<Vec<(Regex, Read)>> = LazyLock::new(|| {
         .map(|(words, _)| regex::escape(words))
         .collect::<Vec<_>>()
         .join("|");
-    let readers: [(String, Read); 45] = [
+    let readers: [(String, Read); 46] = [
         (
             concat!(r"^(.+?) asks to run a command for ", title!(), r"\. Read it whole:$").into(),
             |found| {
@@ -463,6 +463,26 @@ static READERS: LazyLock<Vec<(Regex, Read)>> = LazyLock::new(|| {
             r"^The person revoked your rule (r[0-9a-f]+); what it covered is asked about again:$".into(),
             |found| rule_decided(found, RuleDecision::Revoked),
         ),
+        (
+            concat!(
+                "^",
+                title!(),
+                r" had not started, and (.+) is (at|close to) its usage limit, so it went to (.+) by itself\.$"
+            )
+            .into(),
+            |found| {
+                let (worker, members) = whose(at(found, 2));
+                let (to, to_members) = whose(at(found, 4));
+                Some(Said::NextAccount {
+                    title: at(found, 1).into(),
+                    worker,
+                    members,
+                    to,
+                    to_members,
+                    is_nearly: at(found, 3) == "close to",
+                })
+            },
+        ),
     ];
     readers
         .into_iter()
@@ -526,7 +546,7 @@ mod tests {
 
     #[test]
     fn every_rule_compiles() {
-        assert_eq!(READERS.len(), 45);
+        assert_eq!(READERS.len(), 46);
         assert!(REVIEW.is_match("Review of “x” (t00001): "));
     }
 }

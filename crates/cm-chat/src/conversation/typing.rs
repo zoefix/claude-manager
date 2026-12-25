@@ -17,7 +17,7 @@ pub(super) fn pasted(text: &str) -> String {
 
 /// `/` and a name, as the CLI tells its slash commands. A first word with another `/` in it is a
 /// path, and what it opens is words.
-pub(super) fn is_command(text: &str) -> bool {
+pub(crate) fn is_command(text: &str) -> bool {
     text.strip_prefix('/')
         .and_then(|rest| rest.split(char::is_whitespace).next())
         .is_some_and(|name| !name.is_empty() && !name.contains('/'))

@@ -29,7 +29,7 @@
   },
   "invalid_name": {
     "title": "“{name}” can't be used as a name",
-    "hint": "Use 1 to 40 characters. A name can't be only digits, look like a command such as claude2, or contain control characters."
+    "hint": "Use 1 to 40 characters. A name can't be only digits, look like a command such as claude2 or codex2, or contain control characters."
   },
   "name_taken": {
     "title": "The name “{name}” is already in use",
@@ -320,8 +320,8 @@
     "hint": "It was already put back, or its saved copy was removed to make room for newer ones."
   },
   "instructions_changed": {
-    "title": "CLAUDE.md changed while you were editing",
-    "hint": "Something in the sandbox, such as Claude Code saving a memory, wrote a newer version. Reload to see it, or keep your version to replace it."
+    "title": "“{path}” changed while you were editing",
+    "hint": "Something in the sandbox, such as the coding agent itself, wrote a newer version. Reload to see it, or keep your version to replace it."
   },
   "instructions_unsupported": {
     "title": "“{path}” can't be edited here",
@@ -329,7 +329,7 @@
   },
   "instructions_too_large": {
     "title": "“{path}” is larger than {limit}",
-    "hint": "Keep it to {limit} or less. Every conversation loads these instructions, so long ones also use up Claude Code's context."
+    "hint": "Keep it to {limit} or less. Every conversation loads these instructions, so long ones also use up its context."
   },
   "account_archive_conflict": {
     "title": "This account already exists",
@@ -337,7 +337,7 @@
   },
   "account_archive_unsupported": {
     "title": "This account cannot be transferred here",
-    "hint": "Use a supported sandbox disk layout and the same OS and CPU architecture, with app versions no more than 10 releases apart. Export also requires a verified copy with Claude Code history excluded."
+    "hint": "Use a supported sandbox disk layout and the same OS and CPU architecture, with app versions no more than 10 releases apart. Export also requires a verified copy with conversation history excluded."
   },
   "account_archive_source_changed": {
     "title": "The account changed while it was being copied",
@@ -346,6 +346,14 @@
   "account_copy_restricted": {
     "title": "This account is signed in to a company-managed Claude account",
     "hint": "Your company doesn’t allow copies of these accounts to be exported, imported or used here. If you need one, ask your company."
+  },
+  "codex_worktrees_left_out": {
+    "title": "Codex worktrees that stay behind: {count}",
+    "hint": "Changes in them that aren't committed are only on this computer, in the sandbox's ~/.codex/worktrees. Take care of them first, or export anyway without them."
+  },
+  "codex_sign_in_in_keyring": {
+    "title": "This account can't be exported while Codex's sign-in is in the sandbox's keyring",
+    "hint": "A sign-in kept there can't be left out, so it would go along with the copy. Start the account, sign out of Codex in the account's settings, stop the account, then export."
   },
   "file_in_use": {
     "title": "Another program is using a file Claude Manager needs",
@@ -473,7 +481,7 @@
   },
   "ssh_server_name_invalid": {
     "title": "“{name}” can't be used as a server name",
-    "hint": "Use 1 to 64 letters, digits, dots (.), underscores (_) or hyphens (-). Claude uses this name to pick the server."
+    "hint": "Use 1 to 64 letters, digits, dots (.), underscores (_) or hyphens (-). Conversations use this name to pick the server."
   },
   "feedback_too_large": {
     "title": "This report is too large to send",
@@ -646,5 +654,53 @@
   "conversations_not_mounted": {
     "title": "The conversations folder isn't connected yet",
     "hint": "This account's sandbox hasn't connected to the conversations folder on this computer. Claude could go on from an old copy, so it wasn't started. Try again in a moment."
+  },
+  "provider_missing": {
+    "title": "This account doesn't have {provider}",
+    "hint": "Add {provider} in the account's settings, or choose an account that has it."
+  },
+  "codex_not_installed": {
+    "title": "Codex isn't installed yet",
+    "hint": "Wait a moment and try again. If it stays like this, choose “Install again” in the account's settings."
+  },
+  "codex_server_failed": {
+    "title": "Codex didn't start",
+    "hint": "Try again. If it still doesn't start, restart the account once everything running in it is done."
+  },
+  "codex_signed_out": {
+    "title": "Codex needs you to sign in",
+    "hint": "Sign in to Codex, then try again."
+  },
+  "codex_settings_broken": {
+    "title": "There's a mistake in Codex's settings file",
+    "hint": "Fix ~/.codex/config.toml in this account, then try again. Codex says: {reason}"
+  },
+  "codex_sign_in_timed_out": {
+    "title": "Signing in to Codex took too long and was stopped",
+    "hint": "Try again."
+  },
+  "codex_device_code_off": {
+    "title": "Can't sign in with a code right now",
+    "hint": "Allow it in ChatGPT's security settings first. For a work or school account, an admin turns it on."
+  },
+  "codex_not_removed": {
+    "title": "Codex wasn't fully removed",
+    "hint": "Remove it again. The sandbox says: {detail}"
+  },
+  "claude_not_removed": {
+    "title": "Claude wasn't fully removed",
+    "hint": "Remove it again. The sandbox says: {detail}"
+  },
+  "codex_conversation_archived": {
+    "title": "This conversation is archived",
+    "hint": "Choose “Bring back” to continue it."
+  },
+  "codex_conversation_missing": {
+    "title": "Codex no longer has this conversation",
+    "hint": "It can't be continued. Any history kept here can still be read."
+  },
+  "worktree_failed": {
+    "title": "Couldn't start in the worktree",
+    "hint": "The conversation did not start. Try again, or start in the folder itself without a worktree."
   }
 }

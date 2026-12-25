@@ -1,13 +1,28 @@
 // A card as the daemon sent it: what it asks, and where its answer stands.
-import type { Card, CardAnswer, CardAsk, CardState, PlanDecision } from '@/gen/proto';
+import type { Card, CardAnswer, CardAsk, CardState, ChatProvider, PlanDecision } from '@/gen/proto';
+import { type CardLine, isDaemonsOwn, readCardLines } from '../permission/cardLines';
+import { knownProvider } from '../provider';
 import { REFUSALS } from '../subSession/subSessionModel';
 import { isRecord } from '../wireValues';
 import { bool, count, list, optional, type Raw, readMode, str, strings, word } from './decode';
 import { cutUtf8, MAX_PERMISSION_OPTIONS, MAX_PLAN_BYTES, MAX_QUESTIONS } from './limits';
 
-export function readCard(value: Raw): Card | null {
+/**
+ * A card with what the daemon says on it by codes, which the contract's bindings leave out: only
+ * where the card is the daemon's own. Codex's come beside the card (`ChatDesktop.cards`).
+ */
+export type ReadCard = Card & { words?: readonly CardLine[] };
+
+export function readCard(value: Raw): ReadCard | null {
   const ask = readAsk(value.ask);
-  return ask && { ask, state: readCardState(value.state) };
+  const words = readCardLines(value.words);
+  return (
+    ask && {
+      ask,
+      state: readCardState(value.state),
+      ...(words && isDaemonsOwn(words) ? { words } : {}),
+    }
+  );
 }
 
 function readAsk(value: unknown): CardAsk | null {
@@ -57,10 +72,12 @@ function readAsk(value: unknown): CardAsk | null {
                           : null,
                       ) ?? [],
                     isMulti: question.isMulti === true,
+                    ...(question.isSecret === true ? { isSecret: true } : {}),
                   }
                 : null,
             MAX_QUESTIONS,
           ) ?? [],
+        ...(value.isInPassing === true ? { isInPassing: true } : {}),
       };
     case 'planReview':
       return {
@@ -83,6 +100,11 @@ function readAsk(value: unknown): CardAsk | null {
           typeof value.refusal === 'string' ? word(value.refusal, REFUSALS) : undefined,
         ),
         ...optional('limit', count(value.limit)),
+        ...optional<'provider', ChatProvider>(
+          'provider',
+          value.provider === undefined ? undefined : (knownProvider(value.provider) ?? 'unknown'),
+        ),
+        ...optional('resetsAt', str(value.resetsAt)),
       };
     default:
       return { kind: 'unknown' };

@@ -296,6 +296,7 @@ async fn a_copy_and_a_backup_carry_the_picture() {
             password: password.clone(),
             overwrite: false,
             without_browser: false,
+            without_codex_worktrees: false,
             operation: None,
         })
         .await

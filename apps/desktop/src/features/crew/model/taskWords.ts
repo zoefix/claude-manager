@@ -5,7 +5,6 @@ import type { TFunction } from 'i18next';
 import type {
   CrewClosedHow,
   CrewMember,
-  CrewStop,
   CrewTask,
   CrewWait,
   CrewWorker,
@@ -14,13 +13,15 @@ import type {
 import { spacedName, tightenPunctuation } from '@/lib/quotes';
 import { answerWait } from '../board/boardModel';
 import { answerWords } from '../board/boardWords';
+import { programPrompt } from '../task/taskModel';
 import { isForPerson } from './approval';
 import { handInWords, takeInProblem } from './handIn';
 import { pluginName } from './plugins';
 import { isTrouble } from './rail';
 import { stepWords } from './stepWords';
 import { conditionWords, holderWords, queueParts } from './waitDetails';
-import { heldWords, problemWords, restWords, type StateWords, shortWords } from './words';
+import { fullName, heldWords, problemWords, restWords, type StateWords, shortWords } from './words';
+import { untoldAgent } from './workers';
 
 /** What the line takes from the rest of the project. */
 export interface WordContext {
@@ -34,6 +35,8 @@ export interface WordContext {
   isPaused: boolean;
   /** The plugin that paused all work; none where the person did. */
   pausedBy?: PluginActor | undefined;
+  /** The line stands right beside who does the task, whom it does not name again. */
+  isBesideName?: boolean;
 }
 
 /** Between the parts of a line put together from several. */
@@ -91,6 +94,15 @@ function dependency(wait: CrewWait, isLeads: boolean, context: WordContext, t: T
     : t('crew.line.wait.dependency', { title: first });
 }
 
+/** Whom a line about what keeps its worker from working names. */
+function troubled(
+  { worker, workerName: name }: Pick<CrewTask, 'worker' | 'workerName'>,
+  { isBesideName }: WordContext,
+  t: TFunction,
+): string | undefined {
+  return isBesideName ? untoldAgent({ worker, name }) : fullName(t, { worker, name });
+}
+
 /** Why something waits, said the same for one task and for several that share a row. */
 export function waitWords(
   task: Pick<CrewTask, 'wait' | 'member' | 'memberName' | 'worker' | 'workerName' | 'next'>,
@@ -98,40 +110,50 @@ export function waitWords(
   t: TFunction,
 ): string {
   const wait = task.wait;
+  const named = <Name>(name: Name) => (context.isBesideName ? undefined : name);
   switch (wait?.reason) {
     case 'dependency':
       return dependency(wait, task.next === 'lead', context, t);
     case 'seat': {
       const card = context.memberOf(task.member);
-      return card?.isHeld
-        ? heldWords(t, task.memberName, card.heldBy)
+      if (card?.isHeld) return heldWords(t, named(task.memberName), card.heldBy);
+      return context.isBesideName
+        ? t('crew.line.wait.beside.seat')
         : tightenPunctuation(t('crew.line.wait.seat', { member: spacedName(task.memberName) }));
     }
     case 'resting': {
       const worker = context.workerOf(task);
       if (worker?.state === 'unavailable') {
-        return problemWords(t, worker.problem, task.workerName);
+        return problemWords(t, worker.problem, troubled(task, context, t));
       }
-      return restWords(t, wait.until ?? worker?.until, context.clock, task.workerName);
+      return restWords(t, wait.until ?? worker?.until, context.clock, named(task.workerName));
     }
     case 'memory':
-      return shortWords(t, wait.short, task.workerName);
+      return shortWords(t, wait.short, named(task.workerName));
     case 'capacity':
       return wait.capacity
         ? t('crew.line.wait.capacity', { name: wait.capacity })
         : t('crew.line.wait.capacityBare');
     case 'folder':
-      return tightenPunctuation(t('crew.line.wait.folder', { name: spacedName(task.workerName) }));
+      return context.isBesideName
+        ? t('crew.line.wait.beside.folder')
+        : tightenPunctuation(t('crew.line.wait.folder', { name: spacedName(task.workerName) }));
     case 'paused':
       return context.pausedBy
         ? t('crew.line.wait.pausedByPlugin', { name: pluginName(t, context.pausedBy) })
         : t('crew.line.wait.paused');
     case 'quota': {
+      const time = wait.until === undefined ? undefined : context.clock(wait.until);
+      if (context.isBesideName) {
+        return time === undefined
+          ? t('crewRail.wait.quotaBeside')
+          : t('crewRail.wait.quotaUntilBeside', { time });
+      }
       const name = spacedName(task.workerName);
       return tightenPunctuation(
-        wait.until === undefined
+        time === undefined
           ? t('crewRail.wait.quota', { name })
-          : t('crewRail.wait.quotaUntil', { name, time: context.clock(wait.until) }),
+          : t('crewRail.wait.quotaUntil', { name, time }),
       );
     }
     case 'chats':
@@ -154,8 +176,12 @@ export function waitWords(
 }
 
 /** What was known of the stop says more than its kind; a plugin's says which. */
-export function stopWords(stop: CrewStop | undefined, t: TFunction): string {
+function stopWords(task: CrewTask, context: WordContext, t: TFunction): string {
+  const { stop } = task;
   if (!stop) return t('crew.line.stopped.plain');
+  if (stop.cause === 'signed_out') {
+    return problemWords(t, stop.cause, troubled(task, context, t));
+  }
   if (stop.cause) return t(`crewRail.stop.cause.${stop.cause}`);
   if (stop.reason === 'by_plugin') {
     return stop.plugin
@@ -222,7 +248,7 @@ export function rowLine(
     case 'waiting':
       return task.wait ? waitingRow(task.wait, line, context, t) : line;
     case 'stopped': {
-      const shown = isInTray ? { text: stopWords(task.stop, t), tone: line.tone } : line;
+      const shown = isInTray ? { text: stopWords(task, context, t), tone: line.tone } : line;
       return tooltip(shown, oneLine(task.stop?.detail) || undefined);
     }
     case 'asking':
@@ -242,7 +268,8 @@ function asking(task: CrewTask, t: TFunction, isBrief: boolean): StateWords {
   const tone = isYours ? 'you' : 'quiet';
   // Claude Manager's own questions are worded here, not as its programs say them.
   if (!isBrief && question?.kind) {
-    return { text: t(`crewRail.question.${to}.${question.kind}`), tone };
+    const kind = programPrompt(question, task.worker) ?? 'command';
+    return { text: t(`crewRail.question.${to}.${kind}`), tone };
   }
   const text = isBrief ? '' : oneLine(question?.text);
   return {
@@ -291,7 +318,7 @@ export function taskLine(
     case 'asking':
       return asking(task, t, isBrief);
     case 'stopped': {
-      const text = stopWords(task.stop, t);
+      const text = stopWords(task, context, t);
       if (isYours) return { text: t('crew.line.forYou', { text }), tone: 'you' };
       return { text, tone: isTrouble(task) ? 'danger' : 'quiet' };
     }

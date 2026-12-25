@@ -6,18 +6,15 @@ import { type ChatItem, isBusy } from '../chatModel';
 import { useChatStore } from '../chatStore';
 import { canBranchSessions } from '../cliSupport';
 import { ChatIconButton } from '../kit/ChatButton';
-import { ConfirmDialog } from '../kit/ConfirmDialog';
 import { ICON_SM } from '../kit/icons';
-import { RewindMenu, useRunningTasks } from '../rewind/RewindMenu';
+import { copiesConversations, forksWhileBusy } from '../provider';
+import { RewindMenu } from '../rewind/RewindMenu';
+import { RewindQuestion, useRunningTasks } from '../rewind/RewindQuestion';
 import { type RewindPoint, rewind, rewindPointAfter, rewindPointAt } from '../rewind/rewindActions';
+import { useTabProvider } from '../tabProvider';
 import { useIsBranchingUnsupported } from '../viewer/useEngineLimits';
-import {
-  type BranchPoint,
-  type BranchResult,
-  branch,
-  type Draft,
-  pointAfter,
-} from './branchActions';
+import { type BranchPoint, branch, type Draft, pointAfter } from './branchActions';
+import { ForkQuestion, takesTurnAlong } from './ForkQuestion';
 
 const COPIED_MS = 1600;
 const NO_ITEMS: readonly ChatItem[] = [];
@@ -31,16 +28,36 @@ export type ActionTarget =
 
 function useBranching(tabId: string) {
   const isBranching = useContext(BranchContext) !== null;
+  const provider = useTabProvider(tabId);
   const phase = useChatStore((state) => state.chats[tabId]?.phase);
   const cli = useChatStore((state) => state.chats[tabId]?.cli ?? null);
   const hasSession = useChatStore((state) => Boolean(state.chats[tabId]?.sessionId));
   // While a turn runs, or is about to, its rows are still being written: no settled place yet.
   const isBusyNow = useChatStore((state) => isBusy(state.chats[tabId]));
-  const canAct = isBranching && phase === 'active' && !isBusyNow;
-  return { canAct, canCopySession: canAct && hasSession && canBranchSessions(cli) };
+  const isUp = isBranching && phase === 'active';
+  const canAct = isUp && !isBusyNow;
+  const isCopied = hasSession && canBranchSessions(cli, provider);
+  return {
+    canAct,
+    canCopySession: canAct && isCopied,
+    canFork: isUp && isCopied && (!isBusyNow || forksWhileBusy(provider)),
+  };
 }
 
-/** Where going back from here lands: before this prompt, or before the one after this reply. */
+/**
+ * An agent that copies conversations itself cuts them only between turns: a message put into a
+ * turn that ran, and what was said before it in there, never get a place to go back to.
+ */
+function useIsInsideTurn(tabId: string, target: ActionTarget): boolean {
+  const cutsAtTurns = copiesConversations(useTabProvider(tabId));
+  return useChatStore((state) => {
+    if (!cutsAtTurns) return false;
+    if (target.kind === 'prompt') return target.ref === undefined;
+    return pointAfter(state.chats[tabId]?.items ?? NO_ITEMS, target.itemId) === null;
+  });
+}
+
+/** Where going back from here lands: before this prompt, or before the turn after this reply. */
 function useRewindPoint(tabId: string, target: ActionTarget, canAct: boolean) {
   // Read only while the button can show: a running turn changes the items all the time.
   const items = useChatStore((state) =>
@@ -105,12 +122,9 @@ function EditButton({
           else setAsks(true);
         }}
       />
-      <ConfirmDialog
+      <RewindQuestion
+        tabId={tabId}
         isOpen={asks}
-        title={t('chat.branch.rewindTitle')}
-        body={t('chat.branch.rewindBody', { count: runningTasks })}
-        confirmLabel={t('chat.branch.rewindConfirm')}
-        isDanger
         onOpenChange={setAsks}
         onConfirm={() => void run()}
       />
@@ -119,8 +133,70 @@ function EditButton({
 }
 
 /**
+ * A new conversation beside this one from here: with all before the prompt, or up to the end of the
+ * turn. One of everything takes a turn that still runs along, as far as it has come, so it asks.
+ */
+function ForkButton({
+  tabId,
+  target,
+  isDisabled,
+  onWorking,
+}: {
+  tabId: string;
+  target: ActionTarget;
+  isDisabled: boolean;
+  onWorking: (isWorking: boolean) => void;
+}) {
+  const { t } = useTranslation();
+  const [asks, setAsks] = useState(false);
+
+  const point = (): BranchPoint | null => {
+    if (target.kind === 'prompt') return target.ref ? { at: target.ref, mode: 'before' } : null;
+    return pointAfter(useChatStore.getState().chats[tabId]?.items ?? [], target.itemId);
+  };
+
+  const run = async (at: BranchPoint) => {
+    onWorking(true);
+    try {
+      if ((await branch(tabId, at, 'fork', target.kind, null)) === 'failed') {
+        showToast({
+          title: t('chat.branch.failed'),
+          description: t('chat.branch.failedLead'),
+          tone: 'warn',
+        });
+      }
+    } finally {
+      onWorking(false);
+    }
+  };
+
+  const start = (isAsked: boolean) => {
+    const at = point();
+    if (!at) showToast({ title: t('chat.branch.notSaved'), tone: 'neutral' });
+    else if (at.mode === 'all' && !isAsked && takesTurnAlong(tabId)) setAsks(true);
+    else void run(at);
+  };
+
+  return (
+    <>
+      <ChatIconButton
+        label={t('chat.branch.fork')}
+        hint={target.kind === 'prompt' ? t('chat.branch.forkHint') : t('chat.branch.forkReplyHint')}
+        size="small"
+        isMuted
+        isDisabled={isDisabled}
+        icon={<Split {...ICON_SM} />}
+        onPress={() => start(false)}
+      />
+      <ForkQuestion isOpen={asks} onOpenChange={setAsks} onConfirm={() => start(true)} />
+    </>
+  );
+}
+
+/**
  * Copy, and for a running conversation: under a prompt, edit and resend and fork from it; under a
- * turn, rewind to before the next prompt and fork from the reply.
+ * turn, rewind to before the next prompt and fork from the reply. Where the conversation can
+ * never be cut, only copy.
  */
 export function MessageActions({
   tabId,
@@ -140,10 +216,11 @@ export function MessageActions({
 }) {
   const { t } = useTranslation();
   const context = useContext(BranchContext);
-  const { canAct, canCopySession } = useBranching(tabId);
+  const { canAct, canCopySession, canFork } = useBranching(tabId);
   // The daemon's engine does not say yet what going back needs: the buttons say so, off.
   const isUnsupported = useIsBranchingUnsupported(tabId) && canAct;
-  const point = useRewindPoint(tabId, target, canAct);
+  const isInsideTurn = useIsInsideTurn(tabId, target);
+  const point = useRewindPoint(tabId, target, canAct && !isInsideTurn);
   const [isCopied, setIsCopied] = useState(false);
   const [isWorking, setIsWorking] = useState(false);
   const readDraft = () => context?.readDraft() ?? null;
@@ -154,32 +231,7 @@ export function MessageActions({
     return () => window.clearTimeout(timer);
   }, [isCopied]);
 
-  const report = (result: BranchResult) => {
-    if (result === 'failed') {
-      showToast({
-        title: t('chat.branch.failed'),
-        description: t('chat.branch.failedLead'),
-        tone: 'warn',
-      });
-    }
-  };
-
-  const fork = async (at: BranchPoint) => {
-    setIsWorking(true);
-    try {
-      report(await branch(tabId, at, 'fork', target.kind, null));
-    } finally {
-      setIsWorking(false);
-    }
-  };
-
-  const forkPoint = (): BranchPoint | null => {
-    if (target.kind === 'prompt') return target.ref ? { at: target.ref, mode: 'before' } : null;
-    return pointAfter(useChatStore.getState().chats[tabId]?.items ?? [], target.itemId);
-  };
-
   const isPrompt = target.kind === 'prompt';
-  const canFork = canCopySession && (target.kind === 'reply' || target.ref !== undefined);
   return (
     <span className={className} data-working={isWorking || undefined}>
       {text && (
@@ -234,20 +286,8 @@ export function MessageActions({
           icon={<Split {...ICON_SM} />}
         />
       )}
-      {canFork && (
-        <ChatIconButton
-          label={t('chat.branch.fork')}
-          hint={isPrompt ? t('chat.branch.forkHint') : t('chat.branch.forkReplyHint')}
-          size="small"
-          isMuted
-          isDisabled={isWorking}
-          icon={<Split {...ICON_SM} />}
-          onPress={() => {
-            const at = forkPoint();
-            if (at) void fork(at);
-            else showToast({ title: t('chat.branch.notSaved'), tone: 'neutral' });
-          }}
-        />
+      {canFork && !isInsideTurn && (target.kind === 'reply' || target.ref !== undefined) && (
+        <ForkButton tabId={tabId} target={target} isDisabled={isWorking} onWorking={setIsWorking} />
       )}
     </span>
   );

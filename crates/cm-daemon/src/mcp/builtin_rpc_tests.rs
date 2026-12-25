@@ -465,3 +465,41 @@ async fn tells_the_client_when_the_tools_it_listed_change() {
     );
     cancel.cancel();
 }
+
+/// Answers with what the client says beside the arguments.
+struct Beside;
+
+#[async_trait]
+impl Tools for Beside {
+    fn definitions(&self) -> Value {
+        json!([])
+    }
+
+    async fn call(&self, _: String, _: Value, _: Progress) -> Value {
+        answer(Err("nothing was said beside them".to_owned()))
+    }
+
+    async fn call_with(&self, _: String, _: Value, meta: Value, _: Progress) -> Value {
+        answer(Ok(meta))
+    }
+}
+
+#[tokio::test]
+async fn a_tool_hears_what_is_said_beside_the_arguments() {
+    let (pipe, mut program) = testing::pipe();
+    let cancel = CancellationToken::new();
+    tokio::spawn({
+        let cancel = cancel.clone();
+        async move { serve(&SETTINGS, Arc::new(Beside), pipe, cancel).await }
+    });
+    for meta in [json!({"callId": "c-1", "threadId": "t-1"}), Value::Null] {
+        let mut params = json!({"name": "any", "arguments": {}});
+        if !meta.is_null() {
+            params["_meta"] = meta.clone();
+        }
+        let call = json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": params});
+        write(&program, &call.to_string()).await;
+        assert_eq!(read(&mut program).await["result"], answer(Ok(meta)));
+    }
+    cancel.cancel();
+}

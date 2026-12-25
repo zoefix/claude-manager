@@ -41,6 +41,8 @@ pub(crate) struct Live {
     pub(crate) cards: LiveCards,
     pub(crate) pace: Pace,
     pub(crate) stretch: Stretch,
+    /// The same without the accounts only some phones hear of, while there are any.
+    pub(crate) stretch_told_to_all: Option<Stretch>,
     look_at: Option<Instant>,
     looked_at: Option<Instant>,
     /// When the conversations in the last summary are read again.

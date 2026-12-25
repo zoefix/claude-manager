@@ -19,6 +19,7 @@ mod chat_host;
 pub mod chat_tasks;
 mod claude_launch;
 mod claude_models;
+mod codex;
 mod components;
 mod conversation_index;
 mod conversations;
@@ -72,6 +73,7 @@ mod plugin_notice;
 mod plugin_windows;
 mod port_forward;
 mod prompt_history;
+pub mod provider;
 mod proxy;
 mod remote;
 mod share_page;
@@ -157,6 +159,11 @@ pub use chat_tasks::{ChatRunningTasks, RUNNING_TASKS_EVERY, RunningTasksQuery};
 pub use claude_launch::{ClaudeExtensionStatus, ClaudeLaunchOption, ClaudeLaunchVariable};
 pub use claude_models::{ClaudeModels, ClaudeModelsQuery, claude_model_name, is_effort_word};
 pub use cm_model::DesktopApp;
+pub use codex::{
+    AddProvider, CodexModels, CodexQuota, CodexQuotaWindow, CodexSetup, CodexSignIn,
+    CodexSignInStep, CodexSignInWay, CodexSigningIn, CodexStatus, CodexWindowKind, RemoveProvider,
+    SignInToCodex,
+};
 pub use components::{
     ComponentId, ComponentInfo, ComponentState, ComponentTarget, InstallComponent,
 };
@@ -282,11 +289,11 @@ pub use desk_notices::{
     DESK_NOTICE_STAYS_SECS, DeskNotice, DeskNoticeAccount, DeskNoticeAnswer, DeskNoticeBody,
     DeskNoticeBrief, DeskNoticeEnd, DeskNoticeGroup, DeskNoticeLeft, DeskNoticeMember,
     DeskNoticeMemberCard, DeskNoticeOpenFor, DeskNoticeOption, DeskNoticePlace, DeskNoticePlugin,
-    DeskNoticeQuestion, DeskNoticeReminder, DeskNoticeSource, DeskNotices, DeskQuiet,
-    DismissDeskNotices, MAX_DESK_NOTICE_CHARS, MAX_DESK_NOTICE_ID_BYTES, MAX_DESK_NOTICE_IDS,
-    MAX_DESK_NOTICE_REPLY_LINES, MAX_DESK_NOTICE_WHAT_CHARS, MAX_DESK_NOTICE_WHO_CHARS,
-    MAX_DESK_NOTICES, MAX_DESK_NOTICES_LEFT, MAX_DESK_SIGHT_CHATS, NoticesPatch, SetDeskQuiet,
-    SetDeskSight,
+    DeskNoticeQuestion, DeskNoticeReminder, DeskNoticeSource, DeskNoticeWords, DeskNotices,
+    DeskQuiet, DismissDeskNotices, MAX_DESK_NOTICE_CHARS, MAX_DESK_NOTICE_ID_BYTES,
+    MAX_DESK_NOTICE_IDS, MAX_DESK_NOTICE_REPLY_LINES, MAX_DESK_NOTICE_WHAT_CHARS,
+    MAX_DESK_NOTICE_WHO_CHARS, MAX_DESK_NOTICES, MAX_DESK_NOTICES_LEFT, MAX_DESK_SIGHT_CHATS,
+    NoticesPatch, SetDeskQuiet, SetDeskSight,
 };
 pub use desktop_app::{
     DesktopAppOpened, DesktopInstallProgress, DesktopWanted, GuestBrowserState, OpenDesktopApp,
@@ -388,7 +395,7 @@ pub use prompt_history::{
 };
 pub use proxy::{
     DraftProxy, ProxyCheck, ProxyHealth, ProxyHealthChanged, ProxyLink, ProxyLinkPreview,
-    ProxyLocation,
+    ProxyLocation, RecheckProxy,
 };
 pub use remote::{
     AnswerPairing, MAX_PAIRED_PHONES, MAX_PHONE_APP_VERSION_BYTES, MAX_PHONE_NAME_BYTES,

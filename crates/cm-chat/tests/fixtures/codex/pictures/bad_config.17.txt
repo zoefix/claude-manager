@@ -1,0 +1,3 @@
+failed [not live] · mode default · model unknown · effort unknown
+refused SettingsBroken("failed to load configuration: /home/lab/.codex/config.toml:12:1: invalid transport")
+ended failed

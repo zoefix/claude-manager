@@ -18,11 +18,19 @@
 #![allow(unsafe_code)]
 
 use std::io;
+#[cfg(target_os = "macos")]
 use std::mem::size_of;
+
+#[cfg(target_os = "linux")]
+#[path = "linux/inventory.rs"]
+mod inventory;
+#[cfg(target_os = "linux")]
+use inventory::Inventory;
 
 /// The first descriptor after stdin, stdout and stderr.
 const FIRST_UNDECLARED: libc::c_int = 3;
 /// Room in the descriptor list for descriptors other threads open before the fork.
+#[cfg(target_os = "macos")]
 const HEADROOM: usize = 512;
 
 /// Starts `command` with only its standard streams; see the module documentation.
@@ -37,6 +45,9 @@ pub fn spawn_child(command: &mut tokio::process::Command) -> io::Result<tokio::p
             Ok(())
         });
     }
+    #[cfg(target_os = "linux")]
+    return crate::linux::start_once_written(|| command.spawn());
+    #[cfg(not(target_os = "linux"))]
     command.spawn()
 }
 
@@ -85,11 +96,15 @@ fn spawn_std_with(
             Ok(())
         });
     }
+    #[cfg(target_os = "linux")]
+    return crate::linux::start_once_written(|| command.spawn());
+    #[cfg(not(target_os = "linux"))]
     command.spawn()
 }
 
 /// Where the child lists its open descriptors. Allocated before the fork, since the child
 /// may not allocate; when the list could be incomplete, every possible slot is checked.
+#[cfg(target_os = "macos")]
 struct Inventory {
     entries: Vec<libc::proc_fdinfo>,
     /// One past the highest descriptor this process can have (the kernel caps the soft limit
@@ -97,6 +112,7 @@ struct Inventory {
     limit: libc::c_int,
 }
 
+#[cfg(target_os = "macos")]
 impl Inventory {
     fn new() -> Self {
         let mut inventory = Self::without_list();

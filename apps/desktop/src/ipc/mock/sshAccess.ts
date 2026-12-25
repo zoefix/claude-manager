@@ -1,3 +1,4 @@
+import { commandOf } from '@/features/accounts/accountStatus';
 import type { Methods } from '../methods';
 import type { InstanceId, SshAccess } from '../types';
 import type { MockInstance } from './fixtures';
@@ -20,7 +21,7 @@ export function sshAccessHandlers(runtime: MockRuntime): Handlers {
   const enabled = new Set<InstanceId>([ids.work]);
 
   const view = (entry: MockInstance): SshAccess => {
-    const alias = `claude${entry.instance.slot}`;
+    const alias = commandOf(entry);
     const isEnabled = enabled.has(entry.instance.id);
     const isRunning = entry.status.state.kind === 'running';
     return {
@@ -38,7 +39,7 @@ export function sshAccessHandlers(runtime: MockRuntime): Handlers {
     'ssh.enable': ({ instance }) => {
       const entry = runtime.findInstance(instance);
       if (entry.instance.id === ids.research) {
-        const alias = `claude${entry.instance.slot}`;
+        const alias = commandOf(entry);
         runtime.fail('ssh_alias_conflict', `${alias} is already a Host`, { alias });
       }
       enabled.add(entry.instance.id);
@@ -60,7 +61,7 @@ export function sshAccessHandlers(runtime: MockRuntime): Handlers {
         : {
             instanceId: entry.instance.id,
             isReachable: false,
-            detail: `claude${entry.instance.slot} is not running`,
+            detail: `${commandOf(entry)} is not running`,
           };
     },
   };

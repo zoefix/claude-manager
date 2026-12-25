@@ -209,63 +209,10 @@
       "cpuUnknown": "讀不到處理器使用率"
     },
     "quota": {
-      "nearlyFull": "快用完了",
-      "read": "{time}讀取",
       "about": "額度從哪裡來",
       "none": "還沒有額度讀數",
       "vendor": "用 {name} 自己的登入向廠商查詢，Claude Manager 不另外保存這份登入。",
       "qoder": "Qoder 的登入存在瀏覽器裡，讀取用量時 macOS 可能跳出鑰匙圈視窗詢問；拒絕的話就沒有讀數。",
-      "span": {
-        "five_hour": "5 小時",
-        "day": "每日",
-        "week": "每週",
-        "month": "每月",
-        "credits": "點數",
-        "hours": "{count} 小時",
-        "days": "{count} 天",
-        "minutes": "{count} 分鐘"
-      },
-      "named": "{name} {span}",
-      "percent": "{percent}%",
-      "full": "已滿",
-      "unknown": "—",
-      "reset": {
-        "passed": "已恢復",
-        "soon": "即將恢復",
-        "minutes": "{minutes} 分後恢復",
-        "hours": "{hours}:{minutes} 後恢復",
-        "at": "{time} 恢復"
-      },
-      "resetLong": {
-        "passed": "已恢復，等下一次讀數",
-        "soon": "1 分鐘內恢復",
-        "minutes": "{minutes} 分鐘後恢復",
-        "hours": "{hours} 小時 {minutes} 分後恢復",
-        "hoursOnly": "{hours} 小時後恢復",
-        "at": "{time} 恢復"
-      },
-      "meter": "{label}額度已用 {percent}%",
-      "meterFull": "{label}額度已用完",
-      "meterOpen": "{label}額度還沒用完",
-      "meterReset": "{label}額度已恢復，等下一次讀數",
-      "stale": "這是 {time}的讀數",
-      "fresh": "{time}讀取",
-      "runsOut": {
-        "minutes": "約 {count} 分鐘後用完",
-        "hours": "約 {count} 小時後用完",
-        "days": "約 {count} 天後用完"
-      },
-      "runsOutLong": {
-        "minutes": "照目前速度約 {count} 分鐘後用完（恢復前）",
-        "hours": "照目前速度約 {count} 小時後用完（恢復前）",
-        "days": "照目前速度約 {count} 天後用完（恢復前）"
-      },
-      "source": {
-        "claude_code": "Claude Code 回報",
-        "codex_records": "Codex 紀錄",
-        "agent_command": "agent 指令",
-        "vendor": "廠商查詢"
-      },
       "staleNote": "有讀數超過 1 小時沒更新，實際用量可能更多。"
     },
     "project": {
@@ -304,6 +251,19 @@
       "newsPaceEven": "急事立刻送，其他每 {minutes} 分鐘最多一則",
       "watches": "每個目標同時等的條件上限",
       "watchesAbout": "每個目標的駕駛員同時能等幾個外部條件（時間、檔案、日誌裡的字、背景工作），8 到 128 個。同一個條件再登記一次不會多佔名額；成員自己的等待不算在內。",
+      "nextAccount": {
+        "name": "Codex 額度用完時，自動換到下一個 Codex 帳號",
+        "whileOff": "關著時，不會自己換到別的 Codex 帳號：駕駛員換給 Claude，沒有就停下來等你；成員的任務等額度恢復。",
+        "whileOn": "開啟後，會換到這個專案陣容裡的下一個 Codex 帳號，每換一次都在目標的對話裡留一行。",
+        "nobody": "陣容裡還沒有可以換的 Codex 帳號",
+        "ask": "要開啟自動換 Codex 帳號嗎？",
+        "leads": "Codex 額度快用完時，換到陣容裡下一個 Codex 帳號，開新對話，照交接頁接著做。",
+        "members": "Codex 額度快用完或用完時，還沒開始的任務改給另一個 Codex 成員，已經在做的不動。",
+        "within": "只在這個專案的陣容裡換，不會來回換；都用完了，就和沒開啟時一樣。",
+        "terms": "OpenAI 的條款不允許用輪換帳號的辦法繞過額度限制，這些帳號可能因此被限制或停用。",
+        "yours": "要不要開啟，由你決定。",
+        "confirm": "開啟"
+      },
       "handbook": "手冊",
       "handbookAbout": "駕駛員每次接手都會先讀。寫做法與慣例，不放密碼或金鑰。",
       "handbookPlaceholder": "改動前先讀哪些文件、怎麼建置、哪些別碰…",

@@ -1,3 +1,4 @@
+import { commandsOf } from '@/features/accounts/accountCommands';
 import type { ShortcutStatus } from '../types';
 import type { MockRuntime } from './runtime';
 
@@ -8,10 +9,12 @@ export function shortcutStatus(runtime: MockRuntime): ShortcutStatus {
   const shortcuts = runtime.state.shortcuts;
   const names = [
     { name: shortcuts.managerName as string, instance: null as string | null },
-    ...runtime.sortedInstances().map((entry) => ({
-      name: `claude${entry.instance.slot}`,
-      instance: entry.instance.id as string | null,
-    })),
+    ...runtime.sortedInstances().flatMap((entry) =>
+      commandsOf(entry).map(({ command }) => ({
+        name: command,
+        instance: entry.instance.id as string | null,
+      })),
+    ),
   ];
   return {
     installed: shortcuts.installed,

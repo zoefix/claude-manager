@@ -2,7 +2,9 @@
 // tab's host becomes the daemon's, the account starts if it must, and `claude` starts in the
 // host's terminal in the mode asked for, in the worktree asked for, taking up the conversation
 // asked for. It says hello a moment later; a `claude` the CLI would not start ends before that.
-import type { ApiError, ChatRef, PermissionModeId, StartChat } from '@/gen/proto';
+import { commandOf } from '@/features/accounts/accountStatus';
+import { namesConversations } from '@/features/claudeChat/provider';
+import type { ApiError, ChatRef, PermissionModeId, Provider, StartChat } from '@/gen/proto';
 import { apiError, DaemonError } from '../../errors';
 import type { MockChatHosts } from '../chatHosts';
 import type { ClaudeLaunch } from '../claudeLaunch';
@@ -14,6 +16,7 @@ import type { MockInstance } from '../fixtures';
 import type { MockRuntime } from '../runtime';
 import type { MockWorktrees } from '../worktrees';
 import { ClaudeOpener, refusedClaude } from './claudeTerminal';
+import { checkProvider, startCodex } from './codexStart';
 import { cliModeOf, madeTabChat, type TabChat } from './tabChat';
 import { NEWEST_PAGE } from './tabPast';
 
@@ -32,6 +35,12 @@ export interface StartDeps {
   running(session: string): TabChat | null;
   /** `session` ended here without a word said in it: it has no past to take up. */
   isUnspoken(session: string): boolean;
+  /** Whom a saved conversation is with; null for one nothing here knows. */
+  savedProvider(session: string): Provider | null;
+  /** Why no conversation with the account's Codex opens now; null: it does. */
+  codexRefusal?(instance: string): ApiError | null;
+  /** Codex goes on with the conversation `start` takes up: why it does not, null when it does. */
+  openCodex(start: StartChat): ApiError | null;
   /** Its `claude` started in the tab's host. */
   claudeStarted(tab: TabChat): void;
 }
@@ -80,6 +89,7 @@ function check(deps: StartDeps, start: StartChat): void {
   }
   const refusal = deps.hosts.refusalToAdopt(start.host);
   if (refusal) throw new DaemonError(refusal);
+  checkProvider(deps, start);
   const resumed = start.resume && !start.resume.isFork ? start.resume.session : null;
   if (resumed && deps.running(resumed)) {
     throw new DaemonError(
@@ -103,7 +113,7 @@ function accountOf(runtime: MockRuntime, entry: MockInstance) {
   );
   return {
     name: entry.instance.name,
-    command: `claude${entry.instance.slot}`,
+    command: commandOf(entry),
     email: entry.status.signedInAs,
     proxyName: proxy?.proxy.name ?? null,
     exitIp: proxy?.behavior.exitIp ?? null,
@@ -122,23 +132,27 @@ export function startTab(
   check(deps, start);
   const host = start.host as string;
   const entry = deps.runtime.findInstance(start.instance);
+  const provider = deps.hosts.providerOf(host);
   const isFork = start.resume?.isFork === true;
   const session = start.resume && !isFork ? start.resume.session : crypto.randomUUID();
+  // Codex keeps none that nothing was said in: it begins such a one again, under another name.
+  const isNew = !start.resume || deps.isUnspoken(start.resume.session);
   const chat: ChatRef = { instance: entry.instance.id, session };
   const mode = start.mode ?? accountModeFromUrl();
   const cli = new MockCliSession();
   cli.launch(cliModeOf(mode));
   const launch = deps.worktrees.launch(start.folder, launchOf(start));
   const tab = madeTabChat({
+    provider,
     chat,
-    isFork,
+    isFork: isFork || (isNew && namesConversations(provider)),
     host,
     folder: start.folder,
     mode,
     models: deps.models.offered,
     model: start.model ?? null,
     effort: start.effort ?? null,
-    earlier: start.resume && !deps.isUnspoken(start.resume.session) ? NEWEST_PAGE : null,
+    earlier: isNew ? null : NEWEST_PAGE,
     cli,
     launch,
     parent: start.parent ?? null,
@@ -155,6 +169,10 @@ export function startTab(
     tab.queue = [{ ...tabQueued(tab, start.key, text), images: [] }];
   }
   deps.hosts.adopt(host, chat);
+  if (provider === 'codex') {
+    startCodex(deps, tab, start, ready);
+    return tab;
+  }
   const size = start.size ?? { cols: COLUMNS, rows: ROWS };
   void deps.startAccount(entry.instance.id).then((failure) => {
     if (tab.isOver) return;

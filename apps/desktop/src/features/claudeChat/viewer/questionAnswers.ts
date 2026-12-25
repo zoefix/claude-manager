@@ -8,6 +8,7 @@ import { isRecord } from '../wireValues';
 interface Asked {
   question: string;
   multiSelect: boolean;
+  isSecret: boolean;
   labels: readonly string[];
 }
 
@@ -21,7 +22,8 @@ function askedOf(input: unknown): Asked[] {
     const labels = options.flatMap((option) =>
       isRecord(option) && typeof option.label === 'string' ? [option.label] : [],
     );
-    return [{ question: entry.question, multiSelect: entry.multiSelect === true, labels }];
+    const { question, multiSelect, isSecret } = entry;
+    return [{ question, multiSelect: multiSelect === true, isSecret: isSecret === true, labels }];
   });
 }
 
@@ -44,6 +46,22 @@ function splitPicked(text: string, labels: readonly string[]): QuestionAnswer {
   }
   const other = parts.slice(at).join(SEPARATOR).trim();
   return { labels: picked, ...(other ? { other } : {}) };
+}
+
+/**
+ * The answers as the card's record reads until the daemon tells of them; `secret` stands for one
+ * that is none of the record's.
+ */
+export function answersShown(
+  input: unknown,
+  answers: Readonly<Record<string, string>>,
+  secret: string,
+): string {
+  const asked = askedOf(input);
+  const isSecret = (text: string) => asked.some((one) => one.isSecret && one.question === text);
+  return Object.entries(answers)
+    .map(([question, answer]) => (isSecret(question) ? secret : answer))
+    .join('、');
 }
 
 /** Each question's answer, in order, from what the card sent by question text. */

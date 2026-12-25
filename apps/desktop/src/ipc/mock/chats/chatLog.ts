@@ -7,6 +7,13 @@ import type { ChatRef } from '../../types';
 import type { MockRuntime } from '../runtime';
 
 export const IDLE: ChatStatus = { state: 'idle', isLive: true, turnTokens: 0 };
+/** It is over: only its record is left to read. */
+export const ENDED: ChatStatus = {
+  state: 'finished',
+  isLive: false,
+  turnTokens: 0,
+  cannotSend: 'notRunning',
+};
 
 /** Events kept for a watch that opens again after the last one it had. */
 const KEPT_EVENTS = 500;

@@ -3,10 +3,11 @@
 //! when a new conversation is planned ahead (`live::planned`), and past the limit the goal goes on
 //! in a new conversation at once.
 
-use cm_model::InstanceId;
-use cm_proto::CrewRecordSize;
+use cm_model::Provider;
+use cm_proto::{CrewRecordSize, TeamMemberRef};
 
 use super::pending::{Anew, Measured};
+use super::pick::Lead;
 use super::{Leads, prompt};
 use crate::chat::record_size::{self, LIMIT_BYTES, WARN_BYTES};
 use crate::crew::lead_port::{LeadGoal, LeadUpdate};
@@ -46,14 +47,19 @@ impl Leads {
         self.update(goal, update).await;
     }
 
-    /// The size of `goal`'s record of `session` in `account`: read now, else as last read.
+    /// The size of `goal`'s record of `session` as `lead` has it: read now, else as last read.
+    /// Codex reads only the parts of one it needs, so that its size is nobody's concern.
     pub(super) async fn record_bytes(
         &self,
         daemon: &Daemon,
         goal: &str,
-        account: InstanceId,
+        lead: &Lead,
         session: &str,
     ) -> Option<u64> {
+        let account = match lead.provider {
+            Provider::Claude => lead.account,
+            Provider::Codex => return None,
+        };
         let bytes = match record_size::size(daemon, account, session).await {
             Some(bytes) => bytes,
             None => {
@@ -67,16 +73,11 @@ impl Leads {
 
     /// Whether `session`, which did not get ready, is too large to be taken up again: the goal
     /// then goes on in a new conversation.
-    pub(super) async fn leave_too_large(
-        &self,
-        goal: &str,
-        account: InstanceId,
-        session: &str,
-    ) -> bool {
+    pub(super) async fn leave_too_large(&self, goal: &str, lead: &Lead, session: &str) -> bool {
         let Some(daemon) = self.daemon.upgrade() else {
             return false;
         };
-        let bytes = self.record_bytes(&daemon, goal, account, session).await;
+        let bytes = self.record_bytes(&daemon, goal, lead, session).await;
         if !bytes.is_some_and(is_too_large) {
             return false;
         }
@@ -92,7 +93,7 @@ impl Leads {
         daemon: &Daemon,
         goal: &LeadGoal,
         session: &str,
-        to: InstanceId,
+        to: &Lead,
         why: Anew,
         given: prompt::Given<'_>,
     ) -> String {
@@ -107,15 +108,21 @@ impl Leads {
 }
 
 /// What `session` summarized last, as far as it can be read: where the lead before ran it, else
-/// where `to` may.
+/// in `to`'s account. Only Claude Code keeps that in words.
 pub(super) async fn last_summary(
     daemon: &Daemon,
     goal: &LeadGoal,
     session: &str,
-    to: InstanceId,
+    to: &Lead,
 ) -> Option<String> {
-    let before = goal.lead.filter(|before| *before != to);
-    for account in before.into_iter().chain([to]) {
+    let before = goal.lead.as_ref();
+    match before.and_then(TeamMemberRef::provider) {
+        Some(Provider::Claude) | None => {}
+        Some(Provider::Codex) => return None,
+    }
+    let ran = before.and_then(TeamMemberRef::account);
+    let ran = ran.filter(|ran| *ran != to.account);
+    for account in ran.into_iter().chain([to.account]) {
         let summary = record_size::last_summary(daemon, account, session).await;
         if summary.is_some() {
             return summary;

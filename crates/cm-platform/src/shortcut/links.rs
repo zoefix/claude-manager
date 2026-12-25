@@ -139,17 +139,17 @@ pub fn remove_link(link: &Path, target: LinkTarget<'_>) -> Result<bool, LinkErro
     }
 }
 
-/// Names in `dir` that look like Claude Manager commands (`cm`, `claude-manager`, `claudeN`),
-/// whatever they are. Lets cleanups find links for accounts that no longer exist.
+/// Names in `dir` that look like Claude Manager commands (`cm`, `claude-manager`, `claudeN`,
+/// `codexN`), whatever they are. Lets cleanups find links for accounts that no longer exist.
 pub fn command_names_in(dir: &Path) -> io::Result<Vec<String>> {
     let mut names = Vec::new();
     for entry in fs::read_dir(dir)? {
         let Ok(name) = entry?.file_name().into_string() else {
             continue;
         };
-        let is_account_command = name
-            .strip_prefix("claude")
-            .is_some_and(|digits| !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit()));
+        // Its links are lowercase; one spelled otherwise was renamed by the user.
+        let is_account_command =
+            cm_model::is_command_name(&name) && !name.contains(char::is_uppercase);
         if is_account_command || name == "cm" || name == "claude-manager" {
             names.push(name);
         }
@@ -306,13 +306,17 @@ mod tests {
             "claude12",
             "claude",
             "claudex",
+            "Claude3",
+            "codex2",
+            "codex",
+            "codexy",
             "tool",
         ] {
             fs::write(setup.bin.join(name), "").unwrap();
         }
         assert_eq!(
             command_names_in(&setup.bin).unwrap(),
-            ["claude-manager", "claude1", "claude12", "cm"]
+            ["claude-manager", "claude1", "claude12", "cm", "codex2"]
         );
     }
 }

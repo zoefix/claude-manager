@@ -6,6 +6,7 @@ use zeroize::Zeroizing;
 use super::SecretError;
 
 /// The item holding the phone remote's pairings.
+#[cfg_attr(target_os = "linux", allow(dead_code))]
 pub(super) const PAIRINGS_ACCOUNT: &str = "remote:pairings";
 /// Five phones take about 2.5 KB. The macOS keychain documents no limit for one item;
 /// Windows Credential Manager keeps 2,560 bytes per credential, so there the blob is split

@@ -8,8 +8,10 @@ pub mod qemu;
 pub mod seed;
 mod sparse;
 mod spec;
+#[cfg_attr(target_os = "linux", allow(dead_code))]
 mod sys;
 pub mod uefi_variables;
+#[cfg_attr(target_os = "linux", allow(dead_code))]
 mod usage;
 
 pub use error::VmError;

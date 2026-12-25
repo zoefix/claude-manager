@@ -6,11 +6,12 @@ use std::sync::{Arc, Weak};
 
 use async_trait::async_trait;
 use bytes::Bytes;
+use cm_chat::wire::BridgeCommand;
 use cm_model::SessionId;
 use cm_proto::chat::ModelChoice;
 use cm_proto::{
-    ApiError, ChatHostRole, ClaudeEngine, ClientKind, InstanceState, Program, SessionKind,
-    TerminalEnv, TtyRequest, TtySize,
+    ApiError, ChatHostRole, ClaudeEngine, ClientKind, InstanceState, NoticeCode, Program,
+    SessionKind, TerminalEnv, TtyRequest, TtySize,
 };
 use tokio::sync::{mpsc, oneshot, watch};
 use tokio_util::sync::CancellationToken;
@@ -54,6 +55,13 @@ pub(crate) trait RoleOpener: Send + Sync {
         spec: RoleSpec,
     ) -> Result<Owned, ApiError>;
 
+    /// Why nothing can run in `host`'s account now, `None` while it is up. A conversation that
+    /// goes on by itself asks before it opens a role, which starts the account. Always up
+    /// without an account behind it.
+    fn account_down(&self, _host: &Host) -> Option<NoticeCode> {
+        None
+    }
+
     /// Claude Code in `host`'s account said a turn failed for its sign-in, which may have just
     /// ended: the account reads who is signed in again. Nothing without an account behind it.
     fn sign_in_failed(&self, _host: &Host) {}
@@ -77,6 +85,11 @@ pub(crate) trait RoleOpener: Send + Sync {
     /// conversations' `claude` loads as it starts. None without an account behind it.
     fn account_text(&self, _host: &Host) -> Vec<Arc<AccountText>> {
         Vec::new()
+    }
+    /// What the plugin of a conversation starting in `host` is told of the agents its account
+    /// has. Nothing where that is one alone, or without an account behind it.
+    async fn session_agents(&self, _host: &Host) -> Option<BridgeCommand> {
+        None
     }
     /// What the app may do about Claude Code's question whether to go on with `session`, which
     /// another account started (`docs/cross-account.md`), answered on the channel as finding out
@@ -166,8 +179,24 @@ impl RoleOpener for DaemonOpener {
             sub_session,
             record,
         };
-        tracing::info!(host = %host.id, ?role, "starting a chat's own session");
+        tracing::info!(host = %host.id, session = %start.open.id, ?role, "starting a chat's own session");
         crate::chat_host::start_owned(Arc::clone(host), role, start)
+    }
+
+    fn account_down(&self, host: &Host) -> Option<NoticeCode> {
+        let Some(daemon) = self.daemon.upgrade() else {
+            return Some(NoticeCode::DaemonStopping);
+        };
+        let is_up = daemon.instances.get(host.instance).is_some_and(|handle| {
+            handle.with_status(|status| status.state == InstanceState::Running)
+        });
+        if is_up {
+            None
+        } else if daemon.shutdown.is_cancelled() {
+            Some(NoticeCode::DaemonStopping)
+        } else {
+            Some(NoticeCode::InstanceStopping)
+        }
     }
 
     fn account_standing(
@@ -238,6 +267,11 @@ impl RoleOpener for DaemonOpener {
             .into_iter()
             .filter_map(|offer| offer.text)
             .collect()
+    }
+
+    async fn session_agents(&self, host: &Host) -> Option<BridgeCommand> {
+        let daemon = self.daemon.upgrade()?;
+        daemon.chat.sub_sessions.greeting(host).await
     }
 }
 

@@ -1,0 +1,3 @@
+replying · mode default · model gpt-5.5 · effort unknown
+user "go"
+tool Bash running "echo x > gone.txt; sleep 1.5" · given "{\"command\":\"echo x > gone.txt; sleep 1.5\"}"

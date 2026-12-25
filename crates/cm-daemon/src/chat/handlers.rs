@@ -44,7 +44,10 @@ pub(crate) fn offered(client: ClientKind) -> Vec<Capability> {
     let mut offered = Capability::V1.to_vec();
     offered.push(Capability::ImageParts);
     match client {
-        ClientKind::Gui => offered.extend_from_slice(Capability::DESKTOP),
+        ClientKind::Gui => {
+            offered.extend_from_slice(Capability::DESKTOP);
+            offered.push(Capability::Codex);
+        }
         ClientKind::Plugin => offered.retain(|capability| *capability != Capability::FullAccess),
         ClientKind::Cli => {}
     }

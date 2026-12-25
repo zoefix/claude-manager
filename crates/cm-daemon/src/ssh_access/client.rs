@@ -75,6 +75,8 @@ impl SettingsProblem {
 
 /// What must be true of the settings `ssh` reads for an account's name.
 pub(super) struct Expected<'a> {
+    pub(super) name: &'a str,
+    /// What its host key goes by, whatever the name.
     pub(super) alias: &'a str,
     pub(super) user: &'a str,
     pub(super) instance: InstanceId,
@@ -86,7 +88,7 @@ pub(super) async fn check_settings(
     client: &Path,
     expected: &Expected<'_>,
 ) -> Result<(), SettingsProblem> {
-    let finished = run(client, &["-G", "--", expected.alias], SETTINGS_LIMIT)
+    let finished = run(client, &["-G", "--", expected.name], SETTINGS_LIMIT)
         .await
         .map_err(SettingsProblem::Start)?
         .ok_or(SettingsProblem::TimedOut)?;
@@ -122,9 +124,9 @@ pub(super) struct SignIn {
     pub(super) detail: Option<String>,
 }
 
-/// Signs in to `alias` with `client` and runs `true`. Never asks anything, uses no shared
+/// Signs in to `name` with `client` and runs `true`. Never asks anything, uses no shared
 /// connection, and gives up after a while.
-pub(super) async fn sign_in(client: &Path, alias: &str) -> SignIn {
+pub(super) async fn sign_in(client: &Path, name: &str) -> SignIn {
     let connect_timeout = format!("ConnectTimeout={CONNECT_TIMEOUT}");
     let arguments = [
         "-T",
@@ -137,7 +139,7 @@ pub(super) async fn sign_in(client: &Path, alias: &str) -> SignIn {
         "-o",
         "ControlPath=none",
         "--",
-        alias,
+        name,
         "true",
     ];
     let failed = |detail: String| SignIn {
@@ -257,6 +259,7 @@ mod tests {
 
     fn expected() -> Expected<'static> {
         Expected {
+            name: "claude1",
             alias: "claude1",
             user: "george",
             instance: INSTANCE.parse().unwrap(),
@@ -311,6 +314,12 @@ mod tests {
         let program = script(dir.path(), &good);
         check_settings(&program, &expected()).await.unwrap();
         assert_eq!(std::fs::read_to_string(&record).unwrap(), "-G -- claude1\n");
+        let by_codex = Expected {
+            name: "codex1",
+            ..expected()
+        };
+        check_settings(&program, &by_codex).await.unwrap();
+        assert_eq!(std::fs::read_to_string(&record).unwrap(), "-G -- codex1\n");
 
         let program = script(dir.path(), "echo 'user someone'");
         assert!(matches!(

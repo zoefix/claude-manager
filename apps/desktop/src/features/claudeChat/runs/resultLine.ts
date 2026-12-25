@@ -43,6 +43,12 @@ export function resultLine(output: string, isFailed = false): string {
   return telling.length > MAX_CHARS ? `${telling.slice(0, MAX_CHARS)}…` : telling;
 }
 
+/** The first thing it says: of a command that never ran, which one or why. */
+export function firstLine(output: string): string {
+  const head = ansiPlainText(parseAnsi(output.trimStart().slice(0, TAIL_CHARS)));
+  return head.split('\n')[0]?.trim().slice(0, MAX_CHARS) ?? '';
+}
+
 /** The last thing an output says, whatever it is: how far a build has come. */
 export function lastLine(output: string): string {
   return tailLines(output).at(-1)?.slice(0, MAX_CHARS) ?? '';

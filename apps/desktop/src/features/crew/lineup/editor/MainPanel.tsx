@@ -6,9 +6,10 @@ import type { CrewMember, CrewProject } from '@/ipc/types';
 import { useNow } from '@/lib/useFormat';
 import { Switch } from '@/ui/Switch';
 import { workerWords } from '../../model/words';
-import { isAccount } from '../../model/workers';
+import { accountOf, hasEngines } from '../../model/workers';
 import { MemberAvatar } from '../../people/MemberAvatar';
 import { WorkerFace } from '../../people/WorkerFace';
+import { WorkerName } from '../../people/WorkerName';
 import { InfoTip } from '../../ui/InfoTip';
 import { useWhen } from '../../useWhen';
 import { useEngineOf, useWorkers } from '../../useWorkers';
@@ -53,6 +54,7 @@ export function MainPanel({
   const { data: agents } = useHostAgents();
   const setLead = useLeadSwitch(project, edits);
   const reference = member.worker;
+  const account = accountOf(reference);
   const worker = workerFor(member);
   const agent =
     'agent' in reference ? agents?.find((each) => each.id === reference.agent) : undefined;
@@ -89,7 +91,7 @@ export function MainPanel({
           onPress={() => onShow('who')}
         >
           <WorkerFace worker={reference} name={member.workerName} size={26} />
-          <span className={styles.whoName}>{member.workerName}</span>
+          <WorkerName worker={reference} name={member.workerName} className={styles.whoName} />
           {worker && (worker.state === 'ready' || worker.state === 'working') && (
             <span className={styles.whoState}>{workerWords(t, worker, now, clock).text}</span>
           )}
@@ -111,10 +113,10 @@ export function MainPanel({
         onNameModel={() => onShow('model')}
       />
 
-      {isAccount(reference) && (
+      {account && hasEngines(reference) && (
         <div className={styles.rows}>
           <EngineControl
-            account={reference.account}
+            account={account}
             value={member.engine}
             onChange={(engine) => edits.patch(member.id, { engine })}
           />

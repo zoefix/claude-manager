@@ -326,6 +326,22 @@ export const READERS: readonly Reader[] = [
     ),
     (match) => ({ kind: 'ruleDecided', rule: at(match, 1), decision: 'revoked' }),
   ],
+  [
+    new RegExp(
+      `^${TITLE} had not started, and (.+) is (at|close to) its usage limit, so it went to (.+) by itself\\.$`,
+    ),
+    (match) => {
+      const to = whose(at(match, 4));
+      return {
+        kind: 'nextAccount',
+        title: at(match, 1),
+        ...whose(at(match, 2)),
+        to: to.worker,
+        toMembers: to.members,
+        isNearly: match[3] === 'close to',
+      };
+    },
+  ],
 ];
 
 /** Of a review, what Claude Manager says of it stays as it came. */

@@ -12,6 +12,7 @@ import { type ToolVerb, toolLabel, toolTarget, toolVerb } from './toolSummary';
 import { hasFailedOnHost, isCommand, isOnHost, wasStoppedOnHost } from './tools/hostCommand';
 import { hostJobTitle, hostLookTitle } from './tools/hostJobCalls';
 import { subSessionCallTitle } from './tools/subSessionCalls';
+import { turnedDownTitle } from './tools/turnedDown';
 
 const MAX_PARAM_CHARS = 2000;
 
@@ -31,6 +32,22 @@ export function isRefused(item: ToolChild): boolean {
   return item.blocked === 'worktree';
 }
 
+/**
+ * A command turned away before it ran, as Codex tells of one: why, and nothing of the command
+ * itself. A reason of ours names it in its first line.
+ */
+export function isHeldBack({ tool, state, input, output }: ToolChild): boolean {
+  return tool === 'Bash' && state === 'stopped' && input === undefined && output !== '';
+}
+
+/**
+ * A call the person, or a rule in their stead, turned down: it never ran. One a hook turned away is
+ * none of these: it says why, and not which command it was.
+ */
+export function isTurnedDown(item: ToolChild): boolean {
+  return item.isRefused === true && !isHeldBack(item);
+}
+
 /** Nothing in the group got through: its line says why, not what the calls would have done. */
 export function isAllRefused(tools: readonly ToolChild[]): boolean {
   return tools.length > 0 && tools.every(isRefused);
@@ -47,7 +64,8 @@ export function isFailed(item: ToolChild): boolean {
 
 /** A call cut short, or one that asked after a job on the computer that was. */
 export function isStopped(item: ToolChild): boolean {
-  return item.state === 'stopped' || wasStoppedOnHost(item) || isSwitchCutShort(item);
+  if (item.state === 'stopped') return !isHeldBack(item) && !isTurnedDown(item);
+  return wasStoppedOnHost(item) || isSwitchCutShort(item);
 }
 
 /** Calls that did nothing when they failed: no file was created, edited or read. */
@@ -57,6 +75,7 @@ function isUndoneWhenFailed(verb: ToolVerb): verb is 'write' | 'edit' | 'read' {
 
 /** One call in a line: the command's own description, or 讀取了 zoom.png. Live is what runs now. */
 export function toolTitle(item: ToolChild, isLive: boolean, t: TFunction): string {
+  if (isTurnedDown(item)) return turnedDownTitle(item, t);
   if (crewToolOf(item.tool)) return crewStepTitle(item, isLive, t);
   if (pastTeamTool(item.tool)) return pastTeamTitle(item, t);
   if (isSwitchCall(item.tool)) return switchSentence(item, isLive, t);
@@ -69,6 +88,7 @@ export function toolTitle(item: ToolChild, isLive: boolean, t: TFunction): strin
   // Finished, these two are a row of the conversation; only a running one has a line to name.
   if (isLive && item.tool === 'EnterWorktree') return t('chat.worktree.row.entering');
   if (isLive && item.tool === 'ExitWorktree') return t('chat.worktree.row.leaving');
+  if (isHeldBack(item)) return t('chat.runs.heldBack');
   const own = description(item.input);
   if (own && (item.tool === 'Bash' || item.tool === 'Agent' || item.tool === 'Task')) return own;
   const ran = isCommand(item) && commandTitle(item, stageOf(item, isLive), isOnHost(item), t);

@@ -209,63 +209,10 @@
       "cpuUnknown": "プロセッサ使用率を読み取れません"
     },
     "quota": {
-      "nearlyFull": "残りわずか",
-      "read": "{time}に読み取り",
       "about": "使用量の取得元",
       "none": "使用量の読み取りはまだありません",
       "vendor": "{name} 自身のサインインで提供元に問い合わせています。Claude Manager はそのサインインを別に保存しません。",
       "qoder": "Qoder のサインインはブラウザに保存されています。使用量を読み取るとき、macOS がキーチェーンのウインドウで許可を求めることがあります。拒否すると読み取りは表示されません。",
-      "span": {
-        "five_hour": "5 時間",
-        "day": "1 日",
-        "week": "週間",
-        "month": "月間",
-        "credits": "クレジット",
-        "hours": "{count} 時間",
-        "days": "{count} 日",
-        "minutes": "{count} 分"
-      },
-      "named": "{name} {span}",
-      "percent": "{percent}%",
-      "full": "上限",
-      "unknown": "—",
-      "reset": {
-        "passed": "リセット済み",
-        "soon": "まもなくリセット",
-        "minutes": "{minutes} 分後にリセット",
-        "hours": "{hours}:{minutes} 後にリセット",
-        "at": "{time} にリセット"
-      },
-      "resetLong": {
-        "passed": "リセット済み、次の読み取り待ち",
-        "soon": "1 分以内にリセット",
-        "minutes": "{minutes} 分後にリセット",
-        "hours": "{hours} 時間 {minutes} 分後にリセット",
-        "hoursOnly": "{hours} 時間後にリセット",
-        "at": "{time} にリセット"
-      },
-      "meter": "{label}の使用量 {percent}%",
-      "meterFull": "{label}の上限に到達",
-      "meterOpen": "{label}はまだ上限に達していない",
-      "meterReset": "{label}はリセット済み、次の読み取り待ち",
-      "stale": "{time}の読み取り",
-      "fresh": "{time}に読み取り",
-      "runsOut": {
-        "minutes": "約 {count} 分で上限",
-        "hours": "約 {count} 時間で上限",
-        "days": "約 {count} 日で上限"
-      },
-      "runsOutLong": {
-        "minutes": "このペースだと約 {count} 分で上限に到達（リセット前）",
-        "hours": "このペースだと約 {count} 時間で上限に到達（リセット前）",
-        "days": "このペースだと約 {count} 日で上限に到達（リセット前）"
-      },
-      "source": {
-        "claude_code": "Claude Code の報告",
-        "codex_records": "Codex の記録",
-        "agent_command": "agent のコマンド",
-        "vendor": "提供元への問い合わせ"
-      },
       "staleNote": "1 時間以上更新されていない読み取りがあります。実際の使用量はもっと多いかもしれません。"
     },
     "project": {
@@ -304,6 +251,19 @@
       "newsPaceEven": "急ぎはすぐ、ほかは {minutes} 分に最大 1 回",
       "watches": "ゴールごとに同時に待てる条件の上限",
       "watchesAbout": "各ゴールのパイロットが同時に待てる外部の条件（時刻、ファイル、ログの文字列、バックグラウンド作業）の数です。8 から 128 まで。同じ条件をもう一度登録しても枠は増えません。メンバー自身の待機は数えません。",
+      "nextAccount": {
+        "name": "Codex の利用枠を使い切ったら、次の Codex アカウントに自動で切り替える",
+        "whileOff": "オフの間は、別の Codex アカウントに自動で移ることはありません。パイロットは Claude に交代し、交代先がなければ止まってあなたを待ちます。メンバーのタスクは利用枠の回復を待ちます。",
+        "whileOn": "オンにすると、このプロジェクトの編成にある次の Codex アカウントに移り、移るたびにゴールの会話に 1 行残します。",
+        "nobody": "編成には、切り替え先になる Codex アカウントがまだありません",
+        "ask": "Codex アカウントの自動切り替えをオンにしますか？",
+        "leads": "Codex の利用枠が残りわずかになると、編成にある次の Codex アカウントが、引き継ぎページをもとに新しい会話で続けます。",
+        "members": "Codex の利用枠が残りわずかになるか、使い切ると、まだ始まっていないタスクは別の Codex メンバーに移ります。進行中のタスクはそのままです。",
+        "within": "切り替えるのはこのプロジェクトの編成の中だけで、行ったり来たりはしません。すべて使い切ったあとは、オフのときと同じです。",
+        "terms": "OpenAI の規約では、アカウントを順に使って利用上限を回避することは認められておらず、これらのアカウントが制限または停止されることがあります。",
+        "yours": "オンにするかどうかは、あなたが決めてください。",
+        "confirm": "オンにする"
+      },
       "handbook": "ハンドブック",
       "handbookAbout": "パイロットが引き継ぐたびに読みます。やり方や慣習を書き、パスワードや鍵は書かないでください。",
       "handbookPlaceholder": "先に読むもの、ビルド方法、触らないもの…",

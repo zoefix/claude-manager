@@ -13,7 +13,7 @@ import { IconButton } from '@/ui/IconButton';
 import { showToast } from '@/ui/Toast';
 import type { CrewEdits } from '../lineup/edits/useCrewEdits';
 import { MAX_FOLDERS } from '../lineup/model/limits';
-import { isAccount } from '../model/workers';
+import { accountOf } from '../model/workers';
 import styles from './ProjectSheet.module.css';
 import { Section } from './Section';
 
@@ -73,7 +73,7 @@ export function FoldersSection({ project, edits }: { project: CrewProject; edits
   const { folders } = project;
   const rows = useListMotion(folders, (folder) => folder);
   const lead = project.members.find((member) => member.isLead);
-  const holder = lead && isAccount(lead.worker) ? lead.worker.account : project.fromAccount;
+  const holder = (lead && accountOf(lead.worker)) ?? project.fromAccount;
   const view = instances?.find((each) => each.instance.id === holder);
   const isFull = folders.length >= MAX_FOLDERS;
   const save = (next: string[]) => {

@@ -80,6 +80,7 @@ impl ChatService {
             .hosts
             .create(
                 start.instance,
+                start.config.launch.provider,
                 cwd,
                 start.record,
                 cm_proto::VERSION.to_owned(),
@@ -90,6 +91,7 @@ impl ChatService {
             .hosts
             .get(&made.id, |account| (self.surroundings.accounts)(account))
             .await?;
+        let is_stand_in = start.config.has_stand_in();
         let runner = match self.starter().start(Arc::clone(&host), start.config) {
             Ok(runner) => runner,
             Err(error) => {
@@ -97,7 +99,7 @@ impl ChatService {
                 return Err(error);
             }
         };
-        let live = Arc::new(Live::new(runner, host, false));
+        let live = Arc::new(Live::new(runner, host, is_stand_in));
         self.add(Arc::clone(&live));
         super::monitor::spawn(self, &live);
         Ok(live)

@@ -40,7 +40,7 @@ async fn delete(client: &Client, id: InstanceId) -> Result<(), ApiError> {
     client
         .call::<method::InstanceDelete>(DeleteInstance {
             id,
-            confirm: shown.instance.slot.command(),
+            confirm: shown.instance.command(),
             delete_proxy: false,
         })
         .await
@@ -326,6 +326,8 @@ async fn a_leftover_stays_while_an_account_has_its_disk_there_again() {
             sync_host_sessions: false,
             claude_version: None,
             disk_location: account.disk_location,
+            has_claude: true,
+            has_codex: false,
             created_at: jiff::Timestamp::now(),
         })
         .unwrap();
@@ -359,6 +361,8 @@ async fn a_leftover_stays_while_a_move_goes_there() {
             sync_host_sessions: false,
             claude_version: None,
             disk_location: None,
+            has_claude: true,
+            has_codex: false,
             created_at: jiff::Timestamp::now(),
         })
         .unwrap();

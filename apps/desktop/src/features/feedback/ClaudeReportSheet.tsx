@@ -2,6 +2,7 @@ import { useNavigate } from '@tanstack/react-router';
 import { BotMessageSquare, Bug, FolderSearch, Lightbulb, ShieldCheck } from 'lucide-react';
 import { type ReactNode, useId } from 'react';
 import { useTranslation } from 'react-i18next';
+import { commandOf } from '@/features/accounts/accountStatus';
 import { useHost } from '@/ipc/DaemonProvider';
 import { toApiError } from '@/ipc/errors';
 import { useInstances } from '@/ipc/queries';
@@ -105,7 +106,7 @@ function Report({ report }: { report: ClaudeFeedback }) {
             {account
               ? t('feedback.account.option', {
                   name: summary.account,
-                  command: `claude${account.instance.slot}`,
+                  command: commandOf(account),
                 })
               : summary.account}
           </dd>

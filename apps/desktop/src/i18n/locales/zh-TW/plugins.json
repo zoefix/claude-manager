@@ -115,7 +115,8 @@
       "description": "插件只在勾選的帳號上執行。",
       "list": "帳號",
       "pickOne": "至少選一個帳號",
-      "none": "還沒有帳號。"
+      "none": "還沒有帳號。",
+      "toolsOnly": "在 Codex 的對話裡，插件只有工具能用；技能和斜線指令只在 Claude 的對話裡有。"
     },
     "folders": {
       "title": "「{name}」可以讀取的資料夾",

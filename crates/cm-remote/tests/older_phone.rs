@@ -4,7 +4,7 @@
 #![allow(clippy::unwrap_used, dead_code)]
 
 use cm_chat_proto::{
-    ChatStatus as NewStatus, ItemBody, QueuedMessage as NewQueued, ToolCall as NewCall,
+    ChatStatus as NewStatus, ItemBody, Provider, QueuedMessage as NewQueued, ToolCall as NewCall,
 };
 use cm_remote::api::{
     ApiError as NewError, CrewRefusal, Method, Missing as NewMissing, NotificationPrefs, OpenPlace,
@@ -700,6 +700,7 @@ fn notifications_of_the_crew_show_their_title_and_line() {
             computer: ComputerId::from_bytes([1; 16]),
             account: [0; 16],
             conversation: None,
+            provider: Provider::Claude,
             title: "登入頁",
             collapse_tag: "abc",
             created_at_millis: 5,

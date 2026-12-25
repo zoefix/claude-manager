@@ -88,6 +88,31 @@ describe('the session a tab holds', () => {
   });
 });
 
+describe('a tab opened to read a conversation', () => {
+  const options = { chat: true, provider: 'codex', resume: 'past-session' } as const;
+
+  it('is over from the start: nothing connects in it', () => {
+    const id = store().openTab(1, 'claude', '/work/app', { ...options, isPast: true });
+    expect(store().tabs[id]).toMatchObject({
+      phase: 'exited',
+      isPast: true,
+      resume: 'past-session',
+      exitCode: null,
+      endedByStop: false,
+    });
+    expect(store().active[1]).toBe(id);
+  });
+
+  it('starts as any other where there is no conversation to read, or it is to go on', () => {
+    const { resume: _none, ...unnamed } = options;
+    for (const more of [{ ...unnamed, isPast: true }, options]) {
+      const id = store().openTab(1, 'claude', '/work/app', more);
+      expect(store().tabs[id]?.phase).toBe('connecting');
+      expect(store().tabs[id]).not.toHaveProperty('isPast');
+    }
+  });
+});
+
 describe('the folder a new tab opens in', () => {
   it('is a recent folder inside a shared one, however Windows spells either', () => {
     const shared = [String.raw`\\?\C:\Users\user1\work`];

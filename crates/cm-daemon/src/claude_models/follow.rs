@@ -10,7 +10,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use cm_instance::EnginePlace;
-use cm_model::InstanceId;
+use cm_model::{InstanceId, Provider};
 use cm_proto::{ClaudeEngineStanding, Event, InstanceState, InstanceStatus, SetupState};
 use jiff::{SignedDuration, Timestamp};
 use tokio::sync::broadcast::error::RecvError;
@@ -281,7 +281,9 @@ pub(crate) fn follow(daemon: &Arc<Daemon>) {
 
 fn saw(daemon: &Arc<Daemon>, instance: InstanceId, status: &InstanceStatus) {
     let readers = &daemon.claude_models.readers;
-    if readers.saw(instance, Sight::of(status)) {
+    let handle = daemon.instances.get(instance);
+    let has_claude = handle.is_some_and(|handle| handle.has(Provider::Claude));
+    if readers.saw(instance, Sight::of(status).filter(|_| has_claude)) {
         read_settled(daemon, instance);
     }
 }

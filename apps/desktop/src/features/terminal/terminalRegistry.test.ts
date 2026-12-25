@@ -118,19 +118,27 @@ function target(): SessionTarget {
   };
 }
 
-function connect(kind: 'claude' | 'shell', options?: { parent?: string }) {
+function connect(
+  kind: 'claude' | 'shell',
+  options?: { parent?: string },
+  command?: readonly string[],
+) {
   tabId = useTerminalStore.getState().openTab(1, kind, '/', options);
   container = document.createElement('div');
   document.body.append(container);
   mountTerminal(tabId, container, CONFIG);
-  connectTerminal(tabId, target(), { kind, cwd: '/' });
+  connectTerminal(tabId, target(), { kind, cwd: '/', ...(command ? { command } : {}) });
 }
 
-function reconnect(kind: 'claude' | 'shell', options?: { parent?: string }) {
+function reconnect(
+  kind: 'claude' | 'shell',
+  options?: { parent?: string },
+  command?: readonly string[],
+) {
   disposeTerminal(tabId);
   useTerminalStore.getState().closeTab(tabId);
   container.remove();
-  connect(kind, options);
+  connect(kind, options, command);
 }
 
 function readyClaude() {
@@ -227,6 +235,16 @@ describe('a sub-session’s `claude`', () => {
   });
 });
 
+describe('what a shell’s tab runs', () => {
+  it('is a login shell, or the command it was opened for', () => {
+    expect(attached?.params.program).toEqual({ shell: { argv: null } });
+    reconnect('shell', undefined, ['codex', 'resume', 'some-session']);
+    expect(attached?.params.program).toEqual({
+      shell: { argv: ['codex', 'resume', 'some-session'] },
+    });
+  });
+});
+
 describe('a session that ends', () => {
   it('tells the worktree launch, which may have the tab’s first message to give back', () => {
     attached?.handlers.onEvent({ exit: { code: 1 } });
@@ -267,6 +285,13 @@ describe('a tab put back that has shown no terminal yet, started again', () => {
     expect(attached).toBeNull();
     mountTerminal(id, container, CONFIG);
     expect(attached).not.toBeNull();
+  });
+
+  it('is no longer one that only shows what was said', () => {
+    useTerminalStore.getState().updateTab(id, { held: undefined, isPast: true });
+    reconnectTerminal(id, target(), program);
+    expect(useTerminalStore.getState().tabs[id]).toMatchObject({ phase: 'connecting' });
+    expect(useTerminalStore.getState().tabs[id]?.isPast).toBeUndefined();
   });
 
   it('stays closed when it was closed meanwhile', () => {

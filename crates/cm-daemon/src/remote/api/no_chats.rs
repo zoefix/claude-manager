@@ -6,6 +6,7 @@ use cm_chat_proto::{
     ChatItem, ChatItemsPage, ChatItemsQuery, ChatListPage, ChatListQuery, ChatOpened, ChatRef,
     ChatStarted, ItemTextPage, ItemTextQuery, OpenChat, StartChat,
 };
+use cm_model::Provider;
 use cm_proto::ApiError;
 use tokio::sync::broadcast;
 
@@ -61,6 +62,10 @@ impl Chats for NoChats {
 
     async fn item(&self, _chat: &ChatRef, _item: &str) -> Option<ChatItem> {
         None
+    }
+
+    async fn provider_of(&self, _chat: &ChatRef) -> Provider {
+        Provider::Claude
     }
 
     async fn image(&self, _query: ChatImageQuery) -> Result<ChatImageChunk, ApiError> {

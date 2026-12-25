@@ -1592,8 +1592,9 @@ declare module 'claude-manager:plugin/types@1.0.0' {
   /**
    * An account's display name.
    * 
-   * Names are never all digits, never look like `claudeN`, and never parse as a UUID, so an
-   * `InstanceRef` always resolves unambiguously. Uniqueness
+   * Names are never all digits, never look like a command such as `claudeN` or `codexN`, and never
+   * parse as a UUID, so an `InstanceRef` always resolves unambiguously. One
+   * given before `codexN` was a command stays (`InstanceName::kept`). Uniqueness
    * (case-insensitive) is enforced by the store.
    */
   export type AccountName = string;
@@ -1868,13 +1869,13 @@ declare module 'claude-manager:plugin/types@1.0.0' {
    */
   export type BrowserUnavailableReason = "core-missing" | "core-invalid" | "isolation-unavailable" | "unsupported-platform" | "proxy-unavailable" | "identity-corrupt" | "unknown";
   /**
-   * Where Claude's builds, test suites and package installs run for an account
+   * Where the builds, test suites and package installs of an account's agents run
    * (docs/host-builds.md): on this computer through the `host` tools, or in the account's Linux.
    * # Variants
    * 
    * ## `"host"`
    * 
-   * This Mac or Windows PC; Linux only runs Claude.
+   * This Mac or Windows PC; Linux only runs the agents.
    * ## `"linux"`
    * 
    * ## `"unknown"`
@@ -1959,6 +1960,20 @@ declare module 'claude-manager:plugin/types@1.0.0' {
   export interface ChatNeedQuestions {
     count: number,
   }
+  /**
+   * Claude Code or OpenAI's Codex: a conversation keeps its own for good. Where it is left out it
+   * is Claude, which is never written, so that what is said of Claude's conversations reads as it
+   * always did. In TypeScript it is `chat-provider`, beside the model's `provider` in the same
+   * bindings.
+   * # Variants
+   * 
+   * ## `"claude"`
+   * 
+   * ## `"codex"`
+   * 
+   * ## `"unknown"`
+   */
+  export type ChatProvider = "claude" | "codex" | "unknown";
   /**
    * One conversation: an account and Claude Code's session id in it, in lower case.
    */
@@ -2316,6 +2331,106 @@ declare module 'claude-manager:plugin/types@1.0.0' {
    * One that came after the version of the API the plugin was built for.
    */
   export type ClientKind = "cli" | "gui" | "unknown";
+  export interface CodexSetupInstalling {
+    /**
+     * Of the download; absent while it is not known.
+     */
+    percent?: number,
+  }
+  export interface CodexSignInEnded {
+    email?: string,
+  }
+  export interface CodexSignInSignedIn {
+    email?: string,
+    /**
+     * The plan in OpenAI's own word, such as `plus`.
+     */
+    plan?: string,
+    /**
+     * With an API key, which names nobody.
+     */
+    isKey: boolean,
+  }
+  /**
+   * Who is signed in to Codex, as it said itself.
+   */
+  export type CodexSignIn =
+    | CodexSignInUnread
+    | CodexSignInSignedOut
+    | {
+      tag: 'signed-in',
+      val: CodexSignInSignedIn,
+    }
+    | CodexSignInLeftBehind
+    | {
+      /**
+       * OpenAI would not renew the sign-in: nothing works until someone signs in again.
+       */
+      tag: 'ended',
+      val: CodexSignInEnded,
+    }
+    | CodexSignInUnknown;
+  /**
+   * Not read yet.
+   */
+  export interface CodexSignInUnread {
+    tag: 'unread',
+  }
+  export interface CodexSignInSignedOut {
+    tag: 'signed-out',
+  }
+  /**
+   * The account came from a copy, which the sign-in is never part of: somebody has to sign in
+   * once more. Codex itself only says that nobody is signed in.
+   */
+  export interface CodexSignInLeftBehind {
+    tag: 'left-behind',
+  }
+  export interface CodexSignInUnknown {
+    tag: 'unknown',
+  }
+  export interface CodexSignInStepStarting {
+    isPreparingBrowser: boolean,
+  }
+  export interface CodexSignInStepWaiting {
+    /**
+     * What the person types there; for `codex-sign-in-way.deviceCode` alone.
+     */
+    userCode?: string,
+    /**
+     * Where that code goes.
+     */
+    page?: string,
+  }
+  /**
+   * # Variants
+   * 
+   * ## `"browser"`
+   * 
+   * On ChatGPT's page in the account's own browser, which goes back to Codex by itself.
+   * ## `"device-code"`
+   * 
+   * With a code typed on OpenAI's page, in any browser.
+   * ## `"unknown"`
+   * 
+   * One that came after the version of the API the plugin was built for.
+   */
+  export type CodexSignInWay = "browser" | "device-code" | "unknown";
+  /**
+   * By its length: up to a day, up to a week, anything else.
+   * # Variants
+   * 
+   * ## `"five-hour"`
+   * 
+   * ## `"weekly"`
+   * 
+   * ## `"other"`
+   * 
+   * ## `"unknown"`
+   * 
+   * One that came after the version of the API the plugin was built for.
+   */
+  export type CodexWindowKind = "five-hour" | "weekly" | "other" | "unknown";
   /**
    * Accent color that tells accounts apart in the app.
    * # Variants
@@ -3543,11 +3658,14 @@ declare module 'claude-manager:plugin/types@1.0.0' {
    * ## `"command"`
    * 
    * It asks to run a command that is not on the project's list.
+   * ## `"question"`
+   * 
+   * It asks something in its conversation, where only a person answers.
    * ## `"unknown"`
    * 
    * One that came after the version of the API the plugin was built for.
    */
-  export type CrewQuestionKind = "permission" | "plan" | "terminal" | "command" | "unknown";
+  export type CrewQuestionKind = "permission" | "plan" | "terminal" | "command" | "question" | "unknown";
   /**
    * # Variants
    * 
@@ -4597,6 +4715,10 @@ declare module 'claude-manager:plugin/types@1.0.0' {
    * 
    * ## `"account-copy-restricted"`
    * 
+   * ## `"codex-worktrees-left-out"`
+   * 
+   * ## `"codex-sign-in-in-keyring"`
+   * 
    * ## `"file-in-use"`
    * 
    * ## `"file-name-invalid"`
@@ -4761,11 +4883,35 @@ declare module 'claude-manager:plugin/types@1.0.0' {
    * 
    * ## `"conversations-not-mounted"`
    * 
+   * ## `"provider-missing"`
+   * 
+   * ## `"codex-not-installed"`
+   * 
+   * ## `"codex-server-failed"`
+   * 
+   * ## `"codex-signed-out"`
+   * 
+   * ## `"codex-settings-broken"`
+   * 
+   * ## `"codex-sign-in-timed-out"`
+   * 
+   * ## `"codex-device-code-off"`
+   * 
+   * ## `"codex-not-removed"`
+   * 
+   * ## `"claude-not-removed"`
+   * 
+   * ## `"codex-conversation-archived"`
+   * 
+   * ## `"codex-conversation-missing"`
+   * 
+   * ## `"worktree-failed"`
+   * 
    * ## `"unknown"`
    * 
    * One that came after the version of the API the plugin was built for.
    */
-  export type FailureCode = "invalid-request" | "not-found" | "busy" | "internal" | "cancelled" | "disconnected" | "incompatible-version" | "invalid-name" | "name-taken" | "invalid-host" | "invalid-port" | "invalid-resources" | "invalid-timezone" | "invalid-locale" | "invalid-claude-version" | "claude-version-too-old" | "confirmation-mismatch" | "proxy-unreachable" | "proxy-auth-failed" | "proxy-rejected" | "proxy-timeout" | "proxy-in-use" | "proxy-not-set" | "proxy-managed" | "proxy-link-invalid" | "proxy-core-failed" | "proxy-front-unreachable" | "proxy-exit-unreachable" | "proxy-exit-no-internet" | "proxy-front-invalid" | "proxy-location-unknown" | "virtualization-unavailable" | "vm-start-failed" | "vm-crashed" | "guest-unreachable" | "timezone-not-set" | "not-enough-disk" | "disk-missing" | "disk-location-unusable" | "disk-move-failed" | "disk-move-in-progress" | "account-not-running" | "claude-not-installed" | "claude-version-unavailable" | "claude-version-switch-failed" | "component-missing" | "download-failed" | "checksum-mismatch" | "folder-not-shared" | "folder-missing" | "folder-changed" | "folder-forbidden" | "folder-replaces-linux" | "folder-access-denied" | "not-a-directory" | "too-many-folders" | "folder-inside-shared" | "folder-contains-shared" | "workspace-overlaps-shared" | "shortcut-conflict" | "shortcut-dir-not-on-path" | "shortcut-dir-not-writable" | "shell-config-not-writable" | "keychain-denied" | "keychain-failed" | "login-expired" | "engine-not-authorized" | "engine-signed-out" | "engine-sign-in-ended" | "login-callback-failed" | "gui-unavailable" | "backup-wrong-password" | "backup-corrupt" | "backup-unsupported-version" | "backup-password-too-short" | "backup-file-exists" | "account-archive-conflict" | "account-archive-unsupported" | "account-archive-source-changed" | "account-copy-restricted" | "file-in-use" | "file-name-invalid" | "file-too-large" | "browser-core-damaged" | "auth-required" | "server-unreachable" | "email-taken" | "email-not-registered" | "email-code-invalid" | "email-code-expired" | "rate-limited" | "turnstile-failed" | "user-banned" | "avatar-invalid" | "update-required" | "update-invalid" | "update-failed" | "update-location-read-only" | "app-move-failed" | "exit-ip-unavailable" | "folder-unresponsive" | "guard-file-changed" | "guard-not-restorable" | "instructions-changed" | "instructions-unsupported" | "instructions-too-large" | "ssh-access-disabled" | "ssh-config-not-writable" | "ssh-alias-conflict" | "ssh-client-missing" | "ssh-host-key-unknown" | "ssh-host-key-changed" | "ssh-auth-failed" | "ssh-connect-failed" | "ssh-key-invalid" | "ssh-key-passphrase-required" | "ssh-key-install-failed" | "ssh-server-in-use" | "ssh-server-name-invalid" | "feedback-too-large" | "conversation-in-use" | "conflict" | "phone-limit-reached" | "presence-cancelled" | "presence-failed" | "presence-timed-out" | "phone-remote-off" | "desktop-install-failed" | "desktop-unsupported" | "desktop-keyring-failed" | "unavailable" | "store-closed" | "muted" | "store-suspended" | "plugin-unavailable" | "plugin-maintenance" | "plugin-not-installed" | "plugin-package-invalid" | "plugin-blocked" | "plugin-needs-newer-app" | "plugin-unsupported" | "plugin-start-failed" | "not-developer" | "developer-mode-off" | "presence-unavailable" | "folder-not-trusted" | "application-pending" | "already-developer" | "developer-suspended" | "too-many-keys" | "voice-not-configured" | "voice-auth-failed" | "voice-quota-exceeded" | "voice-unreachable" | "voice-timeout" | "voice-no-speech" | "voice-service-failed" | "voice-too-long" | "voice-models-unsupported" | "voice-resource-not-granted" | "chat-limit-reached" | "conversations-not-mounted" | "unknown";
+  export type FailureCode = "invalid-request" | "not-found" | "busy" | "internal" | "cancelled" | "disconnected" | "incompatible-version" | "invalid-name" | "name-taken" | "invalid-host" | "invalid-port" | "invalid-resources" | "invalid-timezone" | "invalid-locale" | "invalid-claude-version" | "claude-version-too-old" | "confirmation-mismatch" | "proxy-unreachable" | "proxy-auth-failed" | "proxy-rejected" | "proxy-timeout" | "proxy-in-use" | "proxy-not-set" | "proxy-managed" | "proxy-link-invalid" | "proxy-core-failed" | "proxy-front-unreachable" | "proxy-exit-unreachable" | "proxy-exit-no-internet" | "proxy-front-invalid" | "proxy-location-unknown" | "virtualization-unavailable" | "vm-start-failed" | "vm-crashed" | "guest-unreachable" | "timezone-not-set" | "not-enough-disk" | "disk-missing" | "disk-location-unusable" | "disk-move-failed" | "disk-move-in-progress" | "account-not-running" | "claude-not-installed" | "claude-version-unavailable" | "claude-version-switch-failed" | "component-missing" | "download-failed" | "checksum-mismatch" | "folder-not-shared" | "folder-missing" | "folder-changed" | "folder-forbidden" | "folder-replaces-linux" | "folder-access-denied" | "not-a-directory" | "too-many-folders" | "folder-inside-shared" | "folder-contains-shared" | "workspace-overlaps-shared" | "shortcut-conflict" | "shortcut-dir-not-on-path" | "shortcut-dir-not-writable" | "shell-config-not-writable" | "keychain-denied" | "keychain-failed" | "login-expired" | "engine-not-authorized" | "engine-signed-out" | "engine-sign-in-ended" | "login-callback-failed" | "gui-unavailable" | "backup-wrong-password" | "backup-corrupt" | "backup-unsupported-version" | "backup-password-too-short" | "backup-file-exists" | "account-archive-conflict" | "account-archive-unsupported" | "account-archive-source-changed" | "account-copy-restricted" | "codex-worktrees-left-out" | "codex-sign-in-in-keyring" | "file-in-use" | "file-name-invalid" | "file-too-large" | "browser-core-damaged" | "auth-required" | "server-unreachable" | "email-taken" | "email-not-registered" | "email-code-invalid" | "email-code-expired" | "rate-limited" | "turnstile-failed" | "user-banned" | "avatar-invalid" | "update-required" | "update-invalid" | "update-failed" | "update-location-read-only" | "app-move-failed" | "exit-ip-unavailable" | "folder-unresponsive" | "guard-file-changed" | "guard-not-restorable" | "instructions-changed" | "instructions-unsupported" | "instructions-too-large" | "ssh-access-disabled" | "ssh-config-not-writable" | "ssh-alias-conflict" | "ssh-client-missing" | "ssh-host-key-unknown" | "ssh-host-key-changed" | "ssh-auth-failed" | "ssh-connect-failed" | "ssh-key-invalid" | "ssh-key-passphrase-required" | "ssh-key-install-failed" | "ssh-server-in-use" | "ssh-server-name-invalid" | "feedback-too-large" | "conversation-in-use" | "conflict" | "phone-limit-reached" | "presence-cancelled" | "presence-failed" | "presence-timed-out" | "phone-remote-off" | "desktop-install-failed" | "desktop-unsupported" | "desktop-keyring-failed" | "unavailable" | "store-closed" | "muted" | "store-suspended" | "plugin-unavailable" | "plugin-maintenance" | "plugin-not-installed" | "plugin-package-invalid" | "plugin-blocked" | "plugin-needs-newer-app" | "plugin-unsupported" | "plugin-start-failed" | "not-developer" | "developer-mode-off" | "presence-unavailable" | "folder-not-trusted" | "application-pending" | "already-developer" | "developer-suspended" | "too-many-keys" | "voice-not-configured" | "voice-auth-failed" | "voice-quota-exceeded" | "voice-unreachable" | "voice-timeout" | "voice-no-speech" | "voice-service-failed" | "voice-too-long" | "voice-models-unsupported" | "voice-resource-not-granted" | "chat-limit-reached" | "conversations-not-mounted" | "provider-missing" | "codex-not-installed" | "codex-server-failed" | "codex-signed-out" | "codex-settings-broken" | "codex-sign-in-timed-out" | "codex-device-code-off" | "codex-not-removed" | "claude-not-removed" | "codex-conversation-archived" | "codex-conversation-missing" | "worktree-failed" | "unknown";
   /**
    * An error as sent over the wire.
    * 
@@ -4830,6 +4976,62 @@ declare module 'claude-manager:plugin/types@1.0.0' {
     unavailable?: BrowserUnavailableReason,
     error?: Failure,
     fingerprintVersion: number,
+  }
+  export interface CodexSetupFailed {
+    error: Failure,
+  }
+  /**
+   * How far Codex is in the account's Linux.
+   */
+  export type CodexSetup =
+    | CodexSetupWaiting
+    | {
+      tag: 'installing',
+      val: CodexSetupInstalling,
+    }
+    | CodexSetupReady
+    | {
+      tag: 'failed',
+      val: CodexSetupFailed,
+    }
+    | CodexSetupUnknown;
+  /**
+   * It is installed at the next start of Linux, or once what comes before it is done.
+   */
+  export interface CodexSetupWaiting {
+    tag: 'waiting',
+  }
+  export interface CodexSetupReady {
+    tag: 'ready',
+  }
+  export interface CodexSetupUnknown {
+    tag: 'unknown',
+  }
+  export interface CodexSignInStepFailed {
+    error: Failure,
+  }
+  export type CodexSignInStep =
+    | {
+      /**
+       * Linux starts, Codex starts, or the account's browser is installed first.
+       */
+      tag: 'starting',
+      val: CodexSignInStepStarting,
+    }
+    | {
+      /**
+       * The page is open in the account's own browser.
+       */
+      tag: 'waiting',
+      val: CodexSignInStepWaiting,
+    }
+    | {
+      tag: 'failed',
+      val: CodexSignInStepFailed,
+    }
+    | CodexSignInStepUnknown;
+  export interface CodexSignInStepUnknown {
+    tag: 'unknown',
   }
   export interface ComponentStateFailed {
     error: Failure,
@@ -5844,6 +6046,21 @@ declare module 'claude-manager:plugin/types@1.0.0' {
     percent?: number,
   }
   /**
+   * Whose agent a conversation is with: Claude Code, or OpenAI's Codex. A conversation keeps its
+   * own for good. An account has one of the two or both (`account.hasClaude`,
+   * `account.hasCodex`).
+   * # Variants
+   * 
+   * ## `"claude"`
+   * 
+   * ## `"codex"`
+   * 
+   * ## `"unknown"`
+   * 
+   * One that came after the version of the API the plugin was built for.
+   */
+  export type Provider = "claude" | "codex" | "unknown";
+  /**
    * How an account's connections through its proxy are going.
    * # Variants
    * 
@@ -5894,7 +6111,7 @@ declare module 'claude-manager:plugin/types@1.0.0' {
   }
   /**
    * What a proxy check found: the address Claude sees, asked through the proxy, or the one other
-   * sites see while Claude's own site does not say.
+   * sites see while Claude's own site does not say, and for those who do without Claude.
    */
   export interface ProxyCheck {
     exitIp: string,
@@ -6070,9 +6287,19 @@ declare module 'claude-manager:plugin/types@1.0.0' {
     header?: string,
     options: Array<QuestionOption>,
     isMulti: boolean,
+    /**
+     * The answer is a secret, such as a password: hidden as it is typed, and kept nowhere. The
+     * card's own `card-state.answered` has nothing in its place.
+     */
+    isSecret?: boolean,
   }
   export interface CardAskQuestion {
     questions: Array<Question>,
+    /**
+     * Asked in passing: the agent works on and waits for no answer. An answer goes to it as
+     * the person's next message, and any other message of theirs ends the card.
+     */
+    isInPassing?: boolean,
   }
   /**
    * What quitting the app does to running accounts.
@@ -6267,6 +6494,14 @@ declare module 'claude-manager:plugin/types@1.0.0' {
      * `cm_model::ClaudeVersion::MINIMUM`); absent or `latest` follows the latest release.
      */
     claudeVersion?: string,
+    /**
+     * Whether the account has Claude; it does unless told otherwise. One of the two at least.
+     */
+    hasClaude?: boolean,
+    /**
+     * Whether the account has OpenAI's Codex, which its Linux then installs.
+     */
+    hasCodex?: boolean,
   }
   /**
    * A saved conversation to go on with, by Claude Code's session id.
@@ -6282,6 +6517,11 @@ declare module 'claude-manager:plugin/types@1.0.0' {
      * start without this. Needs `takeOver`.
      */
     takeOver?: boolean,
+    /**
+     * The person chose to have one back that was taken off the list (`cannotResume` says
+     * `archived`), which refuses the start without this. Needs `codex`.
+     */
+    unarchive?: boolean,
   }
   /**
    * # Variants
@@ -6338,8 +6578,13 @@ declare module 'claude-manager:plugin/types@1.0.0' {
    * ## `"queue"`
    * 
    * ## `"now"`
+   * 
+   * ## `"next-step"`
+   * 
+   * Into the turn that runs, which reads it at its next step and goes on (Codex). Where that
+   * takes nothing now, and in a conversation of Claude's, it is `queue`.
    */
-  export type SendWhen = "queue" | "now";
+  export type SendWhen = "queue" | "now" | "next-step";
   export interface ChatActionSend {
     text: string,
     /**
@@ -6351,7 +6596,8 @@ declare module 'claude-manager:plugin/types@1.0.0' {
   export type ChatAction =
     | {
       /**
-       * While Claude works it waits in the queue; `now` stops the turn and sends at once.
+       * While Claude works it waits in the queue; `now` stops the turn and sends at once, and
+       * `nextStep` tells it without stopping anything.
        */
       tag: 'send',
       val: ChatActionSend,
@@ -6703,7 +6949,7 @@ declare module 'claude-manager:plugin/types@1.0.0' {
     commands: Array<CommandStatus>,
   }
   /**
-   * The `N` in `claudeN`. Starts at 1 and is never reused.
+   * The `N` in `claudeN` and `codexN`, which are one account. Starts at 1 and is never reused.
    */
   export type Slot = number;
   export interface Source {
@@ -7000,63 +7246,27 @@ declare module 'claude-manager:plugin/types@1.0.0' {
    * 
    * As many of the person's conversations run at once as may, ended ones not counted; the
    * card's `limit` says how many. Closing the tab of a running one makes room.
+   * ## `"provider-missing"`
+   * 
+   * The account does not have the agent it was to be with.
+   * ## `"not-installed"`
+   * 
+   * That agent is not installed in the account yet.
+   * ## `"signed-out"`
+   * 
+   * Nobody is signed in to that agent in the account.
+   * ## `"server-failed"`
+   * 
+   * That agent's program does not start in the account.
+   * ## `"no-worktree"`
+   * 
+   * That agent cannot work in a new worktree yet.
+   * ## `"near-limit"`
+   * 
+   * That agent's limits are nearly used up; the card's `resetsAt` says until when.
    * ## `"unknown"`
    */
-  export type SubSessionRefusal = "invalid" | "folder" | "limit" | "account" | "busy" | "rate" | "depth" | "repo" | "closed" | "chat-limit" | "unknown";
-  export interface CardAskSubSession {
-    title: string,
-    prompt: string,
-    /**
-     * The folder Claude named for it, as Linux names it; none for where this conversation
-     * works now.
-     */
-    folder?: string,
-    /**
-     * It starts in a new git worktree of that folder.
-     */
-    isWorktree?: boolean,
-    /**
-     * The session it started in, once started.
-     */
-    session?: string,
-    /**
-     * Why it did not start though asked, or though Start was pressed.
-     */
-    refusal?: SubSessionRefusal,
-    /**
-     * With `refusal` `chatLimit`: how many of the person's conversations may run at once.
-     */
-    limit?: number,
-  }
-  export type CardAsk =
-    | {
-      /**
-       * May a tool run? `subject` is what it acts on, in one line.
-       */
-      tag: 'permission',
-      val: CardAskPermission,
-    }
-    | {
-      tag: 'question',
-      val: CardAskQuestion,
-    }
-    | {
-      tag: 'plan-review',
-      val: CardAskPlanReview,
-    }
-    | {
-      /**
-       * Claude wants to start a conversation of its own, a sub-session of this one. What came of
-       * the card is the daemon's to say once it is answered: the `session` it started as, or why
-       * it could not start. A viewer without `subSessions` gets none of the fields past `prompt`.
-       */
-      tag: 'sub-session',
-      val: CardAskSubSession,
-    }
-    | CardAskUnknown;
-  export interface CardAskUnknown {
-    tag: 'unknown',
-  }
+  export type SubSessionRefusal = "invalid" | "folder" | "limit" | "account" | "busy" | "rate" | "depth" | "repo" | "closed" | "chat-limit" | "provider-missing" | "not-installed" | "signed-out" | "server-failed" | "no-worktree" | "near-limit" | "unknown";
   export interface SystemIdentity {
     manufacturer: string,
     product: string,
@@ -7131,7 +7341,7 @@ declare module 'claude-manager:plugin/types@1.0.0' {
      */
     taskLimit?: TaskLimitChange,
     /**
-     * Where Claude's builds, tests and package installs run (`account.buildPlace`).
+     * Where its agents' builds, tests and package installs run (`account.buildPlace`).
      */
     buildPlace?: BuildPlace,
     /**
@@ -7340,13 +7550,24 @@ declare module 'claude-manager:plugin/types@1.0.0' {
    */
   export type TeamLineupState = "pending" | "applied" | "dismissed" | "superseded" | "unknown";
   /**
-   * One worker: an account (Claude Code in its Linux) or an agent
-   * on this computer (`host-agent.id`). On the wire `{"account": "<uuid>"}` or
-   * `{"agent": "a7k2"}`.
+   * One worker: an account's Claude (Claude Code in its Linux), an account's Codex (OpenAI's, in
+   * the same Linux) or an agent on this computer (`host-agent.id`). On the wire
+   * `{"account": "<uuid>"}`, `{"codex": "<uuid>"}` or `{"agent": "a7k2"}`. An account with both is
+   * two workers, each with tasks and usage of its own.
    */
-  export type TeamMemberRef = TeamMemberRefAccount | TeamMemberRefAgent | TeamMemberRefUnknown;
+  export type TeamMemberRef = TeamMemberRefAccount | TeamMemberRefCodex | TeamMemberRefAgent | TeamMemberRefUnknown;
+  /**
+   * The account's Claude.
+   */
   export interface TeamMemberRefAccount {
     tag: 'account',
+    val: AccountId,
+  }
+  /**
+   * The account's Codex.
+   */
+  export interface TeamMemberRefCodex {
+    tag: 'codex',
     val: AccountId,
   }
   export interface TeamMemberRefAgent {
@@ -7614,14 +7835,15 @@ declare module 'claude-manager:plugin/types@1.0.0' {
     dataUrl: string,
   }
   /**
-   * A kind of worker a task may go to.
+   * A kind of worker a task may go to. Which of an account's two it is, `worker` says.
    * # Variants
    * 
    * ## `"account"`
    * 
-   * A Claude Manager account (Claude Code in its Linux).
+   * A Claude Manager account: Claude Code in its Linux, or OpenAI's Codex there.
    * ## `"codex"`
    * 
+   * This computer's own Codex.
    * ## `"claude-code"`
    * 
    * ## `"gemini"`
@@ -7674,8 +7896,8 @@ declare module 'claude-manager:plugin/types@1.0.0' {
      */
     isExpired?: boolean,
     /**
-     * What the menu that holds the keys (reason `menu`) shows, once read off the screen.
-     * Older viewers leave it out.
+     * What holds the keys there, once read off the screen: a menu (reason `menu`), or what
+     * the CLI asks before it begins (reason `dialog`). Older viewers leave it out.
      */
     prompt?: TerminalPrompt,
   }
@@ -7717,8 +7939,77 @@ declare module 'claude-manager:plugin/types@1.0.0' {
    * A time in UTC, written as RFC 3339 has it, such as `2026-12-12T09:30:00Z`.
    */
   export type Timestamp = string;
+  export interface CardAskSubSession {
+    title: string,
+    prompt: string,
+    /**
+     * The folder Claude named for it, as Linux names it; none for where this conversation
+     * works now.
+     */
+    folder?: string,
+    /**
+     * It starts in a new git worktree of that folder.
+     */
+    isWorktree?: boolean,
+    /**
+     * The session it started in, once started.
+     */
+    session?: string,
+    /**
+     * Why it did not start though asked, or though Start was pressed.
+     */
+    refusal?: SubSessionRefusal,
+    /**
+     * With `refusal` `chatLimit`: how many of the person's conversations may run at once.
+     */
+    limit?: number,
+    /**
+     * Whose agent it is with where that is not this conversation's own, Claude's name
+     * written too; none for one with the same as this conversation. The refusals that are
+     * about an agent are about this one.
+     */
+    provider?: ChatProvider,
+    /**
+     * With `refusal` `nearLimit`: when the agent has room again, where that is known.
+     */
+    resetsAt?: Timestamp,
+  }
+  export type CardAsk =
+    | {
+      /**
+       * May a tool run? `subject` is what it acts on, in one line.
+       */
+      tag: 'permission',
+      val: CardAskPermission,
+    }
+    | {
+      tag: 'question',
+      val: CardAskQuestion,
+    }
+    | {
+      tag: 'plan-review',
+      val: CardAskPlanReview,
+    }
+    | {
+      /**
+       * Claude wants to start a conversation of its own, a sub-session of this one. What came of
+       * the card is the daemon's to say once it is answered: the `session` it started as, or why
+       * it could not start. A viewer without `subSessions` gets none of the fields past `prompt`,
+       * and a phone without `codex` neither `provider` nor `resetsAt`.
+       */
+      tag: 'sub-session',
+      val: CardAskSubSession,
+    }
+    | CardAskUnknown;
+  export interface CardAskUnknown {
+    tag: 'unknown',
+  }
   export interface ChatListEntry {
     chat: ChatRef,
+    /**
+     * Whose agent it is with; absent for Claude.
+     */
+    provider?: ChatProvider,
     title: string,
     project: string,
     worktree?: string,
@@ -7765,6 +8056,64 @@ declare module 'claude-manager:plugin/types@1.0.0' {
      */
     recent: Array<ChatListEntry>,
     cursor?: string,
+  }
+  export interface CodexQuotaWindow {
+    kind: CodexWindowKind,
+    /**
+     * Share used, 0–100; a reached limit reads as 100.
+     */
+    percent: number,
+    /**
+     * When the window starts afresh, if the reading said.
+     */
+    resetsAt?: Timestamp,
+    /**
+     * How long the window is, if the reading said.
+     */
+    minutes?: number,
+  }
+  /**
+   * The usage windows of the ChatGPT account Codex is signed in with, as OpenAI last said.
+   */
+  export interface CodexQuota {
+    windows: Array<CodexQuotaWindow>,
+    /**
+     * Nothing more goes until a window starts afresh.
+     */
+    isReached: boolean,
+    /**
+     * What is reached is what the company or the workspace allows, none of the windows: nobody
+     * says when that is over.
+     */
+    isWorkspaceLimit?: boolean,
+    /**
+     * The plan in OpenAI's own word, such as `plus`.
+     */
+    plan?: string,
+    readAt?: Timestamp,
+  }
+  /**
+   * A sign-in to Codex under way.
+   */
+  export interface CodexSigningIn {
+    way: CodexSignInWay,
+    step: CodexSignInStep,
+    startedAt: Timestamp,
+  }
+  /**
+   * An account's Codex as last seen; part of `account-status`, and kept while Linux is stopped.
+   */
+  export interface CodexStatus {
+    setup: CodexSetup,
+    /**
+     * The release in the account's Linux; absent until it was first read.
+     */
+    version?: string,
+    signIn: CodexSignIn,
+    /**
+     * A sign-in under way, or the last one that failed.
+     */
+    signingIn?: CodexSigningIn,
   }
   export interface CrewActivity {
     kind: CrewActivityKind,
@@ -8331,6 +8680,12 @@ declare module 'claude-manager:plugin/types@1.0.0' {
      * 128; members' waits do not count. The person's only; always sent.
      */
     maxWatches?: number,
+    /**
+     * Once the usage of an account's Codex is used up, work goes on with another account's
+     * Codex among the project's cards by itself (`docs/crew.md`〈額度用完自動換帳號〉). Off unless
+     * the person turned it on, on this computer.
+     */
+    switchCodexAccounts?: boolean,
     createdAt: Timestamp,
     updatedAt: Timestamp,
   }
@@ -9056,9 +9411,13 @@ declare module 'claude-manager:plugin/types@1.0.0' {
    */
   export interface IndexedConversation {
     /**
-     * Claude Code's session id, in lower case.
+     * Claude Code's session id, or the id Codex gave it, in lower case.
      */
     session: string,
+    /**
+     * Whom it is with; absent for Claude.
+     */
+    provider?: Provider,
     /**
      * `indexed-project.path` of its folder.
      */
@@ -9174,6 +9533,19 @@ declare module 'claude-manager:plugin/types@1.0.0' {
     endedAt?: Timestamp,
   }
   /**
+   * What a computer kept of a conversation, to be read while its own record is out of reach.
+   */
+  export interface KeptCopy {
+    /**
+     * What was said later is not in it.
+     */
+    until: Timestamp,
+    /**
+     * Nor is how the conversation began, for which there was no room.
+     */
+    isCut?: boolean,
+  }
+  /**
    * A team-managed seat whose mailbox is due for renewal, and the company's reminder about it.
    */
   export interface MailboxRenewal {
@@ -9285,6 +9657,11 @@ declare module 'claude-manager:plugin/types@1.0.0' {
      * The account's two sign-ins as last read, Linux stopped or not; absent until first read.
      */
     engines?: ClaudeEngines,
+    /**
+     * The account's Codex as last seen, Linux stopped or not; only where it has Codex.
+     * `signed_in_as` and `engines` are Claude's alone.
+     */
+    codex?: CodexStatus,
   }
   /**
    * The app's own notice window (`docs/daemon-chat/remote.md`〈桌面的通知小窗〉).
@@ -9362,6 +9739,11 @@ declare module 'claude-manager:plugin/types@1.0.0' {
      * When the newest of these readings was taken.
      */
     readAt?: Timestamp,
+    /**
+     * What OpenAI last said of the account Codex is signed in with, apart from the above, which
+     * are Claude's alone; only where the account has Codex and it was read.
+     */
+    codex?: CodexQuota,
   }
   /**
    * A terminal session attached to an account.
@@ -9370,6 +9752,11 @@ declare module 'claude-manager:plugin/types@1.0.0' {
     id: SessionId,
     account: AccountId,
     kind: SessionKind,
+    /**
+     * Whose own program runs in it, where `kind` does not say so: Codex's is a command of a
+     * shell's kind.
+     */
+    provider?: Provider,
     client: ClientKind,
     cwd: string,
     /**
@@ -9959,6 +10346,10 @@ declare module 'claude-manager:plugin/types@1.0.0' {
      * The CLI's worktree isolation refused it: something to explain, not a failure.
      */
     isBlocked: boolean,
+    /**
+     * The person, or a rule in their stead, turned it down: it never ran (Codex).
+     */
+    isRefused?: boolean,
     fileChange?: FileChange,
     /**
      * What the call was given, each string and the whole bounded (desktop).
@@ -10143,7 +10534,7 @@ declare module 'claude-manager:plugin/types@1.0.0' {
     presentation?: HardwarePresentation,
   }
   /**
-   * An account: one Linux VM with its own proxy, folders, and `claudeN` command.
+   * An account: one Linux VM with its own proxy, folders, and command (`Instance::command`).
    */
   export interface Account {
     id: AccountId,
@@ -10188,7 +10579,7 @@ declare module 'claude-manager:plugin/types@1.0.0' {
      */
     taskLimit?: number,
     /**
-     * Where Claude's builds, test suites and package installs run (docs/host-builds.md).
+     * Where its agents' builds, test suites and package installs run (docs/host-builds.md).
      */
     buildPlace: BuildPlace,
     /**
@@ -10200,6 +10591,15 @@ declare module 'claude-manager:plugin/types@1.0.0' {
      * Which sign-in conversations and 協作 work with when they choose none (docs/engines.md).
      */
     engine: ClaudeEngineSetting,
+    /**
+     * Whether the account has Claude. It has Claude, Codex or both; one that does not say is
+     * from before Codex, and has Claude alone.
+     */
+    hasClaude?: boolean,
+    /**
+     * Whether the account has OpenAI's Codex.
+     */
+    hasCodex?: boolean,
     /**
      * Version of the account's picture (`avatar.png` in its folder): a short hash of the
      * file, so clients know when to fetch it again. `null` shows its initial on its color.
@@ -10847,6 +11247,10 @@ declare module 'claude-manager:plugin/types@1.0.0' {
      */
     items: Array<ChatItem>,
     earlier?: string,
+    /**
+     * It comes from what the computer kept, as a snapshot says of itself.
+     */
+    kept?: KeptCopy,
   }
   /**
    * The worktree a desktop tab's `claude` starts in (`--worktree`).
@@ -10923,6 +11327,12 @@ declare module 'claude-manager:plugin/types@1.0.0' {
      * in its tab again, and one Claude opens itself, keep what they had.
      */
     engine?: ClaudeEngine,
+    /**
+     * Whom a new conversation is with; without it, Claude where the account has it, else Codex.
+     * One taken up stays with its own, and a tab's is with its host's: naming another refuses
+     * it. Anything but Claude needs `codex`.
+     */
+    provider?: ChatProvider,
   }
 }
 

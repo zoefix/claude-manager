@@ -4,18 +4,19 @@
 //! a turn under way; and a moment after it came to be so, which lets the person's own queue go
 //! first when a turn ends.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
+use cm_chat::codex::RELAYED_KEY;
 use cm_chat_proto::ConversationState;
 use serde_json::Value;
 use tokio::time::Instant;
 
 use super::model::Report;
 use super::outbox::{self, Parcel};
-use super::{SubSessions, family};
+use super::{SubSessions, Turn, exchanges, family};
 use crate::chat::runners::RunnerStatus;
 use crate::chat::service::{ChatService, Live};
 
@@ -30,14 +31,21 @@ const KEPT_FOLDER: &str = "sub_sessions";
 #[derive(Default)]
 pub(super) struct Outbox {
     pub(super) parcels: Vec<Parcel>,
+    /// The session they are kept under.
+    kept_as: String,
     able_since: Option<Instant>,
     retry_at: Option<Instant>,
     is_going: bool,
 }
 
 /// Where outboxes are kept: beside the hosts' folders, by the session they wait for.
-fn kept_in(live: &Live) -> Option<PathBuf> {
-    Some(live.host.folder.parent()?.parent()?.join(KEPT_FOLDER))
+pub(super) fn kept_in(live: &Live) -> Option<PathBuf> {
+    folder_beside(live.host.folder.parent()?)
+}
+
+/// The same, by the folder that has the hosts'.
+pub(super) fn folder_beside(hosts: &Path) -> Option<PathBuf> {
+    Some(hosts.parent()?.join(KEPT_FOLDER))
 }
 
 /// Changes what waits for `live`'s conversation, and keeps it under its session now. False, with
@@ -47,18 +55,32 @@ pub(super) fn change(
     live: &Live,
     apply: impl FnOnce(&mut Vec<Parcel>) -> bool,
 ) -> bool {
-    let _turn = rules.keep_in_turn();
+    change_in(rules, &rules.keep_in_turn(), live, apply)
+}
+
+fn change_in(
+    rules: &SubSessions,
+    _turn: &Turn<'_>,
+    live: &Live,
+    apply: impl FnOnce(&mut Vec<Parcel>) -> bool,
+) -> bool {
     read_back(rules, live);
-    let parcels = {
+    let session = live.chat().session;
+    let (parcels, before) = {
         let mut state = rules.lock();
         let outbox = state.outboxes.entry(live.host.id.clone()).or_default();
         if !apply(&mut outbox.parcels) {
             return false;
         }
-        outbox.parcels.clone()
+        let before = std::mem::replace(&mut outbox.kept_as, session.clone());
+        (outbox.parcels.clone(), before)
     };
     if let Some(folder) = kept_in(live) {
-        outbox::save(&folder, &live.chat().session, &parcels);
+        outbox::save(&folder, &session, &parcels);
+        // It goes with the conversation to another session, or to the id its server gave it.
+        if before != session {
+            outbox::save(&folder, &before, &[]);
+        }
     }
     true
 }
@@ -78,12 +100,12 @@ fn read_back(rules: &SubSessions, live: &Live) {
         .map(|folder| outbox::load(&folder, &session))
         .unwrap_or_default();
     let has_any = !parcels.is_empty();
-    rules
-        .lock()
-        .outboxes
-        .entry(live.host.id.clone())
-        .or_default()
-        .parcels = parcels;
+    let outbox = Outbox {
+        parcels,
+        kept_as: session,
+        ..Outbox::default()
+    };
+    rules.lock().outboxes.insert(live.host.id.clone(), outbox);
     if has_any {
         follow(rules);
     }
@@ -101,11 +123,24 @@ pub(super) fn waiting_for(rules: &SubSessions, host: &str) -> usize {
 /// Hands `parcel` to `live`'s conversation, now if it can take it, else once it can. False when
 /// too much waits there already.
 pub(super) fn post(rules: &SubSessions, live: &Live, parcel: Parcel) -> bool {
-    let has_room = change(rules, live, |parcels| outbox::put(parcels, parcel));
+    put(rules, &rules.keep_in_turn(), live, parcel)
+}
+
+/// The same within a change that goes on.
+pub(super) fn put(rules: &SubSessions, turn: &Turn<'_>, live: &Live, parcel: Parcel) -> bool {
+    let has_room = change_in(rules, turn, live, |parcels| outbox::put(parcels, parcel));
     if has_room {
         follow(rules);
     }
     has_room
+}
+
+/// Whether a report of sub-session `id` still waits for `live`'s conversation.
+pub(super) fn has_report_of(rules: &SubSessions, live: &Live, id: &str) -> bool {
+    let state = rules.lock();
+    let outbox = state.outboxes.get(&live.host.id);
+    let is_it = |parcel: &Parcel| matches!(parcel, Parcel::Report { report } if report.id == id);
+    outbox.is_some_and(|outbox| outbox.parcels.iter().any(is_it))
 }
 
 /// A sub-session's report for the conversation it was started from, while the service runs it.
@@ -113,7 +148,7 @@ pub(super) fn post_to_parent(
     rules: &SubSessions,
     child: &Live,
     status: &RunnerStatus,
-    report: Report,
+    mut report: Report,
 ) {
     let Some(service) = rules.service() else {
         return;
@@ -122,7 +157,13 @@ pub(super) fn post_to_parent(
         tracing::info!(host = %child.host.id, "a sub-session's report found no parent to go to");
         return;
     };
-    if !post(rules, &parent, Parcel::Report { report }) {
+    let is_kept = if exchanges::is_between(&parent, child) {
+        report.agent = Some(child.host.provider);
+        exchanges::report(rules, &parent, child, status, report)
+    } else {
+        post(rules, &parent, Parcel::Report { report })
+    };
+    if !is_kept {
         tracing::warn!(host = %parent.host.id, "too much waits for a conversation: a sub-session's report was dropped");
     }
 }
@@ -134,8 +175,8 @@ pub(super) async fn can_take(rules: &SubSessions, live: &Live) -> bool {
         let status = status.borrow();
         status.is_linked
             && status.ended.is_none()
-            && status.status.state == ConversationState::Idle
-            && status.status.need.is_none()
+            && status.agent_state() == ConversationState::Idle
+            && !status.agent_waits()
             && !status.is_compacting
     };
     let record = live.host.lock().record.0.clone();
@@ -224,15 +265,11 @@ async fn deliver(service: &Arc<ChatService>, live: &Live) {
     let rules = &service.sub_sessions;
     let host = live.host.id.clone();
     let sending = {
-        let mut state = rules.lock();
-        let parcels = state
-            .outboxes
-            .get(&host)
-            .map(|outbox| outbox.parcels.clone())
-            .unwrap_or_default();
-        outbox::next_delivery(&parcels).map(|(text, count)| {
-            state.consent.expect_relayed(&host, &text, Instant::now());
-            (text, parcels[..count].to_vec())
+        let state = rules.lock();
+        let outbox = state.outboxes.get(&host);
+        outbox.and_then(|outbox| {
+            let (text, count) = outbox::next_delivery(&outbox.parcels)?;
+            Some((text, outbox.parcels[..count].to_vec()))
         })
     };
     let Some((text, sent)) = sending else {
@@ -241,7 +278,8 @@ async fn deliver(service: &Arc<ChatService>, live: &Live) {
         }
         return;
     };
-    let key = format!("sub-session-{}", uuid::Uuid::new_v4().simple());
+    rules.expect_relayed(live, &text);
+    let key = format!("{RELAYED_KEY}{}", uuid::Uuid::new_v4().simple());
     let is_sent = service.send_as_daemon(live, key, text).await.is_ok();
     if is_sent {
         // A newer report may have taken an older one's place while this one went in.

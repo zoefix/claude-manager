@@ -19,6 +19,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use cm_conversations::history::ListSource;
+use cm_model::Provider;
 use cm_proto::chat::{ChatRef, InstanceId};
 use futures::StreamExt;
 use futures::stream::FuturesUnordered;
@@ -214,8 +215,12 @@ impl ChatService {
     /// runner or tab on the app's engine, on its way to an account's Claude Desktop, or in a
     /// Claude Code of an account that sees it and whose Claude Desktop runs, or whose tab on the
     /// app's engine has not said yet which session it runs (both asked of that account's Linux).
-    /// One that cannot be told counts as in use.
+    /// One that cannot be told counts as in use. Codex's own server keeps the peace among those
+    /// that have a conversation open, so one with Codex is never in use.
     pub(crate) async fn held_elsewhere(&self, chat: &ChatRef) -> Option<HeldElsewhere> {
+        if self.whose(chat, &self.find(chat)).await == Provider::Codex {
+            return None;
+        }
         if let Some(held) = self.held_as_known(&chat.session) {
             return Some(held);
         }

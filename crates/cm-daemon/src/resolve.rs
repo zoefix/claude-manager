@@ -8,7 +8,7 @@ use crate::instance::InstanceHandle;
 
 const MAX_REFERENCE_LEN: usize = 200;
 
-/// Resolves a UUID, slot (`2`), command (`claude2`), or name.
+/// Resolves a UUID, slot (`2`), command (`claude2`, `codex2`), or name.
 pub(crate) async fn instance(daemon: &Daemon, reference: &str) -> Result<Instance, ApiError> {
     if reference.len() > MAX_REFERENCE_LEN {
         return Err(ApiError::invalid_request(
@@ -21,6 +21,10 @@ pub(crate) async fn instance(daemon: &Daemon, reference: &str) -> Result<Instanc
         .call(move |store| match parsed {
             InstanceRef::Id(id) => store.instance(id),
             InstanceRef::Slot(slot) => store.instance_by_slot(slot),
+            InstanceRef::NameOrSlot(name, slot) => match store.instance_by_name(&name)? {
+                Some(named) => Ok(Some(named)),
+                None => store.instance_by_slot(slot),
+            },
             InstanceRef::Name(name) => store.instance_by_name(&name),
         })
         .await?;

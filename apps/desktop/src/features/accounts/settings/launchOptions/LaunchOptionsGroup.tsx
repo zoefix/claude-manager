@@ -3,8 +3,8 @@ import { useTranslation } from 'react-i18next';
 import { ErrorNotice } from '@/features/errors/ErrorNotice';
 import { toApiError } from '@/ipc/errors';
 import { useClaudeLaunchOptions } from '@/ipc/queries';
-import type { ClaudeLaunchOption, InstanceView } from '@/ipc/types';
-import { SettingsGroup } from '@/ui/SettingsGroup';
+import type { ApiError, ClaudeLaunchOption, InstanceView } from '@/ipc/types';
+import { SettingsPart } from '@/ui/SettingsPart';
 import { usePendingInstancePatch } from '../usePendingInstancePatch';
 import { LaunchOptionRow } from './LaunchOptionRow';
 import { withOption } from './launchOptions';
@@ -24,9 +24,12 @@ const CHROME = 'chrome';
 export function LaunchOptionsGroup({
   view,
   onChange,
+  error = null,
 }: {
   view: InstanceView;
   onChange: (claudeOptions: string[]) => void;
+  /** Why the last change was refused. */
+  error?: ApiError | null;
 }) {
   const { t } = useTranslation();
   const catalog = useClaudeLaunchOptions();
@@ -49,18 +52,16 @@ export function LaunchOptionsGroup({
     }
   };
 
-  if (!catalog.data) {
-    return catalog.error ? (
-      <ErrorNotice error={toApiError(catalog.error)} instanceId={view.instance.id} />
-    ) : null;
-  }
+  const problem = catalog.data ? error : catalog.error && toApiError(catalog.error);
+  if (!catalog.data && !problem) return null;
   return (
     <>
-      <SettingsGroup
-        title={t('accountSettings.launchOptions.title')}
-        footer={t('accountSettings.launchOptions.footer')}
+      <SettingsPart
+        title={t('accountSettings.provider.launchOptions')}
+        footer={catalog.data && t('accountSettings.launchOptions.footer')}
+        notice={problem && <ErrorNotice error={problem} instanceId={view.instance.id} />}
       >
-        {catalog.data.map((option) => {
+        {catalog.data?.map((option) => {
           const isOn = enabled.includes(option.id);
           if (option.id === CHROME && !isOn) return null;
           return (
@@ -73,7 +74,7 @@ export function LaunchOptionsGroup({
             />
           );
         })}
-      </SettingsGroup>
+      </SettingsPart>
       {asking && (
         <RiskyOptionDialog
           option={asking}

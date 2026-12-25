@@ -23,8 +23,8 @@ pub(crate) async fn enable(daemon: &Daemon, params: InstanceTarget) -> Result<Ss
     let rekeyed = {
         let _changing = ssh.changes.lock().await;
         ssh.mark_in_use();
-        let alias = ssh.alias(&instance);
-        check_user_settings(daemon, &alias).await?;
+        let name = ssh.name(&instance);
+        check_user_settings(daemon, &name).await?;
         let client = client::locate(ssh.client_replacement()).ok_or_else(client_missing)?;
 
         let before = hosts::plan(daemon, accounts_with_access(daemon).await?).await?;
@@ -47,7 +47,8 @@ pub(crate) async fn enable(daemon: &Daemon, params: InstanceTarget) -> Result<Ss
             &after,
             &client,
             &Expected {
-                alias: &alias,
+                name: &name,
+                alias: &ssh.alias(&instance),
                 user: &user,
                 instance: instance.id,
             },
@@ -126,9 +127,9 @@ pub(crate) async fn test(
         handle.with_status(|status| matches!(status.state, InstanceState::Running))
     });
     if !is_running {
-        return Err(not_running(&instance.slot.command()));
+        return Err(not_running(&instance.command()));
     }
-    let found = client::sign_in(&client, &ssh.alias(&instance)).await;
+    let found = client::sign_in(&client, &ssh.name(&instance)).await;
     tracing::info!(instance = %id, is_reachable = found.is_reachable, "tested SSH access");
     Ok(SshAccessTest {
         instance_id: id,
@@ -154,18 +155,18 @@ pub(super) async fn accounts_with_access(daemon: &Daemon) -> Result<Vec<Instance
 
 /// The user's own settings file must be one that can take the block, and must not already
 /// name a host like the account.
-async fn check_user_settings(daemon: &Daemon, alias: &str) -> Result<(), ApiError> {
+async fn check_user_settings(daemon: &Daemon, name: &str) -> Result<(), ApiError> {
     let files = daemon.ssh.files().clone();
-    let name = alias.to_owned();
+    let wanted = name.to_owned();
     let conflicts = hosts::blocking(
-        move || files.conflicting_aliases(&[name.as_str()]),
+        move || files.conflicting_aliases(&[wanted.as_str()]),
         daemon.ssh.home(),
     )
     .await?;
     if conflicts.is_empty() {
         Ok(())
     } else {
-        Err(alias_conflict(alias))
+        Err(alias_conflict(name))
     }
 }
 

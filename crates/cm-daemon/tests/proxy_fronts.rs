@@ -113,6 +113,7 @@ async fn check_draft(
             link: None,
             saved,
             front,
+            providers: None,
         })
         .await
 }
@@ -404,8 +405,14 @@ async fn nothing_is_dialed_when_a_front_cannot_be_used() {
     let drafted = check_draft(&client, Some(exit), Some(front))
         .await
         .unwrap_err();
-    for error in [saved, drafted] {
+    // On its own it is not tried without its password either.
+    let alone = client
+        .call::<method::ProxyTest>(ProxyTarget { id: front })
+        .await
+        .unwrap_err();
+    for error in [saved, drafted, alone] {
         assert_eq!(error.code, ErrorCode::KeychainFailed, "{error:?}");
+        assert_eq!(error.param("reason"), Some("not_stored"), "{error:?}");
         assert_eq!(error.param("proxy"), Some("Front"), "the one to mend");
     }
     assert!(exit_server.connects().is_empty());

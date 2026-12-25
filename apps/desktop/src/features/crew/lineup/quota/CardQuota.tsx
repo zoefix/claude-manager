@@ -1,10 +1,16 @@
 import { Fragment } from 'react';
 import { useTranslation } from 'react-i18next';
+import {
+  noteShort,
+  runOutShort,
+  spanWords,
+  valueWords,
+  windowLabel,
+} from '@/features/quota/barWords';
+import { type CardWindows, type QuotaBar, runsOutSoon } from '@/features/quota/quotaBars';
 import { useFormat } from '@/lib/useFormat';
-import { noteShort, runOutShort, spanWords, valueWords, windowLabel } from './barWords';
 import styles from './CardQuota.module.css';
 import { QuotaTrack } from './QuotaTrack';
-import { type CardWindows, type QuotaBar, runsOutSoon } from './quotaBars';
 
 /** When the window runs out at this rate, before it resets; amber within the hour. */
 function RunOut({ bar, now }: { bar: QuotaBar; now: number }) {

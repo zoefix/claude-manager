@@ -53,6 +53,8 @@ pub struct PowerEvents {
     _watch: Watch,
 }
 
+#[cfg(target_os = "linux")]
+use super::linux::Watch;
 #[cfg(target_os = "macos")]
 use super::macos::Watch;
 #[cfg(windows)]
@@ -93,6 +95,7 @@ pub(crate) struct Dispatcher {
     has_woken: Mutex<bool>,
 }
 
+#[cfg_attr(target_os = "linux", allow(dead_code))]
 impl Dispatcher {
     pub(crate) fn new(sender: mpsc::Sender<PowerEvent>, grace: Duration) -> Self {
         Self {

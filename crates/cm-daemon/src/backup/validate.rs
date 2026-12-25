@@ -91,6 +91,16 @@ impl Payload {
                     BackupError::invalid("an account's hardware profile is invalid")
                 })?;
             }
+            if !instance.has_claude && !instance.has_codex {
+                return Err(BackupError::invalid(
+                    "an account has neither Claude nor Codex",
+                ));
+            }
+            if instance.needed_version() > self.version {
+                return Err(BackupError::invalid(
+                    "an account needs a newer version of the backup format",
+                ));
+            }
             if instance.proxy_id.is_some_and(|id| !proxies.contains(&id)) {
                 return Err(BackupError::invalid(
                     "an account uses a proxy server that is not in the backup",

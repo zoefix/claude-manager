@@ -256,6 +256,8 @@ impl<S: Source> Follower<S> {
         let is_stale = std::mem::take(&mut known.is_stale);
         let end = known.end;
         let chat = known.chat.clone();
+        let entry = known.entry.as_ref();
+        let provider = entry.and_then(|entry| cm_proto::provider::known(entry.provider));
         // After a `/clear` the conversation that goes on is told of by itself.
         let glance = glance.filter(|glance| glance.chat.session == session);
         known.terminal = InTerminal::now(
@@ -290,7 +292,7 @@ impl<S: Source> Follower<S> {
                     .is_none_or(|state| state == ConversationState::Failed)
                     .then(|| {
                         let failure = glance.as_ref().and_then(|glance| glance.failure.as_deref());
-                        chats::failed(&chat, failure, &source, at)
+                        chats::failed(&chat, provider.unwrap_or_default(), failure, &source, at)
                     }),
             }
         });

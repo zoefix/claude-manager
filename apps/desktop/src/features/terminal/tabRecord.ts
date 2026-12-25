@@ -1,6 +1,8 @@
 import type { ChatMode, ChatPane } from '@/features/claudeChat/chatModel';
 import { useChatStore } from '@/features/claudeChat/chatStore';
+import { type SaidProvider, saidProvider } from '@/features/claudeChat/provider';
 import type { WorktreeBase, WorktreeLaunch } from '@/features/claudeChat/worktree/worktreeModel';
+import type { Provider } from '@/ipc/types';
 import { type TerminalTab, useTerminalStore } from './terminalStore';
 
 /** What a chat tab's host keeps of the tab itself, to put it back as it was. */
@@ -13,9 +15,13 @@ export interface TabRecord {
   /** The account's tab on screen. */
   isActive?: true;
   title: string;
+  /** Whose agent its conversation is with; none is Claude. */
+  provider?: Provider;
   resume?: string;
   fork?: true;
   newSession?: string;
+  /** What its conversation went by when this was written, until its agent names it. */
+  standIn?: string;
   mode?: ChatMode;
   worktree?: WorktreeLaunch;
   /** Which of its views was on screen. */
@@ -51,9 +57,11 @@ export function tabRecordOf(tab: TerminalTab, place: TabPlace): TabRecord {
     ...(tab.parent ? { parent: tab.parent } : {}),
     ...(place.isActive ? { isActive: true as const } : {}),
     title: tab.title,
+    ...saidProvider(tab.provider),
     ...(tab.resume ? { resume: tab.resume } : {}),
     ...(tab.fork ? { fork: true as const } : {}),
     ...(tab.newSession ? { newSession: tab.newSession } : {}),
+    ...(tab.standIn ? { standIn: tab.standIn } : {}),
     ...(tab.mode ? { mode: tab.mode } : {}),
     ...(tab.worktree ? { worktree: launchOf(tab.worktree) } : {}),
     ...(place.pane ? { pane: place.pane } : {}),
@@ -117,6 +125,7 @@ export function readTabRecord(value: unknown): TabRecord | null {
   const parent = text(raw.parent, 200);
   const resume = session(raw.resume);
   const newSession = session(raw.newSession);
+  const standIn = session(raw.standIn);
   const launch = worktree(raw.worktree);
   const mode = typeof raw.mode === 'string' && Object.hasOwn(MODES, raw.mode) ? raw.mode : null;
   const pane = typeof raw.pane === 'string' && Object.hasOwn(PANES, raw.pane) ? raw.pane : null;
@@ -126,9 +135,11 @@ export function readTabRecord(value: unknown): TabRecord | null {
     ...(parent && parent !== id ? { parent } : {}),
     ...(raw.isActive === true ? { isActive: true as const } : {}),
     title: text(raw.title) ?? '',
+    ...saidProvider(raw.provider as SaidProvider),
     ...(resume ? { resume } : {}),
     ...(resume && raw.fork === true ? { fork: true as const } : {}),
     ...(newSession ? { newSession } : {}),
+    ...(standIn ? { standIn } : {}),
     ...(mode ? { mode: mode as ChatMode } : {}),
     ...(launch ? { worktree: launch } : {}),
     ...(pane ? { pane: pane as ChatPane } : {}),

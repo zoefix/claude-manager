@@ -1,8 +1,11 @@
 //! `conversations.labels`, `conversations.rename` and `conversations.pin`: the titles the person
 //! gives an account's conversations and which of them stay at the top of its list. Kept in the
-//! store by Claude Code's session id; Claude Code's own files are never written for them.
+//! store by the conversation's id; Claude Code's own files are never written for them, and Codex
+//! is told of the titles (`codex`).
 
-use cm_model::InstanceId;
+use std::sync::Arc;
+
+use cm_model::{InstanceId, Provider};
 use cm_proto::{
     ApiError, ConversationLabel, ConversationLabels, Event, InstanceTarget, MAX_CONVERSATION_TITLE,
     PinConversation, RenameConversation,
@@ -31,12 +34,19 @@ pub(crate) async fn rename(
     let instance = resolve::instance(daemon, &params.instance).await?;
     let id = instance.id;
     let is_named = title.is_some();
-    daemon
-        .store
-        .call(move |store| {
-            store.set_conversation_title(id, &session, title.as_deref(), Timestamp::now())
-        })
-        .await?;
+    match daemon.chat.provider_of(id, &session).await {
+        Provider::Claude => {
+            let chats = Arc::clone(&daemon.chat);
+            daemon
+                .store
+                .call(move |store| {
+                    let session = chats.id_now(id, session);
+                    store.set_conversation_title(id, &session, title.as_deref(), Timestamp::now())
+                })
+                .await?;
+        }
+        Provider::Codex => super::codex::rename(daemon, id, session, title).await?,
+    }
     tracing::info!(instance = %id, is_named, "renamed a conversation");
     changed(daemon, id).await
 }
@@ -49,16 +59,44 @@ pub(crate) async fn pin(
     let instance = resolve::instance(daemon, &params.instance).await?;
     let id = instance.id;
     let is_pinned = params.pinned;
+    let chats = Arc::clone(&daemon.chat);
     daemon
         .store
-        .call(move |store| store.set_conversation_pinned(id, &session, is_pinned, Timestamp::now()))
+        .call(move |store| {
+            let session = chats.id_now(id, session);
+            store.set_conversation_pinned(id, &session, is_pinned, Timestamp::now())
+        })
         .await?;
     tracing::info!(instance = %id, is_pinned, "pinned or unpinned a conversation");
     changed(daemon, id).await
 }
 
+/// The conversation that went by `former` goes by `session` from now on: its title and its pin
+/// go along. Whoever gives it one at that very moment by its former id writes before this, or
+/// finds the new one (`ChatService::id_now`): the store takes one at a time.
+pub(crate) async fn carry(
+    daemon: &Daemon,
+    id: InstanceId,
+    former: &str,
+    session: &str,
+) -> Result<(), ApiError> {
+    let (left, now) = (former.to_owned(), session.to_owned());
+    let is_labelled = daemon
+        .store
+        .call(move |store| store.carry_conversation_label(id, &left, &now, Timestamp::now()))
+        .await?;
+    if !is_labelled {
+        return Ok(());
+    }
+    match daemon.chat.provider_of(id, session).await {
+        Provider::Claude => {}
+        Provider::Codex => daemon.codex.renamed(id, session),
+    }
+    changed(daemon, id).await.map(drop)
+}
+
 /// The account's labels as they are now, told to every window.
-pub(super) async fn changed(
+pub(crate) async fn changed(
     daemon: &Daemon,
     id: InstanceId,
 ) -> Result<ConversationLabels, ApiError> {

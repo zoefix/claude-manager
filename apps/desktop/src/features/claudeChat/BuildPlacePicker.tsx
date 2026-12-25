@@ -22,33 +22,40 @@ import menuStyles from './kit/ChatMenu.module.css';
 import { ChatTooltip } from './kit/ChatTooltip';
 import { ICON_SM, ICON_XS } from './kit/icons';
 import styles from './PromptFooter.module.css';
+import { canDo } from './provider';
+import { useTabProvider } from './tabProvider';
 
 /**
  * The account's 任務引擎 under the chat box (engines.ts). One choice for the whole account, so
- * every conversation and terminal of it shows the same.
+ * every conversation and terminal of it that goes by it shows the same.
  */
 export function BuildPlacePicker({
   tabId,
   isOpen,
   onOpenChange,
+  isFolded = false,
 }: {
   tabId: string;
   isOpen: boolean;
   onOpenChange: (isOpen: boolean) => void;
+  /** Only its mark shows: the tooltip says the word. */
+  isFolded?: boolean;
 }) {
   const { t } = useTranslation();
   const text = useEngineText();
   const slot = useTerminalStore((state) => state.tabs[tabId]?.slot);
   const view = useInstanceBySlot(slot ?? 0);
+  const goesByIt = canDo(useTabProvider(tabId), 'buildPlace');
   const update = useInstanceMutation('instance.update', {
     onError: () => showToast({ title: t('chat.build.failed'), tone: 'warn' }),
   });
-  if (!view) return null;
+  if (!view || !goesByIt) return null;
 
   const place = update.isPending
     ? (update.variables?.patch.buildPlace ?? view.instance.buildPlace)
     : view.instance.buildPlace;
   const Glyph = ENGINE_GLYPHS[place];
+  const label = t('chat.build.label');
 
   const pick = (target: BuildPlace) => {
     if (target === view.instance.buildPlace) return;
@@ -62,8 +69,11 @@ export function BuildPlacePicker({
 
   return (
     <MenuTrigger isOpen={isOpen} onOpenChange={onOpenChange}>
-      <ChatTooltip content={t('chat.build.label')} isDisabled={isOpen}>
-        <Button className={styles.control} aria-label={text.name(place)}>
+      <ChatTooltip
+        content={isFolded ? `${label} · ${text.name(place)}` : label}
+        isDisabled={isOpen}
+      >
+        <Button className={styles.control} data-kind="build" aria-label={text.name(place)}>
           <Glyph {...ICON_SM} className={styles.glyph} />
           <span className={styles.buildLabel}>{text.name(place)}</span>
           <ChevronDown {...ICON_XS} className={styles.chevron} />
@@ -71,7 +81,7 @@ export function BuildPlacePicker({
       </ChatTooltip>
       <ChatPopover placement="top start" offset={4} maxWidth={400}>
         <Menu
-          aria-label={t('chat.build.label')}
+          aria-label={label}
           className={`${menuClass} ${rows.menu}`}
           onAction={(key) => pick(String(key) as BuildPlace)}
         >

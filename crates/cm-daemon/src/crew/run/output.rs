@@ -2,7 +2,9 @@
 
 use std::sync::Arc;
 
-use cm_proto::{CrewActivityKind, CrewEventKind, CrewQuestionTo, CrewSpeaker, CrewTaskState};
+use cm_proto::{
+    CrewActivityKind, CrewEventKind, CrewQuestionKind, CrewQuestionTo, CrewSpeaker, CrewTaskState,
+};
 use tokio::time::Instant;
 
 use crate::crew::Crew;
@@ -157,7 +159,8 @@ impl Crew {
                 if is_open {
                     self.edit_run(id, run, |run| run.is_in_turn = false);
                 }
-                self.asked_itself(id, &text, options, to, is_open).await;
+                self.asked_itself(id, &text, options, to, None, is_open)
+                    .await;
             }
             Output::Needs {
                 kind,
@@ -264,16 +267,17 @@ impl Crew {
         }
     }
 
-    /// It asks in its program's own way; the next message is the answer. Whether the question
-    /// was taken.
+    /// It asks in its program's own way; the next message is the answer, but to a `kind` that
+    /// is answered where the program asks.
     pub(super) async fn asked_itself(
         self: &Arc<Self>,
         id: &str,
         text: &str,
         options: Vec<String>,
         to: CrewQuestionTo,
+        kind: Option<CrewQuestionKind>,
         is_open: bool,
-    ) -> bool {
+    ) {
         let text = crate::team::live::bound::text(text, cm_proto::MAX_CREW_MESSAGE_BYTES);
         let options = options
             .iter()
@@ -281,14 +285,13 @@ impl Crew {
             .filter(|option| !option.is_empty())
             .take(6)
             .collect();
-        let asked = self.take_question(id, &text, options, to, None).await;
+        let asked = self.take_question(id, &text, options, to, kind, None).await;
         if let Err(error) = asked {
             tracing::info!(task = id, code = %error.code, "a member's own question was not taken");
-            return false;
+            return;
         }
         self.edit(id, |task| task.live.is_held_open = is_open);
         self.settle_run(id);
-        true
     }
 
     /// It goes on after a question it held open: the person answered it in the conversation.

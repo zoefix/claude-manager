@@ -1,0 +1,52 @@
+# Makes Codex's settings for the whole machine, as root: the defaults and the account's MCP
+# servers, as far as the person's own settings leave them their names (`settings.py`). They can
+# change those at any time, so this runs whenever one of our programs is about to start Codex,
+# and whenever our files are put in place. Only what differs is written, and the service told.
+# Usage: codex-settings [<folder>], the one where a conversation is about to open.
+# Told: root (empty but in tests), uid and home of the account's user, defaults, and look, the
+# text of `settings.py`. The functions of `common.sh` and `files.sh` come before this.
+settings=/etc/codex/config.toml
+# By name, what stands in the file for each server.
+servers=$root/etc/cm/codex-servers.json
+group=$(id -g "$uid")
+
+as_user() {
+    setpriv --reuid="$uid" --regid="$group" --init-groups \
+        env -i HOME="$root$home" PATH=/usr/bin:/bin "$@"
+}
+
+# Two at once would take each other's unfinished file away.
+exec 9>"$root/run/cm-codex-settings.lock"
+if ! flock -w 10 9; then
+    echo "another one is still at it" >&2
+    exit 1
+fi
+[ -r "$servers" ] || servers=/dev/null
+# The folders where conversations were about to open since Linux came up, the last one first.
+# What one of them says of a server counts from then on: this is one file for all, and most who
+# have it made know of no folder.
+lately=$root/run/cm-codex-settings.folders
+if [ -n "${1:-}" ]; then
+    others=$(grep -vxF -e "$1" "$lately" 2>/dev/null | head -n 15)
+    printf '%s\n' "$1" ${others:+"$others"} >"$lately"
+fi
+# Something of it can stay behind, in a share that does not answer. That has the one place there
+# is to wait in, and not the lock.
+waiting=$root/run/cm-codex-settings.waiting
+if found=$(as_user timeout -k 1 5 python3 -IS -c "$look" "$root" "$home" "$lately" \
+    <"$servers" 8>"$waiting" 9>&- && echo .); then
+    found=${found%.}
+else
+    # What was right until now is better than none of them.
+    [ ! -s "$root$settings" ] || is_foreign "$root$settings" || exit 0
+    found=
+fi
+# Addresses and headers can have keys in them, which are nobody else's.
+mode=0644
+[ -z "$found" ] || mode=0640
+is_in_place "$root$settings" "$mode" "$defaults$found" "$group" && exit 0
+put "$settings" "$mode" "$defaults$found" "$group"
+# Open conversations go by it from their next turn on.
+as_user "$root/usr/local/libexec/cm/codex-busy" \
+    "$root$home/.codex/app-server-control/app-server-control.sock" reload \
+    </dev/null >/dev/null 2>&1 9>&- &

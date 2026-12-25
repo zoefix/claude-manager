@@ -29,6 +29,8 @@ struct State {
     open: HashMap<(InstanceId, DesktopApp), Sink>,
     /// What waits for each account's Google Chrome.
     chrome: HashMap<InstanceId, Waiting>,
+    /// How many pages ever waited: the number of the next.
+    waited: u64,
 }
 
 /// A link on its way to a stream.
@@ -48,33 +50,58 @@ struct Sink {
     is_running: bool,
 }
 
+/// A page that waits for Google Chrome.
+struct Page {
+    /// Its own among all that ever waited.
+    number: u64,
+    since: Instant,
+    link: Link,
+    /// The person asked for it, whether or not it may take the focus.
+    is_persons: bool,
+}
+
 #[derive(Default)]
 struct Waiting {
-    pages: VecDeque<(Instant, Link)>,
+    pages: VecDeque<Page>,
     /// When the app was last asked to show Google Chrome; none once a stream took the account.
     wanted: Option<Instant>,
     /// The person asked for it since, not only programs in Linux: the app may open it at once.
     is_persons: bool,
+    /// They asked for Google Chrome itself since, not only for pages.
+    is_itself: bool,
 }
 
 impl Waiting {
     fn expire(&mut self, now: Instant) {
         let is_old = |at: Instant| now.saturating_duration_since(at) >= PAGE_LIFETIME;
-        while self.pages.front().is_some_and(|(at, _)| is_old(*at)) {
+        while self.pages.front().is_some_and(|page| is_old(page.since)) {
             self.pages.pop_front();
         }
         if self.wanted.is_some_and(is_old) {
             self.wanted = None;
             self.is_persons = false;
+            self.is_itself = false;
         }
     }
 
     /// Only the newest few wait.
-    fn push(&mut self, page: Link, now: Instant) {
+    fn push(&mut self, page: Page) {
         if self.pages.len() >= LINK_QUEUE {
             self.pages.pop_front();
         }
-        self.pages.push_back((now, page));
+        self.pages.push_back(page);
+    }
+
+    /// Without the page `number`, Google Chrome is wanted only for what else there is.
+    fn take_back(&mut self, number: u64) {
+        let Some(index) = self.pages.iter().position(|page| page.number == number) else {
+            return;
+        };
+        self.pages.remove(index);
+        self.is_persons = self.is_itself || self.pages.iter().any(|page| page.is_persons);
+        if self.pages.is_empty() && !self.is_itself {
+            self.wanted = None;
+        }
     }
 }
 
@@ -88,6 +115,23 @@ pub(crate) enum Shown {
     /// No stream: the page waits, and the app has to be asked for one; `is_persons` once the
     /// person asked for something while it waits, not only programs in Linux.
     Wanted { is_persons: bool },
+}
+
+/// A page that had to wait for the account's Google Chrome when it was asked for. It goes on
+/// waiting without this.
+pub(crate) struct WaitingPage {
+    sessions: DesktopSessions,
+    instance: InstanceId,
+    number: u64,
+}
+
+impl WaitingPage {
+    /// It is of no use any more, and not shown. One that Google Chrome has by now stays there.
+    pub(crate) fn take_back(self) {
+        if let Some(waiting) = self.sessions.state().chrome.get_mut(&self.instance) {
+            waiting.take_back(self.number);
+        }
+    }
 }
 
 /// An account whose Google Chrome the app is asked to show (`desktop.wanted`).
@@ -125,6 +169,7 @@ impl DesktopSessions {
             // install and start.
             waiting.expire(Instant::now());
             waiting.wanted = None;
+            waiting.is_itself = false;
         }
         let claim = Claim {
             sessions: self.clone(),
@@ -136,7 +181,7 @@ impl DesktopSessions {
     /// The claimed app runs: pages that waited for Google Chrome go to its stream.
     pub(super) fn running(&self, instance: InstanceId, app: DesktopApp) {
         let mut state = self.state();
-        let State { open, chrome } = &mut *state;
+        let State { open, chrome, .. } = &mut *state;
         let Some(sink) = open.get_mut(&(instance, app)) else {
             return;
         };
@@ -147,8 +192,8 @@ impl DesktopSessions {
         let Some(waiting) = chrome.remove(&instance) else {
             return;
         };
-        for (_, page) in waiting.pages {
-            if sink.sender.try_send(page).is_err() {
+        for page in waiting.pages {
+            if sink.sender.try_send(page.link).is_err() {
                 tracing::debug!(%instance, "Google Chrome's stream could not take a waiting page");
             }
         }
@@ -207,11 +252,22 @@ impl DesktopSessions {
             .is_ok()
     }
 
-    /// Shows `page` in the account's Google Chrome, or only the app itself without one.
-    pub(crate) fn show_page(&self, instance: InstanceId, page: Option<Link>) -> Shown {
+    /// Shows `page` in the account's Google Chrome, or only the app itself without one, as the
+    /// person asked (`is_persons`) or only a program in Linux. Also returns the page where it has
+    /// to wait.
+    pub(crate) fn show(
+        &self,
+        instance: InstanceId,
+        page: Option<Link>,
+        is_persons: bool,
+    ) -> (Shown, Option<WaitingPage>) {
         let now = Instant::now();
         let mut state = self.state();
-        let State { open, chrome } = &mut *state;
+        let State {
+            open,
+            chrome,
+            waited,
+        } = &mut *state;
         let sink = open.get(&(instance, DesktopApp::Chrome));
         if let Some(sink) = sink.filter(|sink| sink.is_running) {
             if let Some(page) = page
@@ -219,7 +275,7 @@ impl DesktopSessions {
             {
                 tracing::debug!(%instance, "Google Chrome's stream is behind; a page was dropped");
             }
-            return Shown::Running;
+            return (Shown::Running, None);
         }
         let is_opening = sink.is_some();
         let waiting = chrome.entry(instance).or_default();
@@ -227,18 +283,30 @@ impl DesktopSessions {
         if !is_opening {
             waiting.expire(now);
         }
-        let is_persons = page.as_ref().is_none_or(|page| !page.from_guest);
-        if let Some(page) = page {
-            waiting.push(page, now);
-        }
+        let is_itself = page.is_none();
+        let page = page.map(|link| {
+            let number = *waited;
+            *waited += 1;
+            waiting.push(Page {
+                number,
+                since: now,
+                link,
+                is_persons,
+            });
+            WaitingPage {
+                sessions: self.clone(),
+                instance,
+                number,
+            }
+        });
         if is_opening {
-            return Shown::Opening;
+            return (Shown::Opening, page);
         }
         waiting.wanted = Some(now);
         waiting.is_persons |= is_persons;
-        Shown::Wanted {
-            is_persons: waiting.is_persons,
-        }
+        waiting.is_itself |= is_itself;
+        let is_persons = waiting.is_persons;
+        (Shown::Wanted { is_persons }, page)
     }
 
     /// The accounts whose Google Chrome the app is asked to show and no stream opens yet.
@@ -286,6 +354,26 @@ impl Drop for Claim {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    impl DesktopSessions {
+        /// What becomes of a page whose link says whom it is for.
+        fn show_page(&self, instance: InstanceId, page: Option<Link>) -> Shown {
+            let is_persons = page.as_ref().is_none_or(|page| !page.from_guest);
+            self.show(instance, page, is_persons).0
+        }
+
+        /// A page of the person's that waits.
+        fn wait_for(&self, instance: InstanceId, number: usize) -> WaitingPage {
+            self.show(instance, page(number), true).1.unwrap()
+        }
+
+        /// What a Google Chrome that starts now is given.
+        fn opened(&self, instance: InstanceId) -> Vec<Link> {
+            let (_claim, mut links) = self.claim(instance, DesktopApp::Chrome).unwrap();
+            self.running(instance, DesktopApp::Chrome);
+            taken(&mut links)
+        }
+    }
 
     fn taken(receiver: &mut mpsc::Receiver<Link>) -> Vec<Link> {
         std::iter::from_fn(|| receiver.try_recv().ok()).collect()
@@ -392,6 +480,81 @@ mod tests {
         let (_claim, mut links) = sessions.claim(instance, DesktopApp::Chrome).unwrap();
         sessions.running(instance, DesktopApp::Chrome);
         assert!(taken(&mut links).is_empty());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_page_taken_back_is_not_shown_and_every_other_is() {
+        let sessions = DesktopSessions::default();
+        let (instance, other) = (InstanceId::generate(), InstanceId::generate());
+        let wanted = |is_persons| {
+            vec![WantedChrome {
+                instance,
+                is_persons,
+            }]
+        };
+        // Nothing else waits: nobody wants Google Chrome any more.
+        sessions.wait_for(instance, 0).take_back();
+        assert!(sessions.wanted().is_empty());
+        assert!(sessions.opened(instance).is_empty());
+
+        // The same address asked for by somebody else is another page.
+        sessions.show_page(instance, page(1));
+        let first = sessions.wait_for(instance, 2);
+        sessions.show_page(instance, page(2));
+        let elsewhere = sessions.wait_for(other, 2);
+        first.take_back();
+        assert_eq!(sessions.wanted().len(), 2);
+        elsewhere.take_back();
+        assert_eq!(sessions.wanted(), wanted(true));
+        assert_eq!(
+            sessions.opened(instance),
+            [page(1).unwrap(), page(2).unwrap()]
+        );
+
+        // What only Linux asked for is offered, as if the person had asked for nothing.
+        let persons = sessions.wait_for(instance, 0);
+        sessions.show_page(instance, page(1));
+        persons.take_back();
+        assert_eq!(sessions.wanted(), wanted(false));
+        // Whoever wants the browser itself still does.
+        let persons = sessions.wait_for(instance, 0);
+        sessions.show_page(instance, None);
+        persons.take_back();
+        assert_eq!(sessions.wanted(), wanted(true));
+        assert_eq!(sessions.opened(instance), [page(1).unwrap()]);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_page_is_taken_back_until_google_chrome_has_it() {
+        let sessions = DesktopSessions::default();
+        let instance = InstanceId::generate();
+        let (early, late) = (
+            sessions.wait_for(instance, 0),
+            sessions.wait_for(instance, 2),
+        );
+        let (claim, mut links) = sessions.claim(instance, DesktopApp::Chrome).unwrap();
+        early.take_back();
+        let opening = sessions.wait_for(instance, 4);
+        sessions.running(instance, DesktopApp::Chrome);
+        late.take_back();
+        opening.take_back();
+        assert_eq!(taken(&mut links), [page(2).unwrap(), page(4).unwrap()]);
+        let (shown, waiting) = sessions.show(instance, page(6), true);
+        assert_eq!(shown, Shown::Running);
+        assert!(waiting.is_none(), "it has it at once");
+        drop(claim);
+
+        // One that is gone by itself takes nothing with it.
+        let old = sessions.wait_for(instance, 0);
+        tokio::time::advance(PAGE_LIFETIME).await;
+        sessions.show_page(instance, page(2));
+        old.take_back();
+        assert_eq!(sessions.wanted().len(), 1);
+        let forgotten = sessions.wait_for(instance, 0);
+        sessions.forget(instance);
+        sessions.show_page(instance, page(4));
+        forgotten.take_back();
+        assert_eq!(sessions.opened(instance), [page(4).unwrap()]);
     }
 
     #[tokio::test(start_paused = true)]

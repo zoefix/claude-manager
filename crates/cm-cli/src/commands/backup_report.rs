@@ -1,5 +1,6 @@
 //! What a backup holds and what a restore did, as shown in the terminal.
 
+use cm_model::{Provider, Slot};
 use cm_proto::{BackupSummary, RestoreReport, RestoredAccount, RestoredFolderState};
 use jiff::tz::TimeZone;
 
@@ -29,7 +30,7 @@ pub(super) fn print_summary(texts: Texts, summary: &BackupSummary) {
         ));
         for account in &summary.accounts {
             table.push(vec![
-                account.slot.command(),
+                command(account.slot, account.has_claude),
                 account.name.to_string(),
                 account
                     .proxy_name
@@ -60,7 +61,7 @@ pub(super) fn print_report(texts: Texts, report: &RestoreReport) {
         ));
         for account in &report.accounts {
             table.push(vec![
-                account.slot.command(),
+                command(account.slot, account.has_claude),
                 account.name.to_string(),
                 notes(texts, account),
             ]);
@@ -97,6 +98,15 @@ pub(super) fn print_report(texts: Texts, report: &RestoreReport) {
     }
 }
 
+/// The command an account goes by, which `Instance::command` says of one that is here.
+fn command(slot: Slot, has_claude: bool) -> String {
+    slot.command(if has_claude {
+        Provider::Claude
+    } else {
+        Provider::Codex
+    })
+}
+
 /// What changed for an account on its way back.
 fn notes(texts: Texts, account: &RestoredAccount) -> String {
     let mut notes = Vec::new();
@@ -104,7 +114,8 @@ fn notes(texts: Texts, account: &RestoredAccount) -> String {
         notes.push(texts.get("backup.account.new").to_owned());
     }
     if let Some(slot) = account.backup_slot {
-        notes.push(texts.format("backup.account.slot", &[("command", &slot.command())]));
+        let command = command(slot, account.has_claude);
+        notes.push(texts.format("backup.account.slot", &[("command", &command)]));
     }
     if let Some(name) = &account.backup_name {
         notes.push(texts.format("backup.account.name", &[("name", name)]));

@@ -3,8 +3,9 @@
 /**
  * An account's display name.
  *
- * Names are never all digits, never look like `claudeN`, and never parse as a UUID, so an
- * [`InstanceRef`](crate::InstanceRef) always resolves unambiguously. Uniqueness
+ * Names are never all digits, never look like a command such as `claudeN` or `codexN`, and never
+ * parse as a UUID, so an [`InstanceRef`](crate::InstanceRef) always resolves unambiguously. One
+ * given before `codexN` was a command stays ([`InstanceName::kept`]). Uniqueness
  * (case-insensitive) is enforced by the store.
  */
 export type InstanceName = string;

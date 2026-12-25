@@ -1,12 +1,14 @@
-//! `accounts.*`: what the install scripts of an account's packages printed and the organizations
-//! of its sign-ins are not a plugin's to read, plugins add accounts only up to a limit, and some
-//! of an account's settings are the person's alone.
+//! `accounts.*`: what the install scripts of an account's packages printed, the organizations of
+//! its sign-ins and who uses its Codex are not a plugin's to read, plugins add accounts only up to
+//! a limit and without Codex, and some of an account's settings are the person's alone.
 
 use cm_plugin_channel::ApiError;
 use cm_proto::method::{
     InstanceCreate, InstanceGet, InstanceList, InstanceStop, InstanceStopAll, InstanceUpdate,
 };
-use cm_proto::{InstancePatch, InstanceStatus, InstanceTarget, InstanceView};
+use cm_proto::{
+    CodexSetup, InstancePatch, InstanceQuota, InstanceStatus, InstanceTarget, InstanceView,
+};
 use serde_json::Value;
 
 use super::{Call, cut, refused};
@@ -23,6 +25,12 @@ pub(super) fn cut_status(status: &mut InstanceStatus) {
         engines.cli.organization = None;
         engines.desktop.organization = None;
     }
+    if let Some(codex) = &mut status.codex {
+        crate::codex::make_nameless(codex);
+        if let CodexSetup::Failed { error } = &mut codex.setup {
+            error.params.remove("detail");
+        }
+    }
 }
 
 pub(super) fn cut_view(view: &mut InstanceView) {
@@ -37,6 +45,17 @@ pub(super) async fn account(call: &Call<'_>, params: Value) -> Result<Value, Api
 /// A method that answers with how an account stands, such as `accounts.start`.
 pub(super) async fn status(call: &Call<'_>, params: Value) -> Result<Value, ApiError> {
     cut(call.daemon(params).await?, cut_status)
+}
+
+/// Which plan somebody pays for, or whose company does, is the person's, as it is in the account's
+/// status.
+pub(super) async fn quota(call: &Call<'_>, params: Value) -> Result<Value, ApiError> {
+    cut(call.daemon(params).await?, |quota: &mut InstanceQuota| {
+        if let Some(codex) = &mut quota.codex {
+            codex.plan = None;
+            codex.is_workspace_limit = false;
+        }
+    })
 }
 
 pub(super) async fn accounts(call: &Call<'_>, params: Value) -> Result<Value, ApiError> {
@@ -59,6 +78,9 @@ pub(super) async fn create(call: &Call<'_>, params: Value) -> Result<Value, ApiE
         .is_some_and(|version| version != "latest")
     {
         return Err(only_the_person("claudeVersion"));
+    }
+    if new.has_codex {
+        return Err(only_the_person("hasCodex"));
     }
     let accounts = call.ask::<InstanceList>(&()).await?;
     if accounts.len() >= MAX_ACCOUNTS {

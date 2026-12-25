@@ -144,6 +144,8 @@ async fn second_account(daemon: &TestDaemon) {
             share_sessions: true,
             sync_host_sessions: false,
             claude_version: None,
+            has_claude: true,
+            has_codex: false,
         })
         .await
         .unwrap();

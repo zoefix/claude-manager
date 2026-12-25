@@ -49,22 +49,43 @@ impl Computer {
         fill(&parent.join(folder_name(export)))
     }
 
+    /// An account copy in `folder` whose export was cut short.
+    fn half_written(&self, folder: &Path) -> PathBuf {
+        let note = Note::of_file(&self.staging(), folder).unwrap();
+        let mut file = note.create_file().unwrap();
+        file.write_all(b"as far as it got").unwrap();
+        std::mem::forget(note);
+        file.into_temp_path().keep().unwrap()
+    }
+
+    /// The folder of a Linux among the accounts' own.
+    fn linux(&self) -> PathBuf {
+        let folder = self.instances().join(Uuid::new_v4().to_string());
+        cm_platform::create_private_dir(&folder.join("vm")).unwrap();
+        fs::write(folder.join("vm/disk.img"), b"its disk").unwrap();
+        folder
+    }
+
+    fn instances(&self) -> PathBuf {
+        self.data.path().join("instances")
+    }
+
     /// What the daemon does with it all when it starts.
     fn start(&self, store: &Store) {
         super::super::recover(store, &MemoryStore::new(), self.data.path()).unwrap();
     }
+}
 
-    /// Everything has a thread of its own.
-    fn wait_for_notes(&self, left: &[String]) {
-        let started = Instant::now();
-        while names(&self.staging()) != left {
-            assert!(
-                started.elapsed() < Duration::from_secs(20),
-                "still there: {:?}",
-                names(&self.staging())
-            );
-            thread::sleep(Duration::from_millis(10));
-        }
+/// Until `folder` holds nothing but `left`: everything goes on a thread of its own.
+fn wait_for(folder: &Path, left: &[String]) {
+    let started = Instant::now();
+    while names(folder) != left {
+        assert!(
+            started.elapsed() < Duration::from_secs(20),
+            "still there: {:?}",
+            names(folder)
+        );
+        thread::sleep(Duration::from_millis(10));
     }
 }
 
@@ -119,7 +140,7 @@ fn a_start_removes_what_exports_left_and_nothing_of_another_computer() {
     let of_an_older_version = fill(&computer.staging().join("export-old123"));
 
     computer.start(&store_with(&[&place]));
-    computer.wait_for_notes(&[]);
+    wait_for(&computer.staging(), &[]);
 
     for folder in [on_the_disk, in_the_data_folder, of_an_older_version] {
         assert!(!folder.exists(), "{}", folder.display());
@@ -131,6 +152,129 @@ fn a_start_removes_what_exports_left_and_nothing_of_another_computer() {
     );
     assert_eq!(names(&place.root), before);
     place.check().unwrap();
+}
+
+#[test]
+fn a_start_removes_a_copy_that_was_never_finished_and_no_other_file() {
+    let computer = Computer::new();
+    let chosen = tempfile::tempdir().unwrap();
+    fs::write(chosen.path().join("Work.cmaccount"), b"finished").unwrap();
+    let of_another_computer = file_name(Uuid::new_v4());
+    fs::write(chosen.path().join(of_another_computer), b"theirs").unwrap();
+    let before = names(chosen.path());
+    computer.half_written(chosen.path());
+    assert_eq!(names(chosen.path()).len(), before.len() + 1);
+
+    computer.start(&store_with(&[]));
+
+    wait_for(&computer.staging(), &[]);
+    assert_eq!(names(chosen.path()), before);
+}
+
+#[test]
+fn what_has_the_name_of_such_a_copy_by_now_and_is_no_file_stays() {
+    let computer = Computer::new();
+    let chosen = tempfile::tempdir().unwrap();
+    let folder = computer.half_written(chosen.path());
+    let theirs = folder.join("theirs.txt");
+    fs::remove_file(&folder).unwrap();
+    fs::create_dir(&folder).unwrap();
+    fs::write(&theirs, b"theirs").unwrap();
+    #[cfg(unix)]
+    {
+        let link = computer.half_written(chosen.path());
+        fs::remove_file(&link).unwrap();
+        std::os::unix::fs::symlink(&theirs, link).unwrap();
+    }
+    let before = names(chosen.path());
+
+    computer.start(&store_with(&[]));
+
+    wait_for(&computer.staging(), &[]);
+    assert_eq!(names(chosen.path()), before);
+    assert_eq!(fs::read(theirs).unwrap(), b"theirs");
+}
+
+#[test]
+fn a_copy_on_a_disk_that_is_away_goes_once_that_is_back() {
+    let computer = Computer::new();
+    let desk = tempfile::tempdir().unwrap();
+    let disk = desk.path().join("Disk");
+    fs::create_dir(&disk).unwrap();
+    computer.half_written(&disk);
+    let notes = names(&computer.staging());
+    let away = disk.with_file_name("not connected");
+    let look = || finish(clear_at_start(&store_with(&[]), computer.data.path()));
+
+    fs::rename(&disk, &away).unwrap();
+    look();
+    assert!(!disk.exists(), "nothing is made in its place");
+    assert_eq!(names(&computer.staging()), notes);
+
+    fs::rename(&away, &disk).unwrap();
+    look();
+    assert_eq!(names(&disk), Vec::<String>::new());
+    assert_eq!(names(&computer.staging()), Vec::<String>::new());
+}
+
+#[test]
+fn the_folder_a_disk_was_mounted_in_is_not_that_disk() {
+    let computer = Computer::new();
+    let mount = tempfile::tempdir().unwrap();
+    let left = computer.half_written(mount.path());
+    let notes = names(&computer.staging());
+    let note = computer.staging().join(&notes[0]);
+    let mut noted: Noted = serde_json::from_slice(&fs::read(&note).unwrap()).unwrap();
+    noted.mount = Some(mount.path().to_owned());
+    fs::write(&note, serde_json::to_vec(&noted).unwrap()).unwrap();
+    fs::remove_file(left).unwrap();
+
+    finish(clear_at_start(&store_with(&[]), computer.data.path()));
+
+    assert_eq!(names(&computer.staging()), notes);
+}
+
+#[test]
+fn each_copy_that_is_being_written_has_a_note_of_its_own() {
+    let computer = Computer::new();
+    let chosen = tempfile::tempdir().unwrap();
+    let begin = || {
+        let note = Note::of_file(&computer.staging(), chosen.path()).unwrap();
+        let file = note.create_file().unwrap();
+        (note, file)
+    };
+    let (finished, file) = begin();
+    let (cancelled, unfinished) = begin();
+    assert_eq!(names(&computer.staging()).len(), 2);
+
+    file.persist(chosen.path().join("Work.cmaccount")).unwrap();
+    drop(finished);
+    let of_the_other = cancelled.path.file_name().unwrap().to_str().unwrap();
+    assert_eq!(names(&computer.staging()), [of_the_other]);
+    assert!(unfinished.path().is_file());
+
+    drop(unfinished);
+    drop(cancelled);
+    assert_eq!(names(&computer.staging()), Vec::<String>::new());
+    assert_eq!(names(chosen.path()), ["Work.cmaccount"]);
+}
+
+#[test]
+fn a_start_removes_the_linux_that_ran_for_an_export_and_no_accounts() {
+    let computer = Computer::new();
+    let account = computer.linux();
+    fs::write(account.join("instance.json"), b"{}").unwrap();
+    let account = account.file_name().unwrap().to_str().unwrap().to_owned();
+    let left = computer.linux();
+    let worker = left.file_name().unwrap().to_str().unwrap();
+    let mark = format!(r#"{{"format":1,"worker":"{worker}"}}"#);
+    fs::write(left.join(".worker"), mark).unwrap();
+
+    computer.start(&store_with(&[]));
+
+    wait_for(&computer.instances(), std::slice::from_ref(&account));
+    let disk = computer.instances().join(account).join("vm/disk.img");
+    assert_eq!(fs::read(disk).unwrap(), b"its disk");
 }
 
 #[test]

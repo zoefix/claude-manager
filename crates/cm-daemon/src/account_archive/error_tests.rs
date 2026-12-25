@@ -63,6 +63,34 @@ fn a_copy_among_accounts_disks_needs_another_destination() {
 }
 
 #[test]
+fn an_export_never_says_that_a_file_is_damaged() {
+    let unfit = || {
+        let nameless = cm_model::ProxyCredentials {
+            username: String::new(),
+            password: "".into(),
+        };
+        [
+            ArchiveError::Invalid("unsupported Linux disk layout"),
+            ArchiveError::Json(serde_json::from_str::<u8>("{").unwrap_err()),
+            ArchiveError::Validation(nameless.validate().unwrap_err()),
+        ]
+    };
+    for error in unfit() {
+        assert_eq!(ApiError::from(error).code, ErrorCode::BackupCorrupt);
+    }
+    for error in unfit() {
+        let told = export_failure(error);
+        assert_eq!(told.code, ErrorCode::AccountArchiveUnsupported);
+        assert!(!told.message.contains("damaged"), "{}", told.message);
+        assert_eq!(told.param("reason"), None, "no disk with errors");
+    }
+    let changed = export_failure(ArchiveError::SourceChanged("its proxy is gone"));
+    assert_eq!(changed.code, ErrorCode::AccountArchiveSourceChanged);
+    let cancelled = export_failure(ArchiveError::Cancelled);
+    assert_eq!(cancelled.code, ErrorCode::Cancelled);
+}
+
+#[test]
 fn an_archive_that_cannot_be_read_names_the_file() {
     let denied = mapped(Role::Archive, io::ErrorKind::PermissionDenied.into());
     assert_eq!(denied.code, ErrorCode::FolderAccessDenied);

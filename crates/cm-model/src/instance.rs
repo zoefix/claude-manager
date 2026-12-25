@@ -12,9 +12,10 @@ use crate::environment::Environment;
 use crate::hardware::HardwareProfile;
 use crate::id::{DiskLocationId, InstanceId, ProxyId};
 use crate::name::InstanceName;
+use crate::provider::Provider;
 use crate::validation::{ParseEnumError, ResourceField, ValidationError};
 
-/// An account: one Linux VM with its own proxy, folders, and `claudeN` command.
+/// An account: one Linux VM with its own proxy, folders, and command ([`Instance::command`]).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
@@ -58,7 +59,7 @@ pub struct Instance {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub task_limit: Option<u32>,
-    /// Where Claude's builds, test suites and package installs run (docs/host-builds.md).
+    /// Where its agents' builds, test suites and package installs run (docs/host-builds.md).
     #[serde(default)]
     pub build_place: BuildPlace,
     /// The Claude Code release this account is held to, with Claude Code's own updates off;
@@ -69,6 +70,15 @@ pub struct Instance {
     /// Which sign-in conversations and 協作 work with when they choose none (docs/engines.md).
     #[serde(default)]
     pub engine: ClaudeEngineSetting,
+    /// Whether the account has Claude. It has Claude, Codex or both; one that does not say is
+    /// from before Codex, and has Claude alone.
+    #[serde(default = "has_it")]
+    #[cfg_attr(feature = "ts", ts(as = "Option<bool>", optional))]
+    pub has_claude: bool,
+    /// Whether the account has OpenAI's Codex.
+    #[serde(default)]
+    #[cfg_attr(feature = "ts", ts(as = "Option<bool>", optional))]
+    pub has_codex: bool,
     /// Version of the account's picture (`avatar.png` in its folder): a short hash of the
     /// file, so clients know when to fetch it again. `None` shows its initial on its color.
     #[serde(default)]
@@ -83,6 +93,47 @@ pub struct Instance {
     pub updated_at: Timestamp,
 }
 
+fn has_it() -> bool {
+    true
+}
+
+impl Instance {
+    pub fn has(&self, provider: Provider) -> bool {
+        match provider {
+            Provider::Claude => self.has_claude,
+            Provider::Codex => self.has_codex,
+        }
+    }
+
+    /// What the crew calls the account's `provider`, one of its workers.
+    pub fn worker_name(&self, provider: Provider) -> String {
+        let mut others = Provider::ALL.into_iter().filter(|other| *other != provider);
+        let has_other = others.any(|other| self.has(other));
+        provider.worker_name(self.name.as_str(), has_other)
+    }
+
+    /// Whom a new conversation is with that names nobody: Claude, where the account has it.
+    pub fn default_provider(&self) -> Provider {
+        if self.has_claude {
+            Provider::Claude
+        } else {
+            Provider::Codex
+        }
+    }
+
+    /// Whether its conversations are in this computer's library while that is on: Claude's are,
+    /// Codex keeps its own.
+    pub fn syncs_conversations(&self) -> bool {
+        self.has_claude && self.sync_host_sessions
+    }
+
+    /// The terminal command the account goes by, in messages and to confirm its removal: `claudeN`,
+    /// or `codexN` where it has Codex alone.
+    pub fn command(&self) -> String {
+        self.slot.command(self.default_provider())
+    }
+}
+
 /// The highest [`Instance::task_limit`] the user can set.
 pub const MAX_TASK_LIMIT: u32 = 1024;
 
@@ -91,7 +142,7 @@ pub fn is_task_limit(limit: u32) -> bool {
     (1..=MAX_TASK_LIMIT).contains(&limit)
 }
 
-/// The `N` in `claudeN`. Starts at 1 and is never reused.
+/// The `N` in `claudeN` and `codexN`, which are one account. Starts at 1 and is never reused.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(type = "number"))]
 #[serde(try_from = "u32", into = "u32")]
@@ -112,9 +163,10 @@ impl Slot {
         self.0
     }
 
-    /// The shortcut command for this slot, such as `claude2`.
-    pub fn command(self) -> String {
-        format!("claude{}", self.0)
+    /// The command that opens `provider` in this slot's account, such as `claude2`. What the
+    /// account itself goes by is [`Instance::command`].
+    pub fn command(self, provider: Provider) -> String {
+        format!("{provider}{}", self.0)
     }
 
     pub fn next(self) -> Option<Self> {
@@ -273,7 +325,8 @@ mod tests {
     #[test]
     fn slots_start_at_one() {
         assert_eq!(Slot::new(0), None);
-        assert_eq!(Slot::FIRST.command(), "claude1");
+        assert_eq!(Slot::FIRST.command(Provider::Claude), "claude1");
+        assert_eq!(Slot::FIRST.command(Provider::Codex), "codex1");
         assert!(serde_json::from_str::<Slot>("0").is_err());
         assert_eq!(serde_json::from_str::<Slot>("3").unwrap().get(), 3);
     }
@@ -321,9 +374,8 @@ mod tests {
         assert!(bigger_disk.validate_change(&Resources::DEFAULT).is_ok());
     }
 
-    #[test]
-    fn only_an_account_with_its_disk_elsewhere_says_where() {
-        let account = serde_json::json!({
+    fn account() -> serde_json::Value {
+        serde_json::json!({
             "id": "0190b8a0-0000-7000-8000-000000000001",
             "slot": 1,
             "name": "Work",
@@ -335,8 +387,41 @@ mod tests {
             "sortOrder": 0,
             "createdAt": Timestamp::UNIX_EPOCH,
             "updatedAt": Timestamp::UNIX_EPOCH,
-        });
-        let mut account: Instance = serde_json::from_value(account).unwrap();
+        })
+    }
+
+    #[test]
+    fn an_account_from_before_codex_has_claude_alone() {
+        let earlier: Instance = serde_json::from_value(account()).unwrap();
+        assert!(earlier.has(Provider::Claude) && !earlier.has(Provider::Codex));
+        assert_eq!(earlier.default_provider(), Provider::Claude);
+
+        let mut both = earlier.clone();
+        both.has_codex = true;
+        assert!(both.has(Provider::Claude) && both.has(Provider::Codex));
+        assert_eq!(both.default_provider(), Provider::Claude);
+
+        let mut codex = both.clone();
+        codex.has_claude = false;
+        assert_eq!(codex.default_provider(), Provider::Codex);
+        let commands = [&earlier, &both, &codex].map(Instance::command);
+        assert_eq!(commands, ["claude1", "claude1", "codex1"]);
+        let named = |account: &Instance| Provider::ALL.map(|own| account.worker_name(own));
+        assert_eq!(named(&both), ["Work · Claude", "Work · Codex"]);
+        assert_eq!(named(&earlier)[0], "Work");
+        assert_eq!(named(&codex)[1], "Work");
+        for account in [earlier, both, codex] {
+            let wire = serde_json::to_value(&account).unwrap();
+            // Both are always said, unlike a conversation's provider.
+            assert_eq!(wire["hasClaude"], account.has_claude);
+            assert_eq!(wire["hasCodex"], account.has_codex);
+            assert_eq!(serde_json::from_value::<Instance>(wire).unwrap(), account);
+        }
+    }
+
+    #[test]
+    fn only_an_account_with_its_disk_elsewhere_says_where() {
+        let mut account: Instance = serde_json::from_value(account()).unwrap();
         assert_eq!(account.disk_location, None);
         let wire = serde_json::to_value(&account).unwrap();
         assert!(

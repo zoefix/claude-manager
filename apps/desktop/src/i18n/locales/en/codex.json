@@ -1,0 +1,251 @@
+{
+  "codex": {
+    "account": {
+      "aboutLabel": "About Codex",
+      "about": {
+        "what": "Codex is OpenAI’s coding agent. It works in this account’s sandbox, with the account’s shared folders.",
+        "login": "It signs in with a ChatGPT account, and its usage counts there.",
+        "key": "To use an API key, sign out first if someone is signed in. Then open <code>codex</code> in this account’s terminal, choose <code>Sign in another way</code>, then <code>Use an OpenAI API key</code>."
+      },
+      "setup": {
+        "waiting": "Not installed yet",
+        "nextStart": "Installs the next time the account starts",
+        "thenSignIn": "Installs when the account starts; then sign in here",
+        "startNow": "Start the sandbox",
+        "preparing": "Getting ready to install",
+        "installing": "Installing",
+        "meanwhile": "{others} keeps working",
+        "progress": "Codex installation progress",
+        "failed": "Couldn’t install Codex",
+        "again": "Install again",
+        "installed": "Installed",
+        "notStarted": "Codex didn’t start",
+        "stillNotStarted": "Codex still didn’t start",
+        "openTerminal": "Open a terminal",
+        "triesOnStart": "It tries again once the account starts."
+      },
+      "version": "Version {version}",
+      "leftBehind": "The sign-in didn’t come with the account copy",
+      "who": {
+        "key": "Signed in with an API key",
+        "unnamed": "Signed in with ChatGPT"
+      },
+      "with": {
+        "chatgpt": "ChatGPT account",
+        "key": "API key",
+        "later": "You can sign in once Codex is ready"
+      },
+      "state": {
+        "signedOut": "Not signed in",
+        "signedIn": "Signed in",
+        "ended": "Needs to sign in again",
+        "leftBehind": "Needs to sign in to Codex again",
+        "unsure": "Sign-in unknown",
+        "signingIn": "Signing in"
+      },
+      "signIn": {
+        "title": "Sign in to Codex in {name}",
+        "button": "Sign in to Codex",
+        "again": "Sign in again",
+        "steps": "Sign-in progress",
+        "finish": "Finish signing in in this account’s Chrome",
+        "byItself": "Once you’re signed in, this finishes by itself.",
+        "getCode": "Get a code",
+        "enterCode": "Enter this code on the page",
+        "codeIs": "Sign-in code: {code}",
+        "copyCode": "Copy code",
+        "openCodePage": "Open the page for the code",
+        "codeFirst": "ChatGPT’s security settings must allow signing in with a code first. For a work or school account, an admin turns it on.",
+        "useCode": "Use a code",
+        "useChrome": "Use Chrome",
+        "failed": "Couldn’t sign in to Codex",
+        "stopped": "Sign-in stopped"
+      },
+      "signOut": {
+        "button": "Sign out",
+        "title": "Sign out of Codex?",
+        "body": "This signs out {who}. Conversations stay, and using Codex again needs a new sign-in.",
+        "bodyUnnamed": "Conversations stay, and using Codex again needs a new sign-in."
+      },
+      "endedNotice": "Codex in {name} needs to sign in again.",
+      "othersFine": "{others} isn’t affected."
+    },
+    "chat": {
+      "newTab": "New {name} conversation",
+      "newTabOnThisComputer": "New {name} conversation on this computer",
+      "installing": "Installing {name}…",
+      "installingPercent": "Installing {name}… {percent}%",
+      "agent": {
+        "label": "Coding agent",
+        "is": "Coding agent: {name}",
+        "hint": "You can change it until you send the first message",
+        "fixed": "This conversation stays with {name}. To use {other}, start a new one.",
+        "changed": "Now using {name}"
+      },
+      "image": {
+        "only": "the photo",
+        "nth": "photo {index} of {count}",
+        "format": "Your message wasn’t sent: {name} can’t read {which}. Use a PNG, JPEG, GIF or WebP photo, then send it again.",
+        "size": "Your message wasn’t sent: {which} is over 8 MB. Choose a smaller one, then send it again.",
+        "storage": "Your message wasn’t sent: {which} couldn’t be saved in this account’s sandbox. Send it again.",
+        "gone": "Your message wasn’t sent: {which} is no longer on this computer. Add it again, then send.",
+        "leftOut": "“{name}” is over 8 MB, so it wasn’t added"
+      },
+      "model": {
+        "header": "Model · this folder"
+      },
+      "mode": {
+        "defaultDetail": "It can read files; it asks before changing them, going online and the like",
+        "acceptEditsDetail": "Changes files in the project right away; still asks before a git commit, going online, or changing files elsewhere",
+        "planDetail": "Gives you a plan first, and starts only once you approve it",
+        "bypassBody": "Codex can change files and run any command without asking, including in shared folders this account can write to. Only this tab is affected, starting with your next message. Codex itself still refuses rm -f and rm -rf, but it may delete files another way.",
+        "failed": "Couldn’t switch modes. Try again in a moment."
+      },
+      "planApproval": {
+        "leave": "Not now",
+        "notePlaceholder": "For example: split step 2 into smaller parts"
+      },
+      "next": {
+        "model": "Model · from your next message",
+        "effort": "Effort · from your next message",
+        "mode": "Permission mode · from your next message",
+        "from": "next message",
+        "modeUntil": "This turn is still in “{now}”. “{next}” starts with your next message.",
+        "using": "{what}, from your next message",
+        "speed": "Speed · from your next message"
+      },
+      "who": {
+        "self": "Codex",
+        "subagent": "A subagent",
+        "named": "The subagent “{name}”"
+      },
+      "card": {
+        "runs": "{who} wants to run a command.",
+        "types": "{who} wants to type into a terminal that is already open.",
+        "typesInto": "{who} wants to type into the terminal that is running “{command}”.",
+        "connects": "{who} wants to connect to {host}.",
+        "connectsOver": "{who} wants to connect to {host} ({protocol}).",
+        "withoutLimits": "Codex’s own limits blocked this command, so it didn’t succeed. This time it runs again without them: it can change any file this account can change, and go online.",
+        "morePermissions": "This command also needs more permissions, listed below.",
+        "commandUnknown": "The command it wants to run didn’t come through.",
+        "reason": "Codex says: “{reason}”",
+        "ruleSame": "If you choose “{always}”, this exact command won’t be asked about again and runs without Codex’s own limits: it can change any file this account can change, and go online. This applies to all Codex conversations in this account.",
+        "rulePrefix": "If you choose “{always}”, commands that start with “{command}” won’t be asked about again and run without Codex’s own limits: they can change any file this account can change, and go online. This applies to all Codex conversations in this account.",
+        "ruleTool": "If you choose “{always}”, this tool won’t be asked about again. This applies to all Codex conversations in this account.",
+        "edits": "{who} wants to change files.",
+        "changesUnknown": "What it wants to change didn’t come through.",
+        "deletes": "This deletes {files}.",
+        "moves": "This moves or renames {files}.",
+        "opensFolder": "If you allow this, it can also change any file in “{folder}” for the rest of this conversation, without asking.",
+        "usesTool": "{who} wants to use this tool.",
+        "asks": "{who} asks: {question}",
+        "andMore": "{files} and others, {count} files in all",
+        "fileAdded": "(new file)",
+        "fileDeleted": "(this file is deleted)",
+        "fileMoved": "(moved to {to})"
+      },
+      "notice": {
+        "retrying": "The connection dropped. Codex is trying again…",
+        "retryingWith": "The connection dropped. Codex is trying again ({detail})…",
+        "offline": "Can’t reach the network. Codex keeps trying, and goes on once it’s back.",
+        "recovered": "The connection dropped and came back.",
+        "saidAgain": "The connection dropped, so the message above was cut off. Codex said it again below.",
+        "cut": "The connection dropped, so the message above was cut off.",
+        "cutThen": "The message above was cut off. {trying}",
+        "server": "The MCP server “{server}”",
+        "someServer": "An MCP server",
+        "wantsForm": "{who} asked you to fill in a form. That isn’t possible here yet, so the request was cancelled.",
+        "wantsAddress": "{who} asked you to open a web address. That isn’t possible here yet, so the request was cancelled.",
+        "wantsPermissions": "{who} asked for more permissions. They can’t be granted here yet, so the request was denied.",
+        "planGoesAhead": "Plan approved. Work started.",
+        "compacted": "Conversation compacted. Codex goes on from a summary of it.",
+        "warning": "Codex warns: “{detail}”"
+      },
+      "permission": {
+        "always": "Always allow {subject}",
+        "everywhere": "Applies to all {name} conversations in this account",
+        "truncated": "Too long to show in full: this is only the beginning. If you’re not sure, deny it and ask {name} to take smaller steps."
+      },
+      "shellNote": "A {mark} command isn’t run from here: it goes to {name} as a message.",
+      "turnFailed": {
+        "overLength": "There is more here than {name} can read at once, so this turn wasn’t finished. Send /compact to compact the conversation and go on. You can also start a new conversation, or shorten your message and try again."
+      },
+      "eventsLost": "Some content didn’t reach this view. Open this conversation again to see all of it.",
+      "limit": {
+        "minutes": "{count}-minute limit",
+        "hours": "{count}-hour limit",
+        "days": "{count}-day limit"
+      },
+      "past": {
+        "unreadDetail": "Trying again automatically. It will show up here once it can be read.",
+        "nothingDetail": "What came before can’t be shown here. Try again.",
+        "cut": "There’s too much before this to show here."
+      },
+      "find": {
+        "earlierCut": "Earlier messages weren’t searched"
+      },
+      "toolView": {
+        "cut": "Output too long: {count} more characters are not shown."
+      },
+      "mcp": {
+        "authHint": "Sign-in needed: run <code>{command}</code> in a terminal of this account, then choose Reconnect.",
+        "copyCommand": "Copy command",
+        "reconnectFailedLead": "Try again in a moment."
+      },
+      "tasks": {
+        "stopFailedLead": "Try again.",
+        "noDetails": "Nothing more to show."
+      },
+      "effort": {
+        "usual": "Default"
+      },
+      "speed": {
+        "header": "Speed · this conversation",
+        "standard": "Standard speed",
+        "changed": "Speed is now {name}, starting with your next message",
+        "failed": "Couldn’t change the speed to {name}"
+      },
+      "command": {
+        "compact": "Sum up the conversation so far to make room",
+        "review": "Review the changes not committed yet",
+        "reviewBranch": "Review what differs from another branch; add its name",
+        "reviewCommit": "Review one commit; add its ID",
+        "new": "Start another conversation in this folder",
+        "model": "Choose the model, effort and speed",
+        "skills": "List the skills this conversation can use",
+        "mcp": "See the MCP servers",
+        "usage": "See usage and context",
+        "skill": "Skill",
+        "noSkills": "This conversation has no skills to use yet"
+      },
+      "queue": {
+        "tellNow": "Tell it now",
+        "tellNowHint": "Doesn’t stop it: this is read before its next step",
+        "tellFailed": "Couldn’t tell it now. The message still waits",
+        "sendHint": "Enter queues, {tell} tells it now, {now} stops it and sends",
+        "handedTitle": "{count, plural, one {# delivered} other {# delivered}} · {stage}",
+        "stage": {
+          "handed": "read at its next step",
+          "interrupting": "stopping, sent right after",
+          "compacting": "read once the conversation is compacted"
+        }
+      },
+      "turnedDown": {
+        "mark": "Denied",
+        "run": "Didn’t run {target}",
+        "use": "Didn’t use {name}",
+        "step": "Didn’t do this step",
+        "files": "Didn’t change {count, plural, one {# file} other {# files}}",
+        "notRun": "This step wasn’t allowed to run.",
+        "unchanged": "This change wasn’t allowed, so the file wasn’t changed."
+      },
+      "subagent": {
+        "prompt": "Instructions",
+        "reading": "Reading what it did…",
+        "accountOff": "This can only be seen while the account is running. Start the account, then try again.",
+        "gone": "What it did is no longer on record.",
+        "unread": "Couldn’t read this right now."
+      }
+    }
+  }
+}

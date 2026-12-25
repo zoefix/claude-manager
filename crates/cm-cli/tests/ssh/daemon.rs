@@ -50,6 +50,8 @@ async fn with_account() -> (TestDaemon, String) {
             share_sessions: false,
             sync_host_sessions: false,
             claude_version: None,
+            has_claude: true,
+            has_codex: false,
         })
         .await
         .unwrap();

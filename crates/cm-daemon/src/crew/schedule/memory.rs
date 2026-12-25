@@ -232,12 +232,12 @@ impl Crew {
         let mut connecting = std::collections::HashMap::new();
         for task in state.tasks.values() {
             let Some(run) = &task.live.run else { continue };
-            match &task.worker {
-                TeamMemberRef::Agent(_) => agents += 1,
-                TeamMemberRef::Account(account) => {
+            match task.worker.account() {
+                None => agents += 1,
+                Some(account) => {
                     let is_new = now.saturating_duration_since(run.began) < CONNECTING;
                     if task.state == CrewTaskState::Working && is_new {
-                        *connecting.entry(*account).or_insert(0) += 1;
+                        *connecting.entry(account).or_insert(0) += 1;
                     }
                 }
             }

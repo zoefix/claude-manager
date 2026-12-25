@@ -15,7 +15,7 @@ const MANAGED_FOLDER: &str = "/.claude/worktrees/";
 const MAX_INPUT_NAME_CHARS: usize = 4096;
 
 /// Calls that leave no row of their own: a run of calls goes on across them.
-const QUIET_TOOLS: [&str; 12] = [
+pub(crate) const QUIET_TOOLS: [&str; 12] = [
     "AskUserQuestion",
     "ExitPlanMode",
     "ToolSearch",

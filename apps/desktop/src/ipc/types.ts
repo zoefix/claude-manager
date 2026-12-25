@@ -15,6 +15,7 @@ export type {
   AccountDialogReason,
   AccountDiskUsage,
   AddCrewMember,
+  AddProvider,
   AddStoreComment,
   AddTeamImage,
   AgentCli,
@@ -107,6 +108,16 @@ export type {
   ClientKind,
   CloseCrewTask,
   ClosedFloatingWindow,
+  CodexModels,
+  CodexQuota,
+  CodexQuotaWindow,
+  CodexSetup,
+  CodexSignIn,
+  CodexSignInStep,
+  CodexSignInWay,
+  CodexSigningIn,
+  CodexStatus,
+  CodexWindowKind,
   Color,
   CommandStatus,
   ComponentId,
@@ -503,6 +514,7 @@ export type {
   Profile,
   Program,
   Progress,
+  Provider,
   ProxyCheck,
   ProxyCredentials,
   ProxyHealth,
@@ -517,6 +529,7 @@ export type {
   QuitBehavior,
   ReceiverPluginState,
   ReceiverPluginStatus,
+  RecheckProxy,
   RegisterAccount,
   RelocateDisks,
   RemoveBrowserLocalService,
@@ -577,6 +590,7 @@ export type {
   ShortcutStatus,
   Signal,
   SignIn,
+  SignInToCodex,
   SignOutEngine,
   Snapshot,
   SshAccess,
@@ -875,6 +889,7 @@ export type {
   ChatListPage,
   ChatListQuery,
   ChatOpened,
+  ChatProvider,
   ChatRef,
   ChatRunningTasks,
   ChatSendQuery,
@@ -1122,6 +1137,8 @@ export const ERROR_CODES = allOf<Proto.ErrorCode>()([
   'account_archive_unsupported',
   'account_archive_source_changed',
   'account_copy_restricted',
+  'codex_worktrees_left_out',
+  'codex_sign_in_in_keyring',
   'file_in_use',
   'file_name_invalid',
   'file_too_large',
@@ -1204,6 +1221,18 @@ export const ERROR_CODES = allOf<Proto.ErrorCode>()([
   'voice_resource_not_granted',
   'chat_limit_reached',
   'conversations_not_mounted',
+  'provider_missing',
+  'codex_not_installed',
+  'codex_server_failed',
+  'codex_signed_out',
+  'codex_settings_broken',
+  'codex_sign_in_timed_out',
+  'codex_device_code_off',
+  'codex_not_removed',
+  'claude_not_removed',
+  'codex_conversation_archived',
+  'codex_conversation_missing',
+  'worktree_failed',
 ]);
 
 // ── Requests ──────────────────────────────────────────────────────────────
@@ -1230,6 +1259,7 @@ export type ProxyPatch = Patch<Proto.ProxyPatch>;
 export type NewInstance = WithDefaults<Proto.NewInstance, 'name'>;
 export type UpdateInstance = { id: Proto.InstanceId; patch: InstancePatch };
 export type DeleteInstance = WithDefaults<Proto.DeleteInstance, 'id' | 'confirm'>;
+export type RemoveProvider = WithDefaults<Proto.RemoveProvider, 'instance' | 'provider'>;
 export type StartInstance = WithDefaults<Proto.StartInstance, 'instance'>;
 export type OpenBrowser = WithDefaults<Proto.OpenBrowser, 'instance'>;
 export type OpenBrowserFile = Proto.OpenBrowserFile;

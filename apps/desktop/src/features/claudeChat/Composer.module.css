@@ -38,16 +38,21 @@
 }
 
 /*
- * Not how tall it is (`flex-basis`) but how far it gives way on a page with too little height for
- * it: some three lines of the text, which scrolls, with the controls, the padding and a row of
- * photos around them whole.
+ * How far the box gives way on a page with too little height for it: some three lines of the text,
+ * which scrolls, with the controls, the padding and a row of photos around them whole. A page where
+ * something gives way after the box goes by it too (crew/chat/Conversation.module.css).
  */
-.box:has(.input[data-tall]) {
-  height: calc(3 * var(--leading-callout) + var(--composer-line) + 24px);
+.frame:has(.input[data-tall]) {
+  --composer-least: calc(3 * var(--leading-callout) + var(--composer-line) + 24px);
 }
 
-.box:has(.input[data-tall] > .images) {
-  height: calc(3 * var(--leading-callout) + var(--composer-line) + 92px);
+.frame:has(.input[data-tall] > .images) {
+  --composer-least: calc(3 * var(--leading-callout) + var(--composer-line) + 92px);
+}
+
+/* Not how tall it is, which `flex-basis` says. */
+.box:has(.input[data-tall]) {
+  height: var(--composer-least);
 }
 
 .anchor {

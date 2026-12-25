@@ -209,63 +209,10 @@
       "cpuUnknown": "读不到处理器使用率"
     },
     "quota": {
-      "nearlyFull": "快用完了",
-      "read": "{time}读取",
       "about": "额度从哪里来",
       "none": "还没有额度读数",
       "vendor": "用 {name} 自己的登录向厂商查询，Claude Manager 不另外保存这份登录。",
       "qoder": "Qoder 的登录保存在浏览器里，读取用量时 macOS 可能弹出钥匙串窗口询问；拒绝的话就没有读数。",
-      "span": {
-        "five_hour": "5 小时",
-        "day": "每日",
-        "week": "每周",
-        "month": "每月",
-        "credits": "点数",
-        "hours": "{count} 小时",
-        "days": "{count} 天",
-        "minutes": "{count} 分钟"
-      },
-      "named": "{name} {span}",
-      "percent": "{percent}%",
-      "full": "已满",
-      "unknown": "—",
-      "reset": {
-        "passed": "已恢复",
-        "soon": "即将恢复",
-        "minutes": "{minutes} 分后恢复",
-        "hours": "{hours}:{minutes} 后恢复",
-        "at": "{time} 恢复"
-      },
-      "resetLong": {
-        "passed": "已恢复，等下一次读数",
-        "soon": "1 分钟内恢复",
-        "minutes": "{minutes} 分钟后恢复",
-        "hours": "{hours} 小时 {minutes} 分后恢复",
-        "hoursOnly": "{hours} 小时后恢复",
-        "at": "{time} 恢复"
-      },
-      "meter": "{label}额度已用 {percent}%",
-      "meterFull": "{label}额度已用完",
-      "meterOpen": "{label}额度还没用完",
-      "meterReset": "{label}额度已恢复，等下一次读数",
-      "stale": "这是 {time}的读数",
-      "fresh": "{time}读取",
-      "runsOut": {
-        "minutes": "约 {count} 分钟后用完",
-        "hours": "约 {count} 小时后用完",
-        "days": "约 {count} 天后用完"
-      },
-      "runsOutLong": {
-        "minutes": "按目前速度约 {count} 分钟后用完（恢复前）",
-        "hours": "按目前速度约 {count} 小时后用完（恢复前）",
-        "days": "按目前速度约 {count} 天后用完（恢复前）"
-      },
-      "source": {
-        "claude_code": "Claude Code 回报",
-        "codex_records": "Codex 记录",
-        "agent_command": "agent 命令",
-        "vendor": "厂商查询"
-      },
       "staleNote": "有读数超过 1 小时没更新，实际用量可能更多。"
     },
     "project": {
@@ -304,6 +251,19 @@
       "newsPaceEven": "急事立刻发，其他每 {minutes} 分钟最多一条",
       "watches": "每个目标同时等的条件上限",
       "watchesAbout": "每个目标的驾驶员同时能等几个外部条件（时间、文件、日志里的字、后台作业），8 到 128 个。同一个条件再登记一次不会多占名额；成员自己的等待不算在内。",
+      "nextAccount": {
+        "name": "Codex 额度用完时，自动换到下一个 Codex 账号",
+        "whileOff": "关着时，不会自己换到别的 Codex 账号：驾驶员换给 Claude，没有就停下来等你；成员的任务等额度恢复。",
+        "whileOn": "开启后，会换到这个项目阵容里的下一个 Codex 账号，每换一次都在目标的对话里留一行。",
+        "nobody": "阵容里还没有可以换的 Codex 账号",
+        "ask": "要开启自动换 Codex 账号吗？",
+        "leads": "Codex 额度快用完时，换到阵容里下一个 Codex 账号，开新对话，照交接页接着做。",
+        "members": "Codex 额度快用完或用完时，还没开始的任务改给另一个 Codex 成员，已经在做的不动。",
+        "within": "只在这个项目的阵容里换，不会来回换；都用完了，就和没开启时一样。",
+        "terms": "OpenAI 的条款不允许用轮换账号的办法绕过额度限制，这些账号可能因此被限制或停用。",
+        "yours": "要不要开启，由你决定。",
+        "confirm": "开启"
+      },
       "handbook": "手册",
       "handbookAbout": "驾驶员每次接手都会先读。写做法与惯例，不放密码或密钥。",
       "handbookPlaceholder": "改动前先读哪些文档、怎么构建、哪些别碰…",

@@ -1,6 +1,6 @@
 {
   "name": "claude-manager-desktop",
-  "version": "0.1.71",
+  "version": "0.1.72",
   "private": true,
   "license": "Apache-2.0",
   "type": "module",
@@ -16,7 +16,7 @@
     "lint": "biome ci .",
     "format": "biome format --write .",
     "test": "vitest run",
-    "test:guest": "python3 -I guest/claude-gui/test_history.py && python3 -I guest/claude-gui/test_subagents.py && python3 -I guest/claude-gui/test_branch.py && python3 -I guest/claude-gui/test_bridge_marketplace.py && python3 -I guest/claude-gui/test_bridge_sudo.py && python3 -I guest/claude-gui/test_bridge_seat.py && python3 -I guest/claude-gui/test_bridge_stale.py && python3 -I guest/claude-gui/test_gitrepo.py && python3 -I guest/claude-gui/test_worktrees.py && python3 -I guest/claude-gui/test_worktree_removal.py && python3 -I guest/claude-gui/test_bridge_permission.py && python3 -I guest/claude-gui/test_bridge_expiry.py && python3 -I guest/claude-gui/test_bridge_wire.py && python3 -I guest/claude-gui/test_bridge_commands.py && python3 -I guest/claude-gui/test_files.py && python3 -I guest/claude-gui/test_notes.py && python3 -I guest/claude-gui/test_mcpsources.py",
+    "test:guest": "python3 -I guest/claude-gui/test_history.py && python3 -I guest/claude-gui/test_subagents.py && python3 -I guest/claude-gui/test_branch.py && python3 -I guest/claude-gui/test_bridge_marketplace.py && python3 -I guest/claude-gui/test_bridge_sudo.py && python3 -I guest/claude-gui/test_bridge_seat.py && python3 -I guest/claude-gui/test_bridge_stale.py && python3 -I guest/claude-gui/test_gitrepo.py && python3 -I guest/claude-gui/test_worktrees.py && python3 -I guest/claude-gui/test_worktree_removal.py && python3 -I guest/claude-gui/test_bridge_permission.py && python3 -I guest/claude-gui/test_bridge_expiry.py && python3 -I guest/claude-gui/test_bridge_wire.py && python3 -I guest/claude-gui/test_files.py && python3 -I guest/claude-gui/test_notes.py && python3 -I guest/claude-gui/test_mcpsources.py && python3 -I guest/claude-gui/test_bridge_commands.py && python3 -I guest/codex/test_parts.py && python3 -I guest/codex/test_pictures.py && python3 -I guest/codex/test_relay.py && python3 -I guest/codex/test_worktrees.py",
     "test:plugin": "claude plugin test guest/claude-gui/plugin",
     "check": "biome ci . && pnpm typecheck && vitest run && pnpm test:guest"
   },

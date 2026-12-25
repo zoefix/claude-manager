@@ -18,6 +18,7 @@ use cm_chat_proto::{
     ChatStarted, ChatStatus, InstanceId, ItemTextPage, ItemTextQuery, OpenChat, StartChat,
     ViewerRef,
 };
+use cm_model::Provider;
 use cm_proto::ApiError;
 pub(crate) use cm_proto::chat_desktop::ChatQuestion;
 use tokio::sync::broadcast;
@@ -69,6 +70,9 @@ pub(crate) use crate::chat::ChatChange;
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct ChatState {
     pub(crate) title: String,
+    pub(crate) provider: Provider,
+    /// The folder it works in, as this computer names it.
+    pub(crate) folder: String,
     pub(crate) status: ChatStatus,
     pub(crate) controls: ChatControls,
     /// Every card still waiting, by its item's id.
@@ -121,12 +125,12 @@ impl ChatState {
         self.settled.iter().any(|settled| settled == id)
     }
 
-    /// The newest card still waiting.
+    /// The newest card the conversation waits for; what is asked in passing holds nothing up.
     pub(crate) fn first_card(&self) -> Option<&WaitingCard> {
         self.cards
             .iter()
             .rev()
-            .find(|waiting| matches!(waiting.card.state, CardState::Pending))
+            .find(|waiting| waiting.card.is_waited_for())
     }
 }
 
@@ -184,8 +188,9 @@ pub(crate) trait Chats: Send + Sync {
         viewer: &PhoneViewer,
         query: ItemTextQuery,
     ) -> Result<ItemTextPage, ApiError>;
-    /// Item `item` as memory holds it now, for what may be read of it; `None` when only the
-    /// record has it. In process only: nothing of it goes to a phone.
+    /// Item `item` as it is now, for what may be read of it; `None` when only Claude Code's
+    /// record has it, where its id says what it is. In process only: nothing of it goes to a
+    /// phone.
     async fn item(&self, chat: &ChatRef, item: &str) -> Option<ChatItem>;
     async fn image(&self, query: ChatImageQuery) -> Result<ChatImageChunk, ApiError>;
     fn add_image(
@@ -215,6 +220,8 @@ pub(crate) trait Chats: Send + Sync {
     }
     /// The live conversation as it stands; `None` when it is not live.
     async fn current(&self, chat: &ChatRef) -> Option<ChatState>;
+    /// Whom `chat` is with, live or not.
+    async fn provider_of(&self, chat: &ChatRef) -> Provider;
     /// Why a command to `chat`, which [`Self::current`] found not live, is not carried out: it
     /// runs where only that place sends to it (`busy`, `inUse`), it ended, or it is not known.
     async fn not_live(&self, chat: &ChatRef) -> ApiError {

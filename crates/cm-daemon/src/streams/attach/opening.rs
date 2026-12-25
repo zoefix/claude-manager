@@ -1,10 +1,12 @@
 //! Before output flows: starting the account, waiting for a session that opens in the
-//! background, and keeping what the client types meanwhile.
+//! background and for what its program needs, and keeping what the client types meanwhile.
+
+use std::pin::pin;
 
 use bytes::Bytes;
 use cm_proto::{
-    ApiError, BootPhase, ErrorCode, Frame, FrameError, InstanceState, SetupState, StreamCommand,
-    StreamEvent,
+    ApiError, BootPhase, CodexSetup, ErrorCode, Frame, FrameError, InstanceState, InstanceStatus,
+    SetupState, StreamCommand, StreamEvent,
 };
 use futures::StreamExt;
 use tokio::sync::oneshot;
@@ -81,21 +83,75 @@ pub(super) async fn bring_up(
 /// Waits for a session that opens in the background. A `claude` session waits for Claude
 /// Code's first-time setup, which is reported as that phase.
 pub(super) async fn await_ready(
-    mut ready: oneshot::Receiver<Result<(), ApiError>>,
+    ready: oneshot::Receiver<Result<(), ApiError>>,
     handle: &InstanceHandle,
     is_claude: bool,
     sink: &mut Sink,
     frames: &mut Frames,
     early: &mut EarlyInput,
 ) -> Result<(), Interrupted> {
+    let opened = async {
+        ready
+            .await
+            .unwrap_or_else(|_| Err(ApiError::internal("the session went away before it opened")))
+    };
+    let is_setting_up = |status: &InstanceStatus| {
+        let is_under_way = matches!(
+            status.setup,
+            Some(SetupState::Pending | SetupState::Running { .. } | SetupState::Failed { .. })
+        );
+        is_claude && is_under_way
+    };
+    until(opened, is_setting_up, handle, sink, frames, early).await
+}
+
+/// Waits until the account's Codex is `ready` for its own program: installed, which the first
+/// time is reported as that phase, and its service up, or the program would start one of its own.
+/// What is wrong with that service or with Codex's settings, the program itself says best.
+pub(super) async fn await_codex(
+    ready: impl Future<Output = Result<(), ApiError>>,
+    handle: &InstanceHandle,
+    sink: &mut Sink,
+    frames: &mut Frames,
+    early: &mut EarlyInput,
+) -> Result<(), Interrupted> {
+    let is_setting_up = |status: &InstanceStatus| {
+        let setup = status.codex.as_ref().map(|codex| &codex.setup);
+        matches!(
+            setup,
+            Some(CodexSetup::Waiting | CodexSetup::Installing { .. })
+        )
+    };
+    match until(ready, is_setting_up, handle, sink, frames, early).await {
+        Err(Interrupted::Failed(error))
+            if matches!(
+                error.code,
+                ErrorCode::CodexServerFailed | ErrorCode::CodexSettingsBroken
+            ) =>
+        {
+            tracing::info!(code = ?error.code, "codex opens in a terminal all the same");
+            Ok(())
+        }
+        waited => waited,
+    }
+}
+
+/// Waits for `ready`, keeping what the client types; that the account `is_setting_up` for it is
+/// reported once.
+async fn until(
+    ready: impl Future<Output = Result<(), ApiError>>,
+    is_setting_up: impl Fn(&InstanceStatus) -> bool,
+    handle: &InstanceHandle,
+    sink: &mut Sink,
+    frames: &mut Frames,
+    early: &mut EarlyInput,
+) -> Result<(), Interrupted> {
+    let mut ready = pin!(ready);
     let mut status = handle.watch_status();
     let mut is_reported = false;
     loop {
-        let is_setting_up = matches!(
-            status.borrow_and_update().setup,
-            Some(SetupState::Pending | SetupState::Running { .. } | SetupState::Failed { .. })
-        );
-        if is_claude && is_setting_up && !is_reported {
+        let is_first_time = is_setting_up(&status.borrow_and_update());
+        if is_first_time && !is_reported {
             is_reported = true;
             let phase = BootPhase::FirstTimeSetup;
             if send(sink, &StreamEvent::Progress { phase }).await.is_err() {
@@ -103,13 +159,7 @@ pub(super) async fn await_ready(
             }
         }
         tokio::select! {
-            opened = &mut ready => return match opened {
-                Ok(Ok(())) => Ok(()),
-                Ok(Err(error)) => Err(Interrupted::Failed(error)),
-                Err(_) => Err(Interrupted::Failed(ApiError::internal(
-                    "the session went away before it opened",
-                ))),
-            },
+            ready = &mut ready => return ready.map_err(Interrupted::Failed),
             changed = status.changed() => if changed.is_err() {
                 return Err(gone());
             },

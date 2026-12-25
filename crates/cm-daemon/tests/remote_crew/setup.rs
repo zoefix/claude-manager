@@ -7,8 +7,8 @@ use cm_client::{Client, ConnectOptions};
 use cm_daemon::auth::fake::FakeAccountServer;
 use cm_platform::MemoryStore;
 use cm_proto::{ClientKind, UpdatePairedPhone, method};
-use cm_remote::PushMessage;
 use cm_remote::api::ApiError;
+use cm_remote::{PushMessage, PushMessageDetail};
 use serde_json::{Value, json};
 use tempfile::TempDir;
 
@@ -195,7 +195,8 @@ impl Crewed {
                 .filter(|tree| *tree != self.whole.repo.to_str().unwrap()),
         );
         let heard = self.phone.heard.iter().map(|body| without_locations(body));
-        let pushed = self.pushes().into_iter().map(|push| format!("{push:?}"));
+        let pushes = self.pushes();
+        let pushed = pushes.iter().map(|push| words_of(push).join("\n"));
         for said in heard.chain(pushed) {
             for secret in &kept {
                 assert!(
@@ -205,6 +206,41 @@ impl Crewed {
             }
         }
     }
+}
+
+/// Every text of a notification, its ids too; its `Debug` leaves them all out.
+pub fn words_of(push: &PushMessage) -> Vec<&str> {
+    let mut words = vec![
+        push.title.text.as_str(),
+        push.fallback.as_str(),
+        push.collapse_id.as_str(),
+    ];
+    match &push.detail {
+        None => {}
+        Some(PushMessageDetail::Command {
+            tool,
+            command,
+            explanation,
+        }) => words.extend([tool, command, explanation].map(|said| said.text.as_str())),
+        Some(
+            PushMessageDetail::Question { first: said, .. }
+            | PushMessageDetail::Error { reason: said }
+            | PushMessageDetail::Line { text: said },
+        ) => words.push(&said.text),
+        Some(newer) => panic!("nobody reads the words of {newer:?}"),
+    }
+    for line in &push.words {
+        words.push(&line.text);
+        words.extend(line.params.values().filter_map(Value::as_str));
+    }
+    if let Some(crew) = &push.crew {
+        let ids = [&crew.project, &crew.goal, &crew.task];
+        words.extend(ids.into_iter().flatten().map(String::as_str));
+        words.extend(crew.member.as_ref().map(|member| member.text.as_str()));
+    }
+    words.extend(push.card.as_deref());
+    words.extend(push.quota.as_ref().map(|quota| quota.window.as_str()));
+    words
 }
 
 /// A body without where its folders are, which is a path's words to show (`~/Developer`).

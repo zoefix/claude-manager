@@ -2,6 +2,8 @@
 // them asks first. Pure: what the stores and the background service know comes with the call.
 import type { OpenPlace } from '@/features/claudeChat/history/InUseDialog';
 import type { TerminalTab } from '@/features/terminal/terminalStore';
+import type { Provider } from '@/ipc/types';
+import { rowProvider } from '../rowProvider';
 import {
   type ConversationNode,
   descendants,
@@ -16,16 +18,23 @@ import {
 /** Opening more than this many is asked about first. */
 export const ASK_ABOVE = 5;
 
-/** The folder's conversations in the list's order, folded away or not; a shell is none. */
-export function conversationsIn(project: Pick<ProjectGroup, 'roots'>): ConversationNode[] {
+/**
+ * The folder's conversations in the list's order, folded away or not; a shell is none. With
+ * `agent`, those with it alone.
+ */
+export function conversationsIn(
+  project: Pick<ProjectGroup, 'roots'>,
+  agent?: Provider,
+): ConversationNode[] {
   return project.roots
     .flatMap((node) => [node, ...descendants(node)])
-    .filter((node): node is ConversationNode => node.kind === 'conversation');
+    .filter((node): node is ConversationNode => node.kind === 'conversation')
+    .filter((node) => agent === undefined || rowProvider(node) === agent);
 }
 
 /** Those of them that a tab holds. */
-export const openIn = (project: Pick<ProjectGroup, 'roots'>): OpenRow[] =>
-  conversationsIn(project).flatMap((node) => (isOpenRow(node) ? [node] : []));
+export const openIn = (project: Pick<ProjectGroup, 'roots'>, agent?: Provider): OpenRow[] =>
+  conversationsIn(project, agent).flatMap((node) => (isOpenRow(node) ? [node] : []));
 
 export interface OpenFacts {
   /** The session that taking the row up goes on in; null when it never held one. */
@@ -70,8 +79,12 @@ export interface BulkCounts {
   running: number;
 }
 
-export function countBulk(project: Pick<ProjectGroup, 'roots'>, facts: OpenFacts): BulkCounts {
-  const conversations = conversationsIn(project);
+export function countBulk(
+  project: Pick<ProjectGroup, 'roots'>,
+  facts: OpenFacts,
+  agent?: Provider,
+): BulkCounts {
+  const conversations = conversationsIn(project, agent);
   return {
     openable: candidatesIn(conversations, facts).filter(({ node }) => !runsWithoutTab(node)).length,
     closable: conversations.filter(isOpenRow).length,

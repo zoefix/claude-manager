@@ -68,8 +68,9 @@ fn begin_boot(inner: &Arc<Inner>) -> Result<()> {
         is_kept = inner.is_kept_stopped.load(Ordering::Acquire);
         let is_startable = state.is_startable() && !is_kept;
         if is_startable {
-            // This boot has yet to take the Claude Code release from the settings.
+            // This boot has yet to take what only a boot takes of the settings.
             crate::claude_code::forget(inner);
+            *inner.machine_taken.lock() = None;
             *state = InstanceState::Starting;
         }
         is_startable

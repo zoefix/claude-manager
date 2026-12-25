@@ -1,0 +1,7 @@
+idle · mode bypass · model gpt-6.2-sol · effort unknown
+user "Fsaid use a helper"
+tool Agent done "helper" · given "{\"description\":\"helper\"}" · gave ""
+says "Fanswer"
+end done · tokens 33 in 21 out 0/0 cache
+task agent done "helper" [in the background]
+usage 18 of 475000 tokens

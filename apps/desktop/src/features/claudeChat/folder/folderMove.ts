@@ -4,33 +4,19 @@ import type { Draft } from '../branch/branchActions';
 import { leaveHandover } from '../branch/handover';
 import { useChatStore } from '../chatStore';
 import { engineOption } from '../engine/engineControl';
-import { isUnsaidTab } from '../unusedTab';
+import { isUntouchedTab } from '../unusedTab';
 import { modeAhead } from '../viewer/daemonControls';
 import { carryLaunchChoice } from '../worktree/worktreeLaunch';
 import { carryWorktreeStart } from '../worktree/worktreeStore';
 
-/** Nothing was said, nothing runs and no message waits: it has no place it belongs to yet. */
-function isMovable(tabId: string): boolean {
-  const tab = useTerminalStore.getState().tabs[tabId];
-  const chat = useChatStore.getState().chats[tabId];
-  return (
-    tab !== undefined &&
-    chat !== undefined &&
-    !tab.resume &&
-    !tab.worktree &&
-    chat.worktree === null &&
-    isUnsaidTab(tabId)
-  );
-}
-
 /**
- * Moves a new, still empty conversation to `folder`: a Claude tab opens there right after this
+ * Moves a new, still empty conversation to `folder`: a chat tab opens there right after this
  * one, with the same mode, model, effort, worktree choice and draft, and this one closes.
  */
 export function moveToFolder(tabId: string, folder: string, draft: Draft | null): boolean {
   const tab = useTerminalStore.getState().tabs[tabId];
   const chat = useChatStore.getState().chats[tabId];
-  if (!tab || !chat || tab.cwd === folder || !isMovable(tabId)) return false;
+  if (!tab || !chat || tab.cwd === folder || !isUntouchedTab(tabId)) return false;
   // Until the CLI's mode is known, the one the tab was opened in goes along.
   const mode = chat.isModeKnown ? modeAhead(tabId) : tab.mode;
   // Manual approval nobody chose is the CLI's own choice, which the account's settings may make,

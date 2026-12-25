@@ -4,6 +4,7 @@ import {
   isCollabWorktree,
   isInWorktree,
   launchedWorktree,
+  opensListed,
   shortName,
   worktreeMoveOf,
   worktreeNameOf,
@@ -22,6 +23,16 @@ describe('hasWork', () => {
     expect(hasWork({ changes: null, ahead: 0 })).toBeNull();
     expect(hasWork({ changes: 0, ahead: null })).toBeNull();
     expect(hasWork({ changes: null, ahead: null })).toBeNull();
+  });
+});
+
+describe('opensListed', () => {
+  it('is the name of one the app looks after, not of one an agent keeps for itself', () => {
+    const rows = [{ name: 'fix-login' }, { name: '8f5e', keeper: 'codex' }] as const;
+    expect(opensListed(rows, 'fix-login')).toBe(true);
+    expect(opensListed(rows, 'fix')).toBe(false);
+    expect(opensListed(rows, '8f5e')).toBe(false);
+    expect(opensListed(rows, '')).toBe(false);
   });
 });
 

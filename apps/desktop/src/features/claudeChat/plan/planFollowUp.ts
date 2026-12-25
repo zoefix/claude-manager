@@ -18,6 +18,22 @@ export function defaultPlanFollowMode(tabId: string): PlanFollowMode {
   return PLAN_FOLLOW_MODES.find((mode) => mode === before) ?? 'acceptEdits';
 }
 
+/** The modes a plan's card offers for the work after it: all there are where it names none. */
+export function offeredModes(
+  named: readonly PlanFollowMode[] | undefined,
+): readonly PlanFollowMode[] {
+  return named && named.length > 0 ? named : PLAN_FOLLOW_MODES;
+}
+
+/** `mode` where it is offered, else accept edits, else the first that is. */
+export function nearestOffered(
+  mode: PlanFollowMode,
+  offered: readonly PlanFollowMode[],
+): PlanFollowMode {
+  if (offered.includes(mode) || offered.length === 0) return mode;
+  return offered.includes('acceptEdits') ? 'acceptEdits' : (offered[0] ?? mode);
+}
+
 /** Approves the plan, to go on in `mode` once its call has ended. */
 export function approvePlan(tabId: string, itemId: string, mode: PlanFollowMode): void {
   daemon.approvePlan(tabId, itemId, mode);

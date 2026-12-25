@@ -1,6 +1,7 @@
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
+use crate::codex::CodexBlock;
 use crate::engine::EngineBlock;
 use crate::item::ChatImage;
 
@@ -27,7 +28,7 @@ pub struct ChatStatus {
     pub cannot_send: Option<CannotSend>,
     /// Why a conversation that runs nowhere (`cannotSend: notRunning`) cannot be taken up again
     /// from here; none when it can. Only a daemon that takes conversations up for phones says
-    /// it, and only to phones.
+    /// it, and only to phones; to windows as well when Codex has it no more, or put away.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub cannot_resume: Option<CannotResume>,
@@ -49,6 +50,15 @@ pub struct ChatStatus {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(skip))]
     pub cannot_start: Option<CannotStart>,
+    /// It could not start: its account's Codex waits for the person at the computer. Said only to
+    /// phones given [`Capability::Codex`](crate::Capability::Codex).
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::lenient::or_unknown"
+    )]
+    #[cfg_attr(feature = "ts", ts(skip))]
+    pub codex_block: Option<Box<CodexBlock>>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -94,8 +104,8 @@ pub enum ChatNeed {
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         #[cfg_attr(feature = "ts", ts(as = "Option<bool>", optional))]
         is_expired: bool,
-        /// What the menu that holds the keys (reason `menu`) shows, once read off the screen.
-        /// Older viewers leave it out.
+        /// What holds the keys there, once read off the screen: a menu (reason `menu`), or what
+        /// the CLI asks before it begins (reason `dialog`). Older viewers leave it out.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[cfg_attr(feature = "ts", ts(optional))]
         prompt: Option<TerminalPrompt>,
@@ -178,6 +188,10 @@ pub enum CannotResume {
     EngineOff,
     /// The server paused the new conversation engine. No longer sent since 0.1.56.
     EnginePaused,
+    /// Codex has it in its archive: it goes on once it is brought back.
+    Archived,
+    /// Codex does not have it any more.
+    Missing,
     #[serde(other)]
     Unknown,
 }
@@ -274,15 +288,41 @@ pub struct ModelChoice {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub efforts: Option<Vec<String>>,
+    /// The effort it goes at where nobody chose one; absent when the CLI said nothing of it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub default_effort: Option<String>,
     /// Whether it has fast mode; absent when the CLI said nothing of it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub has_fast: Option<bool>,
+    /// The speeds it may run at beside its standard one, as the CLI lists them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[cfg_attr(feature = "ts", ts(as = "Option<Vec<ModelTier>>", optional))]
+    pub tiers: Vec<ModelTier>,
     /// An earlier model, which the CLI takes by its full name and lists no more.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     #[cfg_attr(feature = "ts", ts(as = "Option<bool>", optional))]
     pub is_older: bool,
 }
+
+/// One speed a model may run at.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "camelCase")]
+pub struct ModelTier {
+    /// What the CLI takes for it (`priority`).
+    pub id: String,
+    /// The CLI's own name for it (`Fast`).
+    pub label: String,
+    /// What the CLI says of it (`1.5x speed, increased usage`), when it does.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub description: Option<String>,
+}
+
+/// The tier that asks for a model's standard speed, whatever the CLI is set to.
+pub const STANDARD_TIER: &str = "default";
 
 /// What a switch asked for and the CLI has not confirmed yet; several may be on their way.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]

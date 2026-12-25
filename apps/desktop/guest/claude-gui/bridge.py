@@ -94,6 +94,11 @@ MODEL_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:\[\]-]{0,99}")
 # Code's to say; Ultracode goes by its own command, and the view never hands the level back.
 EFFORT_LEVEL = re.compile(r"[a-z][a-z0-9_-]{0,19}")
 NOT_EFFORT_LEVELS = ("auto", "ultracode")
+# Whom a sub-session can be with, as the app says it for the plugin's own tools: an agent's word,
+# how many of them, and what is said of them all.
+AGENT_NAME = re.compile(r"[a-z][a-z0-9_-]{0,19}")
+MAX_AGENTS = 8
+MAX_AGENTS_ABOUT = 2400
 HISTORY_COMMANDS = ("list_sessions", "read_session", "read_image", "copy_session", "read_title")
 WORKTREE_COMMANDS = (
     "repo_info",
@@ -224,6 +229,9 @@ class Bridge:
         self.greetings = 0
         # (pid, start) of the `claude` whose plugin last spoke here, None for what is not known.
         self.plugin = (None, None)
+        # What the plugin's own tools say of the account's agents; None till the app says, as it
+        # does only of an account that has had more than one.
+        self.agents = None
         self.out = threading.Lock()
         self.slots = threading.BoundedSemaphore(MAX_CONNECTIONS)
 
@@ -379,6 +387,20 @@ class Bridge:
                 self.commands.append(command)
                 self.state.notify_all()
 
+    def set_agents(self, command):
+        """The account's agents, which the plugin hears as it says hello, and again when they
+        change."""
+        agents = checked_agents(command)
+        if agents is None:
+            return
+        with self.state:
+            if agents == self.agents:
+                return
+            self.agents = agents
+            greeted = self.greeted
+        if greeted:
+            self.queue_command({"type": "session_agents", **agents})
+
     def open_permission(self, body):
         kind = body.get("kind", "permission")
         is_app = kind in APP_KINDS
@@ -523,7 +545,8 @@ class Bridge:
     def route(self, method, path, body, query=""):
         if method == "POST" and path == "/hello" and isinstance(body, dict):
             self.greet(body)
-            return {"ok": True}
+            agents = self.agents
+            return {"ok": True} if agents is None else {"ok": True, "sessionAgents": agents}
         if method == "POST" and path == "/events" and isinstance(body, list):
             for event in body:
                 self.emit({"type": "event", "event": event})
@@ -628,6 +651,19 @@ def is_text(value, longest, shortest=0):
 
 def is_plain_text(value, longest):
     return is_text(value, longest, 1) and not UNPRINTABLE.search(value)
+
+
+def checked_agents(command):
+    """Whom a sub-session can be with, each by its one word, and what is said of them; neither
+    once there is no more choice, None for what says nothing of it."""
+    agents, about = command.get("agents"), command.get("about")
+    if agents == [] and about == "":
+        return {"agents": [], "about": ""}
+    if not isinstance(agents, list) or not 1 <= len(agents) <= MAX_AGENTS:
+        return None
+    if not all(isinstance(agent, str) and AGENT_NAME.fullmatch(agent) for agent in agents):
+        return None
+    return {"agents": agents, "about": about} if is_plain_text(about, MAX_AGENTS_ABOUT) else None
 
 
 def checked_forward(command):
@@ -1139,6 +1175,8 @@ def main():
                     command.get("suggestion"),
                     command.get("label"),
                 )
+            elif kind == "session_agents":
+                bridge.set_agents(command)
             elif kind == "image":
                 save_image(bridge, session, command)
             elif kind in HISTORY_COMMANDS:

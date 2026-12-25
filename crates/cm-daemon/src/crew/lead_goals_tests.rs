@@ -242,7 +242,7 @@ async fn a_new_goal_is_led_by_the_card_of_the_lead_that_opened_it_unless_it_name
         .goals
         .get_mut(&fixture.goal)
         .unwrap()
-        .lead = Some(fixture.account());
+        .lead = Some(TeamMemberRef::Account(fixture.account()));
 
     let id = open(&fixture, "Login form").await.unwrap();
     assert_eq!(wanted(&id), Some(first));
@@ -337,7 +337,7 @@ async fn goals_lists_the_open_goals_of_the_project() {
         .goals
         .get_mut(&fixture.goal)
         .unwrap()
-        .lead = Some(fixture.account());
+        .lead = Some(TeamMemberRef::Account(fixture.account()));
     let opened = open(&fixture, "Login form").await.unwrap();
     let archived = open(&fixture, "Old").await.unwrap();
     fixture

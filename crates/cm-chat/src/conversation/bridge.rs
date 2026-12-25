@@ -167,6 +167,7 @@ impl Conversation {
             self.controls.picked_model = self.launched_model.clone();
         }
         self.has_hello = true;
+        self.trust = None;
         self.await_first_mode();
         let desktop = self.desktop_mut();
         desktop.cli = Some(hello.cli);
@@ -267,6 +268,7 @@ impl Conversation {
             Observation::FastRefused(sentence) => self.on_fast_refused(&sentence),
             Observation::Ultracode(outcome) => self.on_ultracode_drawn(outcome),
             Observation::Menu(prompt) => self.on_menu_drawn(prompt),
+            Observation::Trust(prompt) => self.trust = prompt.filter(|_| !self.has_hello),
         }
     }
 }

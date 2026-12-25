@@ -2,13 +2,15 @@ import { useQueryClient } from '@tanstack/react-query';
 import { RefreshCw } from 'lucide-react';
 import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
+import { providersOf } from '@/features/claudeChat/provider';
+import { hasClaude } from '@/features/codexAccount/codexModel';
 import { ErrorNotice } from '@/features/errors/ErrorNotice';
 import { useErrorToast } from '@/features/errors/useErrorToast';
 import { HEALTH_TONES } from '@/features/proxies/ProxyStatus';
 import { frontsOf, routeText } from '@/features/proxies/proxyRoute';
 import { currentLanguage } from '@/i18n';
 import { useDaemon } from '@/ipc/DaemonProvider';
-import { checkProxy, isFailing, proxyStatusOf } from '@/ipc/proxyChecks';
+import { adoptReport, checkProxy, isFailing, proxyStatusOf } from '@/ipc/proxyChecks';
 import { useIsCheckingProxy, useProxies, useProxy, useProxyReport } from '@/ipc/queries';
 import type { InstanceView } from '@/ipc/types';
 import { useFormat } from '@/lib/useFormat';
@@ -39,7 +41,11 @@ export function ConnectionSection({ view }: { view: InstanceView }) {
   const showError = useErrorToast();
   const update = useInstanceUpdate(view);
   // A proxy added from this menu is meant for this account, like any other pick from it.
-  const addProxy = useAddProxy((next) => update.apply({ proxyId: next }));
+  const agents = providersOf(view.instance);
+  const addProxy = useAddProxy(agents, (next) => {
+    adoptReport(queries, next, agents);
+    update.apply({ proxyId: next });
+  });
   const { id, proxyId, environment } = view.instance;
   const isHidden = isProxyHidden(view);
   // Nothing to test until the company sets a proxy.
@@ -98,7 +104,7 @@ export function ConnectionSection({ view }: { view: InstanceView }) {
         });
   } else healthText = t(`proxyHealth.${state}`);
   const split =
-    exit?.isSplit && exit.country
+    hasClaude(view) && exit?.isSplit && exit.country
       ? t(following ? 'accountSettings.proxySplitFollowed' : 'accountSettings.proxySplit', {
           country: format.country(exit.country),
         })

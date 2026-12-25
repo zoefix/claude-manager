@@ -49,7 +49,11 @@
     "showRuntimeLogs": "Show logs",
     "moveToApplications": "Move to Applications and relaunch…",
     "revealApp": "Show in Finder",
-    "openDeveloperSettings": "Go to developer settings"
+    "openDeveloperSettings": "Go to developer settings",
+    "showCodexSetup": "Show the installation",
+    "openCodexSettings": "Go to Codex settings",
+    "signInToCodex": "Sign in to Codex",
+    "openShell": "Fix it in a terminal"
   },
   "errorReason": {
     "terminalImage": {
@@ -83,6 +87,26 @@
         "title": "The sandbox runtime couldn’t be prepared",
         "hint": "The log says why."
       }
+    },
+    "codexLinked": "~/.codex leads to another folder, so nothing was touched. Take that link away first, or leave “Also delete…” unchecked, then remove Codex again.",
+    "claudeLinked": "One of Claude’s own folders, such as ~/.claude, leads to another folder, so nothing was touched. Take that link away first, or leave “Also delete…” unchecked, then remove Claude again.",
+    "codexSameServer": {
+      "title": "Codex can’t combine its settings",
+      "hint": "This folder’s own .codex/config.toml and the account both have an MCP server named “{server}”, but reach it in different ways. Try again. If that doesn’t help, rename one of the two."
+    },
+    "codexOtherVersion": {
+      "title": "Codex couldn’t open this conversation",
+      "hint": "The sandbox is running Codex {version}, which was started separately, not the version Claude Manager installed. Restart the account once everything running in it is done to switch back."
+    },
+    "worktree": {
+      "noGit": "git isn’t installed in this account’s sandbox. Install it and try again, or start in the folder itself without a worktree.",
+      "notRepository": "This folder isn’t a git repository, so it can’t have worktrees. Start in the folder itself.",
+      "noCommits": "This repository has no commits yet. Make one and try again, or start in the folder itself without a worktree.",
+      "gone": "The worktree to open is no longer there. Choose another one, or start a new one.",
+      "taken": "There is already a folder with this name, or another conversation is making it right now. Choose another name, or try again later.",
+      "branch": "There is already a branch with this name, which has commits found nowhere else or is in use elsewhere. Choose another name.",
+      "slow": "git took too long to make it. Try again.",
+      "failed": "The reason: {detail}"
     },
     "updateDeclined": {
       "title": "Administrator rights weren’t granted",
@@ -135,8 +159,17 @@
       "ownWorksHint": "Check the address and port of “{proxy}”. Some providers only accept certain places: try another front node.",
       "inUse": "Proxies that go through it first: {proxies}. Let them go through another proxy, or connect directly, then try again."
     },
+    "proxyNotStored": {
+      "title": "The proxy “{proxy}” has to be entered again",
+      "unnamed": "The proxy has to be entered again",
+      "hint": "Its link or password isn’t stored on this computer. Enter it again, then start the account."
+    },
     "phonePairings": {
       "title": "Can’t read or save the phone pairings"
+    },
+    "inTerminal": {
+      "title": "This conversation is running in a terminal",
+      "hint": "Wait for it to finish, then open it."
     },
     "chromeKeyring": {
       "title": "Couldn’t read or save the password that protects Google Chrome’s sign-ins"

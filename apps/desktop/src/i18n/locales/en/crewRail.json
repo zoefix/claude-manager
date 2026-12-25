@@ -122,6 +122,8 @@
     "wait": {
       "quota": "{name} is nearly out of quota",
       "quotaUntil": "{name} is nearly out of quota until {time}",
+      "quotaBeside": "Nearly out of quota",
+      "quotaUntilBeside": "Nearly out of quota until {time}",
       "chats": "Waiting for a free conversation",
       "handIn": "Waiting for “{title}” to be merged",
       "handInUnknown": "Waiting for an earlier hand-in to merge",
@@ -148,7 +150,6 @@
         "context_full": "Its conversation grew too long",
         "disk_full": "The disk is full",
         "network": "The network is out of reach",
-        "signed_out": "Signed out",
         "open_files": "Too many files open",
         "records_not_mounted": "The conversations folder isn’t connected yet",
         "disk_moving": "A sandbox it needs is being moved",
@@ -160,12 +161,14 @@
         "permission": "Needs your permission for something",
         "plan": "Its plan is ready for you to look at",
         "terminal": "Waiting for you in its terminal",
+        "question": "Has a question for you in its conversation",
         "command": "Wants to run a command and needs your OK"
       },
       "lead": {
         "permission": "Waiting for the pilot on a permission",
         "plan": "Waiting for the pilot to look at its plan",
         "terminal": "Stuck in its terminal until the pilot helps",
+        "question": "Has a question for you in its conversation",
         "command": "Waiting for the pilot to decide on a command"
       }
     },

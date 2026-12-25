@@ -14,6 +14,8 @@ import { isShown } from '../kit/isShown';
 import { focusMessageBox } from '../kit/messageBox';
 import { EndedPast } from '../stopped/EndedPast';
 import { focusStoppedBar } from '../stopped/StoppedBar';
+import { useHasTabTerminal } from '../tabProvider';
+import { isSettled } from '../viewer/chatViewer';
 import { showEarlier } from '../viewer/daemonWatch';
 import styles from './ChatFindBar.module.css';
 import { MAX_FIND_MATCHES } from './findModel';
@@ -40,12 +42,15 @@ export function countText(find: ChatFind, t: TFunction): string | null {
 }
 
 /** What the bar says of the part before what was searched, and what the person can do about it. */
-function earlierNote(find: ChatFind) {
+function earlierNote(find: ChatFind, hasTerminal: boolean) {
   switch (find.earlier) {
     case 'none':
       return null;
     case 'cut':
-      return { text: 'chat.find.earlierCut', action: null } as const;
+      return {
+        text: hasTerminal ? 'chat.find.earlierCut' : 'codex.chat.find.earlierCut',
+        action: null,
+      } as const;
     case 'away':
       return { text: 'chat.find.earlierAway', action: 'common.retry' } as const;
     default:
@@ -71,7 +76,10 @@ export function ChatFindBar({ tabId, onClose }: { tabId: string; onClose: () => 
   const [text, setText] = useState('');
   const found = useChatFind(tabId);
   // Once the conversation is over, what lies further back is out of reach.
-  const isEnded = useChatStore((state) => state.viewers[tabId]?.viewer.pastProblem === 'ended');
+  const isEnded = useChatStore((state) => {
+    const problem = state.viewers[tabId]?.viewer.pastProblem;
+    return problem != null && isSettled(problem);
+  });
   const find = found && isEnded ? { ...found, earlier: 'cut' as const } : found;
   const input = useRef<HTMLInputElement>(null);
   const bar = useRef<HTMLElement>(null);
@@ -171,7 +179,8 @@ export function ChatFindBar({ tabId, onClose }: { tabId: string; onClose: () => 
 
   const isSearched = text.trim() !== '' && Boolean(find?.foundQuery?.trim());
   const summary = isSearched && find ? countText(find, t) : null;
-  const note = isSearched && find ? earlierNote(find) : null;
+  const hasTerminal = useHasTabTerminal(tabId);
+  const note = isSearched && find ? earlierNote(find, hasTerminal) : null;
   const hasMatches = (find?.matches.length ?? 0) > 0 && text.trim() !== '';
   return (
     <search

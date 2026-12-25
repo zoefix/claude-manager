@@ -1,0 +1,5 @@
+failed · mode bypass · model gpt-5.5 · effort unknown
+user "go"
+notice turn_error · detail "You’ve hit your usage limit. Upgrade to Pro (https://chatgpt.com/explore/pro), visit https" … "se more credits or try again at 8:28 PM." (169 characters) · kind "usage_limit" · resetsAt "2026-12-23T11:28:31Z" · window "five_hour"
+end error
+usage ? of ? tokens · five_hour 64% · seven_day 41%

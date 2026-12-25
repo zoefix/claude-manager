@@ -4,10 +4,10 @@ use std::num::NonZeroU16;
 
 use cm_model::{Host, Proxy, ValidationError, authority};
 use cm_platform::SecretStore;
-use cm_proto::{ApiError, DraftProxy, ErrorCode};
+use cm_proto::{ApiError, DraftProxy};
 use cm_proxy_link::{CoreSpec, Hop, LinkError, LinkSecret};
 
-use super::{CoreUpstream, ServerName, Upstream, key_of, saved_core};
+use super::{CoreUpstream, ServerName, Upstream, key_of, saved_core, saved_credentials};
 use crate::errors::api;
 use crate::handlers::proxies::link_error;
 use crate::proxy_route;
@@ -22,8 +22,7 @@ pub(super) struct Part {
 }
 
 impl Part {
-    /// A saved proxy of a route. Unlike one that is dialed directly, it fails without its
-    /// password: that the server refuses the sign-in does not show through the others. Blocking.
+    /// A saved proxy of a route. Blocking.
     pub(super) fn saved(secrets: &dyn SecretStore, proxy: &Proxy) -> Result<Self, ApiError> {
         let secret = stored_secret(secrets, proxy)
             .map_err(|error| error.with_param("proxy", proxy.name.as_str()))?;
@@ -135,16 +134,5 @@ fn stored_secret(secrets: &dyn SecretStore, proxy: &Proxy) -> Result<LinkSecret,
     if let Some(spec) = saved_core(secrets, proxy)? {
         return Ok(LinkSecret::Core(spec));
     }
-    if !proxy.has_credentials {
-        return Ok(LinkSecret::Socks(None));
-    }
-    let stored = secrets.proxy_credentials(proxy.id).map_err(api)?;
-    stored
-        .map(|credentials| LinkSecret::Socks(Some(credentials)))
-        .ok_or_else(|| {
-            ApiError::new(
-                ErrorCode::KeychainFailed,
-                "the proxy's saved password is missing",
-            )
-        })
+    saved_credentials(secrets, proxy).map(LinkSecret::Socks)
 }

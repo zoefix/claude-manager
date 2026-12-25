@@ -1,0 +1,6 @@
+idle · mode bypass · model gpt-5.5 · effort unknown
+user "go"
+tool Bash stopped [refused] "hook exited with code 127" · gave "hook exited with code 127\nPreToolUse hook failed. This hook is configured to block continuation on failure."
+says "fine"
+end done · tokens 22 in 14 out 0/0 cache
+usage 18 of 258400 tokens

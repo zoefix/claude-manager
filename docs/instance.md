@@ -34,8 +34,9 @@ let exit = cm_instance::check_exit_ip(&proxy).await?;  // 同上，不需要 run
 let exits = watch.look(&proxy, &service, is_test).await?;  // ExitWatch：哪個出口算數，代理伺服器檢查用（見〈出口 IP〉）
 let progress = runtime.install_progress();        // watch::Receiver<Option<InstallProgress>>：首次佈建的下載進度（Claude Code，或改從 Debian 下載套件時）
 let email = runtime.signed_in_account().await?;   // Linux 裡 Claude Code 登入的 email
-let notes = runtime.claude_instructions().await?;  // ~/.claude/CLAUDE.md（只在就緒時、不算活動）
-runtime.save_claude_instructions(text, revision).await?; // 以客體使用者身分原子寫回，檔案被改過就拒絕
+let notes = runtime.instructions(Provider::Claude).await?; // ~/.claude/CLAUDE.md；Codex 的是 ~/.codex/AGENTS.md（只在就緒時、不算活動）
+runtime.save_instructions(Provider::Claude, text, revision).await?; // 以客體使用者身分原子寫回，檔案被改過就拒絕
+runtime.set_codex_servers(&servers).await?;       // 帳號整個的 MCP 伺服器，放進 Linux 裡 Codex 的全機設定（只在就緒時；帳號沒有 Codex 就什麼都不做）
 runtime.set_local_ssh_keys(&keys).await?;         // 這台電腦的 ssh 可以登入的公鑰（只在就緒時，見〈本機 SSH 金鑰〉）
 let who = cm_instance::recorded_ssh_identity(&dir)?;  // 不需要 runtime：Linux 使用者與主機公鑰；Linux 尚未建立時為 None
 let is_created = runtime.is_created().await?;
@@ -117,11 +118,25 @@ instances/<id>/
    - 帳號資料夾可以已經存在，也可以有別的東西（daemon 建立帳號時就建好資料夾；到 v0.1.62 為止的版本也把主機瀏覽器的資料放在裡面）。這裡只看自己的項目：`vm/`、`keys/`、`instance.json`、`.creating`。
    - 有 `.creating` 代表上次被中斷：只刪掉自己的項目重來。沒有 `.creating` 卻有自己的項目：回 `UnknownFiles`，**不碰任何檔案**；空的資料夾例外（還沒寫 `.creating` 就斷電），刪掉重來。讀不到、看不清有沒有的，回錯誤，不當作沒有。
    - 建立 0700 資料夾與 `.creating`，產生金鑰、clone 磁碟（APFS clonefile；磁碟在別的卷宗時改用稀疏複製）、寫 seed。
-4. 本版新硬體設定（`presentation.chassisType` 有值）先以私有維護 VM 初始化新磁碟的 root／EFI UUID 與 GPT GUID，更新啟動設定，並確認檔案系統及分割區一致。維護 VM 沒有網路出口，只分享新磁碟目錄，停止並回收後才移除暫存檔；舊 VM、還原與副本不走這條路。
+4. 本版新硬體設定（`presentation.chassisType` 有值）先以私有維護 VM 初始化新磁碟的 root／EFI UUID 與 GPT GUID，更新啟動設定，並確認檔案系統及分割區一致。維護 VM 沒有網路出口，只分享新磁碟目錄，停止並回收後才移除暫存檔（〈維護 VM 的資料夾〉）；舊 VM、還原與副本不走這條路。
 5. `hypervisor.prepare()`（檢查設定與 helper 的協定版本）。
 6. 寫 `instance.json`、刪 `.creating`。第 3 步之後任何失敗都會刪掉自己的項目，資料夾裡其他東西不動。
 
 磁碟在別的位置時，建立任何檔案之前先核對位置，不符就回 `DiskLocationMissing`；位置裡只建立 `<root>/<id>` 這一層（0700），不補建上層資料夾。建立到一半位置不見了，或那裡的檔案刪不掉，就留著 `.creating`，下次 `create` 再清掉重來。`.creating` 的內容是這次建在哪個位置的 `id`（資料資料夾是空的）：帳號後來改到別的位置時，那裡同名的資料夾不是這次建的，不清也不覆蓋。位置裡的那一層一刪掉就清空內容，所以 `.creating` 沒刪成也一樣：之後出現的同名資料夾是另一台電腦的。
+
+### 維護 VM 的資料夾
+
+`create` 第 4 步與匯出帳號各用一台維護 VM，它自己的磁碟與金鑰也在 `instances/<uuid>/`，uuid 是新產生的，用完整個刪掉。裡面沒有 `instance.json` 與 `.creating`，多一個只有它才有的記號 `.worker`（0600）：
+
+```json
+{"format": 1, "worker": "<這個資料夾的 uuid>"}
+```
+
+- 記號在放進任何東西之前寫好，用它的程序一直鎖著；程序不論怎麼結束，系統都會放開。刪除時記號最後才刪，所以刪到一半中斷也還認得出來。只有剛好停在寫好記號之前，或刪掉記號之後，會留下一個幾乎空的資料夾：認不出來，就不刪。
+- daemon 半路被結束時資料夾會留下來，每次幾 GB。`clear_worker_leftovers` 把它刪掉：daemon 每次啟動時在背景做，Linux 剛結束或 Windows 還沒放開檔案時最多等 30 秒；下次匯出或給新磁碟初始化之前再做一次，不等。刪不掉的留到下一次，不影響啟動、匯出與建立。
+- 維護 VM 停了、資料夾卻一時刪不掉（例如 Windows 上別的程式還開著裡面的檔案）也留到下一次，記一筆是哪個資料夾：匯出與建立照常算完成；本來就失敗的，報的仍是原來的原因。
+- 只刪完全符合的：名稱就是 uuid 的真資料夾；沒有 `instance.json`，也沒有 `.creating`；記號是一般檔案、讀得懂，寫的是這個資料夾；鎖沒有人拿著（另一個 daemon 正在用的不動）；裡面的 VM 已經結束。有一項不符或看不清就留著，所以帳號的資料夾一定不會動到。
+- 到 v0.1.71 為止的版本沒有寫記號，那時留下的分不出來，不會自動刪。
 
 ## 狀態機
 
@@ -186,6 +201,7 @@ Failed（可再啟動） ◀── 開機逾時、helper 或 QEMU 結束、主�
    - 只在 Windows：讓 Linux 的 git 對 `/mnt/cm-host/` 底下的儲存庫只比對檔案大小與修改時間（`shared_git`，見 `docs/vm.md`〈Windows：共用資料夾裡的 git〉；失敗只發警告）。首次佈建的 `Packages` 裝好 git 後再做一次。
    - 固定的 Claude Code 版本：取這次開機的設定、寫好或移除 `/etc/cm/claude-version`（見〈Claude Code 的版本〉）。
    - `test -f /var/lib/cm/provisioned` 決定 `Provisioning::Done` 或 `Pending`；固定了版本時再讀 `claude --version`，不是那個版本（或讀不到、上面那個檔沒寫好）也是 `Pending`。
+   - 帳號沒有 Claude：上面兩項都不做，只看 `/var/lib/cm/provisioned-without-claude`（見〈沒有 Claude 的帳號〉）。
 9. 進入 `Ready`；`Pending` 時自動開始佈建。
 
 開機中任何一步都會同時等著 VM 的事件：VM 中途關機或當掉，開機立刻以 `Failed(Crashed)` 結束。
@@ -212,6 +228,23 @@ Failed（可再啟動） ◀── 開機逾時、helper 或 QEMU 結束、主�
   - 代理健康度「變成」`Healthy`（例如代理恢復、換了代理）；在上一次嘗試進行中就恢復的也算。
   - 有 `claude` 工作階段要開：它會要求重試一次並等待；再失敗就回 `ProvisioningFailed`。
 - 佈建期間（`Pending`／`Running`）不會閒置關機。
+
+### 沒有 Claude 的帳號
+
+`InstanceSpec.has_claude` 是 `false`（只有 Codex）。系統、套件、共用資料夾、Google Chrome 與 Codex 照舊；Claude 的一樣都不做：不裝它，不讀寫 `~/.claude*` 與桌面版的資料夾，不連 Anthropic 的網域。
+
+- **佈建**只有 `System`、`Packages` 兩步，標記寫在 `/var/lib/cm/provisioned-without-claude`。`/var/lib/cm/provisioned` 永遠表示 Claude Code 也在，舊版 App 看到它才不會弄錯。
+- **這台電腦上的對話**掛在 Linux 的 `~/.claude/projects`，所以一律不掛；帳號的設定照樣記著。
+- **只對 Claude 做的事**，先過 `require_claude`：沒有就是 `InstanceError::NoClaude`（daemon 回 `provider_missing`）。背景自己做的（讀登入、修設定、更新桌面版）直接略過，不記警告。
+- **加入 Claude**（`want_claude`）：執行中的 Linux 馬上接著跑 `ClaudeCode` 那一步，停著的下次開機才跑；上次沒裝成的，再叫一次會重試。
+- **拿掉 Claude**（`remove_claude`，`claude_code/change.rs`）：Linux 要已經就緒。依序：
+  1. 關掉桌面版的視窗，等正在進行的安裝讓出來。
+  2. 結束 Claude Code 與桌面版所有的程式：先請它結束，三秒後強制。要一起刪的資料夾是連結的話，到這裡就停，檔案都沒動。
+  3. 卸下這台電腦上的對話，拿掉固定的版本。
+  4. 標記改名成 `provisioned-without-claude`，再刪 `~/.local/bin/claude` 與 `~/.local/share/claude`（`claude_code/remove.sh`，照官方文件〈Uninstall Claude Code〉）。啟動檔只認官方安裝的連結，使用者自己放的 `claude` 不動。連記錄一起刪時（`deletes_records`），再刪 `~/.claude`、`~/.claude.json*`、`~/.claude-desktop`、`~/.config/Claude` 與 `~/.config/Claude-3p`；裡面還掛著別的資料夾就不刪。
+  5. 刪掉桌面版的 apt 來源與我們放的檔案，再問 `dpkg` 套件在不在。不在就到此為止，不等別的 `apt`（背景可能正在裝 Google Chrome）；在才排隊移除，最多等 90 秒；解壓縮到一半被停掉的，`apt` 不肯動它（連別的套件也裝不了），改用 `dpkg` 強制移除。這一步沒成只發警告：已經沒有人開得了它，之後加回 Claude 也會把它帶回來；沒移掉的那個少了來源，下次打開桌面版時算沒裝好，會把來源補回來再更新。
+
+  前四步沒做完是 `InstanceError::ClaudeNotRemoved`；帳號那時仍然算有 Claude，daemon 叫 `want_claude` 把拿掉的裝回來。不刪的還有 `~/.local/state/claude`、`~/.cache/claude`（官方的步驟也沒有）與監看用的 hook（由監看自己收，`docs/monitoring.md`）。
 
 ### 內附的 Debian 套件
 
@@ -274,7 +307,7 @@ Failed（可再啟動） ◀── 開機逾時、helper 或 QEMU 結束、主�
   - 桌面版的 Code 分頁用的是 Claude Desktop 自己下載的 Claude Code（`~/.config/Claude/claude-code/<版本>/claude`），版本由 Claude Desktop 決定，不受這裡固定的版本影響；`DISABLE_AUTOUPDATER` 會隨桌面版工作階段的環境傳下去（Code 分頁的 CLI 會不會讀到同 R1，未實測）。
 - **實測**（2026-11-26，`e2e claude-version`，拋棄式帳號、dev 代理每秒約 20–100 KB、最新版是 2.1.332）：固定 2.1.325 時裝上的正是 2.1.325（從已裝的 2.1.332 換過去 633 秒，只下載一次；`claude install 2.1.325` 由 2.1.325 自己執行時不再下載），`/etc/cm/claude-version` 是 2.1.325，一般工作階段與登入 shell 都有 `DISABLE_AUTOUPDATER=1`，`claude doctor` 寫「Auto-updates: disabled (set by env: DISABLE_AUTOUPDATER)」；再開機版本相同時不安裝；下次開機換成 2.1.329（停滯重試兩次後成功）；改回最新版後檔案與變數都沒了、`claude doctor` 是「Auto-updates: enabled」、沒有安裝；`2.1.99999` 開機後 2.7 秒就是 `Unreleased`，已裝的版本不變。共 16 項通過。改成先做不必下載的檢查、最後才換版本後再跑一次（固定 2.1.329、最後換到 `versions/` 裡留著的 2.1.325）：換版本只花 2.2 秒、沒有下載，16 項通過。
 - **切換失敗**：已經裝著別的版本、要換成固定的版本卻失敗時（下載停了、`claude install` 沒換過去…），佈建狀態是 `SwitchFailed { version, message }`（原本的版本還在），重試規則同 `Failed`；`claude` 工作階段重試一次後回 `ClaudeVersionSwitchFailed`。daemon 給的是 `claude_version_switch_failed`，不是「還沒安裝」的 `claude_not_installed`。
-- **改設定**：`set_claude_version` 只改設定，下一次開機套用（同 `set_resources`）。`claude_version_taken()` 是這次開機取走的設定（開機開始時清掉，`Preparing` 才取），daemon 只在已經取走、而且和新的設定不同時標 `pendingRestart`；還沒走到 `Preparing` 的開機直接用新的設定。`claude_code()` 回報這次開機的 `ClaudeCodeState`：`pinned` 是開機時取的設定，`version` 在 `Preparing`（固定時）、佈建驗證或就緒後的背景讀取時更新。
+- **改設定**：`set_claude_version` 只改設定，下一次開機套用（同 `set_resources`）。`needs_restart()` 說這次開機取走的和現在的設定是否不同：CPU、記憶體、磁碟大小與機器身分在讀帳號檔案時取，Claude Code 的版本到 `Preparing` 才取，都在開機開始時清掉；還沒取走的直接用新的設定，不算不同。daemon 在設定改變時和開機完成時各問一次，不同才標 `pendingRestart`。`claude_code()` 回報這次開機的 `ClaudeCodeState`：`pinned` 是開機時取的設定，`version` 在 `Preparing`（固定時）、佈建驗證或就緒後的背景讀取時更新。
 
 ## 時區與語系
 
@@ -599,7 +632,7 @@ daemon 也會檢查；這裡是送進 helper 前的最後一道關卡，所以�
 
 ## 出口 IP
 
-- 有兩個出口：一般網站看到的（下面三個服務）與 Claude 看到的（`claude.ai`）。通常是同一個，按網站分流的代理就不是；算數的是 Claude 的。
+- 有兩個出口：一般網站看到的（下面三個服務）與 Claude 看到的（`claude.ai`）。通常是同一個，按網站分流的代理就不是；算數的是 Claude 的，沒有帳號經它用 Claude 時是一般網站的。
 - 從 Mac 經同一個代理查：`reqwest` 以 `socks5h://`（名稱交給代理解析）設定唯一的 proxy，因此不會讀系統代理，也不會直連。不是 SOCKS5 的代理、以及經前置節點的 SOCKS5，這個 proxy 是它在 127.0.0.1 上的 Xray-core（daemon 提供，檢查期間持有它）。Xray-core 對 CONNECT 一律先回成功，節點連不上時才關閉連線，所以「回了成功卻沒有任何回應就關閉」歸為 `proxy_unreachable`。地理位置快取與隱藏代理的識別用節點設定的金鑰，不用 127.0.0.1 的位址。
 - 查詢前先用 `cm-netstack` 的 SOCKS5 client 對第一個查詢服務做一次 CONNECT（`connect_domain`，名稱交給代理）：代理連不上、帳密被拒、拒絕連線、逾時都在這裡分辨出來（`ExitIpError::Proxy(ConnectError)`），reqwest 自己的錯誤分不出這些。
 - TLS 用 rustls，只信任編進程式的 Mozilla 根憑證（`webpki-root-certs`），不用 macOS 的驗證器：它可能自行連網查詢憑證狀態，而那不經代理。每個服務都一樣。
@@ -609,7 +642,7 @@ daemon 也會檢查；這裡是送進 helper 前的最後一道關卡，所以�
   3. `https://checkip.amazonaws.com`（只有 IP）。
 - 代理正常（CONNECT 成功）但三個都失敗：`ExitIpError::ServiceUnavailable(ServiceFailures)`，依序列出每個服務的原因。這和代理故障不同，daemon 應對應到自己的錯誤碼，而不是 `proxy_timeout`。
 - Claude 看到的（`check_claude_exit_with`）：`https://claude.ai/cdn-cgi/trace`，和第一個服務同一種頁面。照帳號的路去問：先用 `cm_netstack::look_up` 經代理問帳號用的 resolver，再以 `socks5://` 讓代理連查到的 IPv4 位址，TLS 仍驗證 `claude.ai`。代理的規則可能把名稱與位址分到不同出口，用 `socks5h://` 問到的就不是帳號的。整個最多 10 秒。
-- 哪個算數、什麼時候問 `claude.ai`（`ExitWatch`，每個代理一份，只在記憶體裡）：一般網站的每次都問，`claude.ai` 該問的時候同時問；都沒問過、代理失敗後（`doubt`，daemon 在代理斷線時也叫它）、一般網站看到的位址變了、它們忽然都沒有回應，或上次問過滿一段時間（`new` 給的，daemon 用一小時）才該問，`is_test` 一律問；同時來的查詢共用一次。沒有回應時連續試 3 次就放慢，一段時間內最多 6 次。Claude 看到的一直算數，直到一般網站的位址變了而 `claude.ai` 問不到；兩邊在不同國家（`Exits::is_split`）時，那樣也仍算數。一般網站的三個都失敗、`claude.ai` 有回答時，出口就用它的，在該再問以前也一直算數；這時一次查詢最多等一般網站 15 秒，`Exits::others` 是它們上次說的。規則的理由見 [proxies.md](proxies.md)〈以 Claude 看到的出口為準〉。
+- 哪個算數、什麼時候問 `claude.ai`（`ExitWatch`，每個代理一份，只在記憶體裡）：一般網站的每次都問，`claude.ai` 該問的時候同時問；都沒問過、代理失敗後（`doubt`，daemon 在代理斷線時也叫它）、一般網站看到的位址變了、它們忽然都沒有回應，或上次問過滿一段時間（`new` 給的，daemon 用一小時）才該問，`is_test` 一律問；同時來的查詢共用一次。沒有回應時連續試 3 次就放慢，一段時間內最多 6 次。Claude 看到的一直算數，直到一般網站的位址變了而 `claude.ai` 問不到；兩邊在不同國家（`Exits::is_split`）時，那樣也仍算數。沒有帳號經它用 Claude 時叫 `look_without_claude`：只問一般網站的，`claude.ai` 連名稱都不查，之前問到的留著。一般網站的三個都失敗、`claude.ai` 有回答時，出口就用它的，在該再問以前也一直算數；這時一次查詢最多等一般網站 15 秒，`Exits::others` 是它們上次說的。規則的理由見 [proxies.md](proxies.md)〈以 Claude 看到的出口為準〉。
 - 請求只有 `GET`、`host` 與 `accept: */*`（HTTP/1.1），沒有 User-Agent、cookie，也沒有任何帳號的資料，問位置的服務也一樣；不跟隨轉址；每個服務連線 10 秒、整體 15 秒（三個都逾時最多約 45 秒）；回應上限 16 KiB。
 - 帳密以 URL 的 userinfo 交給 reqwest（會百分比編碼），不寫進任何 log。
 - 出口在哪裡（`GeolocationService::location_for_ip`）：經同一個代理、以同樣的憑證規則問 `ipwho.is`，沒有可用的答案時改問 GeoJS（`get.geojs.io`），只給它們出口位址。合計每秒最多一個請求；同一個位址的答案留 24 小時，沒有時區的只留 1 分鐘，`proxy.test` 一律重問。daemon 拿它決定帳號的時區，見 [proxies.md](proxies.md)〈時區與語言跟隨代理〉。
@@ -689,7 +722,7 @@ daemon 也會檢查；這裡是送進 helper 前的最後一道關卡，所以�
 | `InstanceSpec.disk_location`、`InstanceRuntime::set_disk_location(location)`、`InstanceError::DiskLocationMissing` | 帳號只記位置的 id，daemon 每次啟動帳號前依 `disk_locations` 重新查出路徑交給 runtime，所以改過路徑的位置下次啟動就用新的。查不到的 id 不會當成資料資料夾，帳號會啟動失敗。`DiskLocationMissing` 對應 `disk_missing`，原因見下方〈磁碟不在時〉 |
 | `Project.identity: FolderIdentity { file_id, birth_ns }` | 已對應：以 `cm_platform::inspect_folder` 得到的正規化路徑與身分填入 |
 | `Project.read_only` | 已對應：只能讀取這個資料夾的帳號（`folder_access.is_read_only`，`FolderView.readOnly`）傳 `true`，其他能存取的帳號都可寫；`folder.setReadOnly`、`folder.setAccess`、刪除帳號都會在回應前重新套用到執行中的帳號（`sharing::sync` → `SharingTarget.folders[].read_only`） |
-| `InstanceRuntime::set_environment(timezone, locale)` | 已對應：`instance.update` 改時區或語系時先呼叫（執行中立刻套用；Linux 不認得時回錯誤、什麼都不存、把舊的值放回 runtime；其他失敗改為下次啟動套用並標 `pendingRestart`），還原備份時也對既有帳號呼叫 |
+| `InstanceRuntime::set_environment(timezone, locale)` | 已對應：`instance.update` 改時區或語系時先呼叫（執行中立刻套用；套用不了時回錯誤、什麼都不存、把舊的值放回 runtime），還原備份時也對既有帳號呼叫 |
 | `InstanceRuntime::has_timezone()` | 已對應：Linux 起來後、帳號開放前問一次（`region/gate.rs`） |
 | `InstanceError::InvalidTimezone(_)`／`InvalidLocale(_)` | 已對應：`ErrorCode::InvalidTimezone`（參數 `timezone`）／`InvalidLocale`（參數 `locale`） |
 | `Rejection::Changed`／`Replaced`／`Unresponsive`（`InvalidProject` 的原因） | 已對應：`Changed`／`Replaced` → `folder_changed`（提示重新共用）、`Unresponsive` → 新的 `folder_unresponsive`（磁碟沒有回應）、`Unavailable` → `folder_missing`／`not_a_directory`／`folder_access_denied`、`CoversLinux` → `folder_replaces_linux`（參數 `linux_path`）；其餘仍是 `folder_forbidden` |

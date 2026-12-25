@@ -7,7 +7,7 @@ import { queryKeys } from '@/ipc/queryKeys';
 import type { AgentOptions, ClaudeEngine, CrewTask, HostAgent, TeamMemberRef } from '@/ipc/types';
 import { askedOf } from './model/cliModel';
 import { type RunsWith, type RunsWithWords, runsWith, runsWithWords } from './model/runsWith';
-import { isAccount } from './model/workers';
+import { accountOf, providerOfWorker } from './model/workers';
 
 /**
  * A worker's agent on this computer, and the models it listed as far as they were read already:
@@ -38,8 +38,9 @@ export function useRunsWith(
   const { t } = useTranslation();
   const { agent, options } = useAgentReading(task.worker);
   const { worker, model } = task;
-  const { rows } = useAccountModels(isAccount(worker) ? worker.account : null, engine, {
+  const { rows } = useAccountModels(accountOf(worker), engine, {
     isEnabled: Boolean(model),
+    provider: providerOfWorker(worker),
   });
   const runs = runsWith(task, agent, options, rows);
   return { ...runs, words: runsWithWords(runs, t) };

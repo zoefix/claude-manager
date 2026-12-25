@@ -310,7 +310,7 @@ async fn the_next_question_of_a_thread_has_a_card_of_its_own() {
         let list = kit.after(FIVE + SECOND).await;
         let next = only(&list);
         assert_ne!(next.id, first);
-        let DeskNoticeBody::Question { questions } = &next.body else {
+        let DeskNoticeBody::Question { questions, .. } = &next.body else {
             panic!("{:?}", next.body);
         };
         assert_eq!(questions[0].text, "And TLS?");
@@ -547,7 +547,7 @@ async fn only_a_member_that_comes_to_be_unable_to_work_is_news() {
     let list = kit.after(FIVE + SECOND).await;
     let notice = only(&list);
     assert_eq!(notice.group, DeskNoticeGroup::Failed);
-    assert_eq!(notice.brief.what, "can’t start");
+    assert_eq!(notice.brief.what, "can’t start Claude");
     kit.tell(Event::CrewWorkers(vec![down()]));
     assert_eq!(kit.now().await, list, "it still is");
     kit.tell(Event::CrewWorkers(vec![worker("ready", None)]));

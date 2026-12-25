@@ -2,6 +2,7 @@
 // from what the chat already holds of it (its viewer: status, desktop frame and queue).
 
 import { useChatStore } from '@/features/claudeChat/chatStore';
+import { saysHello } from '@/features/claudeChat/provider';
 import type { ChatViewer } from '@/features/claudeChat/viewer/viewerTypes';
 import type { QueuedMessage } from '@/gen/proto';
 
@@ -14,7 +15,8 @@ const NEWS_KEY = 'news-';
  * - `starting`: the conversation runs but its Claude Code has not said hello yet (its folder
  *   trust prompt, its start): the daemon holds every message in the queue meanwhile.
  * - `ready`: Claude Code took it up.
- * - `unknown`: nothing says yet (no snapshot, or it ended).
+ * - `unknown`: nothing says yet (no snapshot, or it ended), or nothing here ever does, as with an
+ *   agent that says no hello: how the goal stands tells.
  */
 export type ChatReadiness = 'starting' | 'ready' | 'unknown';
 
@@ -26,6 +28,7 @@ export type ChatReadiness = 'starting' | 'ready' | 'unknown';
 export function chatReadinessOf(viewer: ChatViewer | undefined): ChatReadiness {
   if (!viewer || viewer.epoch === null || !viewer.status.isLive) return 'unknown';
   if (viewer.status.turnStartedAt !== undefined) return 'ready';
+  if (!saysHello(viewer.provider)) return 'unknown';
   if (viewer.desktop?.org.pluginVersion !== undefined) return 'ready';
   if (viewer.desktop === null && viewer.queue.length === 0) return 'unknown';
   return 'starting';

@@ -221,7 +221,7 @@ fn target(instance: &Instance, usable: &[FolderRecord], conversation_sync: bool)
         .collect();
     SharingTarget {
         folders: outermost,
-        sharing: if conversation_sync && instance.sync_host_sessions {
+        sharing: if conversation_sync && instance.syncs_conversations() {
             cm_instance::SessionSharing::Conversations(instance.id.as_uuid())
         } else {
             cm_instance::SessionSharing::Off
@@ -264,6 +264,8 @@ mod tests {
             task_limit: None,
             build_place: Default::default(),
             engine: Default::default(),
+            has_claude: true,
+            has_codex: false,
             claude_version: None,
             avatar: None,
             disk_location: None,

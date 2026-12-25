@@ -3,9 +3,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, Weak};
+use std::time::Duration;
 
-use cm_model::InstanceId;
-use cm_proto::{ApiError, ErrorCode, McpRoute, McpServer, McpSource, McpVmScope};
+use cm_model::{InstanceId, Provider};
+use cm_proto::{ApiError, ErrorCode, McpRoute, McpServer, McpSource, McpVmScope, provider};
 use cm_store::VmMcpCatalog;
 use jiff::Timestamp;
 use tokio_util::sync::CancellationToken;
@@ -16,6 +17,59 @@ use super::{AccountBridge, Launcher, McpHost, shared_folders};
 #[cfg(test)]
 #[path = "vm_tests.rs"]
 mod tests;
+
+/// How long a session waits for Linux to say which servers of its own it has.
+pub(super) const SESSION_LIMIT: Duration = Duration::from_secs(5);
+
+/// Where a session works, by Linux paths.
+pub(super) struct SessionPlace<'a> {
+    pub(super) cwd: &'a str,
+    /// The folder whose local scope it has.
+    pub(super) project: &'a str,
+    /// The names this computer has for a folder itself: in its `.mcp.json` they are not Linux's.
+    pub(super) offered: &'a BTreeMap<String, BTreeSet<String>>,
+}
+
+impl SessionPlace<'_> {
+    /// Its folder and those that one is in.
+    fn folders(&self) -> Vec<String> {
+        let mut folders = Vec::new();
+        let mut folder = self.cwd;
+        while let Some((above, name)) = folder.rsplit_once('/')
+            && !name.is_empty()
+        {
+            folders.push(folder.to_owned());
+            folder = above;
+        }
+        folders
+    }
+
+    fn applies(&self, entry: &Entry) -> bool {
+        match entry.scope {
+            McpVmScope::User => true,
+            McpVmScope::Local => entry.path.as_deref() == Some(self.project),
+            McpVmScope::Project => entry.path.as_deref().is_some_and(|path| {
+                path == "/"
+                    || self.cwd == path
+                    || self
+                        .cwd
+                        .strip_prefix(path)
+                        .is_some_and(|tail| tail.starts_with('/'))
+            }),
+        }
+    }
+
+    /// Whether `entry` keeps its name here, turned off or not.
+    fn takes(&self, entry: &Entry) -> bool {
+        let is_offered = entry.scope == McpVmScope::Project
+            && entry
+                .path
+                .as_ref()
+                .and_then(|path| self.offered.get(path))
+                .is_some_and(|names| names.contains(&entry.name));
+        self.applies(entry) && !is_offered
+    }
+}
 
 #[derive(Default)]
 pub(super) struct Accounts {
@@ -99,18 +153,32 @@ impl McpHost {
             .cloned()
     }
 
-    async fn vm_cache(&self, instance: InstanceId) -> Result<Vec<Entry>, ApiError> {
+    async fn vm_catalog(&self, instance: InstanceId) -> Result<Option<VmMcpCatalog>, ApiError> {
         let catalogs = self.store.call(|store| store.vm_mcp_catalogs()).await?;
         Ok(catalogs
             .into_iter()
-            .find(|catalog| catalog.instance == instance)
-            .map_or_else(Vec::new, |catalog| cached(&catalog.snapshot)))
+            .find(|catalog| catalog.instance == instance))
     }
 
+    async fn vm_cache(&self, instance: InstanceId) -> Result<Vec<Entry>, ApiError> {
+        let catalog = self.vm_catalog(instance).await?;
+        Ok(catalog.map_or_else(Vec::new, |catalog| cached(&catalog.snapshot)))
+    }
+
+    /// Those of the accounts that have Claude, whose own settings name them.
     pub(super) async fn vm_servers(&self) -> Result<Vec<McpServer>, ApiError> {
-        let catalogs = self.store.call(|store| store.vm_mcp_catalogs()).await?;
+        let (catalogs, accounts) = self
+            .store
+            .call(|store| Ok((store.vm_mcp_catalogs()?, store.list_instances()?)))
+            .await?;
+        let without_claude: BTreeSet<InstanceId> = accounts
+            .into_iter()
+            .filter(|account| !account.has_claude)
+            .map(|account| account.id)
+            .collect();
         Ok(catalogs
             .into_iter()
+            .filter(|catalog| !without_claude.contains(&catalog.instance))
             .flat_map(|catalog| {
                 cached(&catalog.snapshot)
                     .into_iter()
@@ -152,31 +220,8 @@ impl McpHost {
                 entry.problem = Some(vm_protocol::STALE.to_owned());
                 entry
             });
-        let mut entries = Vec::new();
-        let mut budget = 4 * 1024 * 1024 - 2;
-        for entry in reply.entries.into_iter().chain(retained) {
-            if entries.len() == vm_protocol::MAX_ENTRIES {
-                break;
-            }
-            if removed == Some(&entry.key) {
-                continue;
-            }
-            let bytes = serde_json::to_vec(&entry)
-                .map_err(|_| ApiError::internal("could not cache VM MCP metadata"))?;
-            if bytes.len() + 1 > budget {
-                continue;
-            }
-            budget -= bytes.len() + 1;
-            entries.push(entry);
-        }
-        entries.sort_by(|first, second| first.key.cmp(&second.key));
-        let snapshot = serde_json::to_string(&entries)
-            .map_err(|_| ApiError::internal("could not cache VM MCP metadata"))?;
-        if snapshot.len() > 4 * 1024 * 1024 {
-            return Err(ApiError::invalid_request(
-                "VM MCP metadata exceeds its limit",
-            ));
-        }
+        let entries = reply.entries.into_iter().chain(retained);
+        let (entries, snapshot) = packed(entries.filter(|entry| removed != Some(&entry.key)))?;
         let catalog = VmMcpCatalog {
             instance,
             snapshot,
@@ -242,12 +287,82 @@ impl McpHost {
         self.vm_watch.started()
     }
 
-    pub(super) async fn refresh_session_vm(&self, bridge: &AccountBridge, launcher: &dyn Launcher) {
-        if let Some(live) = self.live_vm(bridge.instance)
-            && let Err(reason) = self.refresh_vm(bridge, launcher, &live.cancel).await
+    /// The names servers set up in Linux keep from a session at `place`: as Linux has them now,
+    /// or, when it does not say in time, as it last had them. It looks at no more than the
+    /// session's own scopes and waits for no scan or registration of the daemon's.
+    pub(super) async fn session_vm_names(
+        &self,
+        bridge: &AccountBridge,
+        launcher: &dyn Launcher,
+        place: &SessionPlace<'_>,
+    ) -> Result<BTreeSet<String>, ApiError> {
+        let instance = bridge.instance;
+        let known = self.vm_catalog(instance).await?;
+        let mut entries = known
+            .as_ref()
+            .map_or_else(Vec::new, |catalog| cached(&catalog.snapshot));
+        let (folders, cancel) = (place.folders(), CancellationToken::new());
+        let request = Request::session(&folders, place.project);
+        let asking = vm_protocol::invoke(launcher, &cancel, &request);
+        match tokio::time::timeout(SESSION_LIMIT, asking)
+            .await
+            .unwrap_or(Err(Failure::TimedOut))
         {
-            tracing::warn!(instance = %bridge.instance, reason, "could not refresh native VM MCP settings before a session");
+            Ok(reply) => {
+                if reply.complete {
+                    entries.retain(|entry| !place.applies(entry));
+                }
+                let found = reply.entries.into_iter();
+                entries.extend(found.filter(|entry| place.applies(entry)));
+                if reply.complete {
+                    self.keep_session_look(instance, known, entries.iter().cloned())
+                        .await?;
+                }
+            }
+            Err(failure) => {
+                tracing::warn!(%instance, ?failure, "Linux did not say which MCP servers it has; a session goes by what it last said");
+            }
         }
+        Ok(entries
+            .into_iter()
+            .filter(|entry| place.takes(entry))
+            .map(|entry| entry.name)
+            .collect())
+    }
+
+    /// Keeps what a session's look found with the rest that is `known`, unless that changed
+    /// meanwhile: a scan or the person knows better.
+    async fn keep_session_look(
+        &self,
+        instance: InstanceId,
+        known: Option<VmMcpCatalog>,
+        entries: impl Iterator<Item = Entry>,
+    ) -> Result<(), ApiError> {
+        let (_, snapshot) = packed(entries)?;
+        if known
+            .as_ref()
+            .is_some_and(|known| known.snapshot == snapshot)
+        {
+            return Ok(());
+        }
+        let catalog = VmMcpCatalog {
+            instance,
+            snapshot,
+            observed_at: Timestamp::now(),
+        };
+        self.store
+            .call(move |store| {
+                let now = store
+                    .vm_mcp_catalogs()?
+                    .into_iter()
+                    .find(|catalog| catalog.instance == instance);
+                if now == known {
+                    store.save_vm_mcp_catalog(&catalog)?;
+                }
+                Ok(())
+            })
+            .await?;
+        Ok(())
     }
 
     pub(super) async fn set_vm_enabled(
@@ -285,12 +400,13 @@ impl McpHost {
             .call(move |store| store.instance(owner))
             .await?
             .ok_or_else(|| ApiError::not_found("account", owner))?;
+        provider::require(&account, Provider::Claude)?;
         let offline = || {
             ApiError::new(
                 ErrorCode::InstanceNotRunning,
                 "start the source account before changing its MCP settings",
             )
-            .with_param("account", account.slot.command())
+            .with_param("account", account.command())
         };
         let live = self.live_vm(owner).ok_or_else(offline)?;
         let _sync = tokio::select! {
@@ -315,6 +431,7 @@ impl McpHost {
             key: Some(&entry.key),
             fingerprint: Some(&entry.fingerprint),
             enabled,
+            local: None,
         };
         let result = vm_protocol::invoke(live.launcher.as_ref(), &live.cancel, &request).await;
         let reply = match result {
@@ -350,31 +467,33 @@ impl McpHost {
             .await?;
         Ok(entries.into_iter().find(|entry| entry.key == key))
     }
+}
 
-    pub(super) async fn native_vm_names(
-        &self,
-        instance: InstanceId,
-        cwd: &str,
-        project: &str,
-    ) -> Result<BTreeSet<String>, ApiError> {
-        Ok(self
-            .vm_cache(instance)
-            .await?
-            .into_iter()
-            .filter(|entry| match entry.scope {
-                McpVmScope::User => true,
-                McpVmScope::Local => entry.path.as_deref() == Some(project),
-                McpVmScope::Project => entry.path.as_deref().is_some_and(|path| {
-                    path == "/"
-                        || cwd == path
-                        || cwd
-                            .strip_prefix(path)
-                            .is_some_and(|tail| tail.starts_with('/'))
-                }),
-            })
-            .map(|entry| entry.name)
-            .collect())
+/// `entries` as they are cached, as many as fit.
+fn packed(entries: impl Iterator<Item = Entry>) -> Result<(Vec<Entry>, String), ApiError> {
+    let mut kept = Vec::new();
+    let mut budget = 4 * 1024 * 1024 - 2;
+    for entry in entries {
+        if kept.len() == vm_protocol::MAX_ENTRIES {
+            break;
+        }
+        let bytes = serde_json::to_vec(&entry)
+            .map_err(|_| ApiError::internal("could not cache VM MCP metadata"))?;
+        if bytes.len() + 1 > budget {
+            continue;
+        }
+        budget -= bytes.len() + 1;
+        kept.push(entry);
     }
+    kept.sort_by(|first, second| first.key.cmp(&second.key));
+    let snapshot = serde_json::to_string(&kept)
+        .map_err(|_| ApiError::internal("could not cache VM MCP metadata"))?;
+    if snapshot.len() > 4 * 1024 * 1024 {
+        return Err(ApiError::invalid_request(
+            "VM MCP metadata exceeds its limit",
+        ));
+    }
+    Ok((kept, snapshot))
 }
 
 fn cached(snapshot: &str) -> Vec<Entry> {

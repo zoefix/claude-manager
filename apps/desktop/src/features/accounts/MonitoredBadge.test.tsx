@@ -122,6 +122,18 @@ describe('the team-managed badge', () => {
     unmount();
   });
 
+  it.each([
+    ['團隊納管帳號', { monitored: true }],
+    ['只回報桌面版的對話', { desktopMonitored: true }],
+  ])('says of an account with Codex that nothing of it is reported: %s', async (name, status) => {
+    const codex = { setup: { kind: 'ready' }, signIn: { kind: 'signedOut' } } as const;
+    const { user, unmount } = renderWithProviders(<MonitoredBadge status={{ ...status, codex }} />);
+    await user.click(await screen.findByRole('button', { name: new RegExp(`^${name}`) }));
+    const details = await screen.findByRole('dialog', { name });
+    expect(within(details).getByText('Claude Manager 不會回報 Codex 的會話與用量。')).toBeVisible();
+    unmount();
+  });
+
   it('lists the plugins the provider installed and how each one stands', async () => {
     const { user, connection, unmount } = renderWithProviders(
       <MonitoredBadge status={{ monitored: true, receiverPlugins: PLUGINS }} />,

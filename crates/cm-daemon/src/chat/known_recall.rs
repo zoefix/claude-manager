@@ -1,13 +1,14 @@
 //! The mode the person's newest conversation tab of each account started in, read back once
 //! after the daemon starts from what it kept of its own conversations (`conversation.json`,
-//! `persist.rs`), so that a phone's new conversation still defaults to it (`account.options`).
-//! Only a new conversation a tab of this computer started counts: not one a phone started, nor
-//! one taken up, forked or opened from another. A tab that started one since keeps its word;
-//! nothing kept leaves the mode unknown, as before.
+//! `persist.rs`), so that a phone's new conversation with the same provider still defaults to it
+//! (`account.options`). Only a new conversation a tab of this computer started counts: not one a
+//! phone started, nor one taken up, forked or opened from another. A tab that started one since
+//! keeps its word; nothing kept leaves the mode unknown, as before.
 
 use std::collections::HashMap;
 use std::path::PathBuf;
 
+use cm_model::Provider;
 use cm_proto::chat::{InstanceId, PermissionModeId};
 use jiff::Timestamp;
 
@@ -27,24 +28,26 @@ impl ChatService {
     /// Reads nothing but the hosts' own files, and removes no host: it runs as the daemon
     /// starts, before its accounts are known.
     pub(crate) async fn recall_desktop_modes(&self) {
-        let mut kept = Vec::new();
+        let mut kept: HashMap<Provider, Vec<KeptTab>> = HashMap::new();
         for host in self.surroundings.hosts.every().await {
             let record = &host.lock().record;
             // A 駕駛員's conversation (full access, owner decision of 2026-11-30) is no tab's.
             if is_from_phone(record) || crate::chat_host::team_owned::is_teams(record) {
                 continue;
             }
-            kept.push(KeptTab {
+            kept.entry(host.provider).or_default().push(KeptTab {
                 instance: InstanceId::from(host.instance.as_uuid()),
                 created_at: host.created_at,
                 folder: host.folder.clone(),
             });
         }
-        let Ok(newest) = tokio::task::spawn_blocking(move || newest_modes(kept)).await else {
-            return;
-        };
-        for (instance, mode) in newest {
-            self.known.recalled(instance, mode);
+        for (provider, kept) in kept {
+            let Ok(newest) = tokio::task::spawn_blocking(move || newest_modes(kept)).await else {
+                return;
+            };
+            for (instance, mode) in newest {
+                self.known.recalled(instance, provider, mode);
+            }
         }
     }
 }

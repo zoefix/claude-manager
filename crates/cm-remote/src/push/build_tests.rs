@@ -15,6 +15,7 @@ fn target(capabilities: &PhoneCapabilities) -> PushTarget<'_> {
         computer: COMPUTER,
         account: [2; 16],
         conversation: Some([3; 16]),
+        provider: Provider::Claude,
         title: "修正登入頁",
         collapse_tag: TAG,
         created_at_millis: 1_795_000_000_000,
@@ -44,6 +45,7 @@ fn permission(subject: &str) -> Card {
             detail_total: None,
         },
         state: CardState::Pending,
+        words: Vec::new(),
     }
 }
 
@@ -61,10 +63,13 @@ fn questions(texts: &[&str]) -> Card {
                     header: None,
                     options: vec![option("Postgres"), option("SQLite")],
                     is_multi: false,
+                    is_secret: false,
                 })
                 .collect(),
+            is_in_passing: false,
         },
         state: CardState::Pending,
+        words: Vec::new(),
     }
 }
 
@@ -420,6 +425,7 @@ fn other_cards() {
             then: Vec::new(),
         },
         state: CardState::Pending,
+        words: Vec::new(),
     };
     let message = build(card("request-9", &plan), &capabilities, &prefs()).unwrap();
     assert_eq!(message.kind, PushMessageKind::PlanReview);
@@ -436,12 +442,15 @@ fn other_cards() {
             session: None,
             refusal: None,
             limit: None,
+            provider: None,
+            resets_at: None,
         },
         CardAsk::Unknown,
     ] {
         let only_here = Card {
             ask,
             state: CardState::Pending,
+            words: Vec::new(),
         };
         let message = build(card("request-9", &only_here), &capabilities, &prefs()).unwrap();
         assert_eq!(message.kind, PushMessageKind::NeedsYou);

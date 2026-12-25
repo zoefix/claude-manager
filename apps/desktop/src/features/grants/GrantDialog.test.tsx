@@ -96,7 +96,7 @@ describe('GrantDialog', () => {
     // Screen readers hear who, what it allows and how long is left right after the title.
     const said = [
       'MacBook Pro',
-      '帳號裡的 Claude 能控制這台電腦',
+      '帳號裡的程式助手能控制這台電腦',
       '執行程式',
       '不能刪除帳號',
       '信任',

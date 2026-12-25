@@ -4,6 +4,7 @@
 import type { ChatRef } from '@/gen/proto';
 import type { NoticeCode, PermissionState } from '../chatModel';
 import type { Went } from '../draft/draftStore';
+import type { TaskOutput } from '../tasks/taskModel';
 import { applyViewerInput, type ChatViewer, createViewer } from './chatViewer';
 import type { ViewerEntry } from './viewerItems';
 import { type ChatViewState, INITIAL_VIEW } from './viewState';
@@ -21,6 +22,8 @@ export interface LocalNotice {
   id: string;
   code: NoticeCode;
   detail: string;
+  /** The values it is said with, where `detail` does not hold them all. */
+  params?: Readonly<Record<string, string>>;
   /** When it happened, for a notice that tells it (epoch milliseconds). */
   at?: number;
   /**
@@ -48,7 +51,7 @@ export interface DaemonChatState {
   /** Whole texts of items that held only their start (`chat.itemText`), by item id. */
   texts: Readonly<Record<string, FullText>>;
   /** What a running background command has written so far, by the CLI's id for the task. */
-  taskOutputs: Readonly<Record<string, string>>;
+  taskOutputs: Readonly<Record<string, TaskOutput>>;
 }
 
 /** Local notices kept: the newest. */
@@ -162,7 +165,11 @@ export function keepText(state: DaemonChatState, item: string, full: FullText): 
   return { ...state, texts: { ...state.texts, [item]: full } };
 }
 
-export function keepTaskOutput(state: DaemonChatState, task: string, text: string) {
-  if (state.taskOutputs[task] === text) return state;
-  return { ...state, taskOutputs: { ...state.taskOutputs, [task]: text } };
+/** Keeps what the task wrote; null when it could not be read, and what was read before stays. */
+export function keepTaskOutput(state: DaemonChatState, task: string, text: string | null) {
+  const was = state.taskOutputs[task];
+  const isUnreadable = text === null;
+  const next: TaskOutput = { text: text ?? was?.text ?? null, isUnreadable };
+  if (was?.text === next.text && was.isUnreadable === isUnreadable) return state;
+  return { ...state, taskOutputs: { ...state.taskOutputs, [task]: next } };
 }

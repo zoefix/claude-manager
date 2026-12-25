@@ -14,7 +14,8 @@ import type { Slot } from '../model/pile';
 import { pressesOf } from '../model/presses';
 import { ARRIVE_MS, MOVE_MS, useGlide, useLingering } from '../stack/motion';
 import type { DeskActs } from '../useDesk';
-import { briefOf, hueOf, nameOf, spokenNameOf } from '../words/who';
+import { spokenLineOf } from '../words/line';
+import { hueOf, nameOf } from '../words/who';
 import type { Speech } from '../words/words';
 import { CardBody } from './CardBody';
 import { CardFoot } from './CardFoot';
@@ -58,7 +59,6 @@ export interface NoticeCardProps {
  */
 export const NoticeCard = memo(function NoticeCard(props: NoticeCardProps) {
   const { card, slot, index, standing, glides, isLeaving, speech, acts, onHeight } = props;
-  const { t } = useTranslation();
   const { id, notice, entry, why } = card;
   const { phase } = entry;
   const isOpen = slot.isOpen && phase.kind !== 'told';
@@ -118,7 +118,7 @@ export const NoticeCard = memo(function NoticeCard(props: NoticeCardProps) {
       <article
         {...guard}
         className={styles.card}
-        aria-label={t('notices.card', { who: spokenNameOf(notice, t), what: briefOf(notice) })}
+        aria-label={spokenLineOf(notice, speech)}
         style={{ '--notice-hue': hueOf(notice.source) } as CSSProperties}
         data-open={isOpen || undefined}
         data-fresh={hasArrived ? undefined : isFromPile ? 'pile' : 'corner'}

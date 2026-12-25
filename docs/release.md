@@ -209,6 +209,8 @@ macOS 桌面正式版必須啟用 `tauri/custom-protocol`，由標準 Tauri 建�
 6. 列出版本與平台，要輸入版本號確認（`--yes` 略過）。草稿在發布前不公開。
 7. `gh release edit v<版本> --draft=false --latest`，然後核對：檔案同上、tag 指向這個 commit、`releases/latest` 是這一版；兩份指標從 `releases/download/v<版本>/` 與 `releases/latest/download/` 下載回來，和本機逐位元組相同並通過驗證（最多等 1 分鐘）；每個安裝檔、QEMU 原始碼封存與授權全文的公開網址大小正確。
 
+**GitHub 沒有回答時會再問**（`linux-image.sh` 相同）：`gh` 的查詢，以及指標、元件清單與檔案大小的讀取，遇到連線失敗、中斷、逾時或 5xx 時，印出一行原因，隔 5 秒再問，一共 4 次；中斷的下載丟掉，從頭再下載。最後仍沒有回答就停下，說明是「GitHub did not answer」，不當成任何答案。有回答就照那個回答做，不再問。寫入（建立草稿、上傳、改說明、發布）只送一次，不重試。次數與間隔只有一處：`scripts/release/lib.sh` 的 `github_tries`、`github_pause`。
+
 任何一步失敗就停下並說明原因。發布前失敗時留下的是不公開的草稿：用同一個 commit 重跑會沿用它（`--clobber` 重新上傳，再核對檔案）；草稿的 commit 不同、或多了別的檔案時，先在 GitHub 上刪掉草稿再重跑。已發布的版本不能再發布，要改版本號。發布後如果核對失敗，Release 已經公開，依訊息處理。
 
 Windows 版發布後，把 `package.py` 印出的 bridge 雜湊加進 `scripts/windows/released-bridges.json` 並提交（見上方第 3 步）。
@@ -495,7 +497,7 @@ git 一律在隔離的環境執行：`GIT_CONFIG_GLOBAL=/dev/null`、`GIT_CONFIG
 
 **`THIRD-PARTY-LICENSES.txt`**（約 2.9 MB）：`scripts/release/licenses.py generate`，只用 Python 標準函式庫、離線執行。
 
-- 內容：Claude Manager 的 `LICENSE`、`NOTICE`；QEMU 與兩個平台連結進它的一切（見下）；Rust 標準函式庫（工具鏈的 `COPYRIGHT-library.html`）與 musl libc（Zig 所附 musl 原始碼的 `COPYRIGHT`）；每個出貨程式所含的 Rust crate；介面在執行時用到的 npm 套件。每一項寫名稱、版本、授權（SPDX）與來源，以及套件本身帶的授權與 notice 檔（含它的版權行）；沒有這種檔案的套件，附上它的作者與 `scripts/release/license-texts/` 裡該授權的標準全文。多個套件一字不差的全文只印一次，放在檔案最後的 Shared texts。
+- 內容：Claude Manager 的 `LICENSE`、`NOTICE`；QEMU 與兩個平台連結進它的一切（見下）；Rust 標準函式庫（工具鏈的 `COPYRIGHT-library.html`）與 musl libc（Zig 所附 musl 原始碼的 `COPYRIGHT`）；每個出貨程式所含的 Rust crate；介面在執行時用到的 npm 套件；最後是不在 App 裡、由帳號的 Linux 自己下載的 Codex（照 `THIRD-PARTY-NOTICES.md` 裡的那一節）。每一項寫名稱、版本、授權（SPDX）與來源，以及套件本身帶的授權與 notice 檔（含它的版權行）；沒有這種檔案的套件，附上它的作者與 `scripts/release/license-texts/` 裡該授權的標準全文。多個套件一字不差的全文只印一次，放在檔案最後的 Shared texts。
 - Rust 的範圍：`cargo tree --frozen -e normal,build` 照實際的目標與 feature 列出（`licenses.py` 的 `BUILDS`）：macOS 的 `cm-cli`、`cm-daemon`、`cm-hostctl`、`cm-plugin-host`、`cm-plugin-cli`、`cm-vmhelper`（`helper`）、`cm-desktop`（`tauri/custom-protocol`）；Windows 的 `cm-cli`、`cm-desktop`、`cm-daemon`、`cm-hostctl`、`cm-plugin-host`、`cm-plugin-cli`、`cm-runtime-service`；兩種 Linux（musl）的 `cm-guest-bridge`（`guest`）與 `cm-desktop-display`。包含 build script 與 procedural macro 用的 crate，不含 workspace 自己的 crate；`vendor/russh` 照列。`test_licenses.py` 檢查 `BUILDS` 與 `release.sh`、`justfile`、`vm-assets.sh`、`package.py` 實際建的一致。
 - QEMU 的範圍（`scripts/release/qemu_licenses.py`）：QEMU 本身（`LICENSE`、`COPYING`、`COPYING.LIB`）、libfdt（dtc）、keycodemapdb、glib、gvdb、pcre2、proxy-libintl、libffi、pixman、zlib，全文逐字取自 `qemu_source.py` 快取裡核對過的原始碼（`--qemu-cache`，預設 `target/qemu-source`；只讀快取、不連網，缺檔或雜湊不符就停下）；另加 Windows 版靜態連結的 mingw-w64 與 GCC 執行階段，全文在 `scripts/release/license-texts/qemu/`（mingw-w64 的取自鎖檔版本的 Homebrew mingw-w64，`test_qemu_licenses.py` 在有安裝時比對）。`stage-binaries.sh` 先以 `qemu_source.py fetch` 補齊快取（第一次要連網），`release.sh` 用組原始碼封存時的同一份快取。QEMU 鎖檔或 wrap 多了 `COMPONENTS` 沒列的元件時會停下。
 - npm 的範圍：從 `apps/desktop/package.json` 的 `dependencies` 出發，沿著各套件的 `dependencies`、已安裝的 `optionalDependencies` 與非選用的 `peerDependencies`，以 Node 的解析方式走 `node_modules`（pnpm 的連結）。
@@ -515,7 +517,7 @@ scripts/release/linux-image.sh [--commit <公開 commit>] [--work <資料夾>] [
 3. 下載兩個 `.tar.xz` 到 `target/linux-image-release/<版本>/`（中斷可續傳；已下載的照樣重新核對）。SHA-512 必須等於 `SHA512SUMS`，不符就刪掉。
 4. 用和 App 相同的方式讀出壓縮檔最上層唯一的 `disk.raw`，算出 `rawSha512`，必須等於 `SHA512SUMS` 的 `<映像名稱>.raw`。
 5. 寫並簽兩份元件清單，以 App 的方式驗證（欄位、網址、大小、兩個 SHA-512）。
-6. `gh release create linux-image-<版本> --draft --prerelease --latest=false`，上傳四個檔案並核對（同上）；輸入映像版本確認；`gh release edit --draft=false --prerelease --latest=false` 發布；核對檔案與 tag，確認 latest 仍是原本那一版（萬一變成這個 Release，把原本的設回 latest 並停下）；清單下載回來逐位元組相同並通過驗證，映像的公開網址大小正確。
+6. `gh release create linux-image-<版本> --draft --prerelease --latest=false`，上傳四個檔案並核對（同上）；輸入映像版本確認；`gh release edit --draft=false --prerelease --latest=false` 發布；核對檔案與 tag，確認 latest 仍是原本那一版（萬一變成這個 Release，把原本的設回 latest 並停下；問不到時也停下，不當成沒有變）；清單下載回來逐位元組相同並通過驗證，映像的公開網址大小正確。
 
 ## 檢查了什麼
 
@@ -601,9 +603,11 @@ scripts/release/linux-image.sh [--commit <公開 commit>] [--work <資料夾>] [
 | `cargo test -p cm-desktop update::macos::signer_tests` | 已安裝的 App 以自己的 designated requirement 檢查新版：Developer ID App 的要求（codesign 印出的原文，含 `/* exists */` 註解）解析後能編譯、不釘死憑證；以臨時鑰匙圈裡臨時產生的自簽憑證，只認 team 的要求讓同一個 team 的另一張憑證（續發）通過、別的 team 被拒，釘死憑證的要求拒絕另一張。鑰匙圈用完刪除，不加進搜尋清單 |
 | `python3 -I -m unittest discover -s scripts/macos -p 'test_check_signing.py'` | `check-signing.py`：每個程式對應哪份 entitlements（主程式有麥克風、桌面版小程式沒有）；在 ad hoc 簽的小 bundle 上，正確的 entitlements 通過，多給、少給、`get-task-allow`、沒簽章都被指出；`--hardened` 要求強化執行環境、時間戳記與 Team ID |
 | `python3 -I -m unittest discover -s scripts/release -p 'test_github_identity.py'` | 允許清單：以替身 `gh`，`zoefix` 與 `fengqing-git` 的寫入照常執行；其他帳號、名稱相近的帳號、沒有登入時在寫入之前停下；演練只印出指令、身分不符列為「a real run stops here」；清單只在 `lib.sh` 一處，沒有任何腳本比對寫死的帳號或執行 `gh auth switch／login／logout` |
+| `python3 -I scripts/release/test_github_answers.py` | GitHub 沒有回答時：以替身 `gh` 與 127.0.0.1 上的替身伺服器，斷線、中斷在一半、5xx 之後再問，一共 4 次、每次一行說明；四次都沒有回答就停下，不說成「不在預設分支」「沒有登入」「映像還沒發布」「不是最新版」、檔案大小不對或指標驗不過；404、403、分支不符等回答只問一次就照辦；中斷的下載從頭再來；寫入失敗不重送，而且會再問的只有讀取 |
 | `python3 -I -m unittest discover -s scripts/release -p 'test_notary.py'` | `notary.py`：讀 `notarytool submit` 的結果與 `notarytool log` 的問題清單，不是預期格式時當成未知，控制字元去掉、太長的清單截斷；不等待送出的送件記下編號、檔名、大小與 SHA-256（不含本機路徑），沒有編號時不寫紀錄 |
 | `python3 -I -m unittest discover -s scripts/release -p 'test_mac_release.py'` | 以替身 `xcrun`（notarytool、stapler）、`spctl`、`security` 與建置工具跑 `macos.sh`：照舊的路徑等 Apple、staple、要求票證與 `Notarized Developer ID`，不另外送件；`--without-notarization` 接受這個 team 尚未或已經公證的 Developer ID，其他判定（沒有簽章、別的 team、Apple Development）停下、演練列為「a real run stops here」；zip 只送一次、不帶 `--wait`、不 staple、記下送件，已公證或演練時不送；沒有認證或上傳失敗只警告，但缺 Developer ID 憑證照樣停下；建置與沿用的檔案走同一段檢查；說明在最新版是 0.1.58 以前時加上重新安裝的提醒（每種語言、只加一次、沒有說明時三種語言都有），之後的版本照原樣 |
 | `python3 -I -m unittest discover -s scripts/release -p 'test_kit.py'` | `kit.sh`（〈兩人發版〉）：用 OpenSSL 產生的假憑證（team `6ZFGXDJSXR`）與臨時鑰匙圈，`notarytool` 與 `release.sh` 用替身，結束時還原鑰匙圈搜尋清單並刪除臨時鑰匙圈，不碰登入鑰匙圈。匯出的映像、輸出與 `kit.json` 裡沒有密碼與金鑰內容；匯入到另一個鑰匙圈與發行資料夾後身分、檔案、權限、公證 profile 都對；密碼錯誤時什麼都不變；已有不同檔案時在任何改動之前停下；不覆蓋已存在的輸出；拒絕太短的密碼與以參數傳入的密碼；有兩個身分時要求指定 |
+| `python3 -I -B -m unittest discover -s scripts/codex -p 'test_*.py'` | 換 Codex 版本的程式（`docs/codex.md`〈跟著官方換版本〉），離線，不需要官方的程式：下載核對（大小、SHA-256、兩種壓縮裡的東西相同）；兩份協定的比較；從原始碼找出我們用到的方法、欄位與設定；少了一項時什麼都不寫；`release.rs` 照原樣重寫；每個場景都說它看什麼、哪些檔案靠它，而且那些檔案都在；現在的原始碼用到的，寫死的那一版都有 |
 
 發布流程的演練不寫入 GitHub、不用正式金鑰，也不需要真的建置：
 

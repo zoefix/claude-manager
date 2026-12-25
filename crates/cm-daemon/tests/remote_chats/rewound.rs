@@ -39,7 +39,7 @@ pub async fn labels(computer: &Computer) -> Vec<ConversationLabel> {
 }
 
 /// The title the person gave `session`, and whether it is pinned.
-async fn label_of(computer: &Computer, session: &str) -> (Option<String>, bool) {
+pub async fn label_of(computer: &Computer, session: &str) -> (Option<String>, bool) {
     labels(computer)
         .await
         .into_iter()
@@ -71,7 +71,7 @@ pub async fn pin(computer: &Computer, session: &str) {
         .unwrap();
 }
 
-async fn in_simplified_chinese(computer: &Computer) {
+pub async fn in_simplified_chinese(computer: &Computer) {
     let client = &computer.served.run.client;
     client
         .call::<method::PrefsUpdate>(PreferencesPatch {

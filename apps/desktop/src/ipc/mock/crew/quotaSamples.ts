@@ -90,15 +90,30 @@ const SAMPLES: Readonly<Record<string, readonly Sample[]>> = {
   ],
 };
 
-/** A member's readings at `now`, by worker key; none for one with no source. */
-export function sampleWindows(key: string, now: number): TeamQuotaReading[] | undefined {
-  const samples = SAMPLES[key];
-  if (!samples) return undefined;
-  return samples.map(({ resetsIn, readAgo, runsOutIn, ...reading }) => ({
+const readAt = (samples: readonly Sample[], now: number): TeamQuotaReading[] =>
+  samples.map(({ resetsIn, readAgo, runsOutIn, ...reading }) => ({
     ...reading,
     ...(reading.usedPercent !== undefined && reading.usedPercent >= 100 ? { isLimited: true } : {}),
     ...(resetsIn === undefined ? {} : { resetsAt: new Date(now + resetsIn).toISOString() }),
     observedAt: new Date(now - readAgo).toISOString(),
     ...(runsOutIn === undefined ? {} : { runsOutAt: new Date(now + runsOutIn).toISOString() }),
   }));
+
+/** A member's readings at `now`, by worker key; none for one with no source. */
+export function sampleWindows(key: string, now: number): TeamQuotaReading[] | undefined {
+  const samples = SAMPLES[key];
+  return samples && readAt(samples, now);
+}
+
+/** What an account's Codex says of its own usage; `isFull`: its five hours are used up. */
+export function codexWindows(now: number, isFull = false): TeamQuotaReading[] {
+  const own = { source: 'agent_command' } as const;
+  const fiveHour = isFull ? five(100, 47 * MINUTE, MINUTE) : five(64, 3 * HOUR, MINUTE);
+  return readAt(
+    [
+      { ...fiveHour, ...own },
+      { ...week(41, 75 * HOUR, MINUTE), ...own },
+    ],
+    now,
+  );
 }

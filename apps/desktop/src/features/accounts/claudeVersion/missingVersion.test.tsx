@@ -44,7 +44,7 @@ describe('a pinned version with no release', () => {
     expect(statusDetail(missing(), context)[0]).toBe('無法安裝 Claude Code 2.1.999');
   });
 
-  it('asks for another version where setup waits, and opens the account’s 沙箱 settings', async () => {
+  it('asks for another version where setup waits, and opens the setting for it', async () => {
     const { user, unmount } = renderWithProviders(<SetupChecklist view={missing()} />);
     expect(
       await screen.findByText('Claude Code 沒有 2.1.999 這個版本，請改選其他版本或最新版。'),
@@ -53,8 +53,8 @@ describe('a pinned version with no release', () => {
 
     await user.click(screen.getByRole('button', { name: '選擇版本' }));
     expect(await screen.findByRole('dialog', { name: /Research/ })).toBeVisible();
-    expect(screen.getByRole('tab', { name: '沙箱', selected: true })).toBeInTheDocument();
-    expect(await screen.findByRole('heading', { name: 'Claude Code' })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: '一般', selected: true })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: '版本' })).toBeInTheDocument();
     unmount();
   });
 });

@@ -63,7 +63,7 @@ def in_managed_worktree(own, real):
 def file_list_root(root):
     """The real folder a listing is for: the bridge's own when `root` is None. Raises for one that
     may not be listed."""
-    own = os.path.realpath(os.getcwd())
+    own = os.path.realpath(tab_folder())
     if root is None:
         real = own
     else:

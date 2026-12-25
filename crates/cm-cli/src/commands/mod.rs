@@ -20,6 +20,7 @@ mod plugin_mcp;
 mod plugin_panel;
 mod plugins;
 mod ports;
+mod providers;
 mod proxies;
 mod proxy_link;
 mod session;
@@ -34,7 +35,7 @@ mod web_sign_in;
 use crate::app::{App, Failure};
 use crate::cli::{Command, TerminalChoice};
 
-pub(crate) use session::run_claude_shortcut;
+pub(crate) use session::run_shortcut;
 
 pub(crate) async fn run(app: &mut App, command: Option<Command>) -> Result<i32, Failure> {
     let Some(command) = command else {
@@ -46,20 +47,26 @@ pub(crate) async fn run(app: &mut App, command: Option<Command>) -> Result<i32, 
         Command::Create {
             name,
             proxy,
+            with,
             settings,
-        } => accounts::create(app, name, &proxy, &settings).await,
+        } => accounts::create(app, name, &proxy, &with, &settings).await,
         Command::Edit {
             account,
             name,
             proxy,
+            add,
+            remove,
+            confirm,
             settings,
             lan_access,
             launch_options,
             task_limit,
         } => {
+            let removal = remove.map(|provider| providers::Change::Remove { provider, confirm });
             let changes = accounts::Changes {
                 name,
                 proxy,
+                provider: add.map(providers::Change::Add).or(removal),
                 lan_access,
                 launch_options,
                 task_limit,
@@ -87,6 +94,11 @@ pub(crate) async fn run(app: &mut App, command: Option<Command>) -> Result<i32, 
             terminal,
             args,
         } => session::claude(app, &account, args, terminal_override(&terminal)).await,
+        Command::Codex {
+            account,
+            terminal,
+            args,
+        } => session::codex(app, &account, args, terminal_override(&terminal)).await,
         Command::Proxy(command) => proxies::run(app, command).await,
         Command::Folder(command) => folders::run(app, command).await,
         Command::Config(command) => config::run(app, command).await,

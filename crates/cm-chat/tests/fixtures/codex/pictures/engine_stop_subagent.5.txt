@@ -1,0 +1,8 @@
+idle · mode bypass · model gpt-6.2-sol · effort unknown
+user "go"
+tool Agent done "worker" · given "{\"description\":\"worker\"}" · gave ""
+notice turn_stopped
+end stopped · tokens 44 in 28 out 0/0 cache
+task agent stopped "worker" [in the background]
+task shell stopped "sleep 34.1" [in the background]
+usage 18 of 475000 tokens

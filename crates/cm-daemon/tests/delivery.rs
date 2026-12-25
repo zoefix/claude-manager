@@ -90,6 +90,8 @@ async fn export(client: &Client, proxy: cm_model::ProxyId, name: &str, folder: &
             share_sessions: false,
             sync_host_sessions: false,
             claude_version: None,
+            has_claude: true,
+            has_codex: false,
         })
         .await
         .unwrap()
@@ -104,6 +106,7 @@ async fn export(client: &Client, proxy: cm_model::ProxyId, name: &str, folder: &
             password: password(),
             overwrite: false,
             without_browser: false,
+            without_codex_worktrees: false,
             operation: None,
         })
         .await
@@ -341,7 +344,7 @@ async fn delivered_accounts_arrive_with_an_ordinary_proxy() {
     client
         .call::<method::InstanceDelete>(DeleteInstance {
             id: work.instance.id,
-            confirm: work.instance.slot.command(),
+            confirm: work.instance.command(),
             delete_proxy: false,
         })
         .await

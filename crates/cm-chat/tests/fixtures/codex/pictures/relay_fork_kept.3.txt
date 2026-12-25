@@ -1,0 +1,1 @@
+idle · mode bypass · model gpt-5.5 · effort unknown

@@ -5,9 +5,7 @@ use std::sync::Arc;
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
-use cm_remote::api::{
-    AccountAvatar, AccountAvatarQuery, ApiError, ApiResponse, AvatarPicture, Missing,
-};
+use cm_remote::api::{AccountAvatar, AccountAvatarQuery, ApiResponse, AvatarPicture};
 
 use super::Shared;
 use super::errors::to_phone;
@@ -15,15 +13,10 @@ use super::work::Job;
 use crate::avatar::phone::Small;
 use crate::remote::service::Answer;
 
-/// The work of one `account.avatar`: only an account the computer has, by its id alone.
-pub(super) fn fetch(shared: &Shared, request: AccountAvatarQuery) -> Result<Job, ApiError> {
-    if shared.machine.has_account(request.account) == Some(false) {
-        return Err(ApiError::NotFound {
-            what: Missing::Account,
-        });
-    }
+/// The work of one `account.avatar`, of an account by its id alone.
+pub(super) fn fetch(shared: &Shared, request: AccountAvatarQuery) -> Job {
     let machine = Arc::clone(&shared.machine);
-    Ok(Job::Free(Box::pin(async move {
+    Job::Free(Box::pin(async move {
         let made = machine
             .avatar(request.account)
             .await
@@ -32,7 +25,7 @@ pub(super) fn fetch(shared: &Shared, request: AccountAvatarQuery) -> Result<Job,
             made,
             request.version.as_deref(),
         ))))
-    })))
+    }))
 }
 
 pub(super) fn for_phone(made: Option<Small>, kept: Option<&str>) -> AccountAvatar {

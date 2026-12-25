@@ -1,0 +1,64 @@
+{
+  "quota": {
+    "join": ", ",
+    "nearlyFull": "nearly used up",
+    "read": "Read {time}",
+    "span": {
+      "five_hour": "5-hour",
+      "day": "Daily",
+      "week": "Weekly",
+      "month": "Monthly",
+      "credits": "Credits",
+      "hours": "{count}-hour",
+      "days": "{count}-day",
+      "minutes": "{count}-minute",
+      "other": "Other"
+    },
+    "named": "{span} · {name}",
+    "percent": "{percent}%",
+    "full": "Full",
+    "unknown": "—",
+    "reset": {
+      "passed": "Reset",
+      "soon": "Resets soon",
+      "minutes": "Resets in {minutes}m",
+      "hours": "Resets in {hours}:{minutes}",
+      "at": "Resets {time}"
+    },
+    "resetLong": {
+      "passed": "Reset; waiting for the next reading",
+      "soon": "Resets within a minute",
+      "minutes": "Resets in {minutes, plural, one {# minute} other {# minutes}}",
+      "hours": "Resets in {hours} hr {minutes} min",
+      "hoursOnly": "Resets in {hours, plural, one {# hour} other {# hours}}",
+      "at": "Resets {time}"
+    },
+    "meter": "{label} usage: {percent}% used",
+    "meterFull": "{label} usage: limit reached",
+    "meterOpen": "{label} usage: not used up",
+    "meterReset": "{label} usage: reset; waiting for the next reading",
+    "stale": "read {time}",
+    "fresh": "read {time}",
+    "runsOut": {
+      "minutes": "Runs out in ~{count}m",
+      "hours": "Runs out in ~{count}h",
+      "days": "Runs out in ~{count}d"
+    },
+    "runsOutLong": {
+      "minutes": "At this rate, runs out in about {count, plural, one {# minute} other {# minutes}} (before it resets)",
+      "hours": "At this rate, runs out in about {count, plural, one {# hour} other {# hours}} (before it resets)",
+      "days": "At this rate, runs out in about {count, plural, one {# day} other {# days}} (before it resets)"
+    },
+    "source": {
+      "claude_code": "Claude Code’s report",
+      "codex_records": "Codex records",
+      "agent_command": "agent command",
+      "vendor": "vendor lookup"
+    },
+    "of": "{provider} usage",
+    "limit": {
+      "workspace": "Company or workspace limit reached",
+      "unnamed": "Usage limit reached"
+    }
+  }
+}

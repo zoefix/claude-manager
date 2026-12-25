@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import { LANGUAGES } from '@/i18n/language';
 import type { DeskNotice, DeskNoticeBody } from '@/ipc/types';
 import { approval, noticeOf } from '../testing/notices';
 import { reminderLine, sayOf } from './say';
@@ -84,6 +85,16 @@ describe('the app’s own titles', () => {
     ]);
   });
 
+  it('say whom a sub-session goes to, where that is another agent', () => {
+    const body = { kind: 'subSession', title: 'Export', text: 'Write it' } as const;
+    expect(said({ ...body, provider: 'codex' }).lines).toEqual(['Export', '交給 Codex']);
+    expect(said({ ...body, provider: 'claude', isWorktree: true }).lines).toEqual([
+      'Export',
+      '交給 Claude',
+      '會在新的 worktree 裡進行',
+    ]);
+  });
+
   it('say what a merge queue leaves to the person', () => {
     const byHand = said({ kind: 'waits', what: 'hand_in' });
     expect(byHand.title).toBe('已交給合併佇列，結果要你來標記');
@@ -147,6 +158,140 @@ describe('the app’s own titles', () => {
     expect(over('overage').title).toBe('桌面版的額度恢復了');
   });
 
+  describe('of a limit in an account that has Codex', () => {
+    const until = new Date(2026, 11, 22, 18, 30).toISOString();
+    const nearly = { kind: 'quotaNearlyFull', name: 'Work', percent: 92, holds: false } as const;
+
+    it.each<[DeskNoticeBody, string, readonly string[]]>([
+      [
+        { kind: 'quotaReached', provider: 'codex', window: 'five_hour', until },
+        'Codex 的 5 小時額度用完了',
+        ['下午6:30 恢復'],
+      ],
+      [
+        { kind: 'quotaReached', provider: 'claude', window: 'five_hour', until },
+        'Claude 的 5 小時額度用完了',
+        ['下午6:30 恢復'],
+      ],
+      [
+        { kind: 'quotaReached', provider: 'codex', window: 'other', until },
+        'Codex 的額度用完了',
+        ['下午6:30 恢復'],
+      ],
+      [
+        { kind: 'quotaReachedUndated', provider: 'codex', window: 'other' },
+        'Codex 的額度用完了',
+        [],
+      ],
+      [
+        { kind: 'quotaRestored', provider: 'codex', window: 'seven_day', waiting: 2 },
+        'Codex 的每週額度恢復了',
+        ['有 2 則訊息先留著，還沒送出'],
+      ],
+      [
+        { kind: 'quotaRestored', provider: 'claude', window: 'seven_day' },
+        'Claude 的每週額度恢復了',
+        [],
+      ],
+      [
+        { ...nearly, provider: 'codex', window: 'weekly' },
+        'Codex 的每週額度快用完了',
+        ['已用 92%'],
+      ],
+      [
+        { ...nearly, provider: 'claude', window: 'weekly' },
+        'Claude 的每週額度快用完了',
+        ['已用 92%'],
+      ],
+    ])('say whose it is: %o', (body, title, lines) => {
+      expect(said(body)).toEqual({ title, lines });
+    });
+
+    it('call what a company allows no limit of the person’s own', () => {
+      const limit = { provider: 'codex', window: 'workspace' } as const;
+      expect(said({ kind: 'quotaReachedUndated', ...limit })).toEqual({
+        title: 'Codex：公司或工作區的上限到了',
+        lines: [],
+      });
+      expect(said({ kind: 'quotaRestored', ...limit })).toEqual({
+        title: 'Codex：公司或工作區的上限解除了',
+        lines: [],
+      });
+    });
+
+    it('say it in every language', async () => {
+      const bodies = ['five_hour', 'seven_day', 'other'].flatMap((window): DeskNoticeBody[] => [
+        { kind: 'quotaReached', provider: 'codex', window, until },
+        { kind: 'quotaRestored', provider: 'codex', window },
+        { ...nearly, provider: 'codex', window },
+      ]);
+      const limit = { provider: 'codex', window: 'workspace' } as const;
+      bodies.push({ kind: 'quotaReachedUndated', ...limit }, { kind: 'quotaRestored', ...limit });
+      for (const language of LANGUAGES) {
+        await words.changeLanguage(language);
+        const titles = bodies.map((body) => said(body).title);
+        for (const title of titles) expect(title, language).toMatch(/^Codex\b/);
+        expect(new Set(titles).size, language).toBe(titles.length);
+      }
+    });
+  });
+
+  it('say which sign-in is over', () => {
+    const lines = ['登入以後，停下來的對話可以接著做'];
+    const claude = { title: '需要重新登入 Claude', lines };
+    expect(said({ kind: 'signInNeeded' })).toEqual(claude);
+    expect(said({ kind: 'signInNeeded', provider: 'claude' })).toEqual(claude);
+    const codex = { title: '需要重新登入 Codex', lines };
+    expect(said({ kind: 'signInNeeded', provider: 'codex' })).toEqual(codex);
+    const later = { kind: 'signInNeeded', provider: 'later' } as unknown as DeskNoticeBody;
+    expect(said(later)).toEqual({ title: '要重新登入', lines });
+  });
+
+  describe('of a member that cannot work', () => {
+    const PROBLEMS = [
+      'signed_out',
+      'needs_authorization',
+      'program_missing',
+      'version_not_allowed',
+      'cannot_start',
+      'org_settings',
+      undefined,
+    ] as const;
+    const titleOf = (problem: (typeof PROBLEMS)[number], provider?: 'claude' | 'codex') =>
+      said({
+        kind: 'memberDown',
+        ...(problem ? { problem } : {}),
+        ...(provider ? { provider } : {}),
+      }).title;
+
+    it.each([
+      ['signed_out', '需要重新登入 Codex', '要重新登入'],
+      ['needs_authorization', 'Codex 要授權一次才能做事', '要授權一次才能做事'],
+      ['program_missing', '找不到 Codex 的程式', '找不到它的程式'],
+      ['version_not_allowed', '組織不允許這個版本的 Codex', '組織不允許這個版本'],
+      ['cannot_start', 'Codex 啟動不了', '啟動不了'],
+      ['org_settings', 'Codex 載入不了組織要求的設定', '載入不了組織要求的設定'],
+      [undefined, 'Codex 現在不能工作', '現在不能工作'],
+    ] as const)('say whose agent it is, but not of a program here: %s', (problem, of, own) => {
+      expect(titleOf(problem, 'codex')).toBe(of);
+      expect(titleOf(problem)).toBe(own);
+    });
+
+    it('say it once in every language', async () => {
+      for (const language of LANGUAGES) {
+        await words.changeLanguage(language);
+        for (const [provider, name] of [
+          ['claude', 'Claude'],
+          ['codex', 'Codex'],
+        ] as const) {
+          const titles = PROBLEMS.map((problem) => titleOf(problem, provider));
+          for (const title of titles) expect(title.split(name), title).toHaveLength(2);
+          expect(new Set(titles).size, language).toBe(titles.length);
+        }
+      }
+    });
+  });
+
   it('say nothing of the content when that is off', () => {
     const { title, lines } = said({ kind: 'hidden' });
     expect(title).toBe('需要你');
@@ -160,6 +305,8 @@ describe('the app’s own titles', () => {
     expect(said(down).title).toBe('現在不能工作');
     const stays = { kind: 'diskNotMoved', why: 'somethingNew' } as unknown as DeskNoticeBody;
     expect(said(stays).lines).toEqual(['帳號還在原位置']);
+    const limit = { kind: 'quotaRestored', provider: 'later', window: 'five_hour' };
+    expect(said(limit as unknown as DeskNoticeBody).title).toBe('5 小時額度恢復了');
   });
 });
 

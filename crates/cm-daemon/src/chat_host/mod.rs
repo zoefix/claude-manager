@@ -12,6 +12,7 @@
 
 pub(crate) mod attach;
 mod batches;
+mod codex_turns;
 mod engine;
 mod fit;
 pub(crate) mod handlers;
@@ -30,6 +31,7 @@ mod reader;
 mod registry;
 mod roles;
 mod screen;
+mod seat;
 mod signals;
 mod sizes;
 mod store;
@@ -54,6 +56,7 @@ pub(crate) use opening::{HeldStart, MOUNT_WAIT, NOT_MOUNTED, Owned, start, start
 pub(crate) use phones::PhoneSeat;
 pub(crate) use registry::{ChatHosts, HostWork};
 pub(crate) use roles::BridgeFile;
+pub(crate) use seat::RunnerSeat;
 pub(crate) use signals::HostSignal;
 #[cfg(test)]
 pub(crate) use tap::fixture;

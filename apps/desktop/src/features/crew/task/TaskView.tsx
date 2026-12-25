@@ -16,6 +16,7 @@ import { showPane, useOwnTerminal, usePaneView } from '../chat/chatPane';
 import { TerminalPane } from '../chat/TerminalPane';
 import { taskChatKey, useWatchedChat } from '../chat/watchedChat';
 import { isHandInPending, takeInProblem } from '../model/handIn';
+import { accountOf, providerOfWorker, runsInTerminal } from '../model/workers';
 import { GiveFolder } from '../project/GiveFolder';
 import { useScrollEdges } from '../ui/scrollEdges';
 import { WithOriginal } from '../ui/WithOriginal';
@@ -125,10 +126,12 @@ export function TaskView({
   const focusBox = useCallback(() => field.current?.focus({ preventScroll: true }), []);
   const changesToggle = useRef<HTMLButtonElement>(null);
   const cardEdges = useScrollEdges('y');
-  const chatKey = useWatchedChat(taskChatKey(task.id), chatOf(task), task.state);
+  const canBeTerminal = runsInTerminal(task.worker);
+  const provider = providerOfWorker(task.worker);
+  const chatKey = useWatchedChat(taskChatKey(task.id), chatOf(task), task.state, provider);
   const showTerminal = useOwnTerminal(chatKey);
   const heldMenu = useHeldMenu(chatKey);
-  const view = usePaneView(chatKey, focusBox);
+  const view = usePaneView(chatKey, focusBox, canBeTerminal);
   const actions = useTaskActions(task);
   const answer = useAnswer(task);
   const changes = useTaskChanges(task.id);
@@ -143,16 +146,15 @@ export function TaskView({
     !isCommand &&
     programPrompt(question) === null &&
     (question.to === 'you' || steppedIn === question.id);
-  const isAccount = 'account' in task.worker;
-  const hasChat = isAccount && (task.chat !== undefined || task.session !== undefined);
+  const account = accountOf(task.worker);
+  const hasChat = account !== undefined && (task.chat !== undefined || task.session !== undefined);
   // A terminal only while its program runs; the conversation stays either way.
-  const hasTerminal = isAccount && task.chat !== undefined;
+  const hasTerminal = account !== undefined && canBeTerminal && task.chat !== undefined;
   const showsChanges = at === 'middle' && changes.isOpen;
   const showsTerminal = hasTerminal && view.showsTerminal && !showsChanges;
   const changedFiles = task.changes?.files ?? 0;
   // Whose links these are, the account that took the task up first; an agent's are nobody's.
-  const linkAccount =
-    task.chat?.instance ?? ('account' in task.worker ? task.worker.account : null);
+  const linkAccount = task.chat?.instance ?? account ?? null;
 
   const showChanges = (path?: string, line?: number) => {
     openChanges(task.id, path ? { path, ...(line === undefined ? {} : { line }) } : undefined);
@@ -170,7 +172,7 @@ export function TaskView({
         task={task}
         folder={goal?.folder}
         chatKey={chatKey}
-        onShowTerminal={showTerminal}
+        onShowTerminal={canBeTerminal ? showTerminal : undefined}
         onFocusBox={focusBox}
       />
     );
@@ -255,7 +257,7 @@ export function TaskView({
                     )}
                   </section>
                 )}
-                {isAccount && task.chat && <ChatWaits chatKey={chatKey} />}
+                {account !== undefined && task.chat && <ChatWaits chatKey={chatKey} />}
                 {showsReport(task) && (
                   <ReportCard
                     project={project}
@@ -286,6 +288,7 @@ export function TaskView({
                     <QuestionCard
                       key={question.id}
                       question={question}
+                      worker={task.worker}
                       isAnswering={isAnswering}
                       isPending={answer.isPending}
                       onAnswer={(words) => answer.answer(words, focusBox)}

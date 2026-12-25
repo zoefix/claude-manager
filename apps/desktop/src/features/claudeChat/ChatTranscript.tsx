@@ -24,6 +24,7 @@ import { PlanCard } from './PlanCard';
 import { PluginChatNote } from './PluginChatNote';
 import { PictureStage } from './pictures/PictureStage';
 import { StatusLine } from './StatusLine';
+import { useAgentName } from './tabProvider';
 import { TasksWait } from './tasks/TasksWait';
 import { openTasksPanel } from './tasks/tasksActions';
 import { arrivalsAfter } from './transcript/arrivals';
@@ -68,7 +69,8 @@ export interface ChatTranscriptProps {
   tabId: string;
   isRunning: boolean;
   isAwaiting: boolean;
-  onShowTerminal: () => void;
+  /** Left out where the conversation has no terminal. */
+  onShowTerminal?: (() => void) | undefined;
 }
 
 export interface TranscriptFrameProps {
@@ -81,7 +83,7 @@ export interface TranscriptFrameProps {
   isRunning: boolean;
   /** A running conversation is announced as it grows; a saved one is simply there to read. */
   isLive: boolean;
-  onShowTerminal: () => void;
+  onShowTerminal?: (() => void) | undefined;
   header?: ReactNode;
   /** What opens the conversation, above its first row: drawn only once that row is. */
   preface?: ReactNode;
@@ -147,6 +149,7 @@ export function TranscriptFrame({
   label,
 }: TranscriptFrameProps) {
   const { t } = useTranslation();
+  const name = useAgentName(tabId);
   const host = useHost();
   const scroller = useRef<HTMLDivElement>(null);
   const log = useRef<HTMLDivElement>(null);
@@ -495,7 +498,7 @@ export function TranscriptFrame({
 
   const arrivals = showsJump ? arrivalsAfter(rows, seen.current, answered.current) : 0;
   return (
-    <PictureStage>
+    <PictureStage tabId={tabId}>
       <div className={styles.frame} data-compact={isCompact || undefined}>
         <div ref={scroller} className={styles.scroller} onScroll={onScroll}>
           <div className={styles.column}>
@@ -519,7 +522,7 @@ export function TranscriptFrame({
                 className={styles.log}
                 role="log"
                 aria-live={isLive ? 'polite' : 'off'}
-                aria-label={label ?? t('chat.region')}
+                aria-label={label ?? t('chat.region', { name })}
               >
                 {segments.map((segment, index) =>
                   segment.kind === 'turn' ? (

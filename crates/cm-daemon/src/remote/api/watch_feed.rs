@@ -6,7 +6,7 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use cm_chat_proto::ChatRef;
+use cm_chat_proto::{Capability, ChatRef};
 use tokio::sync::watch;
 
 use super::chats::{ChatFeed, ChatPush};
@@ -21,6 +21,8 @@ pub(super) struct WatchFeed {
     watch: Watch,
     service: Arc<ChatService>,
     chat: ChatRef,
+    /// What the phone was given as it opened the conversation.
+    granted: Vec<Capability>,
     standing: Standing,
     /// `None` once nothing counts any more (the daemon is stopping): the chat tick alone looks
     /// again.
@@ -33,6 +35,7 @@ impl WatchFeed {
         watch: Watch,
         service: Arc<ChatService>,
         chat: ChatRef,
+        granted: Vec<Capability>,
         standing: Standing,
         conditions: watch::Receiver<u64>,
     ) -> Self {
@@ -43,6 +46,7 @@ impl WatchFeed {
             watch,
             service,
             chat,
+            granted,
             standing,
             conditions: Some(conditions),
             every,
@@ -53,12 +57,13 @@ impl WatchFeed {
     async fn shown(&mut self, push: ViewerPush) -> Option<ChatPush> {
         Some(match push {
             ViewerPush::Opened(mut opened) => {
-                not_running::say_on(&self.service, &self.chat, &mut opened).await;
+                not_running::say_on(&self.service, &self.chat, &self.granted, &mut opened).await;
                 self.standing.opened(&self.chat, None, &opened);
                 ChatPush::Opened(opened)
             }
             ViewerPush::Events(mut batch) => {
-                not_running::say_in(&self.service, &self.chat, &mut batch.events).await;
+                let events = &mut batch.events;
+                not_running::say_in(&self.service, &self.chat, &self.granted, events).await;
                 self.standing.heard(&self.chat, &batch);
                 ChatPush::Events(batch)
             }

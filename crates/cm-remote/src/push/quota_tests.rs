@@ -19,6 +19,7 @@ fn build(trigger: PushTrigger<'_>, prefs: &NotificationPrefs) -> Option<PushMess
         computer: COMPUTER_ID,
         account: [2; 16],
         conversation: None,
+        provider: Provider::Claude,
         title: "Work",
         collapse_tag: TAG,
         created_at_millis: 1,

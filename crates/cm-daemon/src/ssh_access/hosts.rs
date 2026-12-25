@@ -5,8 +5,8 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use cm_instance::recorded_ssh_identity;
-use cm_model::{Instance, InstanceId, Profile};
-use cm_platform::{SshConfigFiles, SshHost, ssh_alias};
+use cm_model::{Instance, InstanceId, Profile, Provider};
+use cm_platform::{SshConfigFiles, SshHost, ssh_alias, ssh_name};
 use cm_proto::ApiError;
 
 use super::errors::{config_error, not_running};
@@ -69,7 +69,7 @@ pub(super) async fn plan(daemon: &Daemon, accounts: Vec<Instance>) -> Result<Pla
 
 /// One account's section. Blocks.
 fn host(sources: &Sources, account: &Instance) -> Result<SshHost, ApiError> {
-    let command = account.slot.command();
+    let command = account.command();
     let directory = sources.instances.join(account.id.to_string());
     let identity = recorded_ssh_identity(&directory)
         .map_err(|error| mapping::instance_error(error, &command))?
@@ -82,6 +82,7 @@ fn host(sources: &Sources, account: &Instance) -> Result<SshHost, ApiError> {
     };
     Ok(SshHost {
         alias,
+        names: names(sources, account),
         user: identity.user,
         instance: account.id,
         program: sources.program.clone(),
@@ -89,6 +90,22 @@ fn host(sources: &Sources, account: &Instance) -> Result<SshHost, ApiError> {
         public_key: public,
         host_key: identity.host_key,
     })
+}
+
+/// The name the account is shown by, then its other one, so that what people wrote still works
+/// after Claude or Codex came or went. The other one is left to the user's own settings when they
+/// name a host like it.
+fn names(sources: &Sources, account: &Instance) -> Vec<String> {
+    let shown = account.default_provider();
+    let name = |provider| ssh_name(sources.profile, account.slot, provider);
+    let is_free = |name: &String| {
+        let taken = sources.files.conflicting_aliases(&[name.as_str()]);
+        taken.is_ok_and(|taken| taken.is_empty())
+    };
+    let others = Provider::ALL.into_iter().filter(|other| *other != shown);
+    std::iter::once(name(shown))
+        .chain(others.map(name).filter(is_free))
+        .collect()
 }
 
 fn stored_keys(files: &SshConfigFiles, alias: &str) -> Option<KeyPair> {

@@ -2,7 +2,7 @@
 //! (`mcp__cm__set_session_model`), in a turn the person's own message began (`consent.rs`), or
 //! the person does in the conversation's model menu, for what the conversation itself runs with
 //! (`chat.switchSubSessions`, for the app alone). Only the ones the conversation opened itself are
-//! reached. Each is asked at once and goes by its own engine
+//! reached, and of those the ones with its own agent: another has other models. Each is asked at once and goes by its own engine
 //! (`cm_chat::conversation::WantedSwitch`): an idle one switches now, any other before its next
 //! turn, and one that is stuck holds up none of the rest.
 
@@ -13,6 +13,7 @@ use cm_chat::conversation::{
     CommandRefused, SwitchPart, SwitchReport, SwitchStanding, WantedSwitch,
 };
 use cm_chat_proto::ModelChoice;
+use cm_model::Provider;
 use cm_proto::{ApiError, SubSessionModels, SubSessionSwitches};
 use futures::future::join_all;
 use serde_json::{Map, Value};
@@ -21,8 +22,8 @@ use tokio::sync::oneshot;
 use super::model::parse_switch;
 use super::replies::{allow, deny, status_of};
 use super::switch_words::{
-    NONE_OPEN, NOT_ASKED, NOT_OPEN, NOTHING_NAMED, find_effort, find_model, no_such_model,
-    outcome_of, said,
+    NONE_OF_ITS_OWN, NONE_OPEN, NOT_ASKED, NOT_OPEN, NOTHING_NAMED, find_effort, find_model,
+    no_such_model, of_another, outcome_of, said,
 };
 use super::{SubSessions, family};
 use crate::chat::runners::{RunnerStatus, RunsWith};
@@ -42,8 +43,10 @@ const MAX_ASKS: usize = 3;
 struct Target {
     id: String,
     title: String,
-    /// None for one that is not open.
+    /// None for one that is not open, or is with another agent.
     child: Option<Arc<Live>>,
+    /// Whose agent it is with, where that is not the conversation's own.
+    another: Option<Provider>,
 }
 
 /// A sub-session, and what came of the switch there; none for one that is not open.
@@ -140,19 +143,23 @@ async fn all_came(asked: Vec<(Target, Asked)>, wanted: &WantedSwitch) -> Vec<Swi
     .await
 }
 
-fn target_of((child, status): &(Arc<Live>, RunnerStatus)) -> Target {
+/// One of the sub-sessions of a conversation with `own`.
+fn target_of((child, status): &(Arc<Live>, RunnerStatus), own: Provider) -> Target {
+    let provider = child.host.provider;
+    let is_reached = provider == own && status.ended.is_none();
     Target {
         id: family::sub_session_id(status),
         title: family::title_of(child, status),
-        child: status.ended.is_none().then(|| Arc::clone(child)),
+        child: is_reached.then(|| Arc::clone(child)),
+        another: (provider != own).then_some(provider),
     }
 }
 
-/// The conversation's open sub-sessions, oldest first.
+/// The conversation's open sub-sessions with its own agent, oldest first.
 fn open_ones(service: &ChatService, live: &Live) -> Vec<Target> {
     let mut targets: Vec<Target> = family::children(service, live)
         .iter()
-        .map(target_of)
+        .map(|child| target_of(child, live.host.provider))
         .collect();
     targets.retain(|target| target.child.is_some());
     targets
@@ -168,8 +175,9 @@ fn named(service: &ChatService, live: &Live, ids: Vec<String>) -> Vec<Target> {
                 id,
                 title: String::new(),
                 child: None,
+                another: None,
             },
-            target_of,
+            |child| target_of(child, live.host.provider),
         );
         if !targets.iter().any(|named| named.id == target.id) {
             targets.push(target);
@@ -199,7 +207,10 @@ async fn check(rules: &SubSessions, live: &Live, input: Option<&Value>) -> Resul
         named(&service, live, request.sessions)
     };
     if targets.is_empty() {
-        return Err(NONE_OPEN.to_owned());
+        let children = family::children(&service, live);
+        let mut open = children.iter().filter(|(_, status)| status.ended.is_none());
+        let words = open.next().map_or(NONE_OPEN, |_| NONE_OF_ITS_OWN);
+        return Err(words.to_owned());
     }
     let own = live.runner.runs_with().await.unwrap_or_default();
     let mut wanted = WantedSwitch::default();
@@ -256,7 +267,9 @@ fn answers(switched: &[Switched], menu: &[ModelChoice]) -> Map<String, Value> {
                 let status = status_of(&child.runner.status().borrow());
                 said(report, Some(status), menu)
             }
-            _ => NOT_OPEN.to_owned(),
+            _ => target
+                .another
+                .map_or_else(|| NOT_OPEN.to_owned(), of_another),
         };
         Value::Object(Map::from_iter([
             ("id".to_owned(), target.id.clone().into()),

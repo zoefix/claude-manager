@@ -30,7 +30,9 @@ import {
   withMentionStart,
 } from '@/features/claudeChat/mention/useMentionMenu';
 import { PlusMenu } from '@/features/claudeChat/PlusMenu';
+import { takesCommands } from '@/features/claudeChat/provider';
 import { SendControls } from '@/features/claudeChat/SendControls';
+import { isAgentCommand } from '@/features/claudeChat/slash/agentCommand';
 import { slashRoute } from '@/features/claudeChat/slashRoutes';
 import { UsagePanel } from '@/features/claudeChat/UsageMeter';
 import usage from '@/features/claudeChat/UsageMeter.module.css';
@@ -42,11 +44,13 @@ import { VoiceMic } from '@/features/voice/VoiceMic';
 import type { CrewGoal, CrewProject } from '@/ipc/types';
 import { announce } from '@/ui/LiveRegion';
 import { showToast } from '@/ui/Toast';
+import { providerOfWorker } from '../model/workers';
 import { screenImages } from '../task/steerImages';
 import { showPane } from './chatPane';
 import { NEW_GOAL_BOX, useLeadFocusTarget } from './focusLead';
-import { isCommand, leadSlashOf } from './leadSlash';
+import { leadSlashOf } from './leadSlash';
 import { StopWithTasks } from './StopWithTasks';
+import { leadCard } from './TalkRows';
 import { useCrewMentions } from './useCrewMentions';
 import { useLeadDrop } from './useLeadDrop';
 import { useSendGoal } from './useSendGoal';
@@ -69,8 +73,8 @@ export type ComposerTarget =
  * list and Send) without what is set elsewhere: no model, effort or mode under it. `@` names the
  * project's members first, then the conversation's files; a goal nothing runs has no conversation
  * to list files from. Words and pictures go to 駕駛員 at once, whether its conversation runs or not
- * (`useSendGoal`); slash commands go into the conversation itself. While 駕駛員's turn runs, a second
- * choice beside Stop stops the goal's tasks with it.
+ * (`useSendGoal`); what its agent takes for a command goes into the conversation itself. While
+ * 駕駛員's turn runs, a second choice beside Stop stops the goal's tasks with it.
  */
 export function LeadComposer({
   project,
@@ -81,6 +85,12 @@ export function LeadComposer({
 }) {
   const { t } = useTranslation();
   const key = target.kind === 'chat' ? target.chatKey : target.draftKey;
+  const lead =
+    target.kind === 'chat'
+      ? (target.goal.lead ?? target.goal.waiting?.worker)
+      : leadCard(project, null);
+  const provider = lead && providerOfWorker(lead.worker);
+  const hasCommands = takesCommands(provider);
   const { text, images } = useDraft(key);
   const field = useRef<HTMLTextAreaElement>(null);
   const frame = useRef<HTMLDivElement>(null);
@@ -109,8 +119,8 @@ export function LeadComposer({
   const isPending = target.kind === 'start' && target.isPending;
   const hasDraft = text.length > 0 || images.length > 0;
   const hasContent = text.trim() !== '' || images.length > 0;
-  // What only the conversation itself takes: commands typed into its terminal.
-  const needsChat = target.kind === 'chat' && isCommand(text);
+  // What only the conversation itself takes.
+  const needsChat = target.kind === 'chat' && isAgentCommand(provider, text);
   const canSend = isOpen && !isPending && hasContent && (!needsChat || isLive);
   const sendGoal = useSendGoal(target.kind === 'chat' ? target.goal : null, key);
   // An input method holds the field's text until it is done with it.
@@ -173,7 +183,7 @@ export function LeadComposer({
   const deliver = async () => {
     if (target.kind !== 'chat') return;
     const typed = readDraft(key).text.trim();
-    const slash = images.length === 0 ? leadSlashOf(typed) : 'send';
+    const slash = hasCommands && images.length === 0 ? leadSlashOf(typed) : 'send';
     const outcome = await daemon.sendDraft(target.chatKey, false);
     // A menu opens in the terminal: the conversation turns to it to answer it (the engine does so
     // itself for the commands it knows draw there).
@@ -199,7 +209,7 @@ export function LeadComposer({
       return;
     }
     const typed = readDraft(key).text.trim();
-    if (images.length === 0 && leadSlashOf(typed) === 'panel') {
+    if (hasCommands && images.length === 0 && leadSlashOf(typed) === 'panel') {
       // The app answers it, and the panel keeps the keyboard: nothing goes into the terminal to
       // hold it with a menu.
       setPanel(typed.startsWith('/mcp') ? 'mcp' : 'usage');

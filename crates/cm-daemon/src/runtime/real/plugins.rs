@@ -71,7 +71,7 @@ impl RealAccount {
         if is_refused {
             ApiError::invalid_request(crate::errors::Chain(&error).to_string())
         } else {
-            mapping::instance_error(error, &self.command)
+            mapping::instance_error(error, &self.command())
         }
     }
 }

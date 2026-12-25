@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import type { SessionInfo } from '../types';
 import { APP as CWD } from './chats/tabTestKit';
 import { ids } from './fixtures';
 import { createMockConnection, type MockConnection } from './index';
@@ -15,15 +16,19 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-/** Opens a shell; `write` runs at once, or when the session says it is ready. */
-function openShell(write: (input: (text: string) => void) => void, when: 'now' | 'ready') {
+/** Opens a shell, or `argv`; `write` runs at once, or when the session says it is ready. */
+function openShell(
+  write: (input: (text: string) => void) => void,
+  when: 'now' | 'ready',
+  argv: string[] | null = null,
+) {
   const decoder = new TextDecoder();
   let screen = '';
   let input: (text: string) => void = () => {};
   const session = connection.client.attachTerminal(
     {
       instance: ids.work,
-      program: { shell: { argv: null } },
+      program: { shell: { argv } },
       cwd: CWD,
       tty: { cols: 100, rows: 30, term: 'xterm-256color' },
       env: { colorterm: null, termProgram: null, termProgramVersion: null },
@@ -59,4 +64,22 @@ it('hands over everything written once the session said it is ready', async () =
   const large = openShell((input) => input(typed(70_000)), 'ready');
   await vi.advanceTimersByTimeAsync(1000);
   expect(large()).toContain(typed(70_000));
+});
+
+it('runs Codex’s own program where it is asked for, and says so of the session', async () => {
+  const opened: SessionInfo[] = [];
+  const stop = connection.client.subscribe((event) => {
+    if (event.event === 'session.opened') opened.push(event.data);
+  });
+  const shell = openShell(() => {}, 'now');
+  const codex = openShell(() => {}, 'now', ['codex', 'resume', 'some-session']);
+  await vi.advanceTimersByTimeAsync(1000);
+  stop();
+  expect(opened.map(({ kind, provider }) => [kind, provider])).toEqual([
+    ['shell', undefined],
+    ['shell', 'codex'],
+  ]);
+  expect(shell()).not.toContain('Codex');
+  expect(codex()).toContain('OpenAI Codex');
+  expect(codex()).toContain('some-session');
 });

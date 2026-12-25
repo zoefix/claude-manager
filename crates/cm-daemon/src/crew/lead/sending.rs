@@ -3,6 +3,7 @@
 
 use std::sync::Arc;
 
+use cm_model::Provider;
 use cm_proto::chat::limits::MAX_KEY_CHARS;
 use cm_proto::{ApiError, ErrorCode};
 use jiff::Timestamp;
@@ -85,17 +86,19 @@ fn key_of(what: &What) -> String {
 }
 
 impl Leads {
-    /// What waited goes into the conversation's queue, in order; what does not go in now waits.
+    /// What waited goes into the queue of the conversation with `lead`, in order; what does not go
+    /// in now waits.
     pub(super) async fn send_first(
         &self,
         daemon: &Daemon,
         goal: &LeadGoal,
+        lead: Provider,
         live: &Arc<Live>,
         plan: Plan,
     ) -> Vec<Sent> {
         let mut sent = Vec::new();
         for waiting in plan.pending.waiting(plan.first, false) {
-            match self.put_in(daemon, &goal.id, live, waiting).await {
+            match self.put_in(daemon, &goal.id, lead, live, waiting).await {
                 Ok(put) => sent.push(put),
                 Err(error) => {
                     tracing::warn!(goal = goal.id, code = %error.code, "a goal's conversation did not take a waiting message; it waits");
@@ -111,6 +114,7 @@ impl Leads {
         &self,
         daemon: &Daemon,
         goal: &str,
+        lead: Provider,
         live: &Live,
         waiting: Waiting,
     ) -> Result<Sent, ApiError> {
@@ -131,7 +135,7 @@ impl Leads {
             .collect();
         let key = key_of(&waiting.what);
         let has_pictures = !images.is_empty();
-        let mut words = words::takeable(&waiting.words(count - images.len()), has_pictures);
+        let mut words = words::takeable(&waiting.words(count - images.len()), lead, has_pictures);
         let put = daemon
             .chat
             .send_images_as_daemon(live, key.clone(), words.clone(), images)
@@ -139,7 +143,7 @@ impl Leads {
         match put {
             Err(error) if has_pictures && error.code != ErrorCode::Busy => {
                 tracing::info!(goal, code = %error.code, "a goal's conversation did not take a message's pictures; its words go alone");
-                words = words::takeable(&waiting.words(count), false);
+                words = words::takeable(&waiting.words(count), lead, false);
                 daemon
                     .chat
                     .send_as_daemon(live, key.clone(), words.clone())

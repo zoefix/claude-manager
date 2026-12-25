@@ -1,0 +1,24 @@
+idle · mode bypass · model gpt-5.5 · effort unknown
+user "count"
+tool Bash done "for i in 1 2 3; do echo line $i; sleep 0.3; done" · given "{\"command\":\"for i in 1 2 3; do echo line $i; sleep 0.3; done\"}" · gave "line 1\nline 2\nline 3\n" · a command's
+says "done"
+end done · tokens 411 in 47 out 800/0 cache
+user "start a server"
+tool Bash stopped "echo ready; sleep 2; echo late; sleep 60" · given "{\"command\":\"echo ready; sleep 2; echo late; sleep 60\"}" · gave "ready\nlate\n"
+says "It keeps running"
+end done · tokens 22 in 14 out 0/0 cache
+user "how is it"
+says "still there"
+end done · tokens 22 in 14 out 0/0 cache
+user "search"
+tool WebSearch done "codex app-server" · given "{\"query\":\"codex app-server\"}" · gave ""
+says "found it"
+end done · tokens 11 in 7 out 0/0 cache
+notice codex_compacted · in words "对话已经压缩，Codex 会接着做"
+user "something big"
+tool Bash done "echo big" · given "{\"command\":\"echo big\"}" · gave "big\n" · a command's
+notice codex_compacted · in words "对话已经压缩，Codex 会接着做"
+says "and on we go"
+end done · tokens 70022 in 114 out 0/0 cache
+task shell stopped "echo ready; sleep 2; echo late; sleep 60" [in the background]
+usage 18 of 258400 tokens

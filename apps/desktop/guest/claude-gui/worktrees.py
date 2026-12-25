@@ -46,8 +46,14 @@ WINDOWS_SHARES = "/mnt/cm-host/"
 KEEP_REASON = "kept by Claude Manager so that git on Windows does not prune it"
 # A worktree whose HEAD was written this recently may be one the CLI is still setting up.
 KEEP_AFTER_S = 120
+# Where the CLI keeps them, below the repository.
+MANAGED = "/.claude/worktrees/"
+# Where `codex --worktree` keeps its own, below the home folder and each below an id: they are
+# listed, and left to it.
+CODEX_OWN = "/.codex/worktrees/"
 MAX_WORKTREES = 50
 MAX_PROCESSES = 4096
+MAX_ANCESTORS = 8
 MAX_NAMES_SCANNED = 2000
 MAX_SESSIONS_TRIED = 20
 DETAIL_BUDGET_S = 12
@@ -122,19 +128,50 @@ def repo_info(folder):
 
 
 def working_directories(proc):
-    """Where each process this user can ask about stands, but the bridge's own git: one look at /proc."""
+    """Where each process this user can ask about stands, but the bridge's own git and what Codex only
+    keeps ready: one look at /proc."""
     found = set()
     try:
         with os.scandir(proc) as entries:
             for entry in itertools.islice(entries, MAX_PROCESSES):
                 if entry.name.isdigit() and int(entry.name) not in running_gits:
                     try:
-                        found.add(os.readlink(os.path.join(proc, entry.name, "cwd")))
+                        folder = os.readlink(os.path.join(proc, entry.name, "cwd"))
                     except OSError:
-                        pass
+                        continue
+                    is_in_one = MANAGED in folder or CODEX_OWN in folder
+                    if not is_in_one or not is_kept_ready_by_codex(entry.name, proc):
+                        found.add(folder)
     except OSError:
         pass
     return found
+
+
+def is_kept_ready_by_codex(pid, proc):
+    """Whether a process is an MCP server of a Codex conversation, or belongs to one. Codex's shared
+    server has them stand in the conversation's folder for long after everybody has left it. They are
+    in that server's own session, while every command it runs has one of its own; and whoever has a
+    conversation open is in its worktree too."""
+    try:
+        parent, session = parent_and_session(pid, proc)
+        for _ in range(MAX_ANCESTORS):
+            above, its_session = parent_and_session(parent, proc)
+            if its_session != session:
+                return False
+            line = read_proc(proc, os.path.join(parent, "cmdline")).split(b"\0")
+            if os.path.basename(line[0]) == b"codex" and b"app-server" in line[1:]:
+                return True
+            parent = above
+    except (OSError, ValueError, IndexError):
+        pass
+    return False
+
+
+def parent_and_session(pid, proc):
+    """Fields 4 and 6 of /proc/<pid>/stat."""
+    text = read_proc(proc, os.path.join(pid, "stat"))
+    fields = text[text.rindex(b")") + 1 :].split()
+    return str(int(fields[1])), int(fields[3])
 
 
 def is_occupied(path, standing):
@@ -193,29 +230,46 @@ def last_activity(path, common):
     return None, head_time(path, common)
 
 
+def codexs_name(path):
+    """The id of a worktree that `codex --worktree` made for itself; None for any other."""
+    base = os.path.expanduser("~") + CODEX_OWN
+    is_one = is_plain_path(path) and path.startswith(base) and os.path.isdir(path)
+    return path[len(base) :].split("/")[0] if is_one else None
+
+
+def shown_worktrees(repository, entries):
+    """(git's entry, its name, whether it is Codex's own) for each row of the list, the CLI's first.
+    The one the folder itself stands in is none."""
+    own = os.path.realpath(repository.top)
+    there = [entry for entry in entries if "bare" not in entry and "prunable" not in entry]
+    clis = [(entry, managed_name(repository.root, entry.get("worktree")), False) for entry in there]
+    codexs = [(entry, codexs_name(entry.get("worktree")), True) for entry in there]
+    return [
+        (entry, name, is_codexs)
+        for entry, name, is_codexs in clis + codexs
+        if name is not None and os.path.realpath(entry["worktree"]) != own
+    ]
+
+
 def list_worktrees(folder, has_detail, proc="/proc", clock=time.monotonic):
     """The worktrees the CLI keeps for the folder's repository, as the list's rows. A lock left by
-    this account's `claude`s when their Linux was stopped is taken off on the way."""
+    this account's `claude`s when their Linux was stopped is taken off on the way. Those that Codex
+    keeps for itself come after them, untouched."""
     repository = find_repository(folder)
     entries = listed_worktrees(repository.root)[1:] if repository else []
-    own = os.path.realpath(repository.top) if repository else None
     earlier = earlier_claudes(repository.common, proc) if repository else {}
     forget_done_claudes(earlier, entries)
     standing = working_directories(proc)
     deadline = clock() + DETAIL_BUDGET_S
     rows, is_partial = [], False
-    for entry in entries:
-        path = entry.get("worktree")
-        is_there = "bare" not in entry and "prunable" not in entry
-        name = managed_name(repository.root, path) if is_there else None
-        if name is None or os.path.realpath(path) == own:
-            continue
+    for entry, name, is_codexs in shown_worktrees(repository, entries) if repository else []:
+        path = entry["worktree"]
         if len(rows) >= MAX_WORKTREES:
             is_partial = True
             break
         is_busy, is_late = is_occupied(path, standing), clock() > deadline
         # While something stands in a worktree its lock stays: that is all another account sees of it.
-        if not is_busy and not is_late:
+        if not is_busy and not is_late and not is_codexs:
             with contextlib.suppress(OSError, ValueError):
                 entry = take_off_earlier_lock(repository, path, entry, earlier, proc) or entry
         row = {
@@ -229,12 +283,15 @@ def list_worktrees(folder, has_detail, proc="/proc", clock=time.monotonic):
             "isBusy": is_busy,
             "isLocked": "locked" in entry and not is_kept(entry),
         }
+        if is_codexs:
+            row["keeper"] = "codex"
         if is_late:
             is_partial = True
         else:
-            relink_worktree(repository.root, path)
-            if not is_busy and is_settled(path, repository.common):
-                keep_locked(repository, path, name, entry)
+            if not is_codexs:
+                relink_worktree(repository.root, path)
+                if not is_busy and is_settled(path, repository.common):
+                    keep_locked(repository, path, name, entry)
             row["session"], row["lastActiveAt"] = last_activity(path, repository.common)
             if has_detail:
                 row["changes"], row["ahead"] = work_state(path, row["branch"])
@@ -445,7 +502,7 @@ def note_claude(claude, proc="/proc"):
     repository or the name of this start of Linux."""
     with contextlib.suppress(Exception):
         boot = boot_id(proc)
-        repository = find_repository(os.getcwd()) if boot else None
+        repository = find_repository(tab_folder()) if boot else None
         if repository is None:
             return
         name = f"claude-{boot}-{claude[0]}-{claude[1]}-{repository_key(repository.common)}"
@@ -690,7 +747,7 @@ def release_left_worktrees(is_plugin_alive, plugin_process, proc="/proc"):
     with contextlib.suppress(Exception):
         for change in worktree_changes:
             change.join()
-        folder, plugin = os.getcwd(), plugin_process()
+        folder, plugin = tab_folder(), plugin_process()
         repository = find_repository(folder) if None not in plugin else None
         if repository is None or not leaves_lock(repository.common, plugin):
             return
@@ -745,11 +802,11 @@ def holds_session(folder, key):
 def session_folder(key):
     """Where a session's file is: with the folder's own sessions, else with those of one of its
     repository's worktrees, which the CLI keeps under the worktree's own path."""
-    own = project_folder(os.getcwd())
+    own = project_folder(tab_folder())
     if not SESSION_ID.fullmatch(key) or holds_session(own, key):
         return own
     try:
-        repository = find_repository(os.getcwd())
+        repository = find_repository(tab_folder())
         if repository is None:
             return own
         prefix = os.path.basename(project_folder(os.path.join(repository.root, ".claude", "worktrees") + "/"))
@@ -780,7 +837,7 @@ def answer_worktree(emit, command, is_plugin_alive, plugin_process, lane):
         if not worktree_slots[lane].acquire(timeout=QUEUE_TIMEOUT_S):
             raise TimeoutError("two are still running")
         try:
-            kind, folder = command["type"], os.getcwd()
+            kind, folder = command["type"], tab_folder()
             # A removal or a release keeps its own limits: cut short, git could be left halfway.
             with bounded(None if lane == "change" else COMMAND_BUDGET_S):
                 answer = run_worktree_command(kind, folder, command, is_plugin_alive, plugin_process)

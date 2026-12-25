@@ -1,42 +1,49 @@
-//! What the leads ask of an account: whether it can take a conversation now, whether its
+//! What the leads ask of an account: whether its agent can take a conversation now, whether its
 //! conversations are in the one library, whether Claude Code would ask it whose one is, and the
-//! mode its Claude Code starts in.
+//! mode a lead starts in.
 
-use cm_model::InstanceId;
+use cm_model::{InstanceId, Provider};
 use cm_proto::chat::PermissionModeId;
-use cm_proto::{ClaudeEngine, CrewProblem, InstanceState};
+use cm_proto::{ClaudeEngine, CrewProblem, InstanceState, TeamMemberRef};
 use jiff::Timestamp;
 
+use super::pick::Lead;
 use crate::chat::session_owner::{self, Crossing, Taker};
 use crate::chat::{Records, records_of};
+use crate::codex::CodexAccounts;
+use crate::crew::engine::account_codex;
 use crate::crew::lead_port::LeadGoal;
 use crate::daemon::Daemon;
 use crate::team::SubSessionGuard;
 
-/// What keeps the engine `choice` comes to from working there, when that is known.
-pub(super) fn trouble(
-    daemon: &Daemon,
-    account: InstanceId,
-    choice: Option<ClaudeEngine>,
-) -> Option<CrewProblem> {
-    daemon
-        .instances
-        .get(account)?
-        .engine_standing(choice)
-        .problem
+/// What keeps `lead` from working in its account, when that is known: with Claude, the engine its
+/// choice comes to.
+pub(super) fn trouble(daemon: &Daemon, lead: &Lead) -> Option<CrewProblem> {
+    match lead.provider {
+        Provider::Claude => {
+            let handle = daemon.instances.get(lead.account)?;
+            handle.engine_standing(lead.engine).problem
+        }
+        Provider::Codex => account_codex::known_problem(daemon.codex.status(lead.account).as_ref()),
+    }
 }
 
-/// What the goal's conversation goes on with under the account that ran it last: it never moves
-/// to another sign-in by itself.
+/// What the goal's conversation goes on with under `lead`, where that Claude ran it last: it never
+/// moves to another sign-in by itself.
 pub(super) async fn last_engine(
     daemon: &Daemon,
     goal: &LeadGoal,
-    account: InstanceId,
+    lead: &Lead,
 ) -> Option<ClaudeEngine> {
+    let account = match lead.provider {
+        Provider::Claude => lead.account,
+        // Its account has one sign-in for it.
+        Provider::Codex => return None,
+    };
     let session = goal
         .session
         .as_deref()
-        .filter(|_| goal.lead == Some(account))?;
+        .filter(|_| goal.lead.as_ref() == Some(&lead.worker()))?;
     let last = daemon
         .chat
         .surroundings
@@ -53,16 +60,28 @@ pub(super) async fn last_engine(
 }
 
 /// Whose limits and troubles the lead's are.
-pub(super) fn key(daemon: &Daemon, lead: &super::pick::Lead) -> super::limits::Key {
-    let is_second = daemon
-        .instances
-        .get(lead.account)
-        .is_some_and(|handle| handle.engine_standing(lead.engine).is_second);
-    (lead.account, is_second)
+pub(super) fn key(daemon: &Daemon, lead: &Lead) -> super::limits::Key {
+    let is_second = match lead.provider {
+        Provider::Claude => daemon
+            .instances
+            .get(lead.account)
+            .is_some_and(|handle| handle.engine_standing(lead.engine).is_second),
+        Provider::Codex => false,
+    };
+    (lead.account, lead.provider, is_second)
 }
 
 pub(super) fn is_gone(daemon: &Daemon, account: InstanceId) -> bool {
     daemon.instances.get(account).is_none()
+}
+
+/// Whether the person removed what `lead` runs on: its account, or its agent there.
+pub(super) fn is_lead_gone(daemon: &Daemon, lead: &Lead) -> bool {
+    is_gone(daemon, lead.account)
+        || match lead.provider {
+            Provider::Claude => false,
+            Provider::Codex => daemon.codex.status(lead.account).is_none(),
+        }
 }
 
 /// Whether its Linux runs.
@@ -178,7 +197,7 @@ async fn is_synced(daemon: &Daemon, account: InstanceId) -> bool {
     is_on
         && crate::resolve::instance(daemon, &account.to_string())
             .await
-            .is_ok_and(|instance| instance.sync_host_sessions)
+            .is_ok_and(|instance| instance.syncs_conversations())
 }
 
 /// Whether what `from` ran is in the one library `to` reads.
@@ -190,51 +209,71 @@ pub(super) async fn are_synced(daemon: &Daemon, from: Option<InstanceId>, to: In
     is_from_synced && is_synced(daemon, to).await
 }
 
-/// Whether `to` can take up `session`, which `from` ran: from the one library, and only once
-/// its record is there (Claude Code goes on with none it cannot read). For the account that ran
-/// it, [`super::missing`] tells. Whose the conversation is comes after ([`crossing`]).
+/// Whether `to` can take up `session`, which `from` ran. The lead that ran it always may: whether
+/// its record is still there, [`super::missing`] tells. Another Claude may from the one library,
+/// and only once the record is there (Claude Code goes on with none it cannot read); whose the
+/// conversation is comes after ([`crossing`]). No agent reads what another's wrote, and one
+/// Codex's conversations stay in its own account.
 pub(super) async fn can_take_up(
     daemon: &Daemon,
     session: &str,
-    from: Option<InstanceId>,
-    to: InstanceId,
+    from: Option<&TeamMemberRef>,
+    to: &Lead,
 ) -> bool {
-    if from == Some(to) {
+    if from == Some(&to.worker()) {
         return true;
     }
-    are_synced(daemon, from, to).await && crate::chat::has_record_here(daemon, to, session).await
+    let from = match (to.provider, from) {
+        (Provider::Claude, None) => None,
+        (Provider::Claude, Some(TeamMemberRef::Account(from))) => Some(*from),
+        (Provider::Claude, Some(_)) | (Provider::Codex, _) => return false,
+    };
+    are_synced(daemon, from, to.account).await
+        && crate::chat::has_record_here(daemon, to.account, session).await
 }
 
 /// How `lead` comes to `session`, which the goal's lead before ran: Claude Code asks whose it is
 /// when its record names another sign-in than the one `lead` runs as (`chat::session_owner`).
+/// Codex asks no such thing.
 pub(super) async fn crossing(
     daemon: &Daemon,
     session: &str,
     goal: &LeadGoal,
-    lead: &super::pick::Lead,
+    lead: &Lead,
 ) -> Crossing {
+    let account = match lead.provider {
+        Provider::Claude => lead.account,
+        Provider::Codex => return Crossing::Resume,
+    };
     let taker = Taker {
-        account: lead.account,
+        account,
         choice: lead.engine,
         last: None,
     };
-    session_owner::crossing(daemon, session, taker, goal.lead).await
+    let from = goal.lead.as_ref().and_then(TeamMemberRef::account);
+    session_owner::crossing(daemon, session, taker, from).await
 }
 
-/// How a lead's Claude Code starts: with full access (`--dangerously-skip-permissions`) on every
-/// start, resume and handover (owner decision of 2026-11-30), and the mode it falls back to when
-/// the account's organization disables full access (`permissions.disableBypassPermissionsMode`):
-/// the mode the account's own new conversations start in, never full access, so that the lead
-/// still starts.
+/// How a lead starts: with full access (Claude Code's `--dangerously-skip-permissions`) on every
+/// start, resume and handover (owner decision of 2026-11-30). Claude Code has a mode it falls
+/// back to when the account's organization disables full access
+/// (`permissions.disableBypassPermissionsMode`): the mode the account's own new conversations
+/// start in, never full access, so that the lead still starts.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) struct LeadMode {
     pub(super) mode: PermissionModeId,
     pub(super) fallback: Option<PermissionModeId>,
 }
 
-pub(super) fn mode(daemon: &Daemon, account: InstanceId) -> LeadMode {
-    let instance = cm_proto::chat::InstanceId::from(account.as_uuid());
-    launch_mode(daemon.chat.known.of(instance).desktop_mode)
+pub(super) fn mode(daemon: &Daemon, lead: &Lead) -> LeadMode {
+    let desktop_mode = match lead.provider {
+        Provider::Claude => {
+            let instance = cm_proto::chat::InstanceId::from(lead.account.as_uuid());
+            daemon.chat.known.of(instance).desktop_mode
+        }
+        Provider::Codex => None,
+    };
+    launch_mode(desktop_mode)
 }
 
 fn launch_mode(desktop_mode: Option<PermissionModeId>) -> LeadMode {

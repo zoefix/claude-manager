@@ -1,0 +1,14 @@
+idle · mode acceptedits · model gpt-5.5 · effort unknown
+user "first"
+thinks "thinking"
+tool Bash done "echo one" · given "{\"command\":\"echo one\"}" · gave "one\n" · a command's
+says "first answer"
+end done
+user "second"
+tool Write done "two.txt" · /home/lab/work/two.txt +1 -0 [created] · given "{\"content\":\"two\\n\",\"file_path\":\"/home/lab/work/two.txt\"}" · gave "" · a patch "+two" [new file]
+says "second answer"
+end done · /home/lab/work/two.txt +1 -0 [created]
+user "another third"
+says "in the copy"
+end done · tokens 11 in 7 out 0/0 cache
+usage 18 of 258400 tokens

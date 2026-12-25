@@ -1,12 +1,15 @@
 // One chat tab's conversation as the preview's daemon runs it: its log, its controls, its
 // `claude` in the tab's host, and what its turn or a relaunch is doing.
+import { saidProvider } from '@/features/claudeChat/provider';
 import type {
   ChatControls,
   ChatListEntry,
   ChatRef,
   DesktopEngine,
+  DesktopTask,
   ModelChoice,
   PermissionModeId,
+  Provider,
 } from '@/gen/proto';
 import { modelControls } from '../claudeModels';
 import type { MockCliMode, MockCliSession } from '../cli';
@@ -14,6 +17,7 @@ import type { MockLaunch } from '../worktrees';
 import { type LoggedChat, loggedChat } from './chatLog';
 import type { Reply } from './chatReply';
 import type { ClaudeOpener } from './claudeTerminal';
+import type { WaitingCard } from './codexCards';
 import { freshSettings, type TabSettings } from './desktopFrame';
 
 export const MODES: PermissionModeId[] = ['default', 'acceptEdits', 'plan', 'auto', 'bypass'];
@@ -21,6 +25,12 @@ export const MODES: PermissionModeId[] = ['default', 'acceptEdits', 'plan', 'aut
 /** The turn Claude is on: going for as long as it is the conversation's. */
 export interface Turn {
   reply: Reply | null;
+  /** With Codex: what it says last is a plan, which the person is asked about. */
+  isPlan?: true;
+  /** With Codex: the speed it goes at; null for the standard one. */
+  tier?: string | null;
+  /** With Codex: the command it carries out, during which nothing the person says is read. */
+  order?: 'compact' | 'review';
 }
 
 /** `claude` is being started again in another mode. */
@@ -35,11 +45,12 @@ export interface Relaunch {
 }
 
 export interface TabChat extends LoggedChat {
-  /** As viewers name it: a fork's stand-in until it is named. */
+  provider: Provider;
+  /** As viewers name it: a fork's stand-in until it is named, and a new one's with Codex. */
   chat: ChatRef;
-  /** A fork's stand-in, still found by once the fork was named; null for any other. */
+  /** That stand-in, still found by once the conversation was named; null for any other. */
   standIn: ChatRef | null;
-  /** The fork waits to be named: it is once its `claude` said hello. */
+  /** It waits to be named: a fork until its `claude` says hello, with Codex until it is linked. */
   isUnnamedFork: boolean;
   host: string;
   folder: string;
@@ -57,11 +68,15 @@ export interface TabChat extends LoggedChat {
   turn: Turn | null;
   /** The card its turn waits on. */
   asking: string | null;
+  /** With Codex, several may wait at once: what each was given, the oldest first. */
+  cards: WaitingCard[];
+  /** With Codex, the commands that went on without their turn. */
+  tasks: DesktopTask[];
   relaunch: Relaunch | null;
   /** The `claude` it runs: its footer's mode, the prompts typed there. */
   cli: MockCliSession;
   /** What types into that `claude`; null until it started. */
-  claude: ClaudeOpener | null;
+  claude: Pick<ClaudeOpener, 'type' | 'endWithAccount'> | null;
   /** Its `claude` as the mock's git sees it: the worktree it runs in. */
   launch: MockLaunch;
   parent: string | null;
@@ -71,7 +86,9 @@ export interface TabChat extends LoggedChat {
 }
 
 export interface NewTabChat {
+  provider: Provider;
   chat: ChatRef;
+  /** `chat` only stands in until the conversation is named. */
   isFork: boolean;
   host: string;
   folder: string;
@@ -92,6 +109,7 @@ export interface NewTabChat {
 export function madeTabChat(made: NewTabChat): TabChat {
   return {
     ...loggedChat(`mock-tab-${made.chat.session.slice(0, 8)}-${Date.now().toString(36)}`),
+    provider: made.provider,
     chat: made.chat,
     standIn: made.isFork ? made.chat : null,
     isUnnamedFork: made.isFork,
@@ -112,6 +130,8 @@ export function madeTabChat(made: NewTabChat): TabChat {
     earlier: made.earlier,
     turn: null,
     asking: null,
+    cards: [],
+    tasks: [],
     relaunch: null,
     cli: made.cli,
     claude: null,
@@ -131,6 +151,7 @@ export function cliModeOf(mode: PermissionModeId): MockCliMode {
 export function listEntryOf(tab: TabChat): ChatListEntry {
   return {
     chat: tab.chat,
+    ...saidProvider(tab.provider),
     title: tab.title,
     project: tab.folder,
     ...(tab.worktree ? { worktree: tab.worktree.name } : {}),

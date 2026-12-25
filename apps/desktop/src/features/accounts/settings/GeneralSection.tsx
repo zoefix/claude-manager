@@ -1,35 +1,29 @@
 import { useEffect, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { isComposing } from '@/features/claudeChat/kit/isComposing';
-import { EngineSettingsGroup } from '@/features/engines/EngineSettingsGroup';
 import { ErrorNotice } from '@/features/errors/ErrorNotice';
-import { useHost } from '@/ipc/DaemonProvider';
 import type { ApiError, InstanceView } from '@/ipc/types';
 import { instanceNameProblem } from '@/lib/validation';
-import { Chip } from '@/ui/Chip';
-import { CopyButton } from '@/ui/CopyButton';
 import { SettingsGroup, SettingsRow } from '@/ui/SettingsGroup';
 import { TextField } from '@/ui/TextField';
-import { commandOf } from '../accountStatus';
+import { commandsOf } from '../accountCommands';
 import { AvatarSetting, PictureProblem } from '../avatar/AvatarSetting';
 import { ColorPicker } from '../ColorPicker';
 import fields from '../fields.module.css';
+import { CommandRow } from './CommandRow';
 import { IconBadgeSetting } from './IconBadgeSetting';
-import { LaunchOptionsGroup } from './launchOptions/LaunchOptionsGroup';
-import { StartWithGroup } from './StartWithGroup';
+import { ProvidersSettings } from './providers/ProvidersSettings';
 import styles from './sections.module.css';
 import { TaskLimitGroup } from './taskLimit/TaskLimitGroup';
 import { useInstanceUpdate } from './useInstanceUpdate';
 
 export function GeneralSection({ view }: { view: InstanceView }) {
   const { t } = useTranslation();
-  const host = useHost();
   const update = useInstanceUpdate(view);
   const nameId = useId();
   const [name, setName] = useState(view.instance.name);
   const [nameError, setNameError] = useState<string | null>(null);
   const [pictureProblem, setPictureProblem] = useState<ApiError | null>(null);
-  const command = commandOf(view);
 
   useEffect(() => setName(view.instance.name), [view.instance.name]);
 
@@ -84,27 +78,16 @@ export function GeneralSection({ view }: { view: InstanceView }) {
             className={fields.control}
           />
         </SettingsRow>
-        <IconBadgeSetting instanceId={view.instance.id} />
-        <SettingsRow label={t('accountSettings.command')}>
-          <Chip variant="command">{command}</Chip>
-          <CopyButton
-            size="small"
-            label={t('account.copyCommand')}
-            onCopy={() => host.copyText(command)}
-          />
-        </SettingsRow>
+        <IconBadgeSetting instance={view.instance} />
+        <CommandRow commands={commandsOf(view)} />
       </SettingsGroup>
       {pictureProblem && <PictureProblem error={pictureProblem} instanceId={view.instance.id} />}
-      <EngineSettingsGroup view={view} />
-      <StartWithGroup view={view} />
-      <LaunchOptionsGroup
-        view={view}
-        onChange={(claudeOptions) => update.apply({ claudeOptions })}
-      />
-      <TaskLimitGroup view={view} onChange={(taskLimit) => update.apply({ taskLimit })} />
-      {update.error && !serverNameError && (
-        <ErrorNotice error={update.error} instanceId={view.instance.id} />
-      )}
+      <ProvidersSettings view={view}>
+        <TaskLimitGroup view={view} onChange={(taskLimit) => update.apply({ taskLimit })} />
+        {update.error && !serverNameError && (
+          <ErrorNotice error={update.error} instanceId={view.instance.id} />
+        )}
+      </ProvidersSettings>
     </div>
   );
 }

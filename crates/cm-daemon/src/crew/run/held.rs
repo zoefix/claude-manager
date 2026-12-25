@@ -5,6 +5,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use cm_model::Provider;
 use cm_proto::{ApiError, CrewQuestion, CrewQuestionKind, CrewTask};
 use tokio::sync::oneshot;
 
@@ -18,6 +19,9 @@ pub(in crate::crew) const TELL_AFTER: Duration = Duration::from_secs(90);
 const CLOSE_WAIT: Duration = Duration::from_secs(10);
 const MENU_ONLY: &str = "a menu of Claude Code's own holds its terminal, and words do not reach it: answer \"close the menu\" to close it with Esc, which picks nothing";
 const PERSON_ONLY: &str = "only the person can answer this, where Claude Code shows it (its terminal, or the card in its conversation)";
+/// The same of a member that is an account's Codex, which has no terminal.
+const PERSON_ONLY_CODEX: &str =
+    "only the person can answer this, on the card in its conversation, where Codex asks it";
 
 /// A question for a menu of Claude Code's own that holds the task's terminal.
 pub(in crate::crew) fn is_menu(question: &CrewQuestion) -> bool {
@@ -70,33 +74,37 @@ impl Crew {
         }
     }
 
-    /// An answer to what only Claude Code's terminal or card takes, while the task's run is
-    /// there: Esc for a menu of its own, and words for nothing. `None`: it is answered as any
-    /// question, its words going to the task.
+    /// An answer to what only its program's terminal or card takes, while the task's run is
+    /// there: Esc for a menu of Claude Code's own, and words for nothing. `None`: it is answered
+    /// as any question, its words going to the task.
     pub(in crate::crew) async fn answer_held(
         &self,
         id: &str,
         question: &CrewQuestion,
         answer: &str,
     ) -> Option<Result<CrewTask, ApiError>> {
-        let is_prompt = matches!(
-            question.kind,
-            Some(
-                CrewQuestionKind::Permission | CrewQuestionKind::Plan | CrewQuestionKind::Terminal
-            )
-        );
+        let is_prompt = question
+            .kind
+            .is_some_and(CrewQuestionKind::is_answered_there);
         if !is_prompt {
             return None;
         }
         let is_menu = is_menu(question);
         let is_closing = is_menu && is_close_menu(answer);
-        let is_running = self.edit(id, |task| task.usable_run().is_some()) == Some(true);
-        if !is_running {
+        let running = self.edit(id, |task| {
+            let provider = task.worker.provider();
+            task.usable_run().map(|_| provider)
+        });
+        let Some(provider) = running.flatten() else {
             // Its terminal went with its run, and a menu in it too.
             return is_closing.then(menu_gone);
-        }
+        };
         if !is_closing {
-            let why = if is_menu { MENU_ONLY } else { PERSON_ONLY };
+            let why = match provider {
+                _ if is_menu => MENU_ONLY,
+                Some(Provider::Codex) => PERSON_ONLY_CODEX,
+                Some(Provider::Claude) | None => PERSON_ONLY,
+            };
             return Some(Err(invalid("answer", "in_terminal", why)));
         }
         Some(match self.close_menu(id).await {

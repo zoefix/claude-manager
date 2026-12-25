@@ -1,0 +1,98 @@
+idle · mode bypass · model gpt-5.5 · effort unknown
+user "hello"
+says "hello"
+end done · tokens 11 in 7 out 0/0 cache
+user "message 1."
+notice turn_stopped
+end stopped
+user "Did you get that?"
+says "yes"
+end done · tokens 11 in 7 out 0/0 cache
+user "message 2."
+notice turn_stopped
+end stopped
+user "message 3."
+notice turn_stopped
+end stopped
+user "message 4."
+notice turn_stopped
+end stopped
+user "message 5."
+notice turn_stopped
+end stopped
+notice turn_stopped
+user "Did you get that?"
+says "yes"
+end done · tokens 11 in 7 out 0/0 cache
+user "message 7."
+notice turn_stopped
+end stopped
+user "message 8."
+notice turn_stopped
+end stopped
+user "message 9."
+notice turn_stopped
+end stopped
+user "message 10."
+notice turn_stopped
+end stopped
+user "message 11."
+notice turn_stopped
+end stopped
+user "message 12."
+notice turn_stopped
+end stopped
+user "message 13."
+notice turn_stopped
+end stopped
+user "message 14."
+notice turn_stopped
+end stopped
+user "message 15."
+notice turn_stopped
+end stopped
+user "message 16."
+notice turn_stopped
+end stopped
+notice turn_stopped
+user "message 18."
+notice turn_stopped
+end stopped
+user "message 19."
+notice turn_stopped
+end stopped
+user "message 20."
+notice turn_stopped
+end stopped
+user "message 21."
+notice turn_stopped
+end stopped
+user "message 22."
+notice turn_stopped
+end stopped
+user "message 23."
+notice turn_stopped
+end stopped
+user "message 24."
+notice turn_stopped
+end stopped
+user "message 25."
+notice turn_stopped
+end stopped
+user "message 26."
+notice turn_stopped
+end stopped
+user "message 27."
+notice turn_stopped
+end stopped
+user "message 28."
+notice turn_stopped
+end stopped
+user "message 29."
+notice turn_stopped
+end stopped
+notice turn_stopped
+user "Did you get that?"
+says "yes"
+end done · tokens 11 in 7 out 0/0 cache
+usage 18 of 258400 tokens

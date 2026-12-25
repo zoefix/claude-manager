@@ -3,6 +3,8 @@ import { useIsSyncing } from '@/features/conversations/conversationSync';
 import { useTerminalStore } from '@/features/terminal/terminalStore';
 import { useConversationOrigins, useInstanceBySlot, useInstances } from '@/ipc/queries';
 import type { InstanceView } from '@/ipc/types';
+import { syncsConversations } from '../provider';
+import { useTabProvider } from '../tabProvider';
 import type { SessionSummary } from './historyProtocol';
 
 /** Where a conversation started, when that is not this tab's account. */
@@ -16,16 +18,17 @@ export type Origin =
 const MAX_ASKED = 1000;
 const NONE: ReadonlyMap<string, Origin> = new Map();
 
-/** The tab's account, and whether its conversations are the ones it shares right now. */
+/** The tab's account, and whether the tab's conversations are the ones it shares right now. */
 export function useTabSync(tabId: string): { own: InstanceView | undefined; isSyncing: boolean } {
   const slot = useTerminalStore((state) => state.tabs[tabId]?.slot);
   const own = useInstanceBySlot(slot ?? 0);
-  return { own, isSyncing: useIsSyncing(own) };
+  const isShared = syncsConversations(useTabProvider(tabId));
+  return { own, isSyncing: useIsSyncing(own) && isShared };
 }
 
 /**
- * Where each listed conversation started, asked once for the whole list. Only while this
- * account's conversations are the shared ones: otherwise every one of them is its own.
+ * Where each listed conversation started, asked once for the whole list. Only while the
+ * conversations are the shared ones: otherwise every one of them is the account's own.
  */
 export function useOrigins(
   tabId: string,

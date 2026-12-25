@@ -1,15 +1,15 @@
 use std::sync::Arc;
 
-use cm_model::InstanceId;
+use cm_model::{InstanceId, Proxy, ProxyCredentials};
 use cm_platform::SecretStore;
 use cm_proto::{ApiError, ErrorCode};
 use cm_proxy_link::CoreSpec;
 use cm_store::Store;
 use jiff::Timestamp;
 
-use super::error::{ArchiveError, Result};
+use super::error::{ArchiveError, Result, export_failure};
 use super::format::{self, ArchivedCore, ArchivedProxy, Manifest};
-use crate::proxy_upstream::{self, Upstream, saved_core};
+use crate::proxy_upstream::{self, Upstream, not_stored, saved_core, saved_credentials};
 use crate::store_handle::StoreHandle;
 
 /// All of a copy but the account's files. The caller keeps the account and every proxy from
@@ -23,7 +23,7 @@ pub(super) async fn export(
     store
         .call(move |store| Ok(collect_with(store, secrets.as_ref(), id, route)))
         .await?
-        .map_err(ApiError::from)
+        .map_err(export_failure)
 }
 
 /// The account's proxy and all it goes through first, as the one node connections use; `None`
@@ -69,7 +69,7 @@ fn collect_with(
 ) -> Result<Manifest> {
     let mut instance = store
         .instance(id)?
-        .ok_or(ArchiveError::Invalid("account does not exist"))?;
+        .ok_or(ArchiveError::SourceChanged("it is gone"))?;
     // A folder of this computer's; the one that imports the copy puts the disk where it wants.
     instance.disk_location = None;
     // A company-managed account's proxy stays hidden wherever the copy goes, even while it
@@ -80,11 +80,10 @@ fn collect_with(
         .map(|id| {
             let (mut proxy, is_hidden) = store
                 .any_proxy(id)?
-                .ok_or(ArchiveError::Invalid("proxy does not exist"))?;
+                .ok_or(ArchiveError::SourceChanged("its proxy is gone"))?;
             if is_hidden {
                 // Only inside the password-encrypted copy does the real address travel.
-                let hidden = crate::hidden_proxy::read(secrets, id)
-                    .map_err(|_| ArchiveError::Invalid("hidden proxy is unreadable"))?;
+                let hidden = crate::hidden_proxy::read(secrets, id).map_err(ArchiveError::Proxy)?;
                 proxy.protocol = hidden.protocol();
                 proxy.host = hidden.host;
                 proxy.port = hidden.port;
@@ -126,15 +125,7 @@ fn collect_with(
                     hidden: is_managed,
                 });
             }
-            let credentials = if proxy.has_credentials {
-                Some(
-                    secrets
-                        .proxy_credentials(id)?
-                        .ok_or(ArchiveError::Invalid("proxy credentials are missing"))?,
-                )
-            } else {
-                None
-            };
+            let credentials = sign_in(secrets, &proxy).map_err(ArchiveError::Proxy)?;
             Ok::<_, ArchiveError>(ArchivedProxy {
                 proxy,
                 credentials,
@@ -144,30 +135,27 @@ fn collect_with(
         })
         .transpose()?;
     let (platform, architecture) = format::platform()?;
-    let browser = if matches!(
-        (platform, architecture),
-        ("macos", "aarch64") | ("windows", "x86_64")
-    ) {
-        let mut seed = zeroize::Zeroizing::new([0_u8; 32]);
-        getrandom::fill(seed.as_mut()).map_err(std::io::Error::other)?;
-        let mut key = zeroize::Zeroizing::new([0_u8; 32]);
-        getrandom::fill(key.as_mut()).map_err(std::io::Error::other)?;
-        Some(super::browser_metadata::ArchivedBrowser {
-            seed,
-            algorithm_version: super::browser_metadata::FINGERPRINT_VERSION,
-            encryption_version: super::browser_metadata::ENCRYPTION_VERSION,
-            key,
-            profile_present: false,
-            profile_format_version: super::browser_metadata::PROFILE_FORMAT_VERSION,
-            chromium_major: super::browser_metadata::CHROMIUM_MAJOR,
-        })
-    } else {
-        None
-    };
+    let mut seed = zeroize::Zeroizing::new([0_u8; 32]);
+    getrandom::fill(seed.as_mut()).map_err(std::io::Error::other)?;
+    let mut key = zeroize::Zeroizing::new([0_u8; 32]);
+    getrandom::fill(key.as_mut()).map_err(std::io::Error::other)?;
+    let browser = Some(super::browser_metadata::ArchivedBrowser {
+        seed,
+        algorithm_version: super::browser_metadata::FINGERPRINT_VERSION,
+        encryption_version: super::browser_metadata::ENCRYPTION_VERSION,
+        key,
+        profile_present: false,
+        profile_format_version: super::browser_metadata::PROFILE_FORMAT_VERSION,
+        chromium_major: super::browser_metadata::CHROMIUM_MAJOR,
+    });
     // Older Apps would dial a proxy that runs in Xray as a plain SOCKS5 server, past its front
     // node if it has one: a schema of its own makes them refuse the copy.
     let node_schema = proxy.as_ref().and_then(ArchivedProxy::needed_schema);
-    let schema = node_schema.unwrap_or(if browser.is_some() { 3 } else { 2 });
+    let schema = if instance.has_claude {
+        node_schema.unwrap_or(if browser.is_some() { 3 } else { 2 })
+    } else {
+        format::CODEX_ALONE_SCHEMA
+    };
     Ok(Manifest {
         schema,
         platform: platform.into(),
@@ -192,6 +180,20 @@ fn collect_with(
     })
 }
 
+/// What a SOCKS5 server signs in with. No App imports a copy with an empty password, so one that
+/// is stored here has to be entered again, like one that is not stored at all.
+fn sign_in(
+    secrets: &dyn SecretStore,
+    proxy: &Proxy,
+) -> std::result::Result<Option<ProxyCredentials>, ApiError> {
+    match saved_credentials(secrets, proxy)? {
+        Some(stored) if stored.validate().is_err() => {
+            Err(not_stored().with_param("proxy", proxy.name.as_str()))
+        }
+        stored => Ok(stored),
+    }
+}
+
 /// As [`export`], of an account whose proxy goes through no other.
 #[cfg(test)]
 pub(super) fn collect(
@@ -201,3 +203,7 @@ pub(super) fn collect(
 ) -> Result<Manifest> {
     collect_with(store, secrets, id, None)
 }
+
+#[cfg(test)]
+#[path = "configuration_tests.rs"]
+mod tests;

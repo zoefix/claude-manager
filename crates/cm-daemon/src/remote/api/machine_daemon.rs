@@ -7,17 +7,22 @@ use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError, Weak};
 
 use async_trait::async_trait;
 use cm_chat_proto::{InstanceId, PermissionModeId};
+use cm_model::Provider;
 use cm_proto::{
-    ApiError, ClaudeModels, Event, FolderState, InstanceState, InstanceView, StartInstance,
+    ApiError, ClaudeModels, CodexModels, Event, FolderState, InstanceState, InstanceView,
+    StartInstance,
 };
 use cm_remote::api::{Account, AccountOptions, AccountState, ComputerEvent};
 use tokio::sync::broadcast;
 
 use super::super::model_names::{shown, taken_by};
+use super::super::options::modes_of;
 use super::{Machine, OfferedFolder};
 use crate::avatar::phone::Small;
 use crate::chat::known_controls::AccountSeen;
+use crate::codex::CodexAccounts;
 use crate::daemon::Daemon;
+use crate::remote::accounts::codex_standing;
 
 /// The launch option that starts the account's conversations in full access when they name no
 /// mode (`claude_launch/catalog.rs`).
@@ -51,13 +56,19 @@ impl DaemonMachine {
         }
     }
 
-    /// Called once the daemon exists; follows its accounts and conversation lists.
+    /// Called once the daemon exists; reads its accounts, for what is pushed before any phone
+    /// asks for them, and follows them and its conversation lists.
     pub(crate) fn bind(self: &std::sync::Arc<Self>, daemon: &std::sync::Arc<Daemon>) {
         let _ = self.daemon.set(std::sync::Arc::downgrade(daemon));
         let mut events = daemon.events.subscribe();
         let this = std::sync::Arc::downgrade(self);
         let shutdown = daemon.shutdown.clone();
         tokio::spawn(async move {
+            if let Some(this) = this.upgrade()
+                && let Err(error) = this.accounts().await
+            {
+                tracing::warn!(code = %error.code, "could not read the accounts for the phones");
+            }
             loop {
                 let event = tokio::select! {
                     () = shutdown.cancelled() => return,
@@ -109,7 +120,10 @@ impl DaemonMachine {
 
     fn status_changed(&self, change: &cm_proto::StatusChanged) {
         let id = InstanceId::from(change.instance.as_uuid());
-        self.change(id, |account| account.state = state_of(&change.status.state));
+        self.change(id, |account| {
+            account.state = state_of(&change.status.state);
+            account.codex = change.status.codex.as_ref().map(codex_standing);
+        });
     }
 
     /// Renamed, recoloured, a new picture, or a new account.
@@ -196,25 +210,36 @@ fn account_of(daemon: &Daemon, view: &InstanceView) -> Account {
         is_startable: daemon.auth.permit(&view.instance).is_ok(),
         avatar: view.instance.avatar.clone(),
         chat_start_blocked: None,
+        has_claude: view.instance.has_claude,
+        codex: view.status.codex.as_ref().map(codex_standing),
     }
 }
 
-/// What a new conversation of the account starts with, from what its Claude Code offers and what
-/// its conversations reported. The default mode is the one the person's newest conversation tab
-/// started in; otherwise full access where the account starts its conversations so, otherwise not
-/// known.
+/// What a new conversation with the account's Claude starts with, from what its Claude Code offers
+/// and what its conversations reported. The default mode is the one the person's newest
+/// conversation tab started in; otherwise full access where the account starts its conversations
+/// so, otherwise not known.
 fn options_from(
     offered: ClaudeModels,
     seen: AccountSeen,
     skips_permissions: bool,
 ) -> AccountOptions {
-    let mut options = super::super::options::cli_modes();
+    let mut options = modes_of(Provider::Claude);
     // What a conversation ran on when it named none also follows the account's own settings.
     let default = seen.default_model.or(offered.default_model);
     (options.models, options.model) = shown(offered.models, default);
     options.mode = seen
         .desktop_mode
         .or(skips_permissions.then_some(PermissionModeId::Bypass));
+    options
+}
+
+/// The same with its Codex, which says itself what it picks. Without a tab's mode, the account's
+/// own settings of Codex decide.
+fn codex_options_from(offered: CodexModels, seen: &AccountSeen) -> AccountOptions {
+    let mut options = modes_of(Provider::Codex);
+    (options.models, options.model) = shown(offered.models, offered.default_model);
+    options.mode = seen.codex_mode;
     options
 }
 
@@ -235,18 +260,8 @@ impl Machine for DaemonMachine {
         Ok(accounts)
     }
 
-    fn account_name(&self, account: InstanceId) -> Option<String> {
-        locked(&self.known)
-            .as_ref()?
-            .iter()
-            .find(|known| known.id == account)
-            .map(|known| known.name.clone())
-    }
-
-    fn has_account(&self, account: InstanceId) -> Option<bool> {
-        locked(&self.known)
-            .as_ref()
-            .map(|accounts| accounts.iter().any(|known| known.id == account))
+    fn known(&self) -> Option<Vec<Account>> {
+        locked(&self.known).clone()
     }
 
     async fn start_account(&self, account: InstanceId) -> Result<Account, ApiError> {
@@ -290,21 +305,33 @@ impl Machine for DaemonMachine {
             .collect())
     }
 
-    fn options(&self, account: InstanceId) -> AccountOptions {
+    fn options(&self, account: InstanceId, provider: Provider) -> AccountOptions {
         let Ok(daemon) = self.daemon() else {
-            return super::super::options::cli_modes();
+            return modes_of(provider);
         };
-        let skips = locked(&self.skip_permissions).contains(&account);
         let instance = cm_model::InstanceId::from(account.as_uuid());
-        let offered = crate::claude_models::of(&daemon, instance, None);
-        options_from(offered, daemon.chat.known.of(account), skips)
+        let seen = daemon.chat.known.of(account);
+        match provider {
+            Provider::Claude => {
+                let skips = locked(&self.skip_permissions).contains(&account);
+                let offered = crate::claude_models::of(&daemon, instance, None);
+                options_from(offered, seen, skips)
+            }
+            Provider::Codex => {
+                let offered = CodexAccounts::models(daemon.codex.as_ref(), instance);
+                codex_options_from(offered, &seen)
+            }
+        }
     }
 
-    fn models_taken(&self, account: InstanceId) -> Vec<String> {
-        let mut models = self.options(account).models;
+    fn models_taken(&self, account: InstanceId, provider: Provider) -> Vec<String> {
+        let mut models = self.options(account, provider).models;
         if let Ok(daemon) = self.daemon() {
             let instance = cm_model::InstanceId::from(account.as_uuid());
-            models.extend(crate::claude_models::of(&daemon, instance, None).models);
+            models.extend(match provider {
+                Provider::Claude => crate::claude_models::of(&daemon, instance, None).models,
+                Provider::Codex => CodexAccounts::models(daemon.codex.as_ref(), instance).models,
+            });
         }
         taken_by(models)
     }
@@ -399,6 +426,7 @@ mod tests {
         let seen = AccountSeen {
             default_model: Some("claude-sonnet-6".to_owned()),
             desktop_mode: Some(PermissionModeId::Auto),
+            ..AccountSeen::default()
         };
         let options = options_from(listed(), seen, false);
         assert_eq!(options.model.as_deref(), Some("sonnet"));
@@ -410,10 +438,7 @@ mod tests {
         let options =
             |seen: AccountSeen, skips: bool| options_from(offered(Vec::new(), None), seen, skips);
         let unseen = AccountSeen::default();
-        assert_eq!(
-            options(unseen.clone(), false),
-            super::super::super::options::cli_modes()
-        );
+        assert_eq!(options(unseen.clone(), false), modes_of(Provider::Claude));
         assert_eq!(options(unseen, true).mode, Some(PermissionModeId::Bypass));
         let tab = AccountSeen {
             desktop_mode: Some(PermissionModeId::Plan),
@@ -424,5 +449,50 @@ mod tests {
             Some(PermissionModeId::Plan),
             "a tab that named its mode was not started in full access"
         );
+    }
+
+    #[test]
+    fn a_conversation_with_codex_is_offered_what_codex_lists() {
+        let listed = |id: &str, label: &str| ModelChoice {
+            id: id.to_owned(),
+            label: label.to_owned(),
+            ..ModelChoice::default()
+        };
+        let offered = CodexModels {
+            instance: cm_model::InstanceId::generate(),
+            models: vec![
+                listed("gpt-5.2-codex", "GPT-5.2-Codex"),
+                listed("gpt-5.2-codex-mini", ""),
+            ],
+            default_model: Some("gpt-5.2-codex".to_owned()),
+            read_at: None,
+        };
+        // What was seen of Claude in the same account is nothing to it.
+        let seen = AccountSeen {
+            default_model: Some("claude-sonnet-6".to_owned()),
+            desktop_mode: Some(PermissionModeId::Auto),
+            ..AccountSeen::default()
+        };
+        let options = codex_options_from(offered.clone(), &seen);
+        let models: Vec<(&str, &str)> = options
+            .models
+            .iter()
+            .map(|choice| (choice.id.as_str(), choice.label.as_str()))
+            .collect();
+        assert_eq!(
+            models,
+            vec![
+                ("gpt-5.2-codex", "GPT-5.2-Codex"),
+                ("gpt-5.2-codex-mini", "gpt-5.2-codex-mini"),
+            ]
+        );
+        assert_eq!(options.model.as_deref(), Some("gpt-5.2-codex"));
+        assert_eq!((options.mode, options.modes.len()), (None, 4));
+        let seen = AccountSeen {
+            codex_mode: Some(PermissionModeId::AcceptEdits),
+            ..seen
+        };
+        let options = codex_options_from(offered, &seen);
+        assert_eq!(options.mode, Some(PermissionModeId::AcceptEdits));
     }
 }

@@ -252,7 +252,7 @@ pub(crate) fn parse(output: &str) -> Option<SignIns> {
 }
 
 pub(crate) async fn read(inner: &Arc<Inner>) -> Result<SignIns> {
-    let client = inner.ready_machine()?.connected_client().await?;
+    let client = inner.claude_machine()?.connected_client().await?;
     let options = RunOpts {
         timeout: TIMEOUT,
         max_output: MAX_OUTPUT,

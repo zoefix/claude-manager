@@ -5,12 +5,12 @@ use std::sync::{Arc, Weak};
 
 use async_trait::async_trait;
 use cm_instance::{EnginePlace, SignedInPlace};
-use cm_model::{InstanceId, SessionId};
+use cm_model::{InstanceId, Provider, SessionId};
 use cm_proto::{
     ApiError, AuthorizeEngine, BrowserStatus, ClaudeEngine, ClaudeEngineStanding, ClaudeEngines,
     ClientKind, DeclineEngineOffer, DesktopApp, EngineAuthorization, EngineAuthorizationTarget,
     ErrorCode, InstanceState, InstanceTarget, OpenBrowser, SignOutEngine, SubmitEngineCode,
-    is_authorization_id,
+    is_authorization_id, provider,
 };
 
 use super::browser;
@@ -30,6 +30,7 @@ pub(crate) async fn authorize(
 ) -> Result<EngineAuthorization, ApiError> {
     app_only(client)?;
     let instance = resolve::instance(daemon, &params.instance).await?;
+    provider::require(&instance, Provider::Claude)?;
     let port = AccountPort {
         daemon: Arc::downgrade(daemon),
         instance: instance.id,
@@ -114,12 +115,13 @@ pub(crate) async fn decline_offer(
 
 async fn running(daemon: &Daemon, reference: &str) -> Result<(Account, InstanceId), ApiError> {
     let (instance, handle) = resolve::handle(daemon, reference).await?;
+    provider::require(&instance, Provider::Claude)?;
     let is_running = handle.with_status(|status| matches!(status.state, InstanceState::Running));
     match handle.account() {
         Some(account) if is_running => Ok((account.clone(), instance.id)),
         _ => Err(
             ApiError::new(ErrorCode::InstanceNotRunning, "Linux is not running")
-                .with_param("account", instance.slot.command()),
+                .with_param("account", instance.command()),
         ),
     }
 }
@@ -154,6 +156,8 @@ impl AccountPort {
             .upgrade()
             .ok_or_else(|| ApiError::internal("the daemon is stopping"))?;
         let (instance, handle) = resolve::handle(&daemon, &self.instance.to_string()).await?;
+        // It may have gone since this began.
+        provider::require(&instance, Provider::Claude)?;
         if starts {
             let status = handle.start(true).await?;
             if let InstanceState::Failed { error } = status.state {
@@ -162,7 +166,7 @@ impl AccountPort {
         }
         handle.account().cloned().ok_or_else(|| {
             ApiError::new(ErrorCode::InstanceNotRunning, "accounts cannot run here")
-                .with_param("account", instance.slot.command())
+                .with_param("account", instance.command())
         })
     }
 }

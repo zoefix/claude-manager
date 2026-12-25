@@ -7,9 +7,9 @@ pub(super) mod view;
 
 use cm_proto::chat::ChatRef;
 use cm_proto::{
-    CrewActivity, CrewChanges, CrewClosed, CrewCondition, CrewHandIn, CrewOutcome, CrewQuestion,
-    CrewQuestionTo, CrewReview, CrewSpeaker, CrewStanding, CrewStop, CrewTaskState, CrewToolCall,
-    CrewVariant, CrewWait, CrewWorkspace, TeamMemberRef,
+    CrewActivity, CrewChanges, CrewClosed, CrewCondition, CrewHandIn, CrewMember, CrewOutcome,
+    CrewQuestion, CrewQuestionTo, CrewReview, CrewSpeaker, CrewStanding, CrewStop, CrewTaskState,
+    CrewToolCall, CrewVariant, CrewWait, CrewWorkspace, TeamMemberRef,
 };
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
@@ -305,6 +305,35 @@ impl Live {
 }
 
 impl Task {
+    /// `card`'s from now on, with what of a model and an effort it is given, in a conversation of
+    /// its own: what was done is in the branch and the report.
+    pub(super) fn hand_to(
+        &mut self,
+        card: CrewMember,
+        model: Option<String>,
+        effort: Option<String>,
+        tier: Option<String>,
+    ) {
+        self.member = Some(card.id);
+        self.member_name = card.name;
+        self.worker_name = card.worker_name;
+        self.model = model;
+        self.effort = effort;
+        self.tier = tier.or(card.tier);
+        self.session = None;
+        if let Some(run) = &mut self.live.run {
+            run.is_replaced = true;
+        }
+        self.worker = card.worker;
+        // Only the accounts' conversations are limited, so an agent has none to wait for.
+        if matches!(self.worker, TeamMemberRef::Agent(_)) {
+            self.live.is_chat_busy = false;
+        }
+        self.live.said = Said::default();
+        self.live.reported = None;
+        self.live.forget_failures();
+    }
+
     /// The question of that id, while it waits for its answer.
     pub(super) fn open_question(&self, id: &str) -> Option<&CrewQuestion> {
         self.question.as_ref().filter(|question| question.id == id)

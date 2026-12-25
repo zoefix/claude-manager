@@ -114,10 +114,15 @@ impl TestDaemon {
 
     /// An English-speaking setup with one account, `Test` (claude1), and a shared project.
     pub async fn with_account(fake_step: Duration) -> (Self, TempDir) {
-        Self::set_up_account(Self::start(fake_step).await).await
+        Self::set_up_account(Self::start(fake_step).await, false).await
     }
 
-    async fn set_up_account(daemon: Self) -> (Self, TempDir) {
+    /// The same, with Codex in the account beside Claude.
+    pub async fn with_codex(fake_step: Duration) -> (Self, TempDir) {
+        Self::set_up_account(Self::start(fake_step).await, true).await
+    }
+
+    async fn set_up_account(daemon: Self, has_codex: bool) -> (Self, TempDir) {
         let client = daemon.client().await;
         client
             .call::<method::PrefsUpdate>(PreferencesPatch {
@@ -126,7 +131,7 @@ impl TestDaemon {
             })
             .await
             .unwrap();
-        let proxy = client
+        client
             .call::<method::ProxyCreate>(NewProxy {
                 name: "fake".into(),
                 host: "127.0.0.1".into(),
@@ -137,10 +142,19 @@ impl TestDaemon {
             })
             .await
             .unwrap();
+        let project = project_dir();
+        daemon.add_account("Test", has_codex, project.path()).await;
+        (daemon, project)
+    }
+
+    /// Another account, behind the same proxy, which `folder` is shared with too.
+    pub async fn add_account(&self, name: &str, has_codex: bool, folder: &Path) {
+        let client = self.client().await;
+        let proxies = client.call::<method::ProxyList>(()).await.unwrap();
         client
             .call::<method::InstanceCreate>(NewInstance {
-                name: "Test".into(),
-                proxy_id: Some(proxy.id),
+                name: name.into(),
+                proxy_id: Some(proxies[0].id),
                 color: None,
                 timezone: Some("UTC".into()),
                 locale: None,
@@ -149,19 +163,19 @@ impl TestDaemon {
                 share_sessions: true,
                 sync_host_sessions: false,
                 claude_version: None,
+                has_claude: true,
+                has_codex,
             })
             .await
             .unwrap();
-        let project = project_dir();
         client
             .call::<method::FolderAdd>(AddFolder {
-                path: project.path().to_str().unwrap().into(),
-                instances: vec!["Test".into()],
+                path: folder.to_str().unwrap().into(),
+                instances: vec![name.into()],
                 replace: false,
             })
             .await
             .unwrap();
-        (daemon, project)
     }
 
     /// The temporary home folder of the terminal commands.

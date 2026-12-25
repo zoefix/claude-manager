@@ -6,7 +6,7 @@ use cm_client::Client;
 use cm_daemon::RegionTiming;
 use cm_instance::testing::MockSocks;
 use cm_model::ProxyId;
-use cm_proto::{InstancePatch, ProxyCheck, ProxyLocationChange, ProxyTarget, method};
+use cm_proto::{InstancePatch, ProxyCheck, ProxyLocationChange, ProxyTarget, RecheckProxy, method};
 
 use crate::common::eventually;
 use crate::exits::{
@@ -34,7 +34,10 @@ async fn tested(client: &Client, id: ProxyId) -> ProxyCheck {
 /// What the app is told when it asks by itself.
 async fn rechecked(client: &Client, id: ProxyId) -> ProxyCheck {
     client
-        .call::<method::ProxyRecheck>(ProxyTarget { id })
+        .call::<method::ProxyRecheck>(RecheckProxy {
+            id,
+            providers: None,
+        })
         .await
         .unwrap()
 }

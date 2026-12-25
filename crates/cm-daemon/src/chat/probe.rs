@@ -15,12 +15,14 @@ use cm_proto::chat::{
 use cm_proto::{ApiError, ChatHostRole, Program, TtySize};
 use tokio::sync::broadcast;
 
+use super::by_provider::ByProvider;
 use super::handle::{DeliveredImage, RunnerEvent, RunnerHandle, RunnerStart};
 use super::persist;
 use super::runner::config::{
     LaunchChoice, LaunchStart, OwnServer, OwnedLaunch, RunnerConfig, WorktreeLaunch,
 };
 use super::runner::{DaemonOpener, RoleOpener, RoleSpec};
+use super::runners::DaemonStarter;
 use crate::chat_host::{Host, Owned};
 use crate::daemon::Daemon;
 
@@ -50,6 +52,9 @@ pub struct ProbeStart {
     pub lead: Option<std::time::Duration>,
     /// Runs it as a conversation this plugin opened (`plugin_tier`, `runner::plugin_start`).
     pub plugin: Option<cm_proto::PluginActor>,
+    /// Runs it as a sub-session that a conversation with another agent started
+    /// (`runner::start_prompt`).
+    pub tells_trust: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -125,8 +130,9 @@ impl RebuildTiming {
     }
 }
 
-/// From now on `daemon`'s conversations start on its own runners, as a real one's do, each
-/// host's bridge running `bridge(host)` instead of `python3 -I -c …`.
+/// From now on `daemon`'s conversations start on its own runners, as a real one's do, the bridge
+/// of each host with Claude running `bridge(host)` instead of `python3 -I -c …`. The simulated
+/// account plays the relay of one with Codex.
 pub(crate) fn run_on_own_runners(daemon: &Arc<Daemon>, bridge: BridgeProgram) {
     let opener = Replacing {
         opener: DaemonOpener {
@@ -134,11 +140,11 @@ pub(crate) fn run_on_own_runners(daemon: &Arc<Daemon>, bridge: BridgeProgram) {
         },
         bridge,
     };
+    let claude = Arc::new(DaemonStarter::new(Arc::new(opener)));
+    let own = daemon.chat.starter();
     daemon
         .chat
-        .use_starter(Arc::new(crate::chat::runners::DaemonStarter::new(
-            Arc::new(opener),
-        )));
+        .use_starter(Arc::new(ByProvider::new(claude, own)));
 }
 
 /// The daemon's own opener, with the bridge's program replaced by one the test plays.
@@ -161,6 +167,10 @@ impl RoleOpener for Replacing {
             };
         }
         self.opener.open(host, role, spec).await
+    }
+
+    fn account_down(&self, host: &Host) -> Option<cm_proto::NoticeCode> {
+        self.opener.account_down(host)
     }
 
     fn sign_in_failed(&self, host: &Host) {
@@ -224,9 +234,11 @@ pub(crate) async fn start(daemon: Arc<Daemon>, setup: ProbeStart) -> Result<Chat
                 ProbeLaunch::Saved(_) => unreachable!("handled above"),
             };
             let choice = LaunchChoice {
+                provider: cm_model::Provider::Claude,
                 mode: setup.mode,
                 model: setup.model,
                 effort: setup.effort,
+                tier: None,
                 worktree: setup.worktree.map(|name| WorktreeLaunch {
                     name: Some(name),
                     ..WorktreeLaunch::default()
@@ -247,6 +259,7 @@ pub(crate) async fn start(daemon: Arc<Daemon>, setup: ProbeStart) -> Result<Chat
                 ready_within,
                 fallback_mode: None,
             });
+            config.tells_trust = setup.tells_trust;
             config
         }
     };

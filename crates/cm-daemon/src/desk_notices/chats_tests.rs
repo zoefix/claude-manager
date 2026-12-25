@@ -1,4 +1,4 @@
-use cm_chat_proto::{ConversationState, TerminalPrompt};
+use cm_chat_proto::{CardWords, ConversationState, TerminalPrompt};
 use cm_proto::{DeskNotice, MAX_DESK_NOTICE_CHARS};
 use serde_json::json;
 
@@ -37,7 +37,7 @@ fn a_question_is_answered_on_its_card() {
     assert_eq!(notice.id, "card:s:c1");
     assert_eq!(notice.group, DeskNoticeGroup::NeedsYou);
     assert_eq!(notice.at, at());
-    let DeskNoticeBody::Question { questions } = &notice.body else {
+    let DeskNoticeBody::Question { questions, .. } = &notice.body else {
         panic!("{:?}", notice.body);
     };
     assert_eq!(questions[0].text, "Which database?");
@@ -100,6 +100,21 @@ fn an_option_whose_words_are_cut_is_picked_in_the_app() {
     let cut = described(MAX_DESK_NOTICE_CHARS + 1);
     assert_eq!(cut.open_for, Some(DeskNoticeOpenFor::TooLong));
     assert_eq!(cut.answer, None);
+}
+
+#[test]
+fn a_question_for_a_secret_is_answered_in_the_app() {
+    let options = json!([{"label": "None"}, {"label": "Later"}]);
+    let questions = json!([
+        {"text": "Which color?", "options": options},
+        {"text": "Which token?", "options": options, "isSecret": true},
+    ]);
+    let notice = shown(waits(
+        "c1",
+        json!({"kind": "question", "questions": questions}),
+    ));
+    assert_eq!(notice.open_for, Some(DeskNoticeOpenFor::AppOnly));
+    assert_eq!(notice.answer, None);
 }
 
 #[test]
@@ -208,6 +223,57 @@ fn a_plan_goes_on_in_the_mode_that_asks_the_most() {
     assert_eq!(plan(&[]).open_for, Some(DeskNoticeOpenFor::AppOnly));
 }
 
+/// The daemon's own question comes with its lines by codes, for the window to say them.
+#[test]
+fn what_the_daemon_itself_asks_says_each_line_by_a_code() {
+    let asked = "Claude 和 Codex 在「修\n登录\u{202e}页」里已经来回 10 次。要让它们继续吗？";
+    let ask = json!({"kind": "question", "questions": [{
+        "text": asked,
+        "options": [
+            {"label": "继续", "description": "再让它们来回 10 次"},
+            {"label": "停在这里", "description": "还没送出的那一句先留着"},
+        ],
+    }]});
+    let line = |code: &str, text: &str| CardWords {
+        code: Some(code.to_owned()),
+        text: text.to_owned(),
+        ..CardWords::default()
+    };
+    let words = vec![
+        CardWords {
+            params: std::collections::BTreeMap::from([("count".to_owned(), json!(10))]),
+            ..line("sub_session_exchanges", asked)
+        },
+        line("sub_session_go_on", "继续"),
+        line("sub_session_go_on_about", "再让它们来回 10 次"),
+        line("sub_session_stop_here", "停在这里"),
+        line("sub_session_stop_here_about", "还没送出的那一句先留着"),
+    ];
+    let asks = |card: &str| {
+        shown(WaitingCard {
+            words: words.clone(),
+            ..waits(card, ask.clone())
+        })
+    };
+    let DeskNoticeBody::Question { questions, words } = asks("own-exchanges-1").body else {
+        panic!("a question");
+    };
+    let mut lines = vec![questions[0].text.clone()];
+    for option in &questions[0].options {
+        lines.push(option.label.clone());
+        lines.extend(option.description.clone());
+    }
+    let said: Vec<String> = words.iter().map(|line| line.text.clone()).collect();
+    assert_eq!(said, lines, "each as it stands on the card");
+    assert!(!said[0].contains('\u{202e}'), "{said:?}");
+    assert_eq!(words[0].code, "sub_session_exchanges");
+    assert_eq!(json!(words[0].params), json!({"count": 10}));
+
+    // An agent's own question has none, whatever it says beside its card.
+    let theirs = asks("c1").body;
+    assert_eq!(serde_json::to_value(&theirs).unwrap().get("words"), None);
+}
+
 /// Claude asks to start another conversation, with `more` over it.
 fn start(more: &serde_json::Value) -> WaitingCard {
     let mut ask = json!({"kind": "subSession", "title": "Docs", "prompt": "Write them."});
@@ -230,6 +296,30 @@ fn another_conversation_says_that_it_starts_in_a_worktree_when_it_does() {
             panic!("{:?}", notice.body);
         };
         assert_eq!(is_worktree, told, "{more}");
+    }
+}
+
+#[test]
+fn another_conversation_says_whose_it_is_only_where_that_is_another_agent() {
+    for (more, whose) in [
+        (json!({}), None),
+        (
+            json!({"provider": "codex"}),
+            Some(cm_model::Provider::Codex),
+        ),
+        (
+            json!({"provider": "claude"}),
+            Some(cm_model::Provider::Claude),
+        ),
+        (json!({"provider": "later"}), None),
+    ] {
+        let notice = shown(start(&more));
+        let DeskNoticeBody::SubSession { provider, .. } = &notice.body else {
+            panic!("{:?}", notice.body);
+        };
+        assert_eq!(*provider, whose, "{more}");
+        let wire = serde_json::to_value(&notice.body).unwrap();
+        assert_eq!(wire.get("provider").is_some(), whose.is_some(), "{wire}");
     }
 }
 
@@ -311,7 +401,8 @@ fn an_end_says_its_last_lines_and_takes_another_message() {
 
 #[test]
 fn a_failure_stays_until_it_is_seen_and_a_lost_sign_in_is_the_account_s() {
-    let card = failed(&chat("s"), Some("API Error: 500"), &source(), at());
+    let failed = |chat: &ChatRef, said| failed(chat, Provider::Claude, Some(said), &source(), at());
+    let card = failed(&chat("s"), "API Error: 500");
     assert_eq!(card.lasts, Lasts::UntilSeen);
     assert_eq!(card.notice.group, DeskNoticeGroup::Failed);
     assert_eq!(card.notice.stays_secs, None);
@@ -323,9 +414,9 @@ fn a_failure_stays_until_it_is_seen_and_a_lost_sign_in_is_the_account_s() {
     );
 
     let said = "OAuth token has expired. Please run /login";
-    let one = failed(&chat("s"), Some(said), &source(), at());
-    let two = failed(&chat("t"), Some(said), &source(), at());
-    assert_eq!(one.notice.id, sign_in_id(instance()));
+    let one = failed(&chat("s"), said);
+    let two = failed(&chat("t"), said);
+    assert_eq!(one.notice.id, sign_in_id(instance(), Provider::Claude));
     assert_eq!(
         one.notice.id, two.notice.id,
         "it signs in once for all of them"
@@ -333,6 +424,7 @@ fn a_failure_stays_until_it_is_seen_and_a_lost_sign_in_is_the_account_s() {
     assert_eq!(
         one.notice.body,
         DeskNoticeBody::SignInNeeded {
+            provider: Provider::Claude,
             chat: Some(chat("s")),
         }
     );
@@ -340,7 +432,64 @@ fn a_failure_stays_until_it_is_seen_and_a_lost_sign_in_is_the_account_s() {
         one.notice.opens,
         DeskNoticePlace::Account {
             instance: instance(),
+            provider: Provider::Claude,
         }
     );
     assert_eq!(one.lasts, Lasts::Standing);
+}
+
+const CODEX_ENDED: &str = "Your access token could not be refreshed because your refresh token \
+    has expired. Please log out and sign in again.";
+
+#[test]
+fn a_codex_conversation_that_lost_its_sign_in_asks_for_that_one() {
+    let said = format!("API Error: 401 · {CODEX_ENDED}");
+    let card = failed(&chat("s"), Provider::Codex, Some(&said), &source(), at());
+    assert_eq!(
+        card.notice.id,
+        format!("sign_in:codex:{}", instance()),
+        "not the card of Claude's sign-in"
+    );
+    assert_eq!(
+        card.notice.body,
+        DeskNoticeBody::SignInNeeded {
+            provider: Provider::Codex,
+            chat: Some(chat("s")),
+        }
+    );
+    assert_eq!(
+        card.notice.opens,
+        DeskNoticePlace::Account {
+            instance: instance(),
+            provider: Provider::Codex,
+        }
+    );
+    assert_eq!(card.notice.source.chat.as_deref(), Some("Fix login"));
+}
+
+/// What would end Claude's sign-in, in the words of either program.
+#[test]
+fn neither_provider_s_words_ask_for_a_sign_in_to_the_other() {
+    let of = |provider, said| failed(&chat("s"), provider, Some(said), &source(), at());
+    for said in [
+        "Not logged in",
+        "Please run /login",
+        "Invalid API key",
+        "unexpected status 401 Unauthorized: authentication_error",
+        "OAuth token has expired",
+    ] {
+        let card = of(Provider::Codex, said);
+        assert_eq!(
+            card.notice.body,
+            DeskNoticeBody::ChatFailed {
+                text: Some(said.to_owned()),
+            }
+        );
+        assert_eq!(card.notice.opens, DeskNoticePlace::Chat { chat: chat("s") });
+    }
+    let card = of(Provider::Claude, CODEX_ENDED);
+    assert!(matches!(
+        card.notice.body,
+        DeskNoticeBody::ChatFailed { .. }
+    ));
 }

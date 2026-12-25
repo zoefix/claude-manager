@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 
-use cm_model::{Color, InstanceId};
+use cm_model::{Color, InstanceId, Provider};
 use cm_proto::{
     DESK_NOTICE_STAYS_SECS, DeskNotice, DeskNoticeAccount, DeskNoticeAnswer, DeskNoticeBody,
     DeskNoticeBrief, DeskNoticeGroup, DeskNoticeOpenFor, DeskNoticePlace, DeskNoticeSource,
@@ -25,6 +25,8 @@ pub(super) enum Owner {
     GoalEnd(String),
     /// An account's own sign-in.
     Account(InstanceId),
+    /// An account's sign-in to Codex.
+    AccountCodex(InstanceId),
     /// How the last move of an account's Linux disk ended.
     DiskMove(InstanceId),
     /// Whether a member of a project can work, by its key.
@@ -48,8 +50,9 @@ pub(super) enum Lasts {
 /// What news tells of, where only the newest word on it counts.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) enum Matter {
-    /// A usage limit of an account's own sign-in, by Claude Code's name for its window.
-    Limit(InstanceId, String),
+    /// A usage limit of an account's own sign-in with that provider, by the plain name of its
+    /// window.
+    Limit(InstanceId, Provider, String),
     /// The messages a conversation kept for a limit, by its session.
     Kept(String),
 }

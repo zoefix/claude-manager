@@ -1,11 +1,11 @@
 //! Goals, lineups, the pause of all work and the workers' rests of 協作 (`docs/crew.md`).
 
-use cm_model::InstanceId;
+use cm_model::{InstanceId, Provider};
 use jiff::Timestamp;
 use rusqlite::{Connection, OptionalExtension, Row, Transaction, params};
 
 use crate::Store;
-use crate::convert::{millis, optional_timestamp, parsed_optional, timestamp};
+use crate::convert::{millis, optional_timestamp, parsed, parsed_optional, timestamp};
 use crate::error::StoreError;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -15,7 +15,10 @@ pub struct CrewGoalRecord {
     pub title: String,
     pub folder: String,
     pub session: Option<String>,
+    /// The account that leads it, or led it last.
     pub lead: Option<InstanceId>,
+    /// Which of the account's two; Claude while there is no lead.
+    pub lead_provider: Provider,
     /// `starting`, `running`, `idle` or `waiting`.
     pub state: String,
     /// `TeamLeadChange` entries as a JSON array.
@@ -53,7 +56,8 @@ pub struct CrewLineupRecord {
 /// A worker that rests at a usage limit or cannot work at all.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CrewWorkerStateRecord {
-    /// `account:<uuid>` or `agent:<id>`.
+    /// `account:<uuid>`, `account:<uuid>#codex` or `agent:<id>`, with what the daemon adds for a
+    /// sign-in of its own.
     pub worker: String,
     /// `resting` or `unavailable`.
     pub state: String,
@@ -65,7 +69,7 @@ pub struct CrewWorkerStateRecord {
 
 const GOAL_COLUMNS: &str = "id, project_id, title, folder, session, lead_instance, state, \
     lead_changes, repository, branch, base, work_branch, worktree, landing, is_archived, \
-    created_at, updated_at";
+    created_at, updated_at, lead_provider";
 
 const LINEUP_COLUMNS: &str = "id, project_id, goal_id, conversation, body, applied, state, \
     decided_by, created_at, decided_at";
@@ -306,9 +310,10 @@ pub(crate) fn write_goal(tx: &Transaction<'_>, goal: &CrewGoalRecord) -> Result<
     tx.execute(
         &format!(
             "INSERT INTO crew_goals ({GOAL_COLUMNS}) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, \
-             ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17) ON CONFLICT(id) DO UPDATE SET \
+             ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18) ON CONFLICT(id) DO UPDATE SET \
              title = excluded.title, session = excluded.session, \
-             lead_instance = excluded.lead_instance, state = excluded.state, \
+             lead_instance = excluded.lead_instance, lead_provider = excluded.lead_provider, \
+             state = excluded.state, \
              lead_changes = excluded.lead_changes, repository = excluded.repository, \
              branch = excluded.branch, base = excluded.base, \
              work_branch = excluded.work_branch, worktree = excluded.worktree, \
@@ -333,6 +338,7 @@ pub(crate) fn write_goal(tx: &Transaction<'_>, goal: &CrewGoalRecord) -> Result<
             goal.is_archived,
             millis(goal.created_at),
             millis(goal.updated_at),
+            goal.lead_provider.as_str(),
         ],
     )?;
     Ok(())
@@ -346,6 +352,7 @@ fn goal_from_row(row: &Row<'_>) -> rusqlite::Result<CrewGoalRecord> {
         folder: row.get("folder")?,
         session: row.get("session")?,
         lead: parsed_optional(row, "lead_instance", str::parse::<InstanceId>)?,
+        lead_provider: parsed(row, "lead_provider", str::parse::<Provider>)?,
         state: row.get("state")?,
         lead_changes: row.get("lead_changes")?,
         repository: row.get("repository")?,

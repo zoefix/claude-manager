@@ -1,0 +1,64 @@
+{
+  "quota": {
+    "join": "、",
+    "nearlyFull": "残りわずか",
+    "read": "{time}に読み取り",
+    "span": {
+      "five_hour": "5 時間",
+      "day": "1 日",
+      "week": "週間",
+      "month": "月間",
+      "credits": "クレジット",
+      "hours": "{count} 時間",
+      "days": "{count} 日",
+      "minutes": "{count} 分",
+      "other": "その他"
+    },
+    "named": "{name} {span}",
+    "percent": "{percent}%",
+    "full": "上限",
+    "unknown": "—",
+    "reset": {
+      "passed": "リセット済み",
+      "soon": "まもなくリセット",
+      "minutes": "{minutes} 分後にリセット",
+      "hours": "{hours}:{minutes} 後にリセット",
+      "at": "{time} にリセット"
+    },
+    "resetLong": {
+      "passed": "リセット済み、次の読み取り待ち",
+      "soon": "1 分以内にリセット",
+      "minutes": "{minutes} 分後にリセット",
+      "hours": "{hours} 時間 {minutes} 分後にリセット",
+      "hoursOnly": "{hours} 時間後にリセット",
+      "at": "{time} にリセット"
+    },
+    "meter": "{label}の使用量 {percent}%",
+    "meterFull": "{label}の上限に到達",
+    "meterOpen": "{label}はまだ上限に達していない",
+    "meterReset": "{label}はリセット済み、次の読み取り待ち",
+    "stale": "{time}の読み取り",
+    "fresh": "{time}に読み取り",
+    "runsOut": {
+      "minutes": "約 {count} 分で上限",
+      "hours": "約 {count} 時間で上限",
+      "days": "約 {count} 日で上限"
+    },
+    "runsOutLong": {
+      "minutes": "このペースだと約 {count} 分で上限に到達（リセット前）",
+      "hours": "このペースだと約 {count} 時間で上限に到達（リセット前）",
+      "days": "このペースだと約 {count} 日で上限に到達（リセット前）"
+    },
+    "source": {
+      "claude_code": "Claude Code の報告",
+      "codex_records": "Codex の記録",
+      "agent_command": "agent のコマンド",
+      "vendor": "提供元への問い合わせ"
+    },
+    "of": "{provider} の使用量",
+    "limit": {
+      "workspace": "会社またはワークスペースの上限に達しました",
+      "unnamed": "利用枠を使い切りました"
+    }
+  }
+}

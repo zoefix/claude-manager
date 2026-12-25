@@ -5,8 +5,8 @@ import { isWindows } from '@/lib/platform';
 
 /**
  * The account's 任務引擎 (docs/host-builds.md): builds, tests and package installs run on this
- * computer, which keeps the account's Linux for Claude alone, or stay sandboxed in Linux. One
- * choice for the whole account, offered under the chat box and in the account's settings.
+ * computer, which keeps the account's Linux for its agents alone, or stay sandboxed in Linux.
+ * One choice for the whole account, offered under the chat box and in the account's settings.
  */
 export const ENGINES: readonly BuildPlace[] = ['host', 'linux'];
 

@@ -148,6 +148,19 @@ describe('closing a tab that needs no question', () => {
     expect(outcomes).toEqual([]);
   });
 
+  it('closes one that goes on in a terminal, whose worktree it still needs', async () => {
+    const { tabId, bridge } = await openInWorktree('fix-login', DIRTY);
+    const session = useChatStore.getState().chats[tabId]?.sessionId ?? '';
+    const beside = terminal().openTab(1, 'shell', '/work/app', {
+      continues: { provider: 'codex', session, folder: worktreePath('fix-login') },
+    });
+    requestCloseTab(tabId);
+    await settled();
+    expect(tabIds()).toEqual([beside]);
+    expect(bridge.sent('worktree_status')).toEqual([]);
+    expect(bridge.sent('worktree_remove')).toEqual([]);
+  });
+
   it('closes a plain shell tab, and does nothing for a tab that is gone', async () => {
     const shell = terminal().openTab(1, 'shell', '/work/app');
     requestCloseTab(shell);

@@ -1,5 +1,6 @@
 import { act, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { useTerminalStore } from '@/features/terminal/terminalStore';
 import { renderWithProviders } from '@/test/renderWithProviders';
 import { showToast } from '@/ui/Toast';
 import { reconnectMcp, showChatPane } from '../chatActions';
@@ -151,6 +152,39 @@ describe('the MCP servers in the usage panel', () => {
     await user.click(await screen.findByRole('button', { name: '全部重新連線' }));
     expect(reconnectMcp).toHaveBeenCalledWith(TAB, 'all');
     expect(screen.getAllByRole('button', { name: '等回合結束後重新連線…' })).toHaveLength(3);
+  });
+
+  it('does not speak of the turn where a server is connected again within it', async () => {
+    vi.mocked(reconnectMcp).mockReturnValue(new Promise(() => {}));
+    const tabId = useTerminalStore
+      .getState()
+      .openTab(1, 'claude', '/work', { chat: true, provider: 'codex' });
+    showChat(tabId, { mcpServers: TROUBLE, isRunning: true });
+    const { user } = renderWithProviders(<McpServers tabId={tabId} onClose={vi.fn()} />);
+
+    await user.click(await screen.findByRole('button', { name: '全部重新連線' }));
+    expect(reconnectMcp).toHaveBeenCalledWith(tabId, 'all');
+    expect(screen.getAllByRole('button', { name: '正在重新連線…' })).toHaveLength(3);
+  });
+
+  it('gives the command that signs in, to take along, where there is no terminal to go to', async () => {
+    const tabId = useTerminalStore
+      .getState()
+      .openTab(1, 'claude', '/work', { chat: true, provider: 'codex' });
+    showChat(tabId, { mcpServers: TROUBLE });
+    const { user, connection } = renderWithProviders(
+      <McpServers tabId={tabId} onClose={vi.fn()} />,
+    );
+    const copyText = vi.spyOn(connection.host, 'copyText').mockResolvedValue();
+    const command = await screen.findByText('codex mcp login linear');
+    expect(command.closest('p')).toHaveTextContent(
+      '需要登入：在這個帳號的終端機執行 codex mcp login linear，登入好後再按「重新連線」。',
+    );
+
+    await user.click(screen.getByRole('button', { name: '複製指令' }));
+    expect(copyText).toHaveBeenCalledExactlyOnceWith('codex mcp login linear');
+    expect(screen.getByRole('button', { name: '已複製' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '開啟終端機' })).toBeNull();
   });
 
   it('sends a sign-in to the terminal, and the person to the MCP settings', async () => {

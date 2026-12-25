@@ -1,0 +1,144 @@
+{
+  "keys": {
+    "turn": {
+      "clientTurnId": null,
+      "items": [],
+      "itemsView": "notLoaded",
+      "status": "inProgress",
+      "error": null,
+      "startedAt": null,
+      "completedAt": null,
+      "durationMs": null
+    },
+    "thread": {
+      "forkedFromId": null,
+      "parentThreadId": null,
+      "preview": "",
+      "name": null,
+      "reasoningEffort": null,
+      "status": {
+        "type": "idle"
+      },
+      "threadSource": null,
+      "agentNickname": null,
+      "agentRole": null,
+      "turns": []
+    },
+    "rateLimits": {
+      "limitId": "codex",
+      "limitName": null,
+      "normalModelSlug": null,
+      "primary": null,
+      "secondary": null,
+      "credits": null,
+      "individualLimit": null,
+      "spendControlReached": null,
+      "planType": null,
+      "rateLimitReachedType": null
+    },
+    "run": {
+      "eventName": "preToolUse",
+      "handlerType": "command",
+      "executionMode": "sync",
+      "scope": "turn",
+      "displayOrder": 0,
+      "completedAt": null,
+      "durationMs": null,
+      "entries": []
+    },
+    "total": {
+      "cachedInputTokens": 0,
+      "cacheWriteInputTokens": 0,
+      "reasoningOutputTokens": 0
+    },
+    "last": {
+      "cachedInputTokens": 0,
+      "cacheWriteInputTokens": 0,
+      "reasoningOutputTokens": 0
+    }
+  },
+  "types": {
+    "active": {
+      "activeFlags": []
+    },
+    "userMessage": {
+      "startedAtMs": null,
+      "completedAtMs": null,
+      "clientId": null
+    },
+    "agentMessage": {
+      "startedAtMs": null,
+      "completedAtMs": null,
+      "moderation": null,
+      "phase": null,
+      "memoryCitation": null,
+      "delivery": null,
+      "questions": null,
+      "fileEnvironment": null
+    },
+    "commandExecution": {
+      "startedAtMs": null,
+      "completedAtMs": null,
+      "pluginId": null,
+      "scriptPath": null,
+      "processId": null,
+      "source": "unifiedExecStartup",
+      "aggregatedOutput": null,
+      "exitCode": null,
+      "durationMs": null
+    },
+    "mcpToolCall": {
+      "startedAtMs": null,
+      "completedAtMs": null,
+      "environmentId": null,
+      "appContext": null,
+      "mcpAppUi": null,
+      "pluginId": null,
+      "readOnlyHint": null,
+      "result": null,
+      "error": null,
+      "durationMs": null
+    },
+    "fileChange": {
+      "startedAtMs": null,
+      "completedAtMs": null
+    },
+    "subAgentActivity": {
+      "startedAtMs": null,
+      "completedAtMs": null,
+      "model": null,
+      "reasoningEffort": null
+    },
+    "collabAgentToolCall": {
+      "startedAtMs": null,
+      "completedAtMs": null,
+      "prompt": null,
+      "model": null,
+      "reasoningEffort": null
+    },
+    "reasoning": {
+      "startedAtMs": null,
+      "completedAtMs": null
+    },
+    "contextCompaction": {
+      "startedAtMs": null,
+      "completedAtMs": null
+    },
+    "enteredReviewMode": {
+      "startedAtMs": null,
+      "completedAtMs": null
+    },
+    "exitedReviewMode": {
+      "startedAtMs": null,
+      "completedAtMs": null
+    },
+    "webSearch": {
+      "startedAtMs": null,
+      "completedAtMs": null
+    },
+    "plan": {
+      "startedAtMs": null,
+      "completedAtMs": null
+    }
+  }
+}

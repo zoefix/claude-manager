@@ -1,4 +1,4 @@
-"""Tests the CLAUDE.md helper against a temporary home folder.
+"""Tests the helper for CLAUDE.md and AGENTS.md against a temporary home folder.
 
 Run: python3 -I claude_instructions_test.py <folder holding instructions.py>
 """
@@ -31,24 +31,30 @@ def answer(output):
 
 
 class Home(unittest.TestCase):
+    whose = "claude"
+    parts = (".claude", "CLAUDE.md")
+
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory()
         self.home = self.temporary.name
-        self.folder = os.path.join(self.home, ".claude")
-        self.file = os.path.join(self.folder, "CLAUDE.md")
+        self.folder = os.path.join(self.home, self.parts[0])
+        self.file = os.path.join(self.folder, self.parts[1])
 
     def tearDown(self):
         self.temporary.cleanup()
 
     def read(self):
         output = io.BytesIO()
-        instructions.read(output, self.home)
+        instructions.read(output, self.home, instructions.FILES[self.whose])
         return answer(output)
 
     def write(self, data, expected=None):
         output = io.BytesIO()
-        instructions.write(request(data, expected), output, self.home)
+        self.write_from(request(data, expected), output)
         return answer(output)[0]
+
+    def write_from(self, source, output):
+        instructions.write(source, output, self.home, instructions.FILES[self.whose])
 
     def refusal(self, operation):
         with self.assertRaises(instructions.Refused) as caught:
@@ -56,7 +62,7 @@ class Home(unittest.TestCase):
         return caught.exception.reason
 
     def leftovers(self):
-        return [name for name in os.listdir(self.folder) if name != "CLAUDE.md"]
+        return [name for name in os.listdir(self.folder) if name != self.parts[1]]
 
 
 class ReadTests(Home):
@@ -174,9 +180,9 @@ class WriteTests(Home):
             with self.assertRaises(ValueError):
                 self.write(data, expected)
         with self.assertRaises(ValueError):
-            instructions.write(io.BytesIO(b'{"expected":null,"extra":1}\n'), io.BytesIO(), self.home)
+            self.write_from(io.BytesIO(b'{"expected":null,"extra":1}\n'), io.BytesIO())
         with self.assertRaises(ValueError):
-            instructions.write(io.BytesIO(b'{"expected":null}'), io.BytesIO(), self.home)
+            self.write_from(io.BytesIO(b'{"expected":null}'), io.BytesIO())
         self.assertEqual(self.read()[1], b"a" * limit)
 
     def test_a_failed_write_keeps_the_old_file_and_no_temporary(self):
@@ -193,13 +199,36 @@ class WriteTests(Home):
         output = io.BytesIO()
         with mock.patch.object(instructions.pwd, "getpwuid") as entry:
             entry.return_value.pw_dir = self.home
-            instructions.main(["read"], io.BytesIO(), output)
+            instructions.main([self.whose, "read"], io.BytesIO(), output)
             self.assertEqual(
                 answer(output)[0], {"state": "refused", "home": self.home, "reason": "link"}
             )
-            for arguments in [[], ["delete"], ["read", "write"]]:
+            for arguments in [
+                [],
+                ["delete"],
+                ["read", "write"],
+                [self.whose, "delete"],
+                ["gemini", "read"],
+            ]:
                 with self.assertRaises(ValueError):
                     instructions.main(arguments, io.BytesIO(), io.BytesIO())
+
+
+class CodexReadTests(ReadTests):
+    whose = "codex"
+    parts = (".codex", "AGENTS.md")
+
+
+class CodexWriteTests(WriteTests):
+    whose = "codex"
+    parts = (".codex", "AGENTS.md")
+
+    def test_the_two_files_know_nothing_of_each_other(self):
+        self.write(b"for Codex")
+        output = io.BytesIO()
+        instructions.read(output, self.home, instructions.FILES["claude"])
+        self.assertEqual(answer(output)[0]["state"], "missing")
+        self.assertEqual(os.listdir(self.home), [".codex"])
 
 
 def current_umask():

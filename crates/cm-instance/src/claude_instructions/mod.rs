@@ -1,5 +1,5 @@
-//! The account's own instructions for Claude Code: `~/.claude/CLAUDE.md` of the user inside
-//! Linux.
+//! The account's own instructions for Claude Code and for Codex: `~/.claude/CLAUDE.md` and
+//! `~/.codex/AGENTS.md` of the user inside Linux. `of` says whose.
 //!
 //! A Python helper runs as that user over the account's SSH connection, so whatever it
 //! creates belongs to the user. It never follows a symbolic link, replaces only regular
@@ -12,31 +12,37 @@ use std::time::Duration;
 
 use bytes::Bytes;
 use cm_guest::RunOpts;
+use cm_model::Provider;
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 
 use crate::error::{InstanceError, Result};
+use crate::machine::Machine;
 use crate::runtime::Inner;
 
 /// The largest file accepted, in bytes of UTF-8; the helper holds the same limit.
-pub const MAX_CLAUDE_INSTRUCTIONS_BYTES: usize = 256 * 1024;
-/// Shown until Linux names the user's home folder.
-const UNRESOLVED_PATH: &str = "~/.claude/CLAUDE.md";
+pub const MAX_INSTRUCTIONS_BYTES: usize = 256 * 1024;
 const SCRIPT: &str = include_str!("instructions.py");
 const TIMEOUT: Duration = Duration::from_secs(20);
 const MAX_HEADER: usize = 4 * 1024;
 const MAX_HOME_LEN: usize = 1024;
 
-/// What `~/.claude/CLAUDE.md` holds.
+// What was being done when Linux gave no answer that fits.
+const READING: &str = "reading the account's instructions";
+const SAVING: &str = "saving the account's instructions";
+const TALKING: &str = "talking to the instructions helper";
+const LOCATING: &str = "locating the account's instructions";
+
+/// What the file holds.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ClaudeInstructions {
+pub struct Instructions {
     /// Inside Linux, such as `/home/george/.claude/CLAUDE.md`.
     pub path: String,
     /// `None` when there is no file.
     pub content: Option<String>,
 }
 
-impl ClaudeInstructions {
+impl Instructions {
     /// Names this content for a later save; `None` when there is no file.
     pub fn revision(&self) -> Option<String> {
         self.content
@@ -58,9 +64,9 @@ enum Report {
 #[derive(Debug, Clone, Copy, Deserialize)]
 #[serde(rename_all = "snake_case")]
 enum Refusal {
-    /// `~/.claude` is a link or not a folder.
+    /// The file's folder is a link or not a folder.
     Folder,
-    /// `~/.claude` belongs to another user.
+    /// The file's folder belongs to another user.
     Owner,
     Link,
     /// A folder, pipe, or device where the file should be.
@@ -68,45 +74,62 @@ enum Refusal {
     Size,
 }
 
-pub(crate) async fn read(inner: &Arc<Inner>) -> Result<ClaudeInstructions> {
-    let client = inner.ready_machine()?.connected_client().await?;
+pub(crate) async fn read(inner: &Arc<Inner>, of: Provider) -> Result<Instructions> {
+    let client = machine(inner, of)?.connected_client().await?;
     let output = client
-        .run_with_input(&command("read"), Bytes::new(), options())
+        .run_with_input(&command(of, "read"), Bytes::new(), options())
         .await?;
     if !output.status.is_success() || output.truncated {
-        return Err(failed("reading CLAUDE.md", &output.stderr_text()));
+        return Err(failed(READING, &output.stderr_text()));
     }
-    parse_read(&output.stdout)
+    parse_read(of, &output.stdout)
 }
 
 /// Replaces the file with `content` if it still holds what `expected` names (`None`: no
 /// file). Runs to the end even if the caller gives up, so a save is never cut short.
 pub(crate) async fn write(
     inner: &Arc<Inner>,
+    of: Provider,
     content: String,
     expected: Option<String>,
-) -> Result<ClaudeInstructions> {
-    let input = request(&content, expected.as_deref())?;
-    let client = inner.ready_machine()?.connected_client().await?;
+) -> Result<Instructions> {
+    let input = request(of, &content, expected.as_deref())?;
+    let client = machine(inner, of)?.connected_client().await?;
     let hold = inner.activity.hold();
     tokio::spawn(async move {
         let _hold = hold;
         let output = client
-            .run_with_input(&command("write"), input, options())
+            .run_with_input(&command(of, "write"), input, options())
             .await?;
         if !output.status.is_success() || output.truncated {
-            return Err(failed("saving CLAUDE.md", &output.stderr_text()));
+            return Err(failed(SAVING, &output.stderr_text()));
         }
-        parse_write(&output.stdout, content)
+        parse_write(of, &output.stdout, content)
     })
     .await
-    .map_err(InstanceError::join("saving CLAUDE.md"))?
+    .map_err(InstanceError::join(SAVING))?
+}
+
+fn machine(inner: &Inner, of: Provider) -> Result<Arc<Machine>> {
+    match of {
+        Provider::Claude => inner.claude_machine(),
+        Provider::Codex => inner.ready_machine(),
+    }
+}
+
+/// The file, from the user's home folder.
+fn file(of: Provider) -> &'static str {
+    match of {
+        Provider::Claude => ".claude/CLAUDE.md",
+        Provider::Codex => ".codex/AGENTS.md",
+    }
 }
 
 /// The helper's input: a JSON line naming the expected revision, then the new bytes.
-fn request(content: &str, expected: Option<&str>) -> Result<Bytes> {
-    if content.len() > MAX_CLAUDE_INSTRUCTIONS_BYTES {
-        return Err(too_large(UNRESOLVED_PATH.to_owned()));
+fn request(of: Provider, content: &str, expected: Option<&str>) -> Result<Bytes> {
+    if content.len() > MAX_INSTRUCTIONS_BYTES {
+        // Linux has not named the user's home folder yet.
+        return Err(too_large(format!("~/{}", file(of))));
     }
     if content.contains('\0') {
         return Err(InstanceError::InvalidInstructions(
@@ -124,20 +147,20 @@ fn request(content: &str, expected: Option<&str>) -> Result<Bytes> {
     Ok(Bytes::from(input))
 }
 
-fn parse_read(stdout: &[u8]) -> Result<ClaudeInstructions> {
+fn parse_read(of: Provider, stdout: &[u8]) -> Result<Instructions> {
     let (report, body) = split_report(stdout)?;
     match report {
-        Report::Missing { home } => Ok(ClaudeInstructions {
-            path: path_in(&home)?,
+        Report::Missing { home } => Ok(Instructions {
+            path: path_in(&home, of)?,
             content: None,
         }),
         Report::Present { home } => {
-            let path = path_in(&home)?;
-            if body.len() > MAX_CLAUDE_INSTRUCTIONS_BYTES {
+            let path = path_in(&home, of)?;
+            if body.len() > MAX_INSTRUCTIONS_BYTES {
                 return Err(too_large(path));
             }
             match String::from_utf8(body.to_vec()) {
-                Ok(content) if !content.contains('\0') => Ok(ClaudeInstructions {
+                Ok(content) if !content.contains('\0') => Ok(Instructions {
                     path,
                     content: Some(content),
                 }),
@@ -147,26 +170,26 @@ fn parse_read(stdout: &[u8]) -> Result<ClaudeInstructions> {
                 }),
             }
         }
-        Report::Refused { home, reason } => Err(refused(path_in(&home)?, reason)),
-        Report::Changed { .. } | Report::Saved { .. } => Err(unexpected("reading CLAUDE.md")),
+        Report::Refused { home, reason } => Err(refused(path_in(&home, of)?, reason)),
+        Report::Changed { .. } | Report::Saved { .. } => Err(unexpected(READING)),
     }
 }
 
-fn parse_write(stdout: &[u8], content: String) -> Result<ClaudeInstructions> {
+fn parse_write(of: Provider, stdout: &[u8], content: String) -> Result<Instructions> {
     let (report, rest) = split_report(stdout)?;
     if !rest.is_empty() {
-        return Err(unexpected("saving CLAUDE.md"));
+        return Err(unexpected(SAVING));
     }
     match report {
-        Report::Saved { home } => Ok(ClaudeInstructions {
-            path: path_in(&home)?,
+        Report::Saved { home } => Ok(Instructions {
+            path: path_in(&home, of)?,
             content: Some(content),
         }),
         Report::Changed { home } => Err(InstanceError::InstructionsChanged {
-            path: path_in(&home)?,
+            path: path_in(&home, of)?,
         }),
-        Report::Refused { home, reason } => Err(refused(path_in(&home)?, reason)),
-        Report::Missing { .. } | Report::Present { .. } => Err(unexpected("saving CLAUDE.md")),
+        Report::Refused { home, reason } => Err(refused(path_in(&home, of)?, reason)),
+        Report::Missing { .. } | Report::Present { .. } => Err(unexpected(SAVING)),
     }
 }
 
@@ -175,22 +198,21 @@ fn split_report(stdout: &[u8]) -> Result<(Report, &[u8])> {
     let end = stdout[..stdout.len().min(MAX_HEADER)]
         .iter()
         .position(|&byte| byte == b'\n')
-        .ok_or_else(|| unexpected("talking to the CLAUDE.md helper"))?;
-    let report = serde_json::from_slice(&stdout[..end])
-        .map_err(|_| unexpected("talking to the CLAUDE.md helper"))?;
+        .ok_or_else(|| unexpected(TALKING))?;
+    let report = serde_json::from_slice(&stdout[..end]).map_err(|_| unexpected(TALKING))?;
     Ok((report, &stdout[end + 1..]))
 }
 
 /// The file's path from the home folder Linux reported, which must be a plain absolute path.
-fn path_in(home: &str) -> Result<String> {
+fn path_in(home: &str, of: Provider) -> Result<String> {
     let is_plain = home.starts_with('/')
         && home.len() <= MAX_HOME_LEN
         && !home.chars().any(char::is_control)
         && !home.split('/').any(|part| part == "..");
     if !is_plain {
-        return Err(unexpected("locating CLAUDE.md"));
+        return Err(unexpected(LOCATING));
     }
-    Ok(format!("{}/.claude/CLAUDE.md", home.trim_end_matches('/')))
+    Ok(format!("{}/{}", home.trim_end_matches('/'), file(of)))
 }
 
 fn refused(path: String, reason: Refusal) -> InstanceError {
@@ -207,7 +229,7 @@ fn refused(path: String, reason: Refusal) -> InstanceError {
 fn too_large(path: String) -> InstanceError {
     InstanceError::InstructionsTooLarge {
         path,
-        limit: MAX_CLAUDE_INSTRUCTIONS_BYTES,
+        limit: MAX_INSTRUCTIONS_BYTES,
     }
 }
 
@@ -225,14 +247,14 @@ fn is_revision(text: &str) -> bool {
             .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
 }
 
-fn command(operation: &str) -> String {
-    format!("python3 -I -c {} {operation}", cm_guest::quote(SCRIPT))
+fn command(of: Provider, operation: &str) -> String {
+    format!("python3 -I -c {} {of} {operation}", cm_guest::quote(SCRIPT))
 }
 
 fn options() -> RunOpts {
     RunOpts {
         timeout: TIMEOUT,
-        max_output: MAX_CLAUDE_INSTRUCTIONS_BYTES + MAX_HEADER,
+        max_output: MAX_INSTRUCTIONS_BYTES + MAX_HEADER,
         ..RunOpts::default()
     }
 }

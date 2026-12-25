@@ -8,6 +8,7 @@ pub(super) const OTHER: &str = "other";
 const CODES: &[&str] = &[
     "archive_copy_failed",
     "cleanup_failed",
+    "codex_sign_in_in_keyring",
     "config_directory_limit",
     "copied_device_changed",
     "copied_file_attributes_changed",

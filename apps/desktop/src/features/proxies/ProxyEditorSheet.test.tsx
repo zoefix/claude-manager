@@ -1,6 +1,9 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { createMockConnection, type MockConnection } from '@/ipc/mock';
+import { type ProxyReports, reportKey } from '@/ipc/proxyChecks';
+import { queryKeys } from '@/ipc/queryKeys';
+import type { InstanceView } from '@/ipc/types';
 import { ids, pretendPlatform } from '@/test/fixtures';
 import { renderWithProviders } from '@/test/renderWithProviders';
 import { ProxyEditorSheet } from './ProxyEditorSheet';
@@ -8,6 +11,7 @@ import {
   CHAINED_SOCKS5,
   connectionWithChainedSocks5,
   EXIT_ALONE,
+  fill,
   recordCalls,
 } from './proxyTestKit';
 
@@ -112,6 +116,66 @@ describe('ProxyEditorSheet', () => {
     );
     expect(screen.getByText('Saving drops the open connections of Personal')).toBeVisible();
     expect(sheetText()).not.toMatch(/keychain/i);
+    unmount();
+  });
+});
+
+describe('whom ProxyEditorSheet tests a proxy for', () => {
+  it('is the account a new one is meant for, and what was found is kept for that', async () => {
+    const connection = createMockConnection({ live: false, latency: 0 });
+    const calls = recordCalls(connection, ['proxy.testDraft']);
+    const { user, queryClient, unmount } = renderWithProviders(
+      <ProxyEditorSheet isOpen onOpenChange={close} providers={['codex']} />,
+      { connection },
+    );
+    const dialog = within(await screen.findByRole('dialog', { name: '新增代理伺服器' }));
+    await fill(user, dialog.getByLabelText('名稱'), 'Lisbon');
+    // The server of a proxy that sends Claude another way than everybody else.
+    await fill(user, dialog.getByLabelText('位址'), 'sg.example.net');
+    await user.click(dialog.getByRole('button', { name: '測試連線' }));
+    const found = /^已連線 · 198\.51\.100\.77/;
+    expect(await dialog.findByText(found, {}, { timeout: 3000 })).toBeVisible();
+    expect(calls.map(({ params }) => params.providers)).toEqual([['codex']]);
+
+    await user.click(dialog.getByRole('button', { name: '新增' }));
+    await screen.findByText('已新增代理伺服器「Lisbon」。');
+    const proxies = await connection.client.call('proxy.list', null);
+    const id = proxies.find((proxy) => proxy.name === 'Lisbon')?.id ?? '';
+    const reports = queryClient.getQueryData<ProxyReports>(queryKeys.proxyReports) ?? {};
+    expect(reports[reportKey(id, ['codex'])]?.exitIp).toBe('198.51.100.77');
+    // No account goes through it yet, and most have Claude: to them it says nothing.
+    expect(reports[id]).toBeUndefined();
+    unmount();
+  });
+
+  it('is the accounts there where one is changed, said only when others have more', async () => {
+    const connection = createMockConnection({ live: false, latency: 0 });
+    const { user, calls, queryClient, unmount } = renderEditor(ids.singapore, connection);
+    const dialog = within(await screen.findByRole('dialog', { name: '編輯「Singapore」' }));
+    await user.click(dialog.getByLabelText('更換連結'));
+    await user.paste(HY2);
+    await dialog.findByText('hy.example.net:8443');
+    const test = async () => {
+      const before = calls.length;
+      await user.click(dialog.getByRole('button', { name: '測試連線' }));
+      await waitFor(() => expect(calls.length).toBeGreaterThan(before));
+      await dialog.findByText(/^已連線/, {}, { timeout: 3000 });
+      return calls.at(-1);
+    };
+    const asked = { host: '', port: 0, credentials: null, link: HY2, front: null };
+    expect(await test()).toEqual({ method: 'proxy.testDraft', params: asked });
+
+    // Client A, the only one there, goes on with Codex alone.
+    act(() => connection.scenarios.codex.takeClaudeOut(3));
+    await waitFor(() => {
+      const views = queryClient.getQueryData<InstanceView[]>(queryKeys.instances);
+      const there = views?.filter(({ instance }) => instance.proxyId === ids.singapore);
+      expect(there?.map(({ instance }) => instance.hasClaude)).toEqual([false]);
+    });
+    expect(await test()).toEqual({
+      method: 'proxy.testDraft',
+      params: { ...asked, providers: ['codex'] },
+    });
     unmount();
   });
 });

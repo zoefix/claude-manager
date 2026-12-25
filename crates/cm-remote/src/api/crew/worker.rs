@@ -8,12 +8,16 @@ use super::words::{
 };
 use crate::api::lenient::or_unknown;
 
-/// One worker: an account, or an agent on the computer by its id there. On the wire
-/// `{"account": "<uuid>"}` or `{"agent": "a7k2"}`.
+/// One worker: an account's Claude, an account's Codex, or an agent on the computer by its id
+/// there. On the wire `{"account": "<uuid>"}`, `{"codex": "<uuid>"}` or `{"agent": "a7k2"}`. An
+/// account with both is two workers, each with tasks and usage of its own.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum CrewWorkerRef {
+    /// The account's Claude.
     Account(InstanceId),
+    /// `codex`: the account's Codex. Any other phone reads it as `Unknown`.
+    Codex(InstanceId),
     Agent(String),
     /// A kind a newer computer added.
     #[default]

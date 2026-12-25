@@ -1,9 +1,10 @@
 //! Runtime state of accounts and sessions. Lives only in the daemon's memory.
 
-use cm_model::{InstanceId, SessionId};
+use cm_model::{InstanceId, Provider, SessionId};
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
+use crate::codex::CodexStatus;
 use crate::disk_location::DiskMissing;
 use crate::disk_move::{DiskMoveStage, OldDisk};
 use crate::error::ApiError;
@@ -146,6 +147,11 @@ pub struct InstanceStatus {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub engines: Option<Box<crate::engine::ClaudeEngines>>,
+    /// The account's Codex as last seen, Linux stopped or not; only where it has Codex.
+    /// `signed_in_as` and `engines` are Claude's alone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub codex: Option<CodexStatus>,
 }
 
 /// Which Claude Code runs in the account's Linux, and the release this start holds it to.
@@ -215,6 +221,7 @@ impl InstanceStatus {
             old_disk: None,
             claude_code: None,
             engines: None,
+            codex: None,
         }
     }
 
@@ -323,6 +330,15 @@ pub struct SessionInfo {
     pub id: SessionId,
     pub instance: InstanceId,
     pub kind: SessionKind,
+    /// Whose own program runs in it, where `kind` does not say so: Codex's is a command of a
+    /// shell's kind.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::lenient::or_none"
+    )]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub provider: Option<Provider>,
     pub client: ClientKind,
     pub cwd: String,
     /// Where the session was opened from, such as a terminal device name.
@@ -335,9 +351,43 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+    use crate::codex::{CodexSetup, CodexSignIn};
     use crate::disk_location::DiskMissingCause;
     use crate::error::ErrorCode;
     use crate::view::OsError;
+
+    #[test]
+    fn a_session_says_whose_program_it_runs_only_where_its_kind_does_not() {
+        let mut session = SessionInfo {
+            id: SessionId::generate(),
+            instance: InstanceId::generate(),
+            kind: SessionKind::Claude,
+            provider: None,
+            client: ClientKind::Cli,
+            cwd: "/Users/me/app".into(),
+            origin: "ttys003".into(),
+            started_at: Timestamp::UNIX_EPOCH,
+        };
+        let wire = serde_json::to_value(&session).unwrap();
+        assert!(wire.get("provider").is_none());
+        assert_eq!(
+            serde_json::from_value::<SessionInfo>(wire).unwrap(),
+            session
+        );
+        (session.kind, session.provider) = (SessionKind::Shell, Some(Provider::Codex));
+        let mut wire = serde_json::to_value(&session).unwrap();
+        assert_eq!(
+            (&wire["kind"], &wire["provider"]),
+            (&json!("shell"), &json!("codex"))
+        );
+        // One that a later version knows leaves the rest of the list readable.
+        wire["provider"] = json!("another");
+        session.provider = None;
+        assert_eq!(
+            serde_json::from_value::<SessionInfo>(wire).unwrap(),
+            session
+        );
+    }
 
     #[test]
     fn monitored_appears_only_while_true() {
@@ -465,6 +515,31 @@ mod tests {
         );
         let back: InstanceStatus = serde_json::from_value(quiet).unwrap();
         assert!(back.disk_missing.is_none() && back.old_disk.is_none());
+    }
+
+    #[test]
+    fn codex_appears_only_where_the_account_has_it() {
+        let mut status = InstanceStatus::stopped(Timestamp::UNIX_EPOCH);
+        let quiet = serde_json::to_value(&status).unwrap();
+        assert!(quiet.get("codex").is_none());
+        status.codex = Some(CodexStatus {
+            setup: CodexSetup::Ready,
+            version: Some("0.189.0".into()),
+            sign_in: CodexSignIn::SignedOut,
+            signing_in: None,
+        });
+        let shown = serde_json::to_value(&status).unwrap();
+        assert_eq!(
+            shown["codex"],
+            json!({"setup": {"kind": "ready"}, "version": "0.189.0",
+                "signIn": {"kind": "signedOut"}})
+        );
+        assert_eq!(
+            serde_json::from_value::<InstanceStatus>(shown).unwrap(),
+            status
+        );
+        let back: InstanceStatus = serde_json::from_value(quiet).unwrap();
+        assert!(back.codex.is_none());
     }
 
     #[test]

@@ -129,6 +129,7 @@ pub fn started_call(event: &BridgeEvent) -> Option<ToolCall> {
             .filter(|target| !target.is_empty()),
         state: ToolState::Running,
         is_blocked: false,
+        is_refused: false,
         file_change: None,
         input: input.as_ref().map(limits::bound_tool_input),
         output: None,

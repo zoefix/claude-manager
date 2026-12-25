@@ -9,10 +9,11 @@ import { releaseChatHost } from '@/features/terminal/chatHosts';
 import { resetHostRecords } from '@/features/terminal/hostRecord';
 import type { ChatControls, ItemBody, QueuedMessage } from '@/gen/proto';
 import { DaemonError } from '@/ipc/errors';
-import type { ChatRef } from '@/ipc/types';
+import type { ChatRef, Provider } from '@/ipc/types';
 import { useChatStore } from '../chatStore';
 import { forgetChat } from '../chatTabs';
 import { sendMessage } from '../composerSend';
+import { saidProvider } from '../provider';
 import { joinRunningHost, runningHostOf } from '../viewer/daemonJoin';
 import { type DaemonLaunch, startDaemonTab } from '../viewer/daemonStart';
 import { FakeChatClient, type FakeWatch, freshHost } from '../viewer/daemonTestKit';
@@ -135,7 +136,7 @@ export function playSubSessions() {
       child.log.controls = played.log.controls;
       const { title, prompt } = ask;
       typed(child, taskMessage({ title, prompt, context: contexts.get(card) ?? '' }, 'Main'));
-      hosts.make(child.chat, ask.folder ?? CWD);
+      hosts.make(child.chat, ask.folder ?? CWD, ask.provider);
       ask.session = child.chat.session;
     } else if (refusal !== null) {
       ask.refusal = refusal;
@@ -210,7 +211,8 @@ export function playSubSessions() {
     terminal().updateTab(tabId, { phase: 'ready' });
     const watch = watchOf(played.chat.session);
     if (!watch) throw new Error(`no watch for ${tabId}`);
-    watch.watching(`main:${tabId}`).push('opened', played.log.opened());
+    const said = saidProvider(terminal().tabs[tabId]?.provider);
+    watch.watching(`main:${tabId}`).push('opened', { ...played.log.opened(), ...said });
     watch.push('desktop', { ...DESKTOP, chat: played.chat });
     await pass(100);
   }
@@ -230,7 +232,8 @@ export function playSubSessions() {
       return;
     }
     hostCount += 1;
-    const host = freshHost(`host-${hostCount}`, INSTANCE, tab.cwd);
+    const said = saidProvider(tab.provider);
+    const host = { ...freshHost(`host-${hostCount}`, INSTANCE, tab.cwd), ...said };
     const started = await settle(
       startDaemonTab(tabId, client as never, host, {
         ...(tab.resume ? { resume: tab.resume } : {}),
@@ -249,9 +252,13 @@ export function playSubSessions() {
     /** What each `chat.start` asked, in order. */
     starts,
 
-    async openParent(mode?: 'default' | 'acceptEdits' | 'plan' | 'auto' | 'bypass') {
+    async openParent(
+      mode?: 'default' | 'acceptEdits' | 'plan' | 'auto' | 'bypass',
+      provider?: Provider,
+    ) {
       const tabId = terminal().openTab(SLOT, 'claude', CWD, {
         chat: true,
+        ...saidProvider(provider),
         ...(mode ? { mode } : {}),
       });
       await connect(tabId);

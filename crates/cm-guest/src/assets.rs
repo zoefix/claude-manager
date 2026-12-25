@@ -30,7 +30,10 @@ use crate::run::RunOpts;
 ///      terminal or Claude Desktop, and claude:// links, reach the host through the MCP
 ///      bridge's hub (`cm-mcp open-url`).
 /// v25: that move runs at every mount of the view: before it for what is in use, then beside it.
-pub const ASSETS_VERSION: u32 = 25;
+/// v26: MCP connections say which of Codex's conversations asked (`caller.conversation`).
+/// v27: the account's MCP scan can look at what one session gets alone.
+/// v28: v26 and v27 together, which were each made without the other.
+pub const ASSETS_VERSION: u32 = 28;
 const VERSION_FILE: &str = "/etc/cm/assets-version";
 const DELIMITER: &str = "CM_ASSET_END_OF_FILE";
 
@@ -213,11 +216,10 @@ mod tests {
     fn install_script_writes_every_asset() {
         let directory = tempfile::tempdir().unwrap();
         let root = directory.path().to_str().unwrap();
-        let status = Command::new("/bin/sh")
-            .arg("-c")
-            .arg(install_script(root))
-            .status()
-            .unwrap();
+        // Too long for one argument on Linux.
+        let script = directory.path().join("install");
+        std::fs::write(&script, install_script(root)).unwrap();
+        let status = Command::new("/bin/sh").arg(&script).status().unwrap();
         assert!(status.success());
         for asset in ASSETS {
             let path = format!("{root}{}", asset.path);
@@ -258,9 +260,13 @@ mod tests {
             "pwd -P; echo $COLORTERM $CM_OSC_TOKEN $BROWSER",
         ]);
         assert!(output.status.success());
+        let folder = std::fs::canonicalize("/tmp").unwrap();
         assert_eq!(
             String::from_utf8_lossy(&output.stdout),
-            "/private/tmp\ntruecolor tok /usr/local/libexec/cm/open-url\n"
+            format!(
+                "{}\ntruecolor tok /usr/local/libexec/cm/open-url\n",
+                folder.display()
+            )
         );
     }
 
@@ -310,7 +316,7 @@ mod tests {
             let mut command = Command::new("/bin/sh");
             command
                 .arg("-c")
-                .arg(r#". "$0" -- /tmp sh -c 'echo "${DISABLE_AUTOUPDATER:-on}"'; echo "${DISABLE_AUTOUPDATER:-on}""#)
+                .arg(r#"set -- -- /tmp sh -c 'echo "${DISABLE_AUTOUPDATER:-on}"'; . "$0"; echo "${DISABLE_AUTOUPDATER:-on}""#)
                 .arg(&script)
                 .env_remove("DISABLE_AUTOUPDATER")
                 .env_remove("TERM")

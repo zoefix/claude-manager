@@ -4,6 +4,7 @@
 mod asks;
 mod cut;
 mod held;
+mod over;
 mod start;
 
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -13,11 +14,14 @@ use std::time::Duration;
 use async_trait::async_trait;
 use cm_model::{InstanceId, Preferences};
 use cm_proto::chat::{ChatRef, OpenChat};
-use cm_proto::{ApiError, CrewActivityKind, CrewProblem, CrewQuestionKind, TeamMemberRef};
+use cm_proto::{
+    ApiError, CodexModels, CodexSetup, CodexSignIn, CodexStatus, CrewActivityKind, CrewProblem,
+    CrewQuestionKind, TeamMemberRef,
+};
 use futures::future::BoxFuture;
 use jiff::Timestamp;
 use serde_json::{Value, json};
-use tokio::sync::{Semaphore, watch};
+use tokio::sync::{Semaphore, broadcast, watch};
 use tokio::time::Instant;
 
 use super::super::testing::{Lab, Running, SESSION, fresh, is_delivered, message, resume};
@@ -25,6 +29,7 @@ use super::super::{End, Input, Output, RunSpec, Start};
 use super::{Accounts, run};
 use crate::chat::{Archive, ChatService, Surroundings, Viewer};
 use crate::chat_host::ChatHosts;
+use crate::codex::{CodexAccounts, NoCodex, unseen};
 use crate::events::EventBus;
 use crate::testing::{ScriptedConversation, ScriptedRunners, ready_and_hello};
 
@@ -50,6 +55,9 @@ struct World {
 impl Accounts for World {
     fn chat(&self) -> Option<Arc<ChatService>> {
         Some(Arc::clone(&self.chat))
+    }
+    fn codex(&self) -> Option<Arc<dyn CodexAccounts>> {
+        Some(Arc::new(SignedIn(NoCodex::default())))
     }
     fn is_there(&self, _: InstanceId) -> bool {
         true
@@ -92,6 +100,47 @@ impl Accounts for World {
     }
     fn limited_until(&self, _: InstanceId, _: Timestamp) -> Option<Timestamp> {
         Some(Timestamp::from_second(1_900_000_000).unwrap())
+    }
+}
+
+/// Every account's Codex is ready, with somebody signed in to it.
+struct SignedIn(NoCodex);
+
+#[async_trait]
+impl CodexAccounts for SignedIn {
+    fn status(&self, _: InstanceId) -> Option<CodexStatus> {
+        Some(CodexStatus {
+            setup: CodexSetup::Ready,
+            sign_in: CodexSignIn::SignedIn {
+                email: None,
+                plan: None,
+                is_key: true,
+            },
+            ..unseen()
+        })
+    }
+    fn models(&self, account: InstanceId) -> CodexModels {
+        self.0.models(account)
+    }
+    fn changes(&self) -> broadcast::Receiver<InstanceId> {
+        self.0.changes()
+    }
+    async fn ready(&self, _: InstanceId) -> Result<(), ApiError> {
+        Ok(())
+    }
+    async fn call(
+        &self,
+        account: InstanceId,
+        method: &str,
+        params: Value,
+    ) -> Result<Value, ApiError> {
+        self.0.call(account, method, params).await
+    }
+    fn heard(&self, account: InstanceId) -> broadcast::Receiver<Arc<Value>> {
+        self.0.heard(account)
+    }
+    fn is_up(&self, _: InstanceId) -> bool {
+        true
     }
 }
 

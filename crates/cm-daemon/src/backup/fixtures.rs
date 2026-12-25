@@ -91,6 +91,8 @@ pub(super) fn settings() -> Settings {
         task_limit: None,
         build_place: Default::default(),
         engine: Default::default(),
+        has_claude: true,
+        has_codex: false,
         claude_version: None,
         avatar: None,
         disk_location: None,

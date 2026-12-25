@@ -1,4 +1,5 @@
 import type { TFunction } from 'i18next';
+import { offersDesktopApp } from '@/features/claudeChat/provider';
 import type { DesktopStatus } from '@/ipc/desktopApp';
 import type { InstanceView } from '@/ipc/types';
 import { isBusy, missingDisk } from '../accountStatus';
@@ -84,13 +85,14 @@ export function desktopNeedsSeatSignIn(
 
 /**
  * Whether the row explains a failed Claude Desktop. When the account itself could not start
- * for the same reason, or its disk is missing, the account's own notice already says so.
+ * for the same reason, or its disk is missing, the account's own notice already says so; one
+ * that no longer has Claude has nothing to try again.
  */
 export function desktopHasNotice(
   status: DesktopStatus | null,
   view: InstanceView,
 ): status is DesktopStatus & { error: NonNullable<DesktopStatus['error']> } {
-  if (status?.phase !== 'failed' || !status.error) return false;
+  if (status?.phase !== 'failed' || !status.error || !offersDesktopApp(view.instance)) return false;
   const { state } = view.status;
   if (status.error.code === 'disk_missing' && missingDisk(view.status)) return false;
   return !(state.kind === 'failed' && state.error.code === status.error.code);
@@ -102,11 +104,12 @@ export interface DesktopAvailability {
 }
 
 /**
- * Opening needs the account up or able to start; while it stops, is deleted or moved, or while
- * Claude Desktop is already on its way, there is nothing to press.
+ * Opening needs an account that has Claude, up or able to start; while it stops, is deleted or
+ * moved, or while Claude Desktop is already on its way, there is nothing to press.
  */
 export function desktopIsDisabled(view: InstanceView, actions: DesktopAvailability): boolean {
   const { kind } = view.status.state;
+  if (!offersDesktopApp(view.instance)) return true;
   if (!actions.desktop.supported || actions.desktop.busy) return true;
   if (isBusy(view.status.state)) return true;
   return kind !== 'running' && kind !== 'starting' && !actions.canStart;

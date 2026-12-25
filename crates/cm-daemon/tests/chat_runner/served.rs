@@ -27,7 +27,7 @@ impl Served {
         Self::serve(Run::start().await).await
     }
 
-    async fn serve(run: Run) -> Self {
+    pub async fn serve(run: Run) -> Self {
         let ctl = run.ctl.path().to_owned();
         let script =
             std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/fake_chats/bridge.pl");

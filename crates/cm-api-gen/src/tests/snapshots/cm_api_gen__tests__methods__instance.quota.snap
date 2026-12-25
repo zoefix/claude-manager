@@ -18,7 +18,8 @@ expression: text
       "record": [
         {"name":"five-hour","wire":"fiveHour","type":{"option":{"ref":"quota-window"}}},
         {"name":"weekly","wire":"weekly","type":{"option":{"ref":"quota-window"}},"docs":"The weekly window of every model; windows of one model are left out."},
-        {"name":"read-at","wire":"readAt","type":{"option":{"ref":"timestamp"}},"docs":"When the newest of these readings was taken."}
+        {"name":"read-at","wire":"readAt","type":{"option":{"ref":"timestamp"}},"docs":"When the newest of these readings was taken."},
+        {"name":"codex","wire":"codex","type":{"option":{"ref":"codex-quota"}},"optional":true,"docs":"What OpenAI last said of the account Codex is signed in with, apart from the above, which\nare Claude's alone; only where the account has Codex and it was read."}
       ],
       "docs": "An account's 5-hour and weekly usage windows as Claude Code last reported them while the\naccount worked (`accounts.quota`); a window not read since it last reset is `null`."
     },
@@ -27,6 +28,33 @@ expression: text
         {"name":"account","wire":"instance","type":"string"}
       ],
       "docs": "Names one account by UUID, slot, `claudeN`, or name."
+    },
+    "codex-quota": {
+      "record": [
+        {"name":"windows","wire":"windows","type":{"list":{"ref":"codex-quota-window"}}},
+        {"name":"is-reached","wire":"isReached","type":"bool","docs":"Nothing more goes until a window starts afresh."},
+        {"name":"is-workspace-limit","wire":"isWorkspaceLimit","type":{"option":"bool"},"optional":true,"docs":"What is reached is what the company or the workspace allows, none of the windows: nobody\nsays when that is over."},
+        {"name":"plan","wire":"plan","type":{"option":"string"},"optional":true,"docs":"The plan in OpenAI's own word, such as `plus`."},
+        {"name":"read-at","wire":"readAt","type":{"option":{"ref":"timestamp"}},"optional":true}
+      ],
+      "docs": "The usage windows of the ChatGPT account Codex is signed in with, as OpenAI last said."
+    },
+    "codex-quota-window": {
+      "record": [
+        {"name":"kind","wire":"kind","type":{"ref":"codex-window-kind"}},
+        {"name":"percent","wire":"percent","type":"u8","docs":"Share used, 0–100; a reached limit reads as 100."},
+        {"name":"resets-at","wire":"resetsAt","type":{"option":{"ref":"timestamp"}},"optional":true,"docs":"When the window starts afresh, if the reading said."},
+        {"name":"minutes","wire":"minutes","type":{"option":"u32"},"optional":true,"docs":"How long the window is, if the reading said."}
+      ]
+    },
+    "codex-window-kind": {
+      "enum": [
+        {"name":"five-hour","wire":"fiveHour"},
+        {"name":"weekly","wire":"weekly"},
+        {"name":"other","wire":"other"},
+        {"name":"unknown","docs":"One that came after the version of the API the plugin was built for."}
+      ],
+      "docs": "By its length: up to a day, up to a week, anything else."
     },
     "quota-window": {
       "record": [
@@ -61,11 +89,46 @@ interface types {
     weekly: option<quota-window>,
     /// When the newest of these readings was taken.
     read-at: option<timestamp>,
+    /// What OpenAI last said of the account Codex is signed in with, apart from the above, which
+    /// are Claude's alone; only where the account has Codex and it was read.
+    codex: option<codex-quota>,
   }
 
   /// Names one account by UUID, slot, `claudeN`, or name.
   record account-target {
     account: string,
+  }
+
+  /// The usage windows of the ChatGPT account Codex is signed in with, as OpenAI last said.
+  record codex-quota {
+    windows: list<codex-quota-window>,
+    /// Nothing more goes until a window starts afresh.
+    is-reached: bool,
+    /// What is reached is what the company or the workspace allows, none of the windows: nobody
+    /// says when that is over.
+    is-workspace-limit: option<bool>,
+    /// The plan in OpenAI's own word, such as `plus`.
+    plan: option<string>,
+    read-at: option<timestamp>,
+  }
+
+  record codex-quota-window {
+    kind: codex-window-kind,
+    /// Share used, 0–100; a reached limit reads as 100.
+    percent: u8,
+    /// When the window starts afresh, if the reading said.
+    resets-at: option<timestamp>,
+    /// How long the window is, if the reading said.
+    minutes: option<u32>,
+  }
+
+  /// By its length: up to a day, up to a week, anything else.
+  enum codex-window-kind {
+    five-hour,
+    weekly,
+    other,
+    /// One that came after the version of the API the plugin was built for.
+    unknown,
   }
 
   record quota-window {

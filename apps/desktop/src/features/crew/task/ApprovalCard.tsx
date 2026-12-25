@@ -14,6 +14,7 @@ import { CommandSummary, LeadAdvice } from '../approval/ApprovalWords';
 import { CommandReveal } from '../approval/CommandReveal';
 import { ScriptPanel } from '../approval/ScriptPanel';
 import { isForPerson } from '../model/approval';
+import { isAccount } from '../model/workers';
 import { TalkButton } from '../ui/TalkButton';
 import { useRefusal } from '../useRefusal';
 import styles from './ApprovalCard.module.css';
@@ -134,7 +135,7 @@ export function ApprovalCard({ task, question }: { task: CrewTask; question: Cre
       {script && <ScriptPanel task={task.id} question={question.id} script={script} />}
       <p className={styles.where}>
         {tightenPunctuation(
-          t('account' in task.worker ? 'crewTask.approval.runsBy' : 'crewTask.approval.runsHere', {
+          t(isAccount(task.worker) ? 'crewTask.approval.runsBy' : 'crewTask.approval.runsHere', {
             name,
           }),
         )}

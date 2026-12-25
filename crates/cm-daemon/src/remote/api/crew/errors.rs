@@ -27,9 +27,13 @@ pub(super) fn to_phone(error: &cm_proto::ApiError) -> ApiError {
     }
     if let Some(account) = error.param("instance").or_else(|| error.param("account"))
         && let Ok(account) = account.parse()
-        && let Some(block) = errors::engine_block(error, account)
     {
-        return ApiError::EngineBlocked { block };
+        if let Some(block) = errors::engine_block(error, account) {
+            return ApiError::EngineBlocked { block };
+        }
+        if let Some(block) = errors::codex_block(error, account) {
+            return ApiError::CodexBlocked { block };
+        }
     }
     match (error.code, error.param("what").and_then(missing)) {
         (ErrorCode::NotFound, Some(what)) => ApiError::NotFound { what },
@@ -67,9 +71,32 @@ fn missing(what: &str) -> Option<Missing> {
 
 #[cfg(test)]
 mod tests {
+    use cm_chat_proto::{CodexBlock, CodexProblem, InstanceId};
     use pretty_assertions::assert_eq;
 
     use super::*;
+
+    #[test]
+    fn what_keeps_an_accounts_codex_from_work_is_named_with_the_account() {
+        let account = InstanceId::from(uuid::Uuid::from_bytes([7; 16]));
+        let of =
+            |code| cm_proto::ApiError::new(code, "in /home/me").with_param("instance", account);
+        assert_eq!(
+            to_phone(&of(ErrorCode::CodexSignedOut)),
+            ApiError::CodexBlocked {
+                block: CodexBlock {
+                    account,
+                    problem: CodexProblem::SignedOut,
+                    server: None,
+                }
+            }
+        );
+        let claudes = to_phone(&of(ErrorCode::EngineSignedOut));
+        assert!(
+            matches!(claudes, ApiError::EngineBlocked { .. }),
+            "{claudes:?}"
+        );
+    }
 
     #[test]
     fn a_reason_the_page_has_words_for_goes_without_its_sentence() {

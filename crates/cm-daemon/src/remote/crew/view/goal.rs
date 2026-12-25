@@ -9,7 +9,7 @@ use cm_remote::api as phone;
 use cm_remote::api::limits::{CREW_LINE_BYTES, MAX_CREW_ASKS};
 use jiff::Timestamp;
 
-use super::{View, account, name_of, words, worker_name};
+use super::{View, account, name_of, words};
 use crate::remote::push::crew::RECORDS_AFTER;
 
 /// Messages waiting for a lead, and lead changes, a phone is shown.
@@ -72,7 +72,7 @@ impl View {
             state: words::goal_state(*state),
             waiting: waiting.as_ref().map(|waiting| phone::CrewGoalWaiting {
                 reason: words::goal_wait(waiting.reason),
-                worker: waiting.worker.as_ref().map(worker_name),
+                worker: waiting.worker.as_ref().map(|named| self.worker_name(named)),
                 until: waiting.until,
                 detail: waiting
                     .detail
@@ -83,11 +83,11 @@ impl View {
                 wider: waiting.wider.as_ref().map(|wider| self.wider(wider)),
             }),
             need,
-            lead: lead.as_ref().map(worker_name),
+            lead: lead.as_ref().map(|named| self.worker_name(named)),
             delay: delay.as_ref().map(|delay| phone::CrewGoalDelay {
                 reason: words::goal_delay(delay.reason),
                 since: delay.since,
-                worker: delay.worker.as_ref().map(worker_name),
+                worker: delay.worker.as_ref().map(|named| self.worker_name(named)),
                 cause: delay.cause.map(words::handover),
                 actual_cause: delay.cause.map(words::handover_as_is),
             }),
@@ -111,8 +111,8 @@ impl View {
                 .take(MAX_LISTED)
                 .rev()
                 .map(|change| phone::CrewLeadChange {
-                    from: change.from.as_ref().map(worker_name),
-                    to: worker_name(&change.to),
+                    from: change.from.as_ref().map(|named| self.worker_name(named)),
+                    to: self.worker_name(&change.to),
                     cause: change.cause.map(words::handover),
                     actual_cause: change.cause.map(words::handover_as_is),
                     context_lost: change.context_lost,
@@ -150,20 +150,26 @@ impl View {
     /// Its 駕駛員's conversation: the running one, else the last one's record, under the account
     /// that ran it last. None of an account that went with its records.
     fn goal_chat(&self, goal: &cm_proto::CrewGoal) -> (Option<ChatRef>, bool) {
+        let lead = goal.lead.as_ref();
+        if lead.is_some_and(|lead| !self.hears_of(&lead.worker)) {
+            return (None, false);
+        }
         if let Some(chat) = &goal.chat {
             return (Some(chat.clone()), true);
         }
-        let recorded = goal.session.as_ref().zip(goal.lead.as_ref());
-        let chat = recorded.and_then(|(session, lead)| match &lead.worker {
-            TeamMemberRef::Account(id) if self.crew.name_of(&lead.worker).is_some() => {
-                Some(ChatRef {
-                    instance: account(*id),
-                    session: session.to_ascii_lowercase(),
-                })
-            }
-            _ => None,
-        });
+        let recorded = goal.session.as_ref().zip(lead);
+        let chat = recorded.and_then(|(session, lead)| self.record_of(&lead.worker, session));
         (chat, false)
+    }
+
+    /// The conversation `session` of an account's `worker` that is still there.
+    pub(super) fn record_of(&self, worker: &TeamMemberRef, session: &str) -> Option<ChatRef> {
+        let id = worker.account()?;
+        self.crew.name_of(worker)?;
+        Some(ChatRef {
+            instance: account(id),
+            session: session.to_ascii_lowercase(),
+        })
     }
 
     fn landing(&self, landing: &cm_proto::CrewLanding) -> phone::CrewLanding {

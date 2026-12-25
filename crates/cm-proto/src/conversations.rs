@@ -161,6 +161,11 @@ pub struct DeleteConversation {
 pub struct ConversationDeleted {
     /// Its record and the files that belong to it alone, on this computer and in Linux.
     pub removed: u32,
+    /// Conversations forked from it still need it: it is off the list for now, and goes for good
+    /// once they are gone too.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[cfg_attr(feature = "ts", ts(as = "Option<bool>", optional))]
+    pub is_kept_for_forks: bool,
 }
 
 /// Goes on with a conversation in the account's Claude Desktop (桌面版), which is open.

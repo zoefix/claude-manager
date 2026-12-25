@@ -18,7 +18,7 @@ impl RealAccount {
                 environment.locale.as_str(),
             )
             .await
-            .map_err(|error| mapping::instance_error(error, &self.command))
+            .map_err(|error| mapping::instance_error(error, &self.command()))
     }
 
     /// Whether the running Linux goes by the account's time zone.

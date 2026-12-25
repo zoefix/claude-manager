@@ -1,5 +1,6 @@
 // What an answer of a goal's 駕駛員 waits for (`CrewGoal.delay`): its Linux, its Claude Code, another
 // lead, the conversation being compacted; and the preview's leads that are busy as it opens.
+import { accountOf } from '@/features/crew/model/workers';
 import type {
   CrewGoal,
   CrewGoalDelayReason,
@@ -175,8 +176,9 @@ export class GoalDelays {
 
   /** An idle goal's lead takes it up: its Linux first, then its Claude Code. */
   takeUp(goal: CrewGoal): void {
-    if (!goal.lead || !('account' in goal.lead.worker) || !goal.session) return;
-    goal.chat = { instance: goal.lead.worker.account, session: goal.session };
+    const instance = goal.lead && accountOf(goal.lead.worker);
+    if (!instance || !goal.session) return;
+    goal.chat = { instance, session: goal.session };
     if (!this.runtime.options.live) {
       goal.state = 'running';
       return;

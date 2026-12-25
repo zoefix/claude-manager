@@ -1,0 +1,39 @@
+idle · mode bypass · model gpt-5.5 · effort unknown
+user "go"
+says "went on"
+end done · tokens 22 in 14 out 0/0 cache
+user "go"
+says "went on"
+end done · tokens 22 in 14 out 0/0 cache
+user "go"
+tool Bash done "rm two" · given "{\"command\":\"rm two\"}" · gave "" · a command's
+says "went on"
+end done · tokens 22 in 14 out 0/0 cache
+user "go"
+says "went on"
+end done · tokens 22 in 14 out 0/0 cache
+user "go"
+says "went on"
+end done · tokens 22 in 14 out 0/0 cache
+user "go"
+tool Bash done "sh clean.sh" · given "{\"command\":\"sh clean.sh\"}" · gave "" · a command's
+says "went on"
+end done · tokens 22 in 14 out 0/0 cache
+user "go"
+tool Bash done "find built -delete" · given "{\"command\":\"find built -delete\"}" · gave "" · a command's
+says "went on"
+end done · tokens 22 in 14 out 0/0 cache
+user "go"
+tool Bash error "git reset --hard" · given "{\"command\":\"git reset --hard\"}" · gave "Exit code 128\nfatal: not a git repository (or any parent up to mount point /home)\nStopping" … "IT_DISCOVERY_ACROSS_FILESYSTEM not set)." (156 characters)
+says "went on"
+end done · tokens 22 in 14 out 0/0 cache
+user "go"
+tool Write done "by-never.txt" · /home/lab/work/by-never.txt +1 -0 [created] · given "{\"content\":\"x\\n\",\"file_path\":\"/home/lab/work/by-never.txt\"}" · gave "" · a patch "+x" [new file]
+says "went on"
+end done · tokens 22 in 14 out 0/0 cache · /home/lab/work/by-never.txt +1 -0 [created]
+user "go"
+tool mcp__notes__save done · given "{\"name\":\"never\",\"text\":\"x\"}" · gave "save done with {\"name\": \"never\", \"text\": \"x\"}"
+says "went on"
+end done · tokens 22 in 14 out 0/0 cache
+mcp notes connected
+usage 18 of 258400 tokens

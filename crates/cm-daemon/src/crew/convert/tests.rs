@@ -51,6 +51,7 @@ fn job(id: &str, state: &str, worker: &TeamWorkerRecord, leader: InstanceId) -> 
     let (helper, agent) = match worker {
         TeamWorkerRecord::Account(id) => (Some(*id), None),
         TeamWorkerRecord::Agent(id) => (None, Some(id.clone())),
+        TeamWorkerRecord::Codex(_) => panic!("no old job ran on one"),
     };
     TeamJobRecord {
         id: id.into(),
@@ -331,7 +332,9 @@ impl Account for cm_proto::CrewMember {
     fn worker_account(&self) -> InstanceId {
         match self.worker {
             TeamMemberRef::Account(account) => account,
-            TeamMemberRef::Agent(_) => panic!("an agent"),
+            TeamMemberRef::Codex(_) | TeamMemberRef::Agent(_) | TeamMemberRef::Unknown => {
+                panic!("not an account's Claude")
+            }
         }
     }
 }
@@ -342,7 +345,7 @@ async fn goals_keep_their_conversation_branch_and_landing() {
     let crew = converted(&made).await;
     let goal = CrewForLead::goal(crew.as_ref(), "oaaaaa").unwrap();
     assert_eq!(goal.session.as_deref(), Some("lead-session"));
-    assert_eq!(goal.lead, Some(made.lead));
+    assert_eq!(goal.lead, Some(TeamMemberRef::Account(made.lead)));
     let view = crew.goal_view("oaaaaa").unwrap();
     assert_eq!(view.branch.as_deref(), Some("cm/goal/oaaaaa"));
     let landing = view.landing.unwrap();

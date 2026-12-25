@@ -10,9 +10,13 @@ describe('OnboardingPage', () => {
       path: '/welcome?step=welcome',
     });
     expect(
-      await screen.findByRole('heading', { level: 1, name: '同時使用多個 Claude 帳號' }),
+      await screen.findByRole('heading', { level: 1, name: '同時使用多個 Claude 和 Codex 帳號' }),
     ).toBeInTheDocument();
     expect(screen.getByText('第 1 步，共 3 步：歡迎')).toBeInTheDocument();
+    const commands = ['claude1', 'codex1'].map((name) =>
+      screen.getByText(name, { selector: 'code' }),
+    );
+    expect(commands[0]?.parentElement).toHaveTextContent('在任何終端機用 claude1 或 codex1 開啟');
 
     await user.click(screen.getByRole('button', { name: '開始' }));
     expect(
@@ -57,7 +61,7 @@ describe('OnboardingPage', () => {
       path: '/welcome?step=account',
     });
     expect(
-      await screen.findByRole('heading', { level: 1, name: '同時使用多個 Claude 帳號' }),
+      await screen.findByRole('heading', { level: 1, name: '同時使用多個 Claude 和 Codex 帳號' }),
     ).toBeInTheDocument();
     await user.click(screen.getByRole('link', { name: '稍後再說' }));
     await waitFor(() => expect(router.state.location.pathname).toBe('/'));

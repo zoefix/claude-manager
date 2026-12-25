@@ -1,8 +1,8 @@
 //! The service's messages, each answered once it was carried out, in order of arrival.
 
 use cm_chat::conversation::{
-    CommandOutcome, CommandRefused, HistoryBoundary, Input, ItemText, SendState, SwitchReport,
-    ViewerCommand, ViewerDesktopCommand, WantedSwitch,
+    CommandOutcome, CommandRefused, HistoryBoundary, Input, ItemText, OwnCard, SendState,
+    SwitchReport, ViewerCommand, ViewerDesktopCommand, WantedSwitch,
 };
 use cm_proto::chat::desktop::{ChatAppRequest, ChatDesktop};
 use cm_proto::chat::{
@@ -28,6 +28,11 @@ pub(crate) enum Message {
     Desktop {
         command: Box<ViewerDesktopCommand>,
         reply: oneshot::Sender<CommandOutcome>,
+    },
+    /// A card of the daemon's own, as it stands now.
+    OwnCard {
+        card: Box<OwnCard>,
+        reply: oneshot::Sender<()>,
     },
     Items {
         query: ChatItemsQuery,
@@ -95,6 +100,8 @@ pub(crate) enum Message {
     TakeFailedSwitch {
         reply: oneshot::Sender<Option<SwitchReport>>,
     },
+    /// `Close` follows, though nobody gave the conversation up.
+    GiveWay,
     Close {
         reply: oneshot::Sender<()>,
     },
@@ -111,7 +118,12 @@ impl Runner {
                 // Text numbered just now went to those already watching; this one has it.
                 self.apply(effects).await;
                 let events = self.events.subscribe();
-                let _ = reply.send(Opened { opened, events });
+                let chat = self.conversation.chat().clone();
+                let _ = reply.send(Opened {
+                    chat,
+                    opened,
+                    events,
+                });
             }
             Message::Command {
                 command,
@@ -124,6 +136,10 @@ impl Runner {
             }
             Message::Desktop { command, reply } => {
                 let _ = reply.send(self.desktop_command(*command).await);
+            }
+            Message::OwnCard { card, reply } => {
+                self.feed(Input::OwnCard(*card)).await;
+                let _ = reply.send(());
             }
             Message::Items { query, reply } => {
                 let _ = reply.send(self.conversation.items_before(&query));
@@ -140,6 +156,7 @@ impl Runner {
             Message::DesktopView { reply } => {
                 let mut view = self.conversation.chat_desktop();
                 view.engine = self.engine_view();
+                view.lacks_tools = self.engine_use.is_without_tools();
                 view.account_dialog = self
                     .account_switch
                     .as_ref()
@@ -195,6 +212,8 @@ impl Runner {
                 let _ = reply.send(self.conversation.take_failed_switch());
                 self.after_input();
             }
+            // What it ran ended with it.
+            Message::GiveWay => {}
             Message::Close { reply } => {
                 self.done();
                 let _ = reply.send(());

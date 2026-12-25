@@ -1,0 +1,3 @@
+failed [not live] · mode default · model unknown · effort unknown
+refused SettingsBroken("failed to load configuration: Model provider `gone` not found")
+ended failed

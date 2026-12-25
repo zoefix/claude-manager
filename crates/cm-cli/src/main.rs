@@ -1,4 +1,4 @@
-//! The cm command line tool and the claudeN shortcuts.
+//! The cm command line tool and the claudeN and codexN shortcuts.
 //!
 //! Exit status: a session's own status passes through (a signal becomes 128 + its number);
 //! 125 means Claude Manager itself failed, 126 that the program cannot run, and 127 that it
@@ -20,7 +20,7 @@ use std::ffi::OsString;
 use std::path::Path;
 use std::process::ExitCode;
 
-use cm_model::{Slot, command_slot};
+use cm_model::{Provider, Slot, parse_command};
 
 use crate::app::{App, Failure, MANAGER_ERROR};
 use crate::cli::Cli;
@@ -53,7 +53,7 @@ fn main() -> ExitCode {
 }
 
 async fn run(args: Vec<OsString>) -> i32 {
-    let shortcut = program_name(&args).and_then(|program| shortcut_slot(&program));
+    let shortcut = program_name(&args).and_then(|program| shortcut_of(&program));
     let command = match shortcut {
         Some(_) => None,
         None => match parse(&args).await {
@@ -66,13 +66,13 @@ async fn run(args: Vec<OsString>) -> i32 {
         Err(failure) => return report(&i18n::Texts::new(i18n::system_language()), failure),
     };
     let result = match (shortcut, command) {
-        (Some(slot), _) => {
+        (Some((provider, slot)), _) => {
             let rest = args
                 .iter()
                 .skip(1)
                 .map(|arg| arg.to_string_lossy().into_owned())
                 .collect();
-            commands::run_claude_shortcut(&mut app, slot, rest).await
+            commands::run_shortcut(&mut app, provider, slot, rest).await
         }
         (None, command) => commands::run(&mut app, command.flatten()).await,
     };
@@ -128,12 +128,10 @@ fn command_name(program: &str) -> String {
     }
 }
 
-/// `claude2` (as a symlink to cm) means `cm claude 2`.
-fn shortcut_slot(program: &OsString) -> Option<Slot> {
+/// `claude2` (as a symlink to cm) means `cm claude 2`, and `codex2` means `cm codex 2`.
+fn shortcut_of(program: &OsString) -> Option<(Provider, Slot)> {
     let name = Path::new(program).file_name()?.to_str()?;
-    name.starts_with("claude")
-        .then(|| command_slot(name))
-        .flatten()
+    parse_command(name).filter(|(provider, _)| name.starts_with(provider.as_str()))
 }
 
 fn report(texts: &i18n::Texts, failure: Failure) -> i32 {
@@ -156,7 +154,8 @@ mod tests {
 
     #[test]
     fn recognizes_shortcut_names() {
-        let slot = |name: &str| shortcut_slot(&OsString::from(name)).map(Slot::get);
+        let opened = |name: &str| shortcut_of(&OsString::from(name));
+        let slot = |name: &str| opened(name).map(|(_, slot)| slot.get());
         assert_eq!(slot("claude2"), Some(2));
         assert_eq!(slot("/Users/me/.local/bin/claude12"), Some(12));
         assert_eq!(slot("cm"), None);
@@ -164,11 +163,21 @@ mod tests {
         assert_eq!(slot("claude0"), None);
         assert_eq!(slot("Claude2"), None);
         assert_eq!(slot("claude2x"), None);
+
+        let second = Slot::new(2);
+        for provider in Provider::ALL {
+            let name = format!("/Users/me/.local/bin/{provider}2");
+            assert_eq!(opened(&name), second.map(|slot| (provider, slot)));
+        }
+        for other in ["codex", "codex0", "Codex2", "codex2x"] {
+            assert_eq!(opened(other), None, "{other}");
+        }
     }
 
     #[test]
     fn windows_program_files_name_their_command() {
-        let slot = |program: &str| shortcut_slot(&command_name(program).into()).map(Slot::get);
+        let opened = |program: &str| shortcut_of(&command_name(program).into());
+        let slot = |program: &str| opened(program).map(|(_, slot)| slot.get());
         assert_eq!(
             command_name(r"C:\Users\me\.local\bin\CLAUDE2.EXE"),
             "claude2"
@@ -183,5 +192,7 @@ mod tests {
         assert_eq!(slot(r"C:\x\claude.exe"), None);
         assert_eq!(slot(r"C:\x\claude2.exe.bak"), None);
         assert_eq!(slot(r"C:\x\claude2x.exe"), None);
+        let codex = opened(r"C:\Users\me\.local\bin\CODEX2.EXE");
+        assert_eq!(codex, Slot::new(2).map(|slot| (Provider::Codex, slot)));
     }
 }

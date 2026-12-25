@@ -1,0 +1,251 @@
+{
+  "codex": {
+    "account": {
+      "aboutLabel": "关于 Codex",
+      "about": {
+        "what": "Codex 是 OpenAI 的编程助手，在这个账号的沙箱里运行，用的是账号的共享文件夹。",
+        "login": "它用 ChatGPT 账号登录，额度也算在那个账号上。",
+        "key": "要用 API 密钥：已经登录的先退出登录。在这个账号的终端里打开 <code>codex</code>，选 <code>Sign in another way</code>，再选 <code>Use an OpenAI API key</code>。"
+      },
+      "setup": {
+        "waiting": "还没安装",
+        "nextStart": "下次启动账号时会装好",
+        "thenSignIn": "启动账号后会装好，再在这里登录",
+        "startNow": "启动沙箱",
+        "preparing": "正在准备安装",
+        "installing": "正在安装",
+        "meanwhile": "{others} 照常使用",
+        "progress": "Codex 的安装进度",
+        "failed": "Codex 没有装好",
+        "again": "再装一次",
+        "installed": "已安装",
+        "notStarted": "Codex 没有启动成功",
+        "stillNotStarted": "Codex 还是没有启动成功",
+        "openTerminal": "打开终端",
+        "triesOnStart": "启动账号后会再试。"
+      },
+      "version": "版本 {version}",
+      "leftBehind": "登录没有跟着账号副本过来",
+      "who": {
+        "key": "用 API 密钥登录",
+        "unnamed": "用 ChatGPT 账号登录"
+      },
+      "with": {
+        "chatgpt": "ChatGPT 账号",
+        "key": "API 密钥",
+        "later": "Codex 准备好以后就能登录"
+      },
+      "state": {
+        "signedOut": "未登录",
+        "signedIn": "已登录",
+        "ended": "需要重新登录",
+        "leftBehind": "需要重新登录 Codex",
+        "unsure": "不确定是否登录",
+        "signingIn": "正在登录"
+      },
+      "signIn": {
+        "title": "登录 {name} 的 Codex",
+        "button": "登录 Codex",
+        "again": "重新登录",
+        "steps": "登录进度",
+        "finish": "在这个账号的 Chrome 里完成登录",
+        "byItself": "登录好了，这里会自动完成。",
+        "getCode": "取得代码",
+        "enterCode": "在网页上输入这个代码",
+        "codeIs": "登录代码：{code}",
+        "copyCode": "复制代码",
+        "openCodePage": "打开输入代码的网页",
+        "codeFirst": "要先在 ChatGPT 的安全设置里允许用代码登录；公司或学校的账号由管理员打开。",
+        "useCode": "用代码登录",
+        "useChrome": "用 Chrome 登录",
+        "failed": "没能登录 Codex",
+        "stopped": "登录停了"
+      },
+      "signOut": {
+        "button": "退出登录",
+        "title": "退出 Codex 的登录？",
+        "body": "退出的是 {who}。对话记录会留着，再用 Codex 时要重新登录。",
+        "bodyUnnamed": "对话记录会留着，再用 Codex 时要重新登录。"
+      },
+      "endedNotice": "{name} 的 Codex 需要重新登录。",
+      "othersFine": "{others} 不受影响。"
+    },
+    "chat": {
+      "newTab": "新建 {name} 对话",
+      "newTabOnThisComputer": "在这台电脑上新建 {name} 对话",
+      "installing": "正在安装 {name}…",
+      "installingPercent": "正在安装 {name}… {percent}%",
+      "agent": {
+        "label": "编程助手",
+        "is": "编程助手：{name}",
+        "hint": "发送第一条消息之前都可以更换",
+        "fixed": "这段对话会一直用 {name}。要用 {other}，请新建对话。",
+        "changed": "已改用 {name}"
+      },
+      "image": {
+        "only": "这张图片",
+        "nth": "第 {index} 张图片（共 {count} 张）",
+        "format": "这条消息没有发送：{name} 读不了{which}。请换成 PNG、JPEG、GIF 或 WebP 格式的再发。",
+        "size": "这条消息没有发送：{which}超过 8 MB。请换一张小一点的再发。",
+        "storage": "这条消息没有发送：{which}没能存进这个账号的沙箱。请再发一次。",
+        "gone": "这条消息没有发送：{which}已经不在这台电脑上了。请重新添加，再发一次。",
+        "leftOut": "“{name}”超过 8 MB，没有添加"
+      },
+      "model": {
+        "header": "模型 · 此文件夹"
+      },
+      "mode": {
+        "defaultDetail": "可以直接查看文件；修改文件、联网等操作前都先询问",
+        "acceptEditsDetail": "直接修改项目里的文件；用 git 提交、联网、修改项目以外的文件时仍会询问",
+        "planDetail": "先给计划，你同意了才动手",
+        "bypassBody": "Codex 可以不经确认就修改文件、运行任何命令，包括此账号可写入的共享文件夹。只影响此标签页，从下一条消息起生效。Codex 自己仍会拒绝 rm -f 和 rm -rf，但可能换别的方式删除文件。",
+        "failed": "无法切换模式，请稍后再试。"
+      },
+      "planApproval": {
+        "leave": "先不执行",
+        "notePlaceholder": "例如：把第 2 步拆小一点"
+      },
+      "next": {
+        "model": "模型 · 从下一条消息起生效",
+        "effort": "思考强度 · 从下一条消息起生效",
+        "mode": "权限模式 · 从下一条消息起生效",
+        "from": "下条消息起",
+        "modeUntil": "这一轮仍是“{now}”，从下一条消息起改为“{next}”。",
+        "using": "从下一条消息起使用 {what}",
+        "speed": "速度 · 从下一条消息起生效"
+      },
+      "who": {
+        "self": "Codex ",
+        "subagent": "子代理",
+        "named": "子代理“{name}”"
+      },
+      "card": {
+        "runs": "{who}要运行一条命令。",
+        "types": "{who}要往一个已经打开的终端里输入内容。",
+        "typesInto": "{who}要往正在运行“{command}”的终端里输入内容。",
+        "connects": "{who}要连接 {host}。",
+        "connectsOver": "{who}要连接 {host}（{protocol}）。",
+        "withoutLimits": "这条命令被 Codex 自己的限制挡住了，没有运行成功。这次会不受限制地再运行一次：能改这个账号能改的任何文件，也能联网。",
+        "morePermissions": "这条命令还要更多权限，列在下面。",
+        "commandUnknown": "没有收到要运行的是哪条命令。",
+        "reason": "Codex 说：“{reason}”",
+        "ruleSame": "如果选“{always}”：以后一模一样的命令都不再询问，也不受 Codex 自己的限制（能改这个账号能改的任何文件，也能联网），对这个账号的所有 Codex 对话都有效。",
+        "rulePrefix": "如果选“{always}”：以后开头是“{command}”的命令都不再询问，也不受 Codex 自己的限制（能改这个账号能改的任何文件，也能联网），对这个账号的所有 Codex 对话都有效。",
+        "ruleTool": "如果选“{always}”：以后使用这个工具都不再询问，对这个账号的所有 Codex 对话都有效。",
+        "edits": "{who}要修改文件。",
+        "changesUnknown": "没有收到要修改的内容。",
+        "deletes": "会删除 {files}。",
+        "moves": "会移动或重命名：{files}。",
+        "opensFolder": "允许之后，它在这段对话里还能直接修改“{folder}”里的任何文件，不再询问。",
+        "usesTool": "{who}要使用这个工具。",
+        "asks": "{who}问：{question}",
+        "andMore": "{files} 等 {count} 个文件",
+        "fileAdded": "（新文件）",
+        "fileDeleted": "（删除这个文件）",
+        "fileMoved": "（移动到 {to}）"
+      },
+      "notice": {
+        "retrying": "连接中断了，Codex 正在重试…",
+        "retryingWith": "连接中断了，Codex 正在重试（{detail}）…",
+        "offline": "连不上网络。Codex 会一直重试，连上后接着做。",
+        "recovered": "连接中断过，已经恢复。",
+        "saidAgain": "连接中断过，上面那条没说完，下面重新说了一次。",
+        "cut": "连接中断了，上面那条没说完。",
+        "cutThen": "上面那条没说完。{trying}",
+        "server": "MCP 服务器“{server}”",
+        "someServer": "有个 MCP 服务器",
+        "wantsForm": "{who}要你填写一份表单。这里还不支持，已经替你取消。",
+        "wantsAddress": "{who}要你打开一个网址。这里还不支持，已经替你取消。",
+        "wantsPermissions": "{who}还想要更多权限。这里还不能给，已经拒绝。",
+        "planGoesAhead": "计划已批准，开始执行。",
+        "compacted": "对话已经压缩，Codex 会按摘要继续。",
+        "warning": "Codex 提醒：“{detail}”"
+      },
+      "permission": {
+        "always": "始终允许 {subject}",
+        "everywhere": "对这个账号的所有 {name} 对话都有效",
+        "truncated": "内容过长，这里只显示开头，后面的看不到。没把握就先拒绝，让 {name} 分成几步来做。"
+      },
+      "shellNote": "这里不会执行 {mark} 命令，会当成一句话发给 {name}。",
+      "turnFailed": {
+        "overLength": "内容超过了 {name} 一次能读的长度，这一轮没有做完。可以发送 /compact 压缩对话再继续，也可以新建一段对话，或把消息写短一些再试一次。"
+      },
+      "eventsLost": "有部分内容没有传到这里。重新打开这段对话，就能看到完整的内容。",
+      "limit": {
+        "minutes": "{count} 分钟",
+        "hours": "{count} 小时",
+        "days": "{count} 天"
+      },
+      "past": {
+        "unreadDetail": "正在自动重试，读到后会直接显示在这里。",
+        "nothingDetail": "这里显示不出以前的内容，请再试一次。",
+        "cut": "更早的内容太多，这里不再显示。"
+      },
+      "find": {
+        "earlierCut": "更早的内容没有找"
+      },
+      "toolView": {
+        "cut": "输出过长，后面还有 {count} 个字符未显示。"
+      },
+      "mcp": {
+        "authHint": "需要登录：在这个账号的终端里运行 <code>{command}</code>，登录好后再按“重新连接”。",
+        "copyCommand": "复制命令",
+        "reconnectFailedLead": "请稍后再试一次。"
+      },
+      "tasks": {
+        "stopFailedLead": "请再试一次。",
+        "noDetails": "没有更多内容。"
+      },
+      "effort": {
+        "usual": "默认"
+      },
+      "speed": {
+        "header": "速度 · 这段对话",
+        "standard": "标准速度",
+        "changed": "速度改为“{name}”，从下一条消息起生效",
+        "failed": "无法把速度改为“{name}”"
+      },
+      "command": {
+        "compact": "把前面的对话整理成摘要，腾出空间",
+        "review": "审查还没提交的变更",
+        "reviewBranch": "审查和另一个分支不同的地方，后面写那个分支的名称",
+        "reviewCommit": "审查某一次提交，后面写它的编号",
+        "new": "在同一个文件夹新建一段对话",
+        "model": "选择模型、思考强度和速度",
+        "skills": "列出这段对话可以用的技能",
+        "mcp": "查看 MCP 服务器",
+        "usage": "查看用量和上下文",
+        "skill": "技能",
+        "noSkills": "这段对话还没有可以用的技能"
+      },
+      "queue": {
+        "tellNow": "现在就告诉它",
+        "tellNowHint": "不打断它，它做下一步之前就会读到",
+        "tellFailed": "没能告诉它，消息还在等待",
+        "sendHint": "Enter 排队，{tell} 现在就告诉它，{now} 停下来马上发送",
+        "handedTitle": "{count, plural, other {# 条已送到}} · {stage}",
+        "stage": {
+          "handed": "下一步就会读",
+          "interrupting": "正在停止，接着就发送",
+          "compacting": "压缩完对话就会读"
+        }
+      },
+      "turnedDown": {
+        "mark": "已拒绝",
+        "run": "未运行 {target}",
+        "use": "未使用 {name}",
+        "step": "没有做这一步",
+        "files": "未修改 {count, plural, one {# 个文件} other {# 个文件}}",
+        "notRun": "这一步没有获准执行。",
+        "unchanged": "这次修改没有获准，文件没有改动。"
+      },
+      "subagent": {
+        "prompt": "交办内容",
+        "reading": "正在读它做了什么…",
+        "accountOff": "账号开着时才看得到。启动账号后再试一次。",
+        "gone": "它做过什么，这里已经查不到了。",
+        "unread": "暂时读不出来。"
+      }
+    }
+  }
+}

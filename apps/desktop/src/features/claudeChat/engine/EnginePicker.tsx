@@ -1,14 +1,6 @@
-import { Check, ChevronDown } from 'lucide-react';
+import { ChevronDown } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import {
-  Button,
-  Header,
-  Menu,
-  MenuItem,
-  MenuSection,
-  MenuTrigger,
-  Text,
-} from 'react-aria-components';
+import { Button, Header, Menu, MenuSection, MenuTrigger } from 'react-aria-components';
 import { useTranslation } from 'react-i18next';
 import { useDialogs } from '@/app/dialogs';
 import { useAccountDesktop } from '@/features/accounts/desktop/useAccountDesktop';
@@ -30,7 +22,6 @@ import type { ClaudeEngine, InstanceView } from '@/ipc/types';
 import { spacedName, tightenPunctuation } from '@/lib/quotes';
 import { announce } from '@/ui/LiveRegion';
 import { Spinner } from '@/ui/Spinner';
-import { StatusDot } from '@/ui/StatusDot';
 import { showToast } from '@/ui/Toast';
 import { useChatStore } from '../chatStore';
 import { ChatPopover, menuClass } from '../kit/ChatMenu';
@@ -39,8 +30,11 @@ import { ChatTooltip } from '../kit/ChatTooltip';
 import { ConfirmDialog } from '../kit/ConfirmDialog';
 import { ICON_SM, ICON_XS } from '../kit/icons';
 import footer from '../PromptFooter.module.css';
-import styles from './EnginePicker.module.css';
+import { hasDesktopApp } from '../provider';
+import { useTabProvider } from '../tabProvider';
 import { switchEngine } from './engineControl';
+import { PickerRow } from './PickerRow';
+import styles from './PickerRow.module.css';
 
 interface PickerProps {
   tabId: string;
@@ -62,6 +56,7 @@ export function EnginePicker(props: PickerProps) {
   const choice = useChatStore((state) => state.chats[props.tabId]?.engine?.choice ?? null);
   const view = useInstanceBySlot(slot ?? 0);
   const { tabId } = props;
+  const isClaudes = hasDesktopApp(useTabProvider(tabId));
   // Started again, the tab asks for what its conversation has, not for a switch that failed.
   useEffect(() => {
     if (running === null || isSwitching) return;
@@ -69,7 +64,8 @@ export function EnginePicker(props: PickerProps) {
     const engine = choice ?? undefined;
     if (tabs[tabId] && tabs[tabId].engine !== engine) updateTab(tabId, { engine });
   }, [tabId, running, isSwitching, choice]);
-  if (!view) return null;
+  // Both engines are ways to sign in to Claude: no other agent's conversation has one to say.
+  if (!view || !isClaudes) return null;
   const engines = enginesOf(view.status);
   const inUse = running ?? resolveEngine(engines, chosen, view.instance.engine);
   if (!showsEngine(engines, inUse) && !isSwitching) return null;
@@ -187,52 +183,18 @@ function Picker({
                 const RowGlyph = ENGINE_GLYPHS[engine];
                 const standing = engineStateText(t, engines, engine);
                 const isReady = engines[engine].state === 'ready';
-                const label = t(`engine.name.${engine}`);
                 return (
-                  <MenuItem
+                  <PickerRow
                     key={engine}
                     id={engine}
-                    textValue={label}
-                    aria-label={label}
+                    label={t(`engine.name.${engine}`)}
+                    mark={<RowGlyph {...ICON_SM} />}
+                    tag={engine === own ? t('engine.picker.default') : undefined}
+                    standing={
+                      isReady ? { text: engineWho(t, engines[engine]) ?? standing.text } : standing
+                    }
                     isDisabled={isSwitching || !isStarted}
-                    className={styles.item}
-                  >
-                    {({ isSelected }) => (
-                      <>
-                        <span className={styles.tile} aria-hidden="true">
-                          <RowGlyph {...ICON_SM} />
-                        </span>
-                        <span className={styles.words}>
-                          <span className={styles.name}>
-                            {label}
-                            {engine === own && (
-                              <span className={styles.tag}>{t('engine.picker.default')}</span>
-                            )}
-                          </span>
-                          <Text slot="description" className={styles.detail}>
-                            {isReady ? (
-                              (engineWho(t, engines[engine]) ?? standing.text)
-                            ) : (
-                              <>
-                                <StatusDot
-                                  tone={standing.tone}
-                                  size="small"
-                                  className={styles.dot}
-                                />
-                                {standing.text}
-                              </>
-                            )}
-                          </Text>
-                        </span>
-                        <Check
-                          {...ICON_SM}
-                          className={styles.check}
-                          data-on={isSelected || undefined}
-                          aria-hidden="true"
-                        />
-                      </>
-                    )}
-                  </MenuItem>
+                  />
                 );
               })}
             </MenuSection>

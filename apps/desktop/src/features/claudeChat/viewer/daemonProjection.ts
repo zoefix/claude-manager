@@ -85,8 +85,15 @@ function viewerWithTexts(viewer: ChatViewer, texts: Texts): ChatViewer {
 }
 
 function noticeRow(notice: LocalNotice): ChatItem {
-  const { id, code, detail, at } = notice;
-  return { kind: 'notice', id, code, detail, ...(at === undefined ? {} : { at }) };
+  const { id, code, detail, params, at } = notice;
+  return {
+    kind: 'notice',
+    id,
+    code,
+    detail,
+    ...(params ? { params } : {}),
+    ...(at === undefined ? {} : { at }),
+  };
 }
 
 type PlacedNotice = LocalNotice & { place: number };
@@ -177,19 +184,19 @@ function withoutWithdrawn(
 
 const tasksMade = new WeakMap<
   ChatState['tasks'],
-  { outputs: Readonly<Record<string, string>>; tasks: ChatState['tasks'] }
+  { outputs: DaemonChatState['taskOutputs']; tasks: ChatState['tasks'] }
 >();
 
 function withOutputs(
   tasks: ChatState['tasks'],
-  outputs: Readonly<Record<string, string>>,
+  outputs: DaemonChatState['taskOutputs'],
 ): ChatState['tasks'] {
-  const ids = Object.keys(outputs);
-  if (ids.length === 0) return tasks;
+  const read = Object.entries(outputs);
+  if (read.length === 0) return tasks;
   const was = tasksMade.get(tasks);
   if (was?.outputs === outputs) return was.tasks;
   let shown = tasks;
-  for (const id of ids) shown = setOutput(shown, id, outputs[id] ?? '');
+  for (const [id, output] of read) shown = setOutput(shown, id, output);
   tasksMade.set(tasks, { outputs, tasks: shown });
   return shown;
 }

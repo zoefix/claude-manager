@@ -1,0 +1,3 @@
+replying · mode acceptedits · model gpt-5.5 · effort unknown
+user "go"
+tool Bash running "sleep 40.9" · given "{\"command\":\"sleep 40.9\"}"

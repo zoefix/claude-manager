@@ -38,13 +38,14 @@ function lastClosed(
 }
 
 /** The row of one the list does not have, as before it has read of it. */
-function rowOf({ session, cwd }: ClosedConversation): ConversationNode {
+function rowOf({ session, cwd, provider }: ClosedConversation): ConversationNode {
   return {
     kind: 'conversation',
     key: session,
     session,
     tab: null,
     indexed: null,
+    provider,
     project: projectKey(cwd),
     projectPath: cwd,
     isLinuxOnly: false,

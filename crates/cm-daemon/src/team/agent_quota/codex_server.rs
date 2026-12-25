@@ -6,6 +6,9 @@
 //! `ordinaryUsageAllowed` false means the account may not run now, whatever the shares say.
 //! Only the `codex` bucket counts, as with Codex's records (`codex_records`). Credits left in
 //! the bucket's `credits` carry the account past its windows: then none limits it.
+//!
+//! An account's own Codex (`crate::codex::reading`) answers the same, and reads it with the
+//! pieces here.
 
 use cm_proto::TeamQuotaSource;
 use jiff::Timestamp;
@@ -13,25 +16,15 @@ use serde_json::Value;
 
 use super::window::{Snapshot, Window, number_of, runs_on_credits, time_of};
 
+/// Where a bucket has its windows. Which window one is goes by its length.
+pub(crate) const PLACES: [&str; 2] = ["primary", "secondary"];
+
 /// The windows the answer `result` gives, observed at `observed_at`; `None` without any.
 pub(crate) fn snapshot_of(result: &Value, observed_at: Timestamp) -> Option<Snapshot> {
-    let bucket = result
-        .get("rateLimitsByLimitId")
-        .and_then(|buckets| buckets.get("codex"))
-        .filter(|bucket| bucket.is_object())
-        .or_else(|| {
-            let bucket = result
-                .get("rateLimits")
-                .filter(|bucket| bucket.is_object())?;
-            let is_codex = match bucket.get("limitId") {
-                None | Some(Value::Null) => true,
-                Some(id) => id.as_str() == Some("codex"),
-            };
-            is_codex.then_some(bucket)
-        })?;
+    let bucket = bucket_of(result)?;
     let mut windows: Vec<Window> = Vec::new();
-    for key in ["primary", "secondary"] {
-        let Some(window) = bucket.get(key).and_then(window_of) else {
+    for place in PLACES {
+        let Some(window) = bucket.get(place).and_then(window_of) else {
             continue;
         };
         if windows.iter().all(|kept| kept.kind() != window.kind()) {
@@ -47,23 +40,15 @@ pub(crate) fn snapshot_of(result: &Value, observed_at: Timestamp) -> Option<Snap
             window.is_limited = false;
         }
     }
-    let is_reached = !on_credits
-        && (bucket
-            .get("rateLimitReachedType")
-            .is_some_and(Value::is_string)
-            || result.get("ordinaryUsageAllowed") == Some(&Value::Bool(false)));
-    // Codex says the account may not run without saying which window ran out: the fullest
-    // one, the longer on a tie, is the one waited for.
+    let is_reached = !on_credits && says_reached(result, bucket);
+    let shares = windows
+        .iter()
+        .map(|window| (window.used_percent, window.minutes));
     if is_reached
         && windows.iter().all(|window| !window.is_limited)
-        && let Some(fullest) = windows.iter_mut().max_by(|first, second| {
-            first
-                .used_percent
-                .total_cmp(&second.used_percent)
-                .then(first.minutes.cmp(&second.minutes))
-        })
+        && let Some(at) = fullest(shares)
     {
-        fullest.is_limited = true;
+        windows[at].is_limited = true;
     }
     windows.sort_by_key(|window| window.minutes);
     Some(Snapshot::new(
@@ -73,12 +58,71 @@ pub(crate) fn snapshot_of(result: &Value, observed_at: Timestamp) -> Option<Snap
     ))
 }
 
+/// The account's own bucket.
+pub(crate) fn bucket_of(result: &Value) -> Option<&Value> {
+    result
+        .get("rateLimitsByLimitId")
+        .and_then(|buckets| buckets.get("codex"))
+        .filter(|bucket| bucket.is_object())
+        .or_else(|| {
+            let bucket = result
+                .get("rateLimits")
+                .filter(|bucket| bucket.is_object())?;
+            let is_codex = match bucket.get("limitId") {
+                None | Some(Value::Null) => true,
+                Some(id) => id.as_str() == Some("codex"),
+            };
+            is_codex.then_some(bucket)
+        })
+}
+
+/// Whether Codex says that a limit is reached; it does not say which.
+pub(crate) fn says_reached(result: &Value, bucket: &Value) -> bool {
+    bucket
+        .get("rateLimitReachedType")
+        .is_some_and(Value::is_string)
+        || result.get("ordinaryUsageAllowed") == Some(&Value::Bool(false))
+}
+
+/// Which of the windows, each by its share used and its length, is the one waited for when
+/// Codex says that a limit is reached but not which: the fullest, the longer on a tie.
+pub(crate) fn fullest(windows: impl Iterator<Item = (f64, Option<u32>)>) -> Option<usize> {
+    let fullest = windows.enumerate().max_by(|(_, first), (_, second)| {
+        first.0.total_cmp(&second.0).then(first.1.cmp(&second.1))
+    });
+    fullest.map(|(at, _)| at)
+}
+
+/// What a bucket says of one window, each part where it can be read.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct WindowFields {
+    /// Share used, 0–100.
+    pub(crate) used: Option<f64>,
+    pub(crate) minutes: Option<u32>,
+    pub(crate) resets_at: Option<Timestamp>,
+}
+
+impl WindowFields {
+    pub(crate) fn of(window: &Value) -> Self {
+        let minutes = window.get("windowDurationMins").and_then(Value::as_u64);
+        Self {
+            used: window.get("usedPercent").and_then(number_of),
+            minutes: minutes
+                .and_then(|minutes| u32::try_from(minutes).ok())
+                .filter(|minutes| *minutes > 0),
+            resets_at: window.get("resetsAt").and_then(time_of),
+        }
+    }
+}
+
 fn window_of(value: &Value) -> Option<Window> {
-    let used = number_of(value.get("usedPercent")?)?;
-    let minutes = value.get("windowDurationMins").and_then(Value::as_u64)?;
-    let minutes = u32::try_from(minutes).ok().filter(|minutes| *minutes > 0)?;
-    let resets_at = value.get("resetsAt").and_then(time_of);
-    Some(Window::new(Some(minutes), None, used, resets_at))
+    let fields = WindowFields::of(value);
+    Some(Window::new(
+        Some(fields.minutes?),
+        None,
+        fields.used?,
+        fields.resets_at,
+    ))
 }
 
 #[cfg(test)]

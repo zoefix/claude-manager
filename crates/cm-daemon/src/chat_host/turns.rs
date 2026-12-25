@@ -6,10 +6,16 @@
 //! plugin last named (its `hello`, or a turn's start) is kept too: on the app's engine it is how
 //! the daemon knows which conversation the tab runs. A fork's `hello` may name the session it
 //! came from; its first turn names its own.
+//!
+//! A Codex conversation is judged by its own messages instead (`codex_turns`), and by whether the
+//! daemon's engine asks the person about a plan: its turn is over by then, and no line says so.
 
 use std::collections::BTreeSet;
 
 use cm_chat::wire::{BridgeEvent, BridgeMessage, RateLimit, parse_line};
+use cm_model::Provider;
+
+use super::codex_turns;
 
 /// More waiting requests than this are not told apart: the conversation is just busy.
 const MAX_TRACKED: usize = 64;
@@ -31,6 +37,8 @@ pub(crate) enum Effect {
     /// The rate limits Claude Code reported; nothing about the work.
     Usage(Vec<RateLimit>),
     Unknown,
+    /// What a line of a Codex conversation says.
+    Codex(codex_turns::Step),
 }
 
 /// The effect of a line, newline left out; `None` for lines about anything else. Blocking:
@@ -81,12 +89,15 @@ fn session_of(session: &str) -> Option<String> {
     cm_proto::chat::is_session_id(&session).then_some(session)
 }
 
-/// The effects of every line in `lines`, each ending with a newline.
-pub(crate) fn effects(lines: &[u8]) -> Vec<Effect> {
+/// The effects of every line in `lines`, each ending with a newline, by whose agent wrote them.
+pub(crate) fn effects(provider: Provider, lines: &[u8]) -> Vec<Effect> {
     lines
         .split(|&byte| byte == b'\n')
         .filter(|line| !line.is_empty())
-        .filter_map(effect)
+        .filter_map(|line| match provider {
+            Provider::Claude => effect(line),
+            Provider::Codex => codex_turns::step(line).map(Effect::Codex),
+        })
         .collect()
 }
 
@@ -98,6 +109,9 @@ pub(crate) struct Turns {
     tasks: BTreeSet<String>,
     is_unknown: bool,
     session: Option<String>,
+    codex: codex_turns::Work,
+    /// The person is asked about a plan of Codex's.
+    is_plan_open: bool,
 }
 
 impl Turns {
@@ -107,11 +121,21 @@ impl Turns {
             || self.is_unknown
             || !self.waiting.is_empty()
             || !self.tasks.is_empty()
+            || self.codex.is_busy()
+            || self.is_plan_open
     }
 
     /// Claude waits on the person: a request to answer, or a dialog in the terminal.
     pub(crate) fn is_waiting(&self) -> bool {
-        !self.waiting.is_empty() || self.is_attention
+        !self.waiting.is_empty()
+            || self.is_attention
+            || self.codex.is_waiting()
+            || self.is_plan_open
+    }
+
+    /// Whether that is news.
+    pub(crate) fn set_plan_open(&mut self, is_open: bool) -> bool {
+        std::mem::replace(&mut self.is_plan_open, is_open) != is_open
     }
 
     /// The session the plugin last named, while the bridge that said so runs.
@@ -156,6 +180,7 @@ impl Turns {
             Effect::Session(session) => self.session = Some(session),
             Effect::Usage(_) => {}
             Effect::Unknown => self.is_unknown = true,
+            Effect::Codex(step) => self.codex.apply(step),
         }
     }
 }
@@ -178,7 +203,7 @@ mod tests {
 
     fn turns(lines: &[Vec<u8>]) -> Turns {
         let mut turns = Turns::default();
-        for effect in effects(&lines.concat()) {
+        for effect in effects(Provider::Claude, &lines.concat()) {
             turns.apply(effect);
         }
         turns
@@ -304,5 +329,43 @@ mod tests {
         );
         let odd = event(json!({"kind": "turn_start", "turn": "t1", "session": "../x"}));
         assert_eq!(turns(&[odd]).session(), None, "only a session id counts");
+    }
+
+    #[test]
+    fn a_codex_conversation_is_judged_by_its_own_messages() {
+        let codex = |lines: &[Vec<u8>]| {
+            let mut turns = Turns::default();
+            for effect in effects(Provider::Codex, &lines.concat()) {
+                turns.apply(effect);
+            }
+            turns
+        };
+        let thread = json!({"id": "t1", "status": {"type": "idle"}});
+        let answer = json!({"thread": thread, "approvalPolicy": "never"});
+        let joined = line(json!({"id": 1, "result": answer}));
+        let params = json!({"threadId": "t1"});
+        let started = line(json!({"method": "turn/started", "params": params}));
+        let asked = line(json!({"method": "ask", "id": 0, "params": params}));
+        let ended = line(json!({"method": "turn/completed", "params": params}));
+        let waiting = codex(&[joined, started.clone(), asked.clone()]);
+        assert!(waiting.is_busy());
+        assert!(waiting.is_waiting());
+        let over = codex(&[started, asked, ended]);
+        assert!(!over.is_busy());
+        assert!(!over.is_waiting());
+        assert!(!codex(&[start()]).is_busy(), "Claude's bridge is not read");
+    }
+
+    #[test]
+    fn a_plan_the_person_is_asked_about_waits_until_they_said() {
+        let mut turns = Turns::default();
+        assert!(!turns.set_plan_open(false));
+        assert!(turns.set_plan_open(true), "that is news");
+        assert!(!turns.set_plan_open(true));
+        assert!(turns.is_busy());
+        assert!(turns.is_waiting());
+        assert!(turns.set_plan_open(false));
+        assert!(!turns.is_busy());
+        assert!(!turns.is_waiting());
     }
 }

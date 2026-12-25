@@ -11,6 +11,7 @@
 //! cargo test -p cm-instance --test real_vm -- --ignored --nocapture
 //! ```
 
+#![cfg(target_os = "macos")]
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 // pgrep and ps only look at this test's own processes.
 #![allow(clippy::disallowed_methods)]
@@ -72,6 +73,8 @@ fn runtime(
         proxy: Some(proxy),
         lan_access: false,
         build_place: Default::default(),
+        has_claude: true,
+        has_codex: false,
         claude_version: None,
         guest_browser: false,
         projects: Vec::new(),

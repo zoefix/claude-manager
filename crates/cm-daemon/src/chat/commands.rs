@@ -13,7 +13,7 @@ use cm_proto::chat::{
 use cm_proto::{ApiError, ChatSendState, SubSessionModels, SubSessionSwitches};
 
 use super::handlers::check;
-use super::service::{ChatService, gone, refused};
+use super::service::{ChatService, Found, gone, refused};
 use super::sub_sessions;
 use super::viewers::Viewer;
 
@@ -56,7 +56,14 @@ impl ChatService {
         // Its images were given under the account it names, which may not be the one that
         // holds the conversation here.
         let instance = command.chat.instance;
-        command.chat = self.resolve(&command.chat);
+        command.chat = match self.find(&command.chat) {
+            // A window was told what its copy goes by now, and is told again: only a phone goes
+            // on by the stand-in.
+            Found::Live(live) if live.is_stand_in(&command.chat) && !viewer.is_phone() => {
+                command.chat
+            }
+            _ => self.resolve(&command.chat),
+        };
         let live = self.live(&command.chat)?;
         // A window ended its `claude`: a message would go with it.
         if matches!(command.action, ChatAction::Send { .. }) && live.host.is_closed() {
@@ -78,7 +85,8 @@ impl ChatService {
         }
         // A sub-session's card is the sub-session rules' to carry out.
         // Boxed: starting one sends its brief through here.
-        if let Some(answered) = Box::pin(self.sub_sessions.answer(&live, &command)).await {
+        let answered = Box::pin(self.sub_sessions.answer(&live, viewer, &command)).await;
+        if let Some(answered) = answered {
             let mut result = answered?;
             result.redact_for(&viewer.capabilities);
             return Ok(result);

@@ -6,6 +6,7 @@ use std::time::Duration;
 
 use cm_guest::RunOpts;
 
+use super::script::{KEYRING_PATH, LIST_PATH};
 use super::{
     ARCHITECTURES, DISPLAY_PATH, Hashes, LAUNCHER_PATH, PACKAGES, PORTAL_PATH, PORTALS_CONF_PATH,
     STATE_PATH, UPDATE_INTERVAL,
@@ -25,6 +26,9 @@ pub(super) fn script() -> String {
 printf 'arch %s\n' "$(dpkg --print-architecture 2>/dev/null)"
 for name in {packages}; do
     [ "$(dpkg-query -W -f='${{db:Status-Status}}' "$name" 2>/dev/null)" = installed ] || echo "missing $name"
+done
+for file in {KEYRING_PATH} {LIST_PATH}; do
+    [ -s "$file" ] || echo "missing $file"
 done
 for file in {DISPLAY_PATH} {LAUNCHER_PATH}; do
     [ -f "$file" ] && [ -x "$file" ] && [ ! -L "$file" ] || echo "missing $file"
@@ -89,10 +93,14 @@ impl Found {
             && self.portal.as_deref() == Some(expected.portal.as_str())
     }
 
+    /// Every package, and the repository they are updated from: a removal that could not take
+    /// the package out leaves it without one.
     pub(super) fn has_packages(&self) -> bool {
         PACKAGES
             .iter()
-            .all(|package| !self.missing.iter().any(|missing| missing == package))
+            .copied()
+            .chain([KEYRING_PATH, LIST_PATH])
+            .all(|wanted| !self.missing.iter().any(|missing| missing == wanted))
     }
 
     /// A day since apt last looked, or no telling: a stamp from a clock far ahead counts too.
@@ -108,7 +116,7 @@ impl Found {
 }
 
 pub(super) async fn read(inner: &Arc<Inner>) -> Result<Found> {
-    let machine = inner.ready_machine()?;
+    let machine = inner.claude_machine()?;
     let client = machine.connected_client().await?;
     let output = client
         .run(
@@ -170,6 +178,11 @@ mod tests {
         let file = Found::parse(&format!("arch amd64\nmissing {DISPLAY_PATH}\n{stamp}"));
         assert!(!file.is_current(&hashes()));
         assert!(file.has_packages(), "only our file is missing");
+        for file in [KEYRING_PATH, LIST_PATH] {
+            let unlisted = Found::parse(&format!("arch amd64\nmissing {file}\n{stamp}"));
+            assert!(!unlisted.is_current(&hashes()));
+            assert!(!unlisted.has_packages(), "nothing would update it");
+        }
         let rebuilt = Hashes {
             display: "c".repeat(64),
             ..hashes()
@@ -219,6 +232,7 @@ mod tests {
         }
         assert!(script.contains(DISPLAY_PATH) && script.contains(LAUNCHER_PATH));
         assert!(script.contains(PORTAL_PATH) && script.contains(PORTALS_CONF_PATH));
+        assert!(script.contains(KEYRING_PATH) && script.contains(LIST_PATH));
         assert!(!script.contains("sudo") && !script.contains("apt-get"));
         assert!(script.contains("${db:Status-Status}"));
     }

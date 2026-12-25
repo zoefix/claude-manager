@@ -51,6 +51,17 @@
   text-overflow: ellipsis;
 }
 
+/* What it is, where that is no command; the row the keys are on says what they do instead. */
+.kind {
+  flex: none;
+  height: 24px;
+  margin-left: auto;
+  padding-left: 10px;
+  color: var(--cc-text-muted);
+  font-size: var(--text-caption);
+  line-height: 24px;
+}
+
 /* What the two keys do, on the row they are for; a long name keeps the room for itself. */
 .keys {
   display: inline-flex;

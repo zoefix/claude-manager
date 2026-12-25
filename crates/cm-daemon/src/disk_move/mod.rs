@@ -363,7 +363,7 @@ fn away(instance: &Instance, place: &Place, source: io::Error) -> ApiError {
         root: PathBuf::from(place.shown()),
         source,
     };
-    mapping::instance_error(missing, &instance.slot.command())
+    mapping::instance_error(missing, &instance.command())
 }
 
 /// The database says by now that the account's disk is at `place`, and that is where its Linux

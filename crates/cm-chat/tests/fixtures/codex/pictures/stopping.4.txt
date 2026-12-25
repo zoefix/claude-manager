@@ -1,0 +1,6 @@
+idle · mode acceptedits · model gpt-5.5 · effort unknown
+user "go"
+tool Bash stopped "echo x > begun.txt; sleep 3.04" · given "{\"command\":\"echo x > begun.txt; sleep 3.04\"}" · gave ""
+notice turn_stopped
+end stopped · tokens 11 in 7 out 0/0 cache
+usage 18 of 258400 tokens

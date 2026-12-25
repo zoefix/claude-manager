@@ -28,6 +28,28 @@ async function pressStart(name: string, user: { click: (element: Element) => Pro
   await user.click(within(row).getByRole('button', { name: '啟動' }));
 }
 
+describe('starting an account without Claude', () => {
+  it.each([undefined, 'desktop', 'terminal'] as const)(
+    'asks nothing, as there is one side to it (it remembered: %s)',
+    async (remembered) => {
+      const { bridge, connection, calls } = shellWith();
+      connection.scenarios.codex.takeClaudeOut(4);
+      if (remembered) setStartWith(ids.research, remembered);
+      const { user, router, unmount } = renderWithProviders(<OverviewPage />, { connection });
+      await pressStart('Research', user);
+      await waitFor(() =>
+        expect(calls('instance.start')).toEqual([
+          ['instance.start', { instance: ids.research, wait: false }],
+        ]),
+      );
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(bridge.open).not.toHaveBeenCalled();
+      expect(router.state.location.pathname).not.toBe('/accounts/4');
+      unmount();
+    },
+  );
+});
+
 describe('starting an account that asks each time', () => {
   it('offers 桌面版 and 終端機版, the lighter one chosen, and starts the one picked', async () => {
     const { bridge, connection, calls } = shellWith();

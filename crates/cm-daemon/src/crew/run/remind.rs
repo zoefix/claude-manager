@@ -1,10 +1,11 @@
-//! What only the person answers where Claude Code shows it (its terminal, a permission, a plan),
-//! holding a task's conversation, reminds them after ten minutes and after an hour unanswered,
-//! on this computer and on their phone (`docs/crew.md`〈終端機卡住〉). The stage is kept with
-//! the question: each is told once, a restart included.
+//! What only the person answers where its program shows it (its terminal, a permission, a plan, a
+//! question of Codex's), holding a task's conversation, reminds them after ten minutes and after
+//! an hour unanswered, on this computer and on their phone (`docs/crew.md`〈終端機卡住〉). The
+//! stage is kept with the question: each is told once, a restart included.
 
 use std::collections::BTreeMap;
 
+use cm_model::Provider;
 use cm_proto::{
     CrewQuestion, CrewQuestionKind, CrewQuestionReminder, CrewTaskState, Event, Notice, NoticeCode,
 };
@@ -34,15 +35,8 @@ fn held_question(task: &Task) -> Option<&CrewQuestion> {
         && task.live.is_held_open
         && task.usable_run().is_some();
     task.question.as_ref().filter(|question| {
-        is_held
-            && matches!(
-                question.kind,
-                Some(
-                    CrewQuestionKind::Permission
-                        | CrewQuestionKind::Plan
-                        | CrewQuestionKind::Terminal
-                )
-            )
+        let kind = question.kind;
+        is_held && kind.is_some_and(CrewQuestionKind::is_answered_there)
     })
 }
 
@@ -99,6 +93,10 @@ impl Crew {
         ]);
         if let Some(menu) = menu {
             params.insert("menu".to_owned(), menu);
+        }
+        // It has no terminal to answer in.
+        if task.worker.provider() == Some(Provider::Codex) {
+            params.insert("place".to_owned(), "conversation".to_owned());
         }
         let mut notice = Notice::new(NoticeCode::CrewTerminalWaits, None);
         notice.params = params;

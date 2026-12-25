@@ -15,12 +15,13 @@ use cm_proto::{
     CheckFolder, ClientHello, ComponentInfo, ComponentTarget, CreateBackup, DeleteInstance,
     DraftProxy, Event, FolderCheck, FolderTarget, InstallComponent, InstallShortcuts,
     InstanceStatus, InstanceTarget, InstanceView, LoginTarget, NewInstance, NewProxy, OpenBackup,
-    PreferencesPatch, ProxyCheck, ProxyLink, ProxyLinkPreview, ProxyTarget, RegisterAccount,
-    Request, Response, RestoreReport, SendAuthCode, ServerHello, SetAvatar, SetFolderAccess,
-    ShortcutStatus, ShutdownParams, SignIn, SignInOptions, Snapshot, StartInstance, StopAll,
-    StopInstance, StreamCommand, StreamEvent, SubscribeParams, SystemStatus, TailLogs, Tailing,
-    UpdateInstance, UpdateProfile, UpdateProxy,
+    PreferencesPatch, ProxyCheck, ProxyLink, ProxyLinkPreview, ProxyTarget, RecheckProxy,
+    RegisterAccount, Request, Response, RestoreReport, SendAuthCode, ServerHello, SetAvatar,
+    SetFolderAccess, ShortcutStatus, ShutdownParams, SignIn, SignInOptions, Snapshot,
+    StartInstance, StopAll, StopInstance, StreamCommand, StreamEvent, SubscribeParams,
+    SystemStatus, TailLogs, Tailing, UpdateInstance, UpdateProfile, UpdateProxy,
 };
+use cm_proto::{AddProvider, CodexModels, CodexQuota, CodexStatus, RemoveProvider, SignInToCodex};
 use cm_proto::{
     AddTeamImage, TeamDeliveryState, TeamImage, TeamImageAdded, TeamInput, TeamJobEvent,
     TeamJobEvents, TeamJobItem, TeamOutputStream, TeamSpeaker, TeamTodo, TeamTodoStatus,
@@ -111,6 +112,12 @@ fn exports_typescript_bindings() {
     export::<EngineAuthorizationTarget>(&config, write);
     export::<SignOutEngine>(&config, write);
     export::<DeclineEngineOffer>(&config, write);
+    export::<AddProvider>(&config, write);
+    export::<RemoveProvider>(&config, write);
+    export::<SignInToCodex>(&config, write);
+    export::<CodexStatus>(&config, write);
+    export::<CodexModels>(&config, write);
+    export::<CodexQuota>(&config, write);
     export::<SubmitEngineCode>(&config, write);
     export::<RemoveBrowserLocalService>(&config, write);
     export::<SystemStatus>(&config, write);
@@ -195,6 +202,7 @@ fn exports_typescript_bindings() {
     export::<ComponentInfo>(&config, write);
     export::<ComponentTarget>(&config, write);
     export::<DraftProxy>(&config, write);
+    export::<RecheckProxy>(&config, write);
     export::<ProxyCheck>(&config, write);
     export::<ProxyLink>(&config, write);
     export::<ProxyLinkPreview>(&config, write);

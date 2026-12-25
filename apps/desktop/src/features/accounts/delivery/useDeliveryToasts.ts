@@ -9,8 +9,9 @@ import { describeError } from '@/i18n/errorText';
 import { useDaemonEvents } from '@/ipc/DaemonProvider';
 import { queryKeys } from '@/ipc/queryKeys';
 import type { DeliveryUpdate, InstanceView } from '@/ipc/types';
+import { useFormat } from '@/lib/useFormat';
 import { showToast } from '@/ui/Toast';
-import { commandOf } from '../accountStatus';
+import { commandWords } from '../accountCommands';
 import { deliveryName } from './deliveryName';
 
 /**
@@ -25,6 +26,7 @@ const DELIVERY_FIXES: ReadonlySet<ErrorActionId> = new Set(['openStorageSettings
  */
 export function useDeliveryToasts(): void {
   const { t } = useTranslation();
+  const format = useFormat();
   const navigate = useNavigate();
   const queries = useQueryClient();
   const resolve = useErrorActionResolver();
@@ -44,7 +46,9 @@ export function useDeliveryToasts(): void {
       t('delivery.unnamed');
     showToast({
       title: t('delivery.imported', { name }),
-      description: view ? t('delivery.importedCommand', { command: commandOf(view) }) : undefined,
+      description: view
+        ? t('delivery.importedCommand', commandWords(view, format.list))
+        : undefined,
       tone: 'success',
       action: update.instance
         ? {

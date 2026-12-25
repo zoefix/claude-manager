@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useShallow } from 'zustand/react/shallow';
 import { missingDisk } from '@/features/accounts/accountStatus';
 import { isCopyBlocked, isCopyRestrictedError } from '@/features/accounts/copyRestriction';
+import { ForkQuestion } from '@/features/claudeChat/branch/ForkQuestion';
 import { ChatPaneSwitch } from '@/features/claudeChat/ChatPaneSwitch';
 import { InUseDialog } from '@/features/claudeChat/history/InUseDialog';
 import { TasksButton } from '@/features/claudeChat/tasks/TasksButton';
@@ -12,6 +13,7 @@ import { MoveStrip } from '@/features/continueInDesktop/MoveStrip';
 import { ErrorNotice } from '@/features/errors/ErrorNotice';
 import { PhoneTerminalChip } from '@/features/phoneRemote/PhoneTerminalChip';
 import { ConversationSidebar } from '@/features/sidebar/ConversationSidebar';
+import { rowProvider } from '@/features/sidebar/rowProvider';
 import { CantStartDialog } from '@/features/sidebar/SidebarDialogs';
 import { type MenuRequest, SidebarMenu } from '@/features/sidebar/SidebarMenu';
 import { setQuery, useSidebarStore } from '@/features/sidebar/sidebarStore';
@@ -24,8 +26,10 @@ import { BootChecklist } from '@/features/workspace/BootChecklist';
 import { WorkspaceEmpty } from '@/features/workspace/WorkspaceEmpty';
 import { usePreferences } from '@/ipc/queries';
 import type { InstanceView } from '@/ipc/types';
+import { useFolded } from '@/lib/useFolded';
 import { useResolvedTheme } from '@/lib/useResolvedTheme';
 import { BackgroundSessions } from './BackgroundSessions';
+import { BesideSwitch } from './BesideSwitch';
 import { CliSessionsButton } from './CliSessionsButton';
 import { ConversationHeading } from './ConversationHeading';
 import { DeleteConversationDialog } from './DeleteConversationDialog';
@@ -42,6 +46,9 @@ import { useScreenChange } from './useScreenChange';
 
 const NO_TABS: string[] = [];
 
+/** What steps back to its mark where the bar is short of room for the title, first to last. */
+const BAR_FOLDS = ['agent', 'panes'];
+
 interface TerminalAreaProps {
   view: InstanceView;
   findBar?: ReactNode;
@@ -56,6 +63,8 @@ export function TerminalArea({ view, findBar }: TerminalAreaProps) {
   const { t } = useTranslation();
   const { id: account, slot } = view.instance;
   const card = useRef<HTMLElement>(null);
+  const bar = useRef<HTMLDivElement>(null);
+  const folded = useFolded(bar, BAR_FOLDS);
   const panelId = useId();
   const headingId = useId();
   const ids = useTerminalStore((state) => state.order[slot] ?? NO_TABS);
@@ -145,7 +154,7 @@ export function TerminalArea({ view, findBar }: TerminalAreaProps) {
       {isListShown && panel.isOverlay && (
         <div className={styles.scrim} aria-hidden="true" onPointerDown={panel.dismiss} />
       )}
-      <div className={styles.bar}>
+      <div ref={bar} className={styles.bar} data-folded={folded || undefined}>
         {hasList && (
           <PanelToggle
             slot={slot}
@@ -165,6 +174,7 @@ export function TerminalArea({ view, findBar }: TerminalAreaProps) {
           {activeTab?.chat && !isRefused && <PhoneTerminalChip tabId={activeTab.id} />}
           {activeTab?.chat && !isRefused && <TasksButton tabId={activeTab.id} />}
           {activeTab?.chat && !isRefused && <ChatPaneSwitch tabId={activeTab.id} />}
+          {activeTab && !isRefused && <BesideSwitch tab={activeTab} />}
           <CliSessionsButton view={view} />
           <HeldChatsDevMenu />
         </div>
@@ -225,6 +235,7 @@ export function TerminalArea({ view, findBar }: TerminalAreaProps) {
           isInWorktree={deletingNode.indexed?.worktree !== undefined}
           title={sidebar.titles.get(deletingNode.key)?.title ?? ''}
           session={deletingNode.session}
+          provider={rowProvider(deletingNode)}
           subSessions={
             descendants(deletingNode).filter((node) => node.kind === 'conversation').length
           }
@@ -239,6 +250,13 @@ export function TerminalArea({ view, findBar }: TerminalAreaProps) {
         onFork={opener.forkInstead}
         onTakeOver={opener.takeOver}
         onDismiss={opener.dismissPlaces}
+      />
+      <ForkQuestion
+        isOpen={opener.isForkAsked}
+        onOpenChange={(isOpen) => {
+          if (!isOpen) opener.dismissFork();
+        }}
+        onConfirm={opener.confirmFork}
       />
       <CloseWorktreeDialog slot={slot} />
     </section>

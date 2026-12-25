@@ -26,9 +26,9 @@ pub const GOES_ON: &str = "[Pilot taken up again: 駕駛員's last turn was cut 
 /// How every line ends that has a lead go on with a turn cut short.
 pub const CONTINUE: &str = "Continue where you left off.";
 pub const DONE: &str = "[Crew] Fix the redirect: done";
-const ASKED: &str = "How far is it?";
+pub const ASKED: &str = "How far is it?";
 /// How a lead begins that has none of the conversation.
-const BRIEF: &str = "its conversation could not come along";
+const BRIEF: &str = "could not come along]";
 const SOON: Duration = Duration::from_millis(50);
 /// Time enough for something else to come first.
 const LATER: Duration = Duration::from_millis(600);
@@ -335,6 +335,17 @@ async fn a_lead_told_so_that_never_began_leaves_it_to_the_next() {
     crew.stop().await;
 }
 
+/// What went in with the person's `words` where the lead has none of the conversation they were
+/// in. Nobody speaks again: the brief goes in at once, and their words with it or after its turn.
+pub async fn told_again(work: &ScriptedConversation, words: &str) -> String {
+    let asked = entered(work, BRIEF).await;
+    if asked.contains(words) {
+        return asked;
+    }
+    work.lines(answered("t1", &asked, "On it."));
+    entered(work, words).await
+}
+
 /// A turn on `words` failed, and the next lead goes on in a new conversation, which knows nothing
 /// of them: what went in there with them.
 async fn asked_anew(words: &str) -> (Crew, ScriptedConversation, String) {
@@ -347,12 +358,7 @@ async fn asked_anew(words: &str) -> (Crew, ScriptedConversation, String) {
     crew.core.remove_card(WORK_CARD);
     crew.leads.recheck();
     let personal = next_lead(&crew, crew.personal).await;
-    // Nobody speaks again: the brief goes in at once, and their words with it or after its turn.
-    let mut asked = entered(&personal, BRIEF).await;
-    if !asked.contains(words) {
-        personal.lines(answered("t1", &asked, "On it."));
-        asked = entered(&personal, words).await;
-    }
+    let asked = told_again(&personal, words).await;
     (crew, personal, asked)
 }
 

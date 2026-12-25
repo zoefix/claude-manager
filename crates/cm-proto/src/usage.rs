@@ -105,7 +105,7 @@ pub struct HostUsage {
 
 /// An account's 5-hour and weekly usage windows as Claude Code last reported them while the
 /// account worked (`instance.quota`); a window not read since it last reset is `null`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
 pub struct InstanceQuota {
@@ -114,6 +114,11 @@ pub struct InstanceQuota {
     pub weekly: Option<QuotaWindow>,
     /// When the newest of these readings was taken.
     pub read_at: Option<jiff::Timestamp>,
+    /// What OpenAI last said of the account Codex is signed in with, apart from the above, which
+    /// are Claude's alone; only where the account has Codex and it was read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub codex: Option<crate::codex::CodexQuota>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -142,14 +147,45 @@ mod tests {
             }),
             weekly: None,
             read_at: None,
+            codex: None,
         };
-        let value = serde_json::to_value(quota).unwrap();
+        let value = serde_json::to_value(&quota).unwrap();
         assert_eq!(
             value,
             json!({
                 "fiveHour": {"percent": 42, "resetsAt": "2027-01-15T08:00:00Z"},
                 "weekly": null,
                 "readAt": null,
+            })
+        );
+        assert_eq!(
+            serde_json::from_value::<InstanceQuota>(value).unwrap(),
+            quota
+        );
+    }
+
+    /// Without Codex's the quota reads as it did before there was any
+    /// (`instance_quota_is_camel_case_with_nulls_for_what_was_not_read`).
+    #[test]
+    fn codexs_quota_goes_beside_claudes() {
+        let quota = InstanceQuota {
+            five_hour: None,
+            weekly: None,
+            read_at: None,
+            codex: Some(crate::codex::CodexQuota {
+                windows: Vec::new(),
+                is_reached: true,
+                is_workspace_limit: false,
+                plan: None,
+                read_at: None,
+            }),
+        };
+        let value = serde_json::to_value(&quota).unwrap();
+        assert_eq!(
+            value,
+            json!({
+                "fiveHour": null, "weekly": null, "readAt": null,
+                "codex": {"windows": [], "isReached": true},
             })
         );
         assert_eq!(

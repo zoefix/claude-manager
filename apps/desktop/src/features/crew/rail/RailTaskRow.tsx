@@ -6,6 +6,7 @@ import { TaskAgents } from '../agents/TaskAgents';
 import { needsAuthorization } from '../model/engines';
 import { flagsOf } from '../model/flags';
 import { rowLine, type WordContext } from '../model/taskWords';
+import { isAccount } from '../model/workers';
 import { EngineFixButton } from '../ui/EngineFixButton';
 import { useWhen } from '../useWhen';
 import { StartAnyway } from './StartAnyway';
@@ -51,14 +52,15 @@ export function RailTaskRow({
     { titleOf: context.titleOf, isPaused: context.isPaused, now, span: when.span },
     t,
   );
-  const account = 'account' in task.worker ? task.worker.account : null;
   const needsSignIn =
-    account !== null && task.state === 'waiting' && needsAuthorization(context.workerOf(task));
+    isAccount(task.worker) &&
+    task.state === 'waiting' &&
+    needsAuthorization(context.workerOf(task));
   const agents = agentsOf(task);
   return (
     <>
       <TaskRow
-        action={needsSignIn ? <EngineFixButton account={account} engine="desktop" /> : null}
+        action={needsSignIn ? <EngineFixButton worker={task.worker} engine="desktop" /> : null}
         project={project.id}
         task={task}
         member={context.memberOf(task.member)}

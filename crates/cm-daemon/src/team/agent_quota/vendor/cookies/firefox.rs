@@ -16,12 +16,11 @@ const MILLISECOND_EXPIRY: i64 = 100_000_000_000;
 const ROWS: &str = "SELECT host, name, value, expiry, lastAccessed FROM moz_cookies \
     WHERE host = ?1 OR host = ?2 OR host LIKE ?3 ESCAPE '\\'";
 
-#[cfg(target_os = "macos")]
+/// On Linux, where only the tests run, that of macOS.
+#[cfg(not(windows))]
 const ROOT: &[&str] = &["Library", "Application Support", "Firefox"];
 #[cfg(windows)]
 const ROOT: &[&str] = &["AppData", "Roaming", "Mozilla", "Firefox"];
-#[cfg(not(any(target_os = "macos", windows)))]
-const ROOT: &[&str] = &[".mozilla", "firefox"];
 
 fn root(home: &Path) -> PathBuf {
     ROOT.iter()

@@ -1,0 +1,8 @@
+idle · mode bypass · model gpt-5.5 · effort unknown
+user "one"
+says "I went on"
+end done · tokens 11 in 7 out 0/0 cache
+user "two"
+notice turn_stopped
+end stopped
+usage 18 of 258400 tokens

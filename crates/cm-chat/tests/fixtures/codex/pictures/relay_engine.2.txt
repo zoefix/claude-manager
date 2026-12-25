@@ -1,0 +1,19 @@
+idle · mode acceptedits · model gpt-5.5 · effort unknown
+user "hello"
+says "Hello there, what shall we do?"
+end done
+user "write first.txt"
+tool Bash done "echo yes > first.txt" · given "{\"command\":\"echo yes > first.txt\"}" · gave "" · a command's
+says "Done with it."
+end done
+user "write second.txt"
+tool Bash stopped [refused] "echo yes > second.txt" · given "{\"command\":\"echo yes > second.txt\"}"
+says "Then not."
+end done
+user "what is it" [1 images]
+says "A brown square."
+end done
+user "another way"
+says "Here we part."
+end done · tokens 11 in 7 out 0/0 cache
+usage 18 of 258400 tokens

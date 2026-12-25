@@ -5,6 +5,7 @@ import { type Card, isOver } from '../model/desk';
 import { isGiven, pageOf, questionsOf } from '../model/entry';
 import { isCut } from '../model/presses';
 import type { DeskActs } from '../useDesk';
+import { readAs } from '../words/asked';
 import { MOST_TEXT, reminderLine, sayOf } from '../words/say';
 import type { Speech } from '../words/words';
 import styles from './CardBody.module.css';
@@ -83,19 +84,21 @@ function Asked({ card, isConnected, acts, speech }: Omit<CardBodyProps, 'onWhole
   const questions = questionsOf(notice);
   const question = questions[entry.page];
   if (!question) return null;
+  const read = readAs(notice, speech.t);
   const reminder = reminderLine(notice.reminder, speech);
   const isDecided = ['counting', 'sending', 'sent'].includes(phase.kind);
   const isOut = phase.kind === 'sending' || phase.kind === 'sent';
   return (
     <div key={entry.page} className={styles.asked}>
       <div className={styles.titleRow}>
-        <Title text={plainParagraphs(question.text, MOST_TEXT)} />
+        <Title text={plainParagraphs(read(question.text), MOST_TEXT)} />
         {questions.length > 1 && <Steps card={card} isStill={isDecided} acts={acts} />}
       </div>
       {reminder && <Reminder>{reminder}</Reminder>}
       {question.options.length > 0 && !isOver(card) && notice.answer && (
         <Options
           question={question}
+          read={read}
           picked={pageOf(entry).picked}
           isDecided={isDecided}
           isDisabled={!isConnected || isOut}

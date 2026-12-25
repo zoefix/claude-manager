@@ -11,21 +11,21 @@ impl RealAccount {
         self.runtime
             .monitor_hooks_status()
             .await
-            .map_err(|error| mapping::instance_error(error, &self.command))
+            .map_err(|error| mapping::instance_error(error, &self.command()))
     }
 
     pub(crate) async fn install_monitor_hooks(&self) -> Result<(), ApiError> {
         self.runtime
             .install_monitor_hooks()
             .await
-            .map_err(|error| mapping::instance_error(error, &self.command))
+            .map_err(|error| mapping::instance_error(error, &self.command()))
     }
 
     pub(crate) async fn remove_monitor_hooks(&self) -> Result<(), ApiError> {
         self.runtime
             .remove_monitor_hooks()
             .await
-            .map_err(|error| mapping::instance_error(error, &self.command))
+            .map_err(|error| mapping::instance_error(error, &self.command()))
     }
 
     pub(crate) async fn set_renewal_reminder(
@@ -35,7 +35,7 @@ impl RealAccount {
         self.runtime
             .set_renewal_reminder(reminder)
             .await
-            .map_err(|error| mapping::instance_error(error, &self.command))
+            .map_err(|error| mapping::instance_error(error, &self.command()))
     }
 
     pub(crate) async fn follow_monitor_events(
@@ -46,6 +46,6 @@ impl RealAccount {
         self.runtime
             .follow_monitor_events(from, sink)
             .await
-            .map_err(|error| mapping::instance_error(error, &self.command))
+            .map_err(|error| mapping::instance_error(error, &self.command()))
     }
 }

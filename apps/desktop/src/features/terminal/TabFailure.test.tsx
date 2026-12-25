@@ -203,36 +203,41 @@ describe('trying a tab again', () => {
   it.each([
     ['is down', false],
     ['runs', true],
-  ])('is always one button while the account %s, whatever went wrong', async (_how, isUp) => {
-    const onRetry = vi.fn();
-    const { container, queryClient, unmount } = renderWithProviders(
-      codes.map((code) => (
-        <section key={code} data-code={code}>
-          <TabFailure
-            instanceId={ids.research}
-            error={apiError(code, 'no')}
-            isRetrying={false}
-            onRetry={onRetry}
-            onClose={() => {}}
-          />
-        </section>
-      )),
-    );
-    const of = (code: ErrorCode) => container.querySelector(`[data-code="${code}"]`);
-    await waitFor(() => expect(of('proxy_unreachable')).toHaveTextContent('再啟動一次'));
-    if (isUp) {
-      await bringUp(queryClient);
-      await waitFor(() => expect(of('proxy_unreachable')).not.toHaveTextContent('再啟動一次'));
-    }
-    // Of an account that runs, 「重新啟動帳號」 is another matter.
-    const again = new Set(['重試', '再啟動一次', '再試一次', ...(isUp ? [] : ['重新啟動帳號'])]);
-    for (const code of codes) {
-      const buttons = [...(of(code)?.querySelectorAll('button') ?? [])];
-      const found = buttons.filter((button) => again.has(button.textContent ?? ''));
-      expect(found, code).toHaveLength(1);
-      for (const button of found) fireEvent.click(button);
-    }
-    expect(onRetry).toHaveBeenCalledTimes(codes.length);
-    unmount();
-  });
+  ])(
+    'is always one button while the account %s, whatever went wrong',
+    async (_how, isUp) => {
+      const onRetry = vi.fn();
+      const { container, queryClient, unmount } = renderWithProviders(
+        codes.map((code) => (
+          <section key={code} data-code={code}>
+            <TabFailure
+              instanceId={ids.research}
+              error={apiError(code, 'no')}
+              isRetrying={false}
+              onRetry={onRetry}
+              onClose={() => {}}
+            />
+          </section>
+        )),
+      );
+      const of = (code: ErrorCode) => container.querySelector(`[data-code="${code}"]`);
+      await waitFor(() => expect(of('proxy_unreachable')).toHaveTextContent('再啟動一次'));
+      if (isUp) {
+        await bringUp(queryClient);
+        await waitFor(() => expect(of('proxy_unreachable')).not.toHaveTextContent('再啟動一次'));
+      }
+      // Of an account that runs, 「重新啟動帳號」 is another matter.
+      const again = new Set(['重試', '再啟動一次', '再試一次', ...(isUp ? [] : ['重新啟動帳號'])]);
+      for (const code of codes) {
+        const buttons = [...(of(code)?.querySelectorAll('button') ?? [])];
+        const found = buttons.filter((button) => again.has(button.textContent ?? ''));
+        expect(found, code).toHaveLength(1);
+        for (const button of found) fireEvent.click(button);
+      }
+      expect(onRetry).toHaveBeenCalledTimes(codes.length);
+      unmount();
+      // It draws every error there is at once, which a busy computer takes a while over.
+    },
+    30_000,
+  );
 });

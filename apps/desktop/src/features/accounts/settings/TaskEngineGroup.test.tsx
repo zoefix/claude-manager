@@ -32,7 +32,7 @@ describe('the 任務引擎 in an account’s settings', () => {
     expect(host).toBeChecked();
     expect(linux).not.toBeChecked();
     expect(host).toHaveAccessibleDescription(
-      'Mac 原生效能，編譯與測試交給這台 Mac 執行，沙箱只跑 Claude',
+      'Mac 原生效能，編譯與測試交給這台 Mac 執行，沙箱只跑對話',
     );
     expect(linux).toHaveAccessibleDescription('一般效能，編譯與測試全部留在沙箱裡，不動用這台 Mac');
     expect(screen.getByText(/桌面版都照這個選擇/)).toBeVisible();
@@ -69,7 +69,7 @@ describe('the 任務引擎 in an account’s settings', () => {
     const host = within(engines).getByRole('radio', { name: '硬體加速' });
     expect(within(engines).getByText('Windows 原生效能')).toBeVisible();
     expect(host).toHaveAccessibleDescription(
-      'Windows 原生效能，編譯與測試交給這台電腦執行，沙箱只跑 Claude',
+      'Windows 原生效能，編譯與測試交給這台電腦執行，沙箱只跑對話',
     );
     expect(within(engines).queryByText(/Mac/)).toBeNull();
     connection.dispose();

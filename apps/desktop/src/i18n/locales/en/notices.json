@@ -79,7 +79,6 @@
         "notMoved": "The sandbox wasn’t moved",
         "notStarted": "Couldn’t start at the new location"
       },
-      "signIn": "Needs to sign in to Claude again",
       "filesLow": "Close to the limit of open files",
       "quota": {
         "reached": {
@@ -101,6 +100,27 @@
           "fiveHour": "5-hour limit is nearly used up",
           "weekly": "Weekly limit is nearly used up",
           "other": "Usage limit is nearly used up"
+        },
+        "named": {
+          "reached": {
+            "fiveHour": "{name} 5-hour limit reached",
+            "weekly": "{name} weekly limit reached",
+            "other": "{name} usage limit reached"
+          },
+          "restored": {
+            "fiveHour": "{name} 5-hour limit has reset",
+            "weekly": "{name} weekly limit has reset",
+            "other": "{name} usage limit has reset"
+          },
+          "nearlyFull": {
+            "fiveHour": "{name} 5-hour limit is nearly used up",
+            "weekly": "{name} weekly limit is nearly used up",
+            "other": "{name} usage limit is nearly used up"
+          }
+        },
+        "workspace": {
+          "reached": "{name}: company or workspace limit reached",
+          "restored": "{name}: company or workspace limit lifted"
         }
       },
       "down": {
@@ -110,7 +130,16 @@
         "version_not_allowed": "The organization doesn’t allow this version",
         "cannot_start": "Can’t start",
         "org_settings": "Can’t load the organization’s settings",
-        "plain": "Can’t work right now"
+        "plain": "Can’t work right now",
+        "named": {
+          "signed_out": "Needs to sign in to {name} again",
+          "needs_authorization": "{name} needs your authorization once",
+          "program_missing": "The {name} program is not found",
+          "version_not_allowed": "The organization doesn’t allow this version of {name}",
+          "cannot_start": "{name} can’t start",
+          "org_settings": "{name} can’t load the organization’s settings",
+          "plain": "{name} can’t work right now"
+        }
       },
       "hidden": {
         "needsYou": "Needs you",
@@ -135,6 +164,14 @@
         "notHere": "Merged in the queue, not taken in here yet"
       }
     },
+    "line": {
+      "reached": {
+        "fiveHour": "{name} 5-hour limit reached, resets {time}",
+        "weekly": "{name} weekly limit reached, resets {time}",
+        "other": "{name} usage limit reached, resets {time}"
+      },
+      "asks": "has a question: {question}"
+    },
     "say": {
       "advice": {
         "yes": "The pilot suggests allowing it",
@@ -143,6 +180,7 @@
       },
       "handIn": "Runs on this computer as you:",
       "worktree": "It works in a new worktree",
+      "withAgent": "Goes to {agent}",
       "queue": {
         "byHand": "This queue can’t be checked from here. Once it is merged or turned down, mark that on the task",
         "notHere": "Often a pull is missing. It keeps trying by itself"
@@ -175,6 +213,13 @@
       "filesMost": "Most are held by {programs}",
       "join": " · ",
       "goal": "{count, plural, one {Its task is closed} other {All # tasks are closed}}"
+    },
+    "exchanges": {
+      "asked": "{from} and {to} have gone back and forth {count, plural, one {# time} other {# times}} in “{title}” without anyone else saying a word, so they’ve paused. Let them go on?",
+      "goOn": "Go on",
+      "goOnAbout": "Let them go back and forth {count, plural, one {# more time} other {# more times}}",
+      "stopHere": "Stop here",
+      "stopHereAbout": "The message that hasn’t gone out yet is kept. They pick it up again once you say something in either conversation"
     },
     "due": {
       "soon": "Due {time}",
@@ -222,13 +267,27 @@
         "limit": "Not started: this conversation has the most sub-sessions it can have open",
         "account": "Not started: this account has the most sub-sessions it can have open",
         "busy": "Not started: this account is at the limit you set for tasks at once",
-        "rate": "Not started: Claude asked for too many sub-sessions in the last few minutes",
+        "rate": "Not started: too many sub-sessions were asked for in the last few minutes",
         "depth": "Not started: sub-sessions can’t be nested any deeper",
         "repo": "Not started: the folder has no git repository with a commit",
         "closed": "Not started: the conversation was closed",
         "chatLimit": "Not started: as many conversations run at once as can",
+        "providerMissing": "Not started: this account doesn’t have that agent",
+        "notInstalled": "Not started: that agent isn’t installed yet",
+        "signedOut": "Not started: that agent isn’t signed in yet",
+        "serverFailed": "Not started: that agent didn’t start",
+        "noWorktree": "Not started: that agent can’t start in a new worktree yet",
+        "nearLimit": "Not started: that agent is close to its usage limit",
         "unknown": "Not started: look at it in the app",
         "unsure": "Not sure whether it started: look at it in the app"
+      },
+      "startOf": {
+        "providerMissing": "Not started: this account doesn’t have {agent}",
+        "notInstalled": "Not started: {agent} isn’t installed yet",
+        "signedOut": "Not started: {agent} isn’t signed in yet",
+        "serverFailed": "Not started: {agent} didn’t start",
+        "noWorktree": "Not started: {agent} can’t start in a new worktree yet",
+        "nearLimit": "Not started: {agent} is close to its usage limit"
       },
       "paused": {
         "merge": "All work is paused; resume it first",

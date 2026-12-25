@@ -16,22 +16,22 @@ use super::print::TextPrint;
 use super::{Conversation, Effects};
 
 /// Room for the rest of a snapshot beside its items.
-const SNAPSHOT_ROOM: usize = 16 * 1024;
+pub(crate) const SNAPSHOT_ROOM: usize = 16 * 1024;
 
-fn cursor_of(order: u64) -> String {
+pub(crate) fn cursor_of(order: u64) -> String {
     format!("o{order}")
 }
 
-fn order_of(cursor: &str) -> Option<u64> {
+pub(crate) fn order_of(cursor: &str) -> Option<u64> {
     cursor.strip_prefix('o')?.parse().ok()
 }
 
-fn item_bytes(item: &ChatItem) -> usize {
+pub(crate) fn item_bytes(item: &ChatItem) -> usize {
     encoded_len(item).unwrap_or(MAX_PAGE_BYTES)
 }
 
 /// The text an item shows, which `chat.itemText` continues.
-fn shown_text(body: &ItemBody) -> Option<&str> {
+pub(crate) fn shown_text(body: &ItemBody) -> Option<&str> {
     match body {
         ItemBody::User { text, .. }
         | ItemBody::Assistant { text, .. }
@@ -98,6 +98,7 @@ impl Conversation {
         let earlier = earliest.map(cursor_of);
         ChatSnapshot {
             chat: self.chat.clone(),
+            provider: cm_chat_proto::Provider::Claude,
             epoch: self.log.epoch().to_owned(),
             next: self.log.next(),
             title: self.title.clone(),
@@ -107,6 +108,7 @@ impl Conversation {
             queue: self.shown.queue.clone(),
             items: chosen.into_iter().cloned().collect(),
             earlier,
+            kept: None,
         }
     }
 
@@ -135,7 +137,11 @@ impl Conversation {
         let earlier = (items.len() < older.len())
             .then(|| items.first().map(|item| cursor_of(item.order)))
             .flatten();
-        ChatItemsPage { items, earlier }
+        ChatItemsPage {
+            items,
+            earlier,
+            kept: None,
+        }
     }
 
     /// `chat.itemText`: more of an item's text than the item holds, from a byte offset. None

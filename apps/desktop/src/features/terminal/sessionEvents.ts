@@ -7,7 +7,7 @@ import { type TerminalTab, useTerminalStore } from './terminalStore';
 
 /** What a session tells its tab: started, ended, or failed. */
 export type TabPatch = Partial<
-  Pick<TerminalTab, 'phase' | 'exitCode' | 'endedByStop' | 'error' | 'held'>
+  Pick<TerminalTab, 'phase' | 'exitCode' | 'endedByStop' | 'error' | 'held' | 'isPast'>
 >;
 
 const SIGNAL_NUMBERS: Record<Signal, number> = {

@@ -13,14 +13,14 @@ use super::items::Entry;
 use super::{Attention, Conversation, new_item};
 use crate::translate::{
     SubSessionOutcome, answer_from_label, attention_of, bridge_answer, cancelled_state,
-    card_item_id, label_words, pending_card, settled_state,
+    card_item_id, is_starting, label_words, pending_card, settled_state,
 };
 use crate::wire::{CancelReason, Decision, PermissionRequest, RequestKind, SettledOutcome};
 
 /// What the terminal asks, in a line, for a card that moved there: a question's first question.
 fn waiting_words(ask: &CardAsk) -> String {
     match ask {
-        CardAsk::Question { questions } => questions
+        CardAsk::Question { questions, .. } => questions
             .first()
             .map(|question| question.text.clone())
             .unwrap_or_default(),
@@ -121,7 +121,7 @@ impl Conversation {
         };
         let is_open = match card.state {
             CardState::Pending => true,
-            CardState::Answered { .. } => reason == CancelReason::Expired,
+            CardState::Answered { .. } => reason == CancelReason::Expired || is_starting(card),
             _ => false,
         };
         if !is_open {
@@ -184,10 +184,12 @@ impl Conversation {
 
     /// The bridge's `answered`: it took an answer to the card. One still waiting here was answered
     /// where this conversation did not see it, as when its log is played again from the start:
-    /// the label of an answer this daemon gave holds it whole, any other is kept as words.
+    /// the label of an answer this daemon gave holds it whole, any other is kept as words. Of a
+    /// sub-session that was being started it says what came of it.
     pub(super) fn on_answered(&mut self, id: &str, decision: Decision, label: Option<&str>) {
         let id = card_item_id(id);
-        let Some(entry) = self.items.get(&id).filter(|entry| entry.is_waiting_card()) else {
+        let is_open = |entry: &&Entry| entry.is_waiting_card() || entry.is_starting_card();
+        let Some(entry) = self.items.get(&id).filter(is_open) else {
             return;
         };
         let ItemBody::Card(card) = &entry.item.body else {

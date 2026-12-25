@@ -6,7 +6,9 @@ import { useChatStore } from './chatStore';
 import { folderOf } from './chatTabs';
 import { type RememberedMode, rememberFolderPrefs } from './prefs/folderPrefs';
 import { followTabModes } from './tabMode';
+import { tabProvider } from './tabProvider';
 import * as daemon from './viewer/daemonChat';
+import { nextModeOf } from './viewer/daemonControls';
 
 /** `switching`: a relaunch is on its way. `asking`: Claude waits for an answer. */
 export type SwitchResult = 'done' | 'failed' | 'busy' | 'switching' | 'asking';
@@ -20,7 +22,8 @@ followTabModes();
 function rememberMode(tabId: string, mode: ChatMode): void {
   const folder = folderOf(tabId);
   if (folder && REMEMBERED.includes(mode)) {
-    rememberFolderPrefs(folder.instance, folder.cwd, { mode: mode as RememberedMode });
+    const patch = { mode: mode as RememberedMode };
+    rememberFolderPrefs(folder.instance, folder.cwd, patch, tabProvider(tabId));
   }
 }
 
@@ -36,7 +39,7 @@ export function switchMode(tabId: string, target: ChatMode): Promise<SwitchResul
 export async function pickMode(tabId: string, target: ChatMode): Promise<SwitchResult> {
   const result = await switchMode(tabId, target);
   // One that a later switch took over is `done` too, wherever the tab went.
-  const isIn = useChatStore.getState().chats[tabId]?.mode === target;
+  const isIn = nextModeOf(tabId) === target;
   if (result === 'done' && isIn) rememberMode(tabId, target);
   return result;
 }
@@ -58,7 +61,7 @@ export function keepOnceUsed(tabId: string, mode: ChatMode): void {
   const before = latestMessage(useChatStore.getState().chats[tabId]);
   const unsubscribe = useChatStore.subscribe(({ chats }) => {
     const chat = chats[tabId];
-    const isIn = chat?.mode === mode;
+    const isIn = nextModeOf(tabId) === mode;
     // The past of a conversation taken up brings messages too, but no turn with them.
     if (isIn && !(isBusy(chat) && latestMessage(chat) !== before)) return;
     stop();

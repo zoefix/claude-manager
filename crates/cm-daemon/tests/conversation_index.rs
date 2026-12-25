@@ -2,10 +2,11 @@
 //! protocol, with the simulated runtime and a temporary home folder whose Claude Code
 //! conversation library the tests write: a stopped account's list read on this computer, the
 //! person's order and sub-session links kept across restarts with their event, deleting
-//! forgetting links, the list Linux gave kept while sync is off, conversations that ran headless
-//! flagged until taken up interactively, and refusals. How transcripts
-//! are read and placed is tested in `src/conversations/index/` and `cm-conversations`; the
-//! helper that lists Linux's own conversations in `cm-instance`'s `conversation_list`.
+//! forgetting links and what waited for the conversation, the list Linux gave kept while sync is
+//! off, conversations that ran headless flagged until taken up interactively, and refusals. How
+//! transcripts are read and placed is tested in `src/conversations/index/` and
+//! `cm-conversations`; the helper that lists Linux's own conversations in `cm-instance`'s
+//! `conversation_list`.
 #![cfg(all(feature = "fake", unix))]
 #![allow(clippy::unwrap_used)]
 
@@ -426,6 +427,50 @@ async fn sub_sessions_are_linked_and_deleting_forgets_their_links() {
         .call::<method::ConversationsLink>(link(SECOND, None, None))
         .await
         .unwrap();
+    daemon.stop().await;
+}
+
+/// What waits for a conversation is kept by its session alone. Another account's copy may be the
+/// one it is for: it goes with the last of them.
+#[tokio::test]
+async fn what_waits_for_a_conversation_goes_with_the_last_copy_of_it() {
+    let Fixture {
+        daemon, _project, ..
+    } = fixture().await;
+    let client = daemon.client().await;
+    let kept = daemon.paths.data_dir().join("sub_sessions");
+    std::fs::create_dir_all(&kept).unwrap();
+    let waits = kept.join(format!("{SECOND}.json"));
+    std::fs::write(&waits, "{}").unwrap();
+    for account in ["Work", "Home"] {
+        client
+            .call::<method::ConversationsLink>(LinkConversation {
+                instance: account.into(),
+                session: SECOND.into(),
+                parent: Some(FIRST.into()),
+                title: None,
+            })
+            .await
+            .unwrap();
+        client
+            .call::<method::InstanceStart>(StartInstance {
+                instance: account.into(),
+                wait: true,
+            })
+            .await
+            .unwrap();
+    }
+    for (account, is_left) in [("Work", true), ("Home", false)] {
+        client
+            .call::<method::ConversationsDelete>(DeleteConversation {
+                instance: account.into(),
+                session: SECOND.into(),
+                stop: false,
+            })
+            .await
+            .unwrap();
+        assert_eq!(waits.exists(), is_left, "deleted in {account}");
+    }
     daemon.stop().await;
 }
 

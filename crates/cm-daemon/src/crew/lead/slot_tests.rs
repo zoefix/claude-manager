@@ -1,3 +1,4 @@
+use cm_model::InstanceId;
 use cm_proto::TeamMemberRef;
 
 use super::pick::tests::card;
@@ -81,7 +82,7 @@ fn one_cards_last_seat_goes_to_one_goal() {
     }
     assert!(leads.claim(&first, &lead("mwork1", 1)));
     assert_eq!(first.running().unwrap().account, account);
-    assert_eq!(leads.led_by(account), ["oabc12"]);
+    assert_eq!(leads.led_by(&TeamMemberRef::Account(account)), ["oabc12"]);
     assert!(
         !leads.claim(&second, &lead("mwork1", 1)),
         "its one seat is taken"

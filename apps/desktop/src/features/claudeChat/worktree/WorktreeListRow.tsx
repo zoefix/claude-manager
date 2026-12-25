@@ -3,6 +3,7 @@ import { ArrowUpRight, Ellipsis, GitBranch, History, MessageCirclePlus } from 'l
 import { type CSSProperties, type ReactNode, useId, useRef, useState } from 'react';
 import { Menu, MenuTrigger } from 'react-aria-components';
 import { useTranslation } from 'react-i18next';
+import type { Provider } from '@/ipc/types';
 import { Spinner } from '@/ui/Spinner';
 import { StatusDot } from '@/ui/StatusDot';
 import { showToast, type ToastMessage } from '@/ui/Toast';
@@ -14,6 +15,8 @@ import { ChatButton, ChatIconButton } from '../kit/ChatButton';
 import { ChatMenuItem, ChatMenuSeparator, ChatPopover, menuClass } from '../kit/ChatMenu';
 import { ConfirmDialog } from '../kit/ConfirmDialog';
 import { ICON_SM } from '../kit/icons';
+import { ProviderTag } from '../ProviderTag';
+import { providerName, providerOf } from '../provider';
 import type { WorktreePlaces } from './useWorktreePlaces';
 import styles from './WorktreeList.module.css';
 import { openWorktreeChat, removeWorktree, resumeWorktree } from './worktreeActions';
@@ -23,7 +26,7 @@ import { nameProblem } from './worktreeName';
 const SEPARATOR = ' · ';
 
 export interface StatusPart {
-  kind: 'collab' | 'inUse' | 'changes' | 'commits' | 'clean' | 'unknown';
+  kind: 'kept' | 'collab' | 'inUse' | 'changes' | 'commits' | 'clean' | 'unknown';
   text: string;
 }
 
@@ -38,6 +41,10 @@ export function statusParts(
   t: TFunction,
 ): StatusPart[] {
   const parts: StatusPart[] = [];
+  if (row.keeper) {
+    const name = providerName(row.keeper);
+    parts.push({ kind: 'kept', text: t('chat.worktree.list.kept', { name }) });
+  }
   if (isCollabWorktree(row)) parts.push({ kind: 'collab', text: t('chat.worktree.list.collab') });
   if (isInUse) parts.push({ kind: 'inUse', text: t('chat.worktree.list.inUse') });
   if (!hasDetail) return parts;
@@ -140,6 +147,8 @@ function RowAction({
 export interface WorktreeListRowProps {
   tabId: string;
   row: WorktreeRow;
+  /** Whom its last conversation is with, where that has to be said. */
+  agent: Provider | null;
   /** The live tab whose session is in this worktree, if any. */
   userTab: string | null;
   hasDetail: boolean;
@@ -161,6 +170,7 @@ export interface WorktreeListRowProps {
 export function WorktreeListRow({
   tabId,
   row,
+  agent,
   userTab,
   hasDetail,
   isRemoving,
@@ -175,11 +185,15 @@ export function WorktreeListRow({
   const [confirmsRemoval, setConfirmsRemoval] = useState(false);
   const item = useRef<HTMLLIElement>(null);
   const isInUse = userTab !== null || row.isBusy || row.isLocked;
-  const canStartNew = userTab === null && nameProblem(row.name) === null;
+  const canStartNew =
+    userTab === null && row.keeper === undefined && nameProblem(row.name) === null;
   const parts = statusParts(row, isInUse, hasDetail, t);
 
-  const resuming = useAskedTakeUp(tabId, parseSessionId(row.session), (choice) =>
-    resumeWorktree(tabId, row, choice),
+  const resuming = useAskedTakeUp(
+    tabId,
+    parseSessionId(row.session),
+    (choice) => resumeWorktree(tabId, row, choice),
+    providerOf(row.provider),
   );
   const resume = resuming.request;
   // Looking where its conversation is open may take a few seconds.
@@ -215,6 +229,12 @@ export function WorktreeListRow({
     }
   };
 
+  const cantRemove = row.keeper
+    ? t('chat.worktree.list.removeKept', { name: providerName(row.keeper) })
+    : isInUse
+      ? t('chat.worktree.list.removeInUse')
+      : undefined;
+  const named = [row.name, ...(agent ? [providerName(agent)] : [])];
   const hasOwnBranch = row.branch === `worktree-${row.name}`;
   const work = workPhrase(row, t);
   return (
@@ -229,11 +249,12 @@ export function WorktreeListRow({
         type="button"
         className={styles.main}
         disabled={primary === null || isRemoving}
-        aria-label={primary ? `${row.name}${t('common.listSeparator')}${primary.label}` : undefined}
+        aria-label={primary ? [...named, primary.label].join(t('common.listSeparator')) : undefined}
         onClick={() => primary?.run()}
       >
         <GitBranch {...ICON_SM} className={styles.glyph} />
         <span className={styles.name}>{row.name}</span>
+        <ProviderTag provider={agent} />
       </button>
       <span className={styles.branch} data-none={row.branch === null || undefined}>
         {row.branch ?? t('chat.worktree.list.noBranch')}
@@ -298,15 +319,18 @@ export function WorktreeListRow({
                 onAction={onMenuAction}
               >
                 <ChatMenuItem id="shell" label={t('chat.worktree.list.openShell')} />
-                <ChatMenuItem id="editor" label={t('chat.worktree.list.openEditor')} />
+                {/* One an agent keeps for itself is in the Linux user's home, out of its reach. */}
+                {!row.keeper && (
+                  <ChatMenuItem id="editor" label={t('chat.worktree.list.openEditor')} />
+                )}
                 <ChatMenuItem id="copy" label={t('chat.worktree.list.copyPath')} />
                 <ChatMenuSeparator />
                 <ChatMenuItem
                   id="remove"
                   label={t('chat.worktree.list.remove')}
-                  description={isInUse ? t('chat.worktree.list.removeInUse') : undefined}
+                  description={cantRemove}
                   isDanger
-                  isDisabled={isInUse}
+                  isDisabled={cantRemove !== undefined}
                 />
               </Menu>
             </ChatPopover>

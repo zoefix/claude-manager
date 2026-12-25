@@ -16,12 +16,12 @@ use cm_daemon::Endpoints;
 use cm_daemon::auth::fake::FakeAccountServer;
 use cm_daemon::testing::{OpenDesktop, browse_from_linux, open_desktop, sign_ins};
 use cm_instance::{CliLogin, PlaceSignIn, SignIns};
-use cm_model::{ClaudeEngineSetting, InstanceId};
+use cm_model::{ClaudeEngineSetting, InstanceId, Provider};
 use cm_proto::{
-    AuthorizeEngine, ClaudeEngine, ClaudeEngineStanding, ClientKind, DeclineEngineOffer,
-    DesktopApp, EngineAuthorization, EngineAuthorizationState, EngineAuthorizationTarget,
-    EngineOffer, ErrorCode, Event, InstancePatch, InstanceTarget, Snapshot, StartInstance,
-    UpdateInstance, method,
+    AddProvider, AuthorizeEngine, ClaudeEngine, ClaudeEngineStanding, ClientKind,
+    DeclineEngineOffer, DesktopApp, EngineAuthorization, EngineAuthorizationState,
+    EngineAuthorizationTarget, EngineOffer, ErrorCode, Event, InstancePatch, InstanceTarget,
+    RemoveProvider, Snapshot, StartInstance, UpdateInstance, method,
 };
 use common::membership::{self, EMAIL};
 use common::real::{RealDaemon, exit_ip_service};
@@ -313,6 +313,35 @@ async fn a_sign_in_is_asked_about_until_it_is_put_off_for_good() {
     played.app.asks(id, Some(STUDIO)).await;
     played.is_now(id, signed_in(Some(CLI), Some(DESK)));
     played.app.stays_quiet().await;
+}
+
+/// Claude Desktop goes with Claude.
+#[tokio::test]
+async fn taking_claude_out_of_the_account_takes_its_question_back() {
+    let mut played = Played::new().await;
+    let id = played.account("Work", signed_in(Some(CLI), None)).await;
+    played.is_now(id, signed_in(Some(CLI), Some(DESK)));
+    let asked = played.app.is_told(id).await;
+    assert_eq!(asked, Some(question(id, Some(DESK))));
+    let add = AddProvider {
+        instance: id.to_string(),
+        provider: Provider::Codex,
+    };
+    let client = &played.app.client;
+    let added = client.call::<method::InstanceAddProvider>(add).await;
+    added.unwrap();
+    let remove = RemoveProvider {
+        instance: id.to_string(),
+        provider: Provider::Claude,
+        deletes_records: false,
+    };
+    let client = &played.app.client;
+    let removed = client.call::<method::InstanceRemoveProvider>(remove).await;
+    removed.unwrap();
+    assert_eq!(played.app.is_told(id).await, None);
+    played.app.asks_nothing().await;
+    let played = played.again().await;
+    played.app.asks_nothing().await;
 }
 
 #[tokio::test]

@@ -38,6 +38,14 @@ export function useEngineRefusal(
   return tab.phase === 'exited' || tab.phase === 'failed' ? told : null;
 }
 
+/**
+ * Whether the tab could not start because the account is not signed in to Codex. Its failure says
+ * so and signs in, so it is none of the refusals above, which Claude's panel answers.
+ */
+export function needsCodexSignIn(tab: Pick<TerminalTab, 'phase' | 'error'> | null): boolean {
+  return tab?.phase === 'failed' && tab.error?.code === 'codex_signed_out';
+}
+
 /** Forgets what was told of tabs that are gone. */
 useTerminalStore.subscribe((state, previous) => {
   if (state.tabs === previous.tabs) return;

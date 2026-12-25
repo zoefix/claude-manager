@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { modelRows } from '@/features/claudeChat/modelCatalog';
-import type { AgentCli, AgentOptions, HostAgent } from '@/ipc/types';
+import type { AgentCli, AgentOptions, HostAgent, TeamMemberRef } from '@/ipc/types';
 import { choicesOf, effortsFor, keepsTier, modelName, patchForModel, tiersFor } from './choices';
 
 const codex: HostAgent = {
@@ -57,6 +57,36 @@ describe('what a card may choose', () => {
     expect(choicesOf({ account: 'x' }, undefined, { isPending: false }, reading).state).toBe(
       'loading',
     );
+  });
+
+  it('gives an account’s Codex what that lists, and no model beside it', () => {
+    const rows = modelRows([
+      { id: 'gpt-mock', label: 'GPT Mock', efforts: ['low', 'high'] },
+      { id: 'gpt-mock-mini', label: 'GPT Mock mini', efforts: ['low'] },
+    ]);
+    const account = { rows, defaultModel: 'gpt-mock', isPending: false };
+    const choices = choicesOf({ codex: 'x' }, undefined, { isPending: false }, account);
+    expect(choices.models.map((model) => model.name)).toEqual(['GPT Mock', 'GPT Mock mini']);
+    expect(choices).toMatchObject({ takesAnyModel: false, state: 'ready' });
+    expect(effortsFor(choices, undefined)).toEqual(['low', 'high']);
+    expect(effortsFor(choices, 'gpt-mock-mini')).toEqual(['low']);
+    expect(tiersFor(choices, 'gpt-mock')).toEqual([]);
+  });
+
+  it('offers nothing for an account’s Codex before that listed any', () => {
+    const unread = choicesOf({ codex: 'x' }, undefined, { isPending: false });
+    expect(unread).toMatchObject({ models: [], takesAnyModel: false, state: 'ready' });
+    expect(effortsFor(unread, undefined)).toEqual([]);
+    const reading = { rows: [], isPending: true };
+    expect(choicesOf({ codex: 'x' }, undefined, { isPending: false }, reading).state).toBe(
+      'loading',
+    );
+  });
+
+  it('offers nothing for one this version does not know', () => {
+    const later = { later: 'x' } as unknown as TeamMemberRef;
+    const none = choicesOf(later, undefined, { isPending: false });
+    expect(none).toMatchObject({ models: [], takesAnyModel: false });
   });
 
   it('lets an effort go with a model that does not take it', () => {

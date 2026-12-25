@@ -66,6 +66,8 @@ fn service_command(action: DesktopAction) -> Option<BridgeCommand> {
         | DesktopAction::StopTask { .. }
         | DesktopAction::ReconnectMcp { .. }
         | DesktopAction::SetEngine { .. }
+        | DesktopAction::SetTier { .. }
+        | DesktopAction::TellNow
         | DesktopAction::CloseMenu => return None,
         DesktopAction::Refresh { what } => match what {
             DesktopRefresh::Usage => BridgeCommand::Usage,

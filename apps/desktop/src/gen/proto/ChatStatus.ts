@@ -19,7 +19,7 @@ turnTokens: number, cannotSend?: CannotSend,
 /**
  * Why a conversation that runs nowhere (`cannotSend: notRunning`) cannot be taken up again
  * from here; none when it can. Only a daemon that takes conversations up for phones says
- * it, and only to phones.
+ * it, and only to phones; to windows as well when Codex has it no more, or put away.
  */
 cannotResume?: CannotResume, 
 /**

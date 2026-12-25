@@ -5,6 +5,8 @@
 
 use std::fmt;
 
+use cm_chat_proto::{CardWords, Provider};
+
 use super::crew::PushCrew;
 use super::envelope::computer_of_collapse_id;
 use super::fields::{ACTION_ALLOW, ACTION_DENY};
@@ -190,11 +192,21 @@ pub struct PushMessage {
     pub account: [u8; 16],
     /// The conversation's: Claude Code's session id as a UUID. Always there with a card.
     pub conversation: Option<[u8; 16]>,
+    /// Whose agent it speaks of: the conversation's, the one that led or worked for 協作, or
+    /// whose usage it is. Claude where the computer says nothing, as an older one never does.
+    pub provider: Provider,
     /// The card to answer, with every kind that [has one](PushMessageKind::has_card).
     pub card: Option<String>,
     /// The conversation's title; may be empty.
     pub title: PushText,
     pub detail: Option<PushMessageDetail>,
+    /// What of the detail is in the computer's own words, line by line and by its code, as on
+    /// the card (`docs/daemon-chat/push-format.md`): the phone says it in its own language, and
+    /// shows a line's `text` for a code it does not know. The lines without a `place` are, in
+    /// their order, all of an approval's explanation, or how the first question begins; the one
+    /// with `subject` is the command. Empty where there are none, or no room for them: the
+    /// detail is shown as it is.
+    pub words: Vec<CardWords>,
     /// With a quota kind, the window it is about.
     pub quota: Option<PushQuota>,
     /// With a kind of 協作, what it is about.

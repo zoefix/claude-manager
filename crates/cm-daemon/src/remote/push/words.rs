@@ -1,8 +1,9 @@
 //! The one line a notification shows on a phone that cannot word its kind itself, in the
 //! phone's language (Traditional or Simplified Chinese, Japanese, otherwise English): what is
-//! asked, with its detail when the phone wants detail, then the conversation, the account and
-//! the computer.
+//! asked, and by whom, with its detail when the phone wants detail, then the conversation, the
+//! account and the computer.
 
+use cm_chat_proto::Provider;
 use cm_remote::{PushMessage, PushMessageDetail, PushMessageKind};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -34,35 +35,43 @@ impl Language {
         }
     }
 
-    /// What the notification is about, and the separator before its detail.
-    fn phrase(self, kind: PushMessageKind) -> (&'static str, &'static str) {
+    /// What the notification from `name` is about.
+    fn phrase(self, kind: PushMessageKind, name: &str) -> String {
         use Language::{English, Japanese, SimplifiedChinese, TraditionalChinese};
         use PushMessageKind::{Approval, Failed, Finished, PlanReview, Question};
         match (self, kind) {
-            (TraditionalChinese, Approval) => ("等你核准", "："),
-            (TraditionalChinese, Question) => ("Claude 有問題問你", "："),
-            (TraditionalChinese, PlanReview) => ("計畫等你審閱", "："),
-            (TraditionalChinese, Finished) => ("完成了", "："),
-            (TraditionalChinese, Failed) => ("出錯了", "："),
-            (TraditionalChinese, _) => ("Claude 需要你", "："),
-            (SimplifiedChinese, Approval) => ("等你批准", "："),
-            (SimplifiedChinese, Question) => ("Claude 有问题问你", "："),
-            (SimplifiedChinese, PlanReview) => ("计划等你审阅", "："),
-            (SimplifiedChinese, Finished) => ("完成了", "："),
-            (SimplifiedChinese, Failed) => ("出错了", "："),
-            (SimplifiedChinese, _) => ("Claude 需要你", "："),
-            (Japanese, Approval) => ("承認待ち", "："),
-            (Japanese, Question) => ("Claude から質問があります", "："),
-            (Japanese, PlanReview) => ("プランの確認待ち", "："),
-            (Japanese, Finished) => ("完了しました", "："),
-            (Japanese, Failed) => ("エラーが発生しました", "："),
-            (Japanese, _) => ("Claude が待っています", "："),
-            (English, Approval) => ("Approve", ": "),
-            (English, Question) => ("Claude has a question", ": "),
-            (English, PlanReview) => ("Review the plan", ": "),
-            (English, Finished) => ("Done", ": "),
-            (English, Failed) => ("Failed", ": "),
-            (English, _) => ("Claude needs you", ": "),
+            (TraditionalChinese, Approval) => "等你核准".to_owned(),
+            (TraditionalChinese, Question) => format!("{name} 有問題問你"),
+            (TraditionalChinese, PlanReview) => "計畫等你審閱".to_owned(),
+            (TraditionalChinese, Finished) => "完成了".to_owned(),
+            (TraditionalChinese, Failed) => "出錯了".to_owned(),
+            (TraditionalChinese, _) => format!("{name} 需要你"),
+            (SimplifiedChinese, Approval) => "等你批准".to_owned(),
+            (SimplifiedChinese, Question) => format!("{name} 有问题问你"),
+            (SimplifiedChinese, PlanReview) => "计划等你审阅".to_owned(),
+            (SimplifiedChinese, Finished) => "完成了".to_owned(),
+            (SimplifiedChinese, Failed) => "出错了".to_owned(),
+            (SimplifiedChinese, _) => format!("{name} 需要你"),
+            (Japanese, Approval) => "承認待ち".to_owned(),
+            (Japanese, Question) => format!("{name} から質問があります"),
+            (Japanese, PlanReview) => "プランの確認待ち".to_owned(),
+            (Japanese, Finished) => "完了しました".to_owned(),
+            (Japanese, Failed) => "エラーが発生しました".to_owned(),
+            (Japanese, _) => format!("{name} が待っています"),
+            (English, Approval) => "Approve".to_owned(),
+            (English, Question) => format!("{name} has a question"),
+            (English, PlanReview) => "Review the plan".to_owned(),
+            (English, Finished) => "Done".to_owned(),
+            (English, Failed) => "Failed".to_owned(),
+            (English, _) => format!("{name} needs you"),
+        }
+    }
+
+    /// Between what it is about and its detail.
+    fn colon(self) -> &'static str {
+        match self {
+            Self::English => ": ",
+            Self::TraditionalChinese | Self::SimplifiedChinese | Self::Japanese => "：",
         }
     }
 
@@ -80,10 +89,12 @@ impl Language {
     }
 }
 
-/// The line for `message` in `language`; `account` and `computer` are names to show. `is_moved`:
-/// a card nobody answered in time moved to the computer's terminal, which waits for it now.
+/// The line for `message` in `language`, of a conversation with `provider`, which an older app's
+/// message does not say; `account` and `computer` are names to show. `is_moved`: a card nobody
+/// answered in time moved to the computer's terminal, which waits for it now.
 pub(crate) fn fallback(
     message: &PushMessage,
+    provider: Provider,
     language: &str,
     account: &str,
     computer: &str,
@@ -91,9 +102,10 @@ pub(crate) fn fallback(
 ) -> String {
     let language = Language::of(language);
     let (phrase, separator) = if is_moved && message.kind == PushMessageKind::NeedsYou {
-        (language.moved(), "")
+        (language.moved().to_owned(), "")
     } else {
-        language.phrase(message.kind)
+        let name = cm_proto::provider::known(provider).map_or("Claude", cm_model::Provider::name);
+        (language.phrase(message.kind, name), language.colon())
     };
     let detail = message.detail.as_ref().and_then(|detail| match detail {
         PushMessageDetail::Command { command, .. } => Some(command.text.as_str()),
@@ -104,7 +116,7 @@ pub(crate) fn fallback(
     });
     let head = match detail.filter(|detail| !detail.is_empty()) {
         Some(detail) => format!("{phrase}{separator}{detail}"),
-        None => phrase.to_owned(),
+        None => phrase,
     };
     [
         head.as_str(),
@@ -138,7 +150,8 @@ mod tests {
             Language::Japanese,
             Language::English,
         ] {
-            assert!(!language.phrase(PushMessageKind::NeedsYou).0.is_empty());
+            let needs_you = language.phrase(PushMessageKind::NeedsYou, "Claude");
+            assert!(!needs_you.is_empty());
             assert!(!language.moved().is_empty());
         }
     }
@@ -155,6 +168,7 @@ mod tests {
             computer: ComputerId::from_bytes([1; 16]),
             account: [2; 16],
             conversation: Some([3; 16]),
+            provider: Provider::Claude,
             title: "Fix auth",
             collapse_tag: "Qm9vazEyMzQ1Njc4OTAx",
             created_at_millis: 1_795_000_000_000,
@@ -166,7 +180,10 @@ mod tests {
                 PushTrigger::NeedsYou,
                 &target,
                 &prefs,
-                |message, language| fallback(message, language, "Work", "MacBook Pro", is_moved),
+                |message, language| {
+                    let provider = Provider::Claude;
+                    fallback(message, provider, language, "Work", "MacBook Pro", is_moved)
+                },
             )
             .unwrap()
             .unwrap()
@@ -192,5 +209,26 @@ mod tests {
             line("en", false),
             "Claude needs you · Fix auth · Work · MacBook Pro"
         );
+    }
+
+    /// Whom a conversation is with is named in each language, also to a phone whose own message
+    /// says nothing of it; what never named anybody still does not.
+    #[test]
+    fn says_who_needs_the_person() {
+        use PushMessageKind::{Approval, NeedsYou, Question};
+        for (tag, needs, asks) in [
+            ("zh-Hant-TW", "Codex 需要你", "Codex 有問題問你"),
+            ("zh-Hans", "Codex 需要你", "Codex 有问题问你"),
+            ("ja", "Codex が待っています", "Codex から質問があります"),
+            ("en", "Codex needs you", "Codex has a question"),
+        ] {
+            let language = Language::of(tag);
+            assert_eq!(language.phrase(NeedsYou, "Codex"), needs);
+            assert_eq!(language.phrase(Question, "Codex"), asks);
+            assert_eq!(
+                language.phrase(Approval, "Codex"),
+                language.phrase(Approval, "Claude")
+            );
+        }
     }
 }

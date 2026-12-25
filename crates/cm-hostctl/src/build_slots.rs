@@ -3,8 +3,12 @@
 //! file in a folder every account's control program shares, so the operating system frees it
 //! when its holder exits, crashed or not, and a waiter holds a locked ticket in the same
 //! folder. Next to each lock file a note says who it is (Windows locks keep other handles
-//! from reading a locked file, so the note cannot live in the lock file itself).
+//! from reading a locked file, so the note cannot live in the lock file itself); beside a free
+//! slot it means nothing. A detached build holds its slot itself ([`Slot::hand_over`]).
 
+mod handover;
+#[cfg(test)]
+mod handover_tests;
 mod head;
 mod queue;
 #[cfg(test)]
@@ -13,8 +17,12 @@ mod tests;
 use std::fs::{self, File, OpenOptions, TryLockError};
 use std::io;
 use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+#[cfg(test)]
+pub(crate) use handover::GIVEN;
 pub(crate) use head::command_head;
 use queue::{Note, Ticket};
 
@@ -40,6 +48,8 @@ pub(crate) struct BuildSlots {
     connection: Option<String>,
     wait: Duration,
     poll: Duration,
+    /// The session is ending: whoever still waits gives up.
+    is_closed: Arc<AtomicBool>,
 }
 
 /// What wants a slot, for the others in the line to see.
@@ -53,9 +63,11 @@ pub(crate) struct BuildRequest {
 /// A taken slot; dropping it lets the next build start.
 #[derive(Debug)]
 pub(crate) struct Slot {
-    _lock: File,
+    lock: File,
     note: PathBuf,
     waited: Option<Duration>,
+    /// Another process holds the lock now, and the note tells of it.
+    is_handed_over: bool,
 }
 
 impl Slot {
@@ -68,7 +80,9 @@ impl Slot {
 impl Drop for Slot {
     fn drop(&mut self) {
         // Removed while still locked, so it is never someone else's note.
-        let _ = fs::remove_file(&self.note);
+        if !self.is_handed_over {
+            let _ = fs::remove_file(&self.note);
+        }
     }
 }
 
@@ -81,6 +95,8 @@ pub(crate) enum SlotError {
         ahead: usize,
         waited: Duration,
     },
+    #[error("This session ended while the command waited for a build slot.")]
+    Closed,
     #[error("the shared build slots could not be prepared")]
     Folder(#[source] cm_platform::PathsError),
     #[error("the shared build slots could not be used: {0}")]
@@ -138,6 +154,7 @@ impl BuildSlots {
             connection: None,
             wait: WAIT,
             poll: POLL,
+            is_closed: Arc::default(),
         }
     }
 
@@ -152,7 +169,17 @@ impl BuildSlots {
         self
     }
 
-    /// Takes a free slot, waiting its turn; dropping the future leaves the line.
+    /// The session is ending: no build that is still in line starts after it.
+    pub(crate) fn close(&self) {
+        self.is_closed.store(true, Ordering::Relaxed);
+    }
+
+    fn is_closed(&self) -> bool {
+        self.is_closed.load(Ordering::Relaxed)
+    }
+
+    /// Takes a free slot, waiting its turn; dropping the future leaves the line, and so does
+    /// [`Self::close`].
     pub(crate) async fn take(&self, request: &BuildRequest) -> Result<Slot, SlotError> {
         let wait = self.wait;
         let started = tokio::time::Instant::now();
@@ -163,6 +190,7 @@ impl BuildSlots {
             .map_err(SlotError::Folder)?;
         let mut ticket: Option<Ticket> = None;
         let mut has_waited = false;
+        let mut seen = (Vec::new(), 0);
         loop {
             let slots = self.clone();
             let request = request.clone();
@@ -176,15 +204,28 @@ impl BuildSlots {
             ticket = held;
             match attempt? {
                 Attempt::Taken(lock, note) => {
-                    return Ok(Slot {
-                        _lock: lock,
+                    let slot = Slot {
+                        lock,
                         note,
                         waited: has_waited.then(|| started.elapsed()),
-                    });
+                        is_handed_over: false,
+                    };
+                    if has_waited && self.is_closed() {
+                        return Err(SlotError::Closed);
+                    }
+                    return Ok(slot);
                 }
                 Attempt::Busy { holders, ahead } => {
+                    if self.is_closed() {
+                        return Err(SlotError::Closed);
+                    }
+                    // Nobody is seen while the line itself is taken.
+                    if ahead > 0 || !holders.is_empty() {
+                        seen = (holders, ahead);
+                    }
                     let now = tokio::time::Instant::now();
                     if now >= deadline {
+                        let (holders, ahead) = seen;
                         return Err(SlotError::Busy {
                             holders,
                             ahead,
@@ -206,15 +247,16 @@ impl BuildSlots {
         request: &BuildRequest,
         ticket: &mut Option<Ticket>,
     ) -> io::Result<Attempt> {
+        // Also when the line is taken for a while: a waiter must not lose its place to that.
+        if let Some(ticket) = ticket {
+            ticket.beat();
+        }
         let Some(_line) = queue::lock_queue(&self.folder)? else {
             return Ok(Attempt::Busy {
                 holders: Vec::new(),
                 ahead: 0,
             });
         };
-        if let Some(ticket) = ticket {
-            ticket.beat();
-        }
         let mine = ticket.as_ref().map(Ticket::number);
         let ahead = queue::waiting(&self.folder)?
             .into_iter()

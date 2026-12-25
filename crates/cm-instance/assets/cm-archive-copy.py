@@ -48,7 +48,8 @@ TOOLS = frozenset({"losetup", "sfdisk", "blockdev", "blkid", "dumpe2fs", "mkfs.e
                    "tune2fs", "e2fsck", "mkfs.vfat", "fsck.vfat", "mkswap", "mount", "umount", "sync", "tar",
                    "dmsetup"})
 CODES = frozenset({
-    "archive_copy_failed", "cleanup_failed", "config_directory_limit", "copied_device_changed",
+    "archive_copy_failed", "cleanup_failed", "codex_sign_in_in_keyring", "config_directory_limit",
+    "copied_device_changed",
     "copied_file_attributes_changed", "copied_file_content_changed", "copied_file_metadata_changed",
     "copied_file_type_changed", "copied_hardlinks_changed", "copied_link_changed", "cyclic_guest_link",
     "duplicate_partition", "duplicate_partition_identifier", "escaping_guest_link",
@@ -99,6 +100,49 @@ PROGRESS = {"lines": 0, "last": 0.0, "percent": None, "phase": None}
 # moved aside there: whole folders of conversations.
 SECOND_PLACE = ".claude-desktop"
 KEPT_ASIDE = re.compile(r".+\.kept-[0-9a-f]{8}")
+# Codex keeps everything in `~/.codex`. Of that only what the person writes there goes along, and no
+# link; all else stays behind, whatever a later Codex adds: its sign-in is for one computer, and a
+# copy has no conversations.
+CODEX_HOME = ".codex"
+CODEX_GOES = frozenset({
+    "config.toml", "AGENTS.md", "AGENTS.override.md", "hooks.json", "environments.toml", "rules",
+    "skills", "prompts", "agents", "themes",
+})
+# Settings the person keeps under a name, as `codex --profile` takes one.
+CODEX_PROFILE = re.compile(r"[A-Za-z0-9_-]+\.config\.toml")
+# Of what stays behind: its sign-ins, the number it gave this computer and its conversations. They
+# stay as well where a link or a second name leads to them, and in another folder that Codex was
+# told to use.
+CODEX_PRIVATE = frozenset({
+    ".credentials.json", "gateway_oauth.json", "secrets", "installation_id", "sessions",
+    "archived_sessions", "session_index.jsonl", "history.jsonl", "attachments", "generated_images",
+    "memories", "shell_snapshots", "log",
+})
+CODEX_DATABASE = re.compile(r"[a-z_]+_[0-9]+\.sqlite(?:-wal|-shm|-journal)?")
+CODEX_HISTORY = re.compile(r"thread_history_[0-9]+\.sqlite")
+CODEX_SIGN_IN = re.compile(r".*auth.*\.json.*", re.IGNORECASE)
+CODEX_SIGN_IN_LIMIT = 1024 * 1024
+# What Claude Manager puts into Linux for Codex. Every start writes it anew, with the addresses,
+# ports and keys of the computer it is on. Those with True can also be somebody else's.
+CODEX_OURS = (
+    ("usr/local/lib/cm/codex", False), ("etc/cm/codex-servers.json", False),
+    ("etc/systemd/system/cm-codex.service", False), ("usr/local/bin/codex", True),
+    ("etc/codex/config.toml", True), ("etc/codex/requirements.toml", True),
+)
+# Its programs, what enables its service, and what a power cut left of a file being written.
+CODEX_OURS_TOO = re.compile("|".join([
+    r"usr/local/libexec/cm/\.?codex-[^/]+", r"etc/systemd/system/[^/]+/cm-codex\.service",
+    *(re.sub(r"([^/]+)\Z", r"\\.\1", re.escape(path)) + r"\.cm-[^/]{6}" for path, _ in CODEX_OURS)]))
+CODEX_NOTE = b"Written by Claude Manager"
+# Linux's own log, and what each line of the service, and of what Codex runs in it, has there: the
+# addresses it could not reach, and commands as they were given to sudo.
+SYSTEM_LOG = re.compile(r"var/log/journal/.+\.journal~?")
+CODEX_LINE = b"_SYSTEMD_UNIT=cm-codex.service"
+# Pictures on their way into a conversation, which a relay that was killed leaves there.
+CODEX_IMAGES = ".cache/cm/codex-images"
+# The name of its sign-in in a keyring, where it goes when the person's settings say so.
+CODEX_KEYRING = b"Codex Auth"
+KEYRING_LIMIT = 16 * 1024 * 1024
 # The address Claude Code records, with the bound account.rs's reader keeps.
 CLAUDE_EMAIL_LIMIT = 254
 CLAUDE_JSON_LIMIT = 32 * 1024 * 1024
@@ -518,10 +562,209 @@ def native_transcript(path, session_id):
     return False
 
 
+def require_alias(resolved, home):
+    """Refuses a link to a folder with all kinds of things in it: they would all stay behind."""
+    require(resolved not in {"", "."}, "unsafe_session_alias")
+    require(resolved not in {"bin", "sbin", "usr", "etc", "lib", "lib64", "boot",
+                             "dev", "proc", "sys", "run", "var", "home", "Users",
+                             home.lstrip("/"), "root"}, "unsafe_session_alias")
+
+
+def on_this_disk(root, path):
+    """Where `path` of the guest really is, as the guest names it without the first slash; None
+    when this disk has nothing there."""
+    try:
+        resolved = resolve_guest(root, "/" + path)
+    except Refused as refused:
+        if str(refused) == "external_or_missing_session_alias":
+            return None
+        raise
+    return resolved if os.path.lexists(root / resolved) else None
+
+
+def small_file(path, limit):
+    """What a file holds; None for anything else and for one larger than `limit`."""
+    info = path.lstat()
+    if not stat.S_ISREG(info.st_mode) or info.st_size > limit:
+        return None
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
+        with os.fdopen(fd, "rb") as file:
+            return file.read(limit)
+    except OSError:
+        raise Refused("filesystem_read_failed") from None
+
+
+def holds(path, sign):
+    """Whether `sign` is anywhere in the file at `path`, of any size."""
+    before = b""
+    try:
+        with open(path, "rb") as file:
+            while part := file.read(4 * 1024 * 1024):
+                if sign in before + part:
+                    return True
+                before = part[-len(sign):]
+    except OSError:
+        raise Refused("filesystem_read_failed") from None
+    return False
+
+
+def folders_in(root, path):
+    """The folders in the guest's folder `path`, links to one not among them."""
+    place = on_this_disk(root, path)
+    if place is None or not stat.S_ISDIR((root / place).lstat().st_mode):
+        return []
+    return [place + "/" + entry.name for entry in sorted(os.scandir(root / place), key=lambda e: e.name)
+            if entry.is_dir(follow_symlinks=False)]
+
+
+def user_homes(root, home):
+    """Every home folder there is."""
+    return dict.fromkeys([home.lstrip("/"), "root", *folders_in(root, "home"), *folders_in(root, "Users")])
+
+
+def codex_homes(root, home):
+    """Where Codex keeps its files for each user of the guest."""
+    found = set()
+    for user in user_homes(root, home):
+        place = on_this_disk(root, user + "/" + CODEX_HOME)
+        if place is not None and stat.S_ISDIR((root / place).lstat().st_mode):
+            require_alias(place, home)
+            found.add(place)
+    return found
+
+
+def codex_worktrees(root, home):
+    """How many folders of `codex --worktree` stay behind. What was not committed there yet is
+    nowhere else."""
+    return sum(any(not stat.S_ISDIR(info.st_mode) for _, info in entries(root / tree))
+               for place in codex_homes(root, home)
+               if not (root / place / "worktrees").is_symlink()
+               for tree in folders_in(root, place + "/worktrees"))
+
+
+def codex_in_keyring(root, home):
+    """Whether Codex keeps its sign-in in a keyring, where nothing can be left out: whatever else
+    the person keeps there is encrypted along with it. Names are not, or stand there as MD5."""
+    signs = (CODEX_KEYRING, hashlib.md5(CODEX_KEYRING, usedforsecurity=False).hexdigest().encode())
+    for user in user_homes(root, home):
+        place = on_this_disk(root, user + "/.local/share/keyrings")
+        if place is None or not stat.S_ISDIR((root / place).lstat().st_mode):
+            continue
+        for path in (root / place).iterdir():
+            held = small_file(path, KEYRING_LIMIT) or b""
+            if any(sign in held for sign in signs):
+                return True
+    return False
+
+
+def is_codex_setting(name, info):
+    """Whether `name`, as a user's `~/.codex` has it, is what the person wrote there."""
+    top, _, rest = name.partition("/")
+    return not stat.S_ISLNK(info.st_mode) and (
+        top in CODEX_GOES
+        or not rest and stat.S_ISREG(info.st_mode) and CODEX_PROFILE.fullmatch(top) is not None)
+
+
+def is_codex_private(name):
+    """Whether `name`, right in a folder of Codex's, is a sign-in or conversations."""
+    return (name in CODEX_PRIVATE or name.startswith("auth.json")
+            or CODEX_DATABASE.fullmatch(name) is not None)
+
+
+def is_codex_sign_in(path):
+    """Whether the file at `path` is a ChatGPT sign-in as Codex saves it, wherever it was put."""
+    try:
+        record = json.loads(small_file(path, CODEX_SIGN_IN_LIMIT) or b"")
+    except (ValueError, UnicodeError, RecursionError):
+        return False
+    tokens = record.get("tokens") if isinstance(record, dict) else None
+    return (isinstance(tokens, dict) and {"access_token", "refresh_token"} <= set(tokens)
+            and bool({"OPENAI_API_KEY", "auth_mode", "last_refresh"} & set(record)))
+
+
+def names_in(folders, name):
+    """`name` as each of `folders` it is in has it."""
+    return [name[len(folder) + 1:] for folder in folders if name.startswith(folder + "/")]
+
+
+class CodexFiles:
+    """What of Codex stays behind when the Linux at `root` is copied."""
+
+    def __init__(self, root, home):
+        self.root, self.home = root, home
+        self.homes = codex_homes(root, home)
+        # With the other folders it was told to use; and those where its databases are.
+        self.places, self.databases = set(self.homes), set()
+        # What is private wherever it is, and what Claude Manager put there.
+        self.private, self.ours = set(), set()
+        for user in user_homes(root, home):
+            self.keep_private(user + "/" + CODEX_IMAGES)
+        for path, can_be_theirs in CODEX_OURS:
+            folder, _, base = path.rpartition("/")
+            place = on_this_disk(root, folder)
+            if place is not None and not (can_be_theirs and self.is_theirs(place + "/" + base)):
+                self.ours.add(place + "/" + base)
+
+    def is_theirs(self, path):
+        """As `is_foreign` in codex/common.sh: an empty one is ours, after a power cut."""
+        place = self.root / path
+        if not os.path.lexists(place):
+            return False
+        held = small_file(place, 1024 * 1024)
+        return held is None or bool(held) and CODEX_NOTE not in held
+
+    def look(self, name, info):
+        """Takes note of `name`; every entry there is comes by here once."""
+        folder, _, base = name.rpartition("/")
+        if CODEX_OURS_TOO.fullmatch(name):
+            self.ours.add(name)
+        elif not stat.S_ISREG(info.st_mode):
+            return
+        elif SYSTEM_LOG.fullmatch(name):
+            if holds(self.root / name, CODEX_LINE):
+                self.ours.add(name)
+        elif base == "installation_id":
+            if any(other.startswith("auth.json") or CODEX_DATABASE.fullmatch(other)
+                   for other in os.listdir(self.root / folder)):
+                self.places.add(folder)
+        elif CODEX_HISTORY.fullmatch(base):
+            self.databases.add(folder)
+        elif CODEX_SIGN_IN.fullmatch(base) and is_codex_sign_in(self.root / name):
+            self.private.add(name)
+
+    def settle(self):
+        """Once all were seen: where links to what is private lead is private too."""
+        for folder in self.places:
+            for entry in os.scandir(self.root / folder):
+                if entry.is_symlink() and is_codex_private(entry.name):
+                    self.keep_private(folder + "/" + entry.name)
+
+    def keep_private(self, path):
+        """Whatever `path` of the guest leads to."""
+        place = on_this_disk(self.root, path)
+        if place is not None:
+            require_alias(place, self.home)
+            self.private.add(place)
+
+    def is_private(self, name):
+        """Whether it stays behind under any other name it has as well."""
+        folder, _, base = name.rpartition("/")
+        return (any(is_codex_private(inner.split("/", 1)[0]) for inner in names_in(self.places, name))
+                or below(name, self.private)
+                or folder in self.databases and CODEX_DATABASE.fullmatch(base) is not None)
+
+    def stays(self, name, info):
+        return (any(not is_codex_setting(inner, info) for inner in names_in(self.homes, name))
+                or below(name, self.ours) or self.is_private(name))
+
+
 def exclusions(root, home):
     configs = {home.lstrip("/") + "/.claude", "root/.claude"}
     prefixes = set()
+    codex = CodexFiles(root, home)
     for name, info in entries(root):
+        codex.look(name, info)
         parts = PurePosixPath(name).parts
         if parts[-2:-1] == (SECOND_PLACE,) and KEPT_ASIDE.fullmatch(parts[-1]):
             prefixes.add(name)
@@ -564,23 +807,24 @@ def exclusions(root, home):
                         and str(refused) == "external_or_missing_session_alias"):
                     continue
                 raise
-            require(resolved not in {"", "."}, "unsafe_session_alias")
-            require(resolved not in {"bin", "sbin", "usr", "etc", "lib", "lib64", "boot",
-                                     "dev", "proc", "sys", "run", "var", "home", "Users",
-                                     home.lstrip("/"), "root"}, "unsafe_session_alias")
+            require_alias(resolved, home)
             prefixes.add(resolved)
+    codex.settle()
     identities = set()
     excluded_count = 0
     for name, info in entries(root):
-        if below(name, prefixes):
+        if below(name, prefixes) or codex.is_private(name):
             excluded_count += 1
             if not stat.S_ISDIR(info.st_mode):
                 identities.add((info.st_dev, info.st_ino))
-    return prefixes, identities, excluded_count
+        elif codex.stays(name, info):
+            excluded_count += 1
+    return prefixes, identities, excluded_count, codex
 
 
 def file_list(root, destination, home):
-    prefixes, identities, excluded = exclusions(root, home)
+    require(not codex_in_keyring(root, home), "codex_sign_in_in_keyring")
+    prefixes, identities, excluded, codex = exclusions(root, home)
     recovery = root / "lost+found"
     if recovery.exists():
         require(recovery.is_dir() and not recovery.is_symlink()
@@ -589,7 +833,8 @@ def file_list(root, destination, home):
     with destination.open("xb") as output:
         output.write(b".\0")
         for name, info in entries(root):
-            if below(name, prefixes) or (info.st_dev, info.st_ino) in identities:
+            if (below(name, prefixes) or codex.stays(name, info)
+                    or (info.st_dev, info.st_ino) in identities):
                 continue
             # A socket holds no data and its server makes it again; one left behind by a
             # forced stop (or a tool's control socket in the home folder) is not copied.
@@ -805,10 +1050,10 @@ def claude_account(root, home, folders=()):
 
 
 def identify(home):
-    """Who Claude Code in the source's Linux is signed in as, read from its file systems mounted
-    read-only before anything is copied, so the host can refuse the copy first. A file system left
-    mounted is read with its journal replayed the same way the copy replays it, though without
-    the copy's e2fsck check."""
+    """Who Claude Code in the source's Linux is signed in as, and what of Codex's the person has
+    to know of first, read from its file systems mounted read-only before anything is copied, so
+    the host can refuse the copy first. A file system left mounted is read with its journal
+    replayed the same way the copy replays it, though without the copy's e2fsck check."""
     require(os.geteuid() == 0, "root_required")
     needed = ["losetup", "sfdisk", "blockdev", "blkid", "dumpe2fs", "mount", "umount"]
     require(all(shutil.which(tool, path=ENV["PATH"]) is not None for tool in needed), "filesystem_tools_unavailable")
@@ -831,7 +1076,7 @@ def identify(home):
         command(["/usr/sbin/sfdisk", "--verify", loop])
         table = partition_table(json.loads(command(["/usr/sbin/sfdisk", "--json", loop])), loop, source_stat.st_size)
         work = Path(tempfile.mkdtemp(prefix="cm-archive-identify-", dir="/run"))
-        found, second = {}, {}
+        found, second, worktrees = {}, {}, 0
         for part in table["parts"]:
             if part["type"] not in ROOT_TYPES:
                 continue
@@ -845,12 +1090,15 @@ def identify(home):
             mounts.append(work)
             found = claude_account(work, home)
             second = claude_account(work, home, (SECOND_PLACE,))
+            require(not codex_in_keyring(work, home), "codex_sign_in_in_keyring")
+            worktrees += codex_worktrees(work, home)
             command(["/usr/bin/umount", str(work)])
             mounts.remove(work)
             if found or second:
                 break
         complete = True
-        return {"schema": 1, "complete": True, "account": found, "second": second}
+        return {"schema": 1, "complete": True, "account": found, "second": second,
+                "codexWorktrees": worktrees}
     finally:
         cleanup_ok = unwind(mounts, overlays, loops)
         os.close(source_fd)

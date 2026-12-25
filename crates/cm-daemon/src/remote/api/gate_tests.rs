@@ -91,6 +91,7 @@ fn permission_card() -> WaitingCard {
                 detail_total: None,
             },
             state: CardState::Pending,
+            words: Vec::new(),
         },
         since: Some(Timestamp::UNIX_EPOCH),
     }
@@ -110,6 +111,7 @@ fn plan_card() -> WaitingCard {
                 ],
             },
             state: CardState::Pending,
+            words: Vec::new(),
         },
         since: None,
     }
@@ -134,9 +136,12 @@ fn question_card() -> WaitingCard {
                         },
                     ],
                     is_multi: false,
+                    is_secret: false,
                 }],
+                is_in_passing: false,
             },
             state: CardState::Pending,
+            words: Vec::new(),
         },
         since: None,
     }
@@ -713,8 +718,11 @@ fn sub_session_card() -> WaitingCard {
                 session: None,
                 refusal: None,
                 limit: None,
+                provider: None,
+                resets_at: None,
             },
             state: CardState::Pending,
+            words: Vec::new(),
         },
         since: None,
     }

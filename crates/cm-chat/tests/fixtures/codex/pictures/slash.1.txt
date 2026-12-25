@@ -1,0 +1,37 @@
+idle · mode bypass · model gpt-5.5 · effort unknown
+user "hi"
+says "hello"
+end done · tokens 11 in 7 out 0/0 cache
+user "/review"
+says "Nothing to say."
+end done
+user "/review"
+tool Bash error "touch /home/lab/work/written-by-review" · given "{\"command\":\"touch /home/lab/work/written-by-review\"}" · gave "Exit code 1\ntouch: cannot touch '/home/lab/work/written-by-review': Read-only file system"
+says "Nothing to say."
+end done
+user "/review branch main"
+says "Nothing to say."
+end done
+user "/review branch no-such-branch"
+says "Nothing to say."
+end done
+user "/review commit ID"
+says "Nothing to say."
+end done
+user "/review commit ID second"
+says "Nothing to say."
+end done
+user "/review commit ID"
+says "Nothing to say."
+end done
+user "/review look only at the names"
+says "Nothing to say."
+end done
+notice codex_compacted · in words "对话已经压缩，Codex 会接着做"
+user "talk"
+notice turn_stopped
+end stopped
+says "Review was interrupted. Please re-run /review and wait for it to complete."
+notice turn_stopped
+end stopped
+usage 7878 of 258400 tokens

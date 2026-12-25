@@ -1,5 +1,6 @@
 //! What a session asks for, and what became of it.
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock};
 
 use cm_instance::{EnginePlace, EngineStanding, PlaceSignIn, SignIns};
@@ -24,9 +25,25 @@ pub(crate) enum SessionEngine {
     },
 }
 
-/// Where a session that started says which engine it got.
+impl SessionEngine {
+    /// The session opens without Claude Manager's tools; `false` where nobody is told of it.
+    pub(crate) fn lacks_tools(&self) -> bool {
+        match self {
+            Self::Terminal => false,
+            Self::Conversation { used, .. } => {
+                used.lacks_tools.store(true, Ordering::Release);
+                true
+            }
+        }
+    }
+}
+
+/// Where a session that started says which engine it got, and whether it lacks its tools.
 #[derive(Debug, Clone, Default)]
-pub(crate) struct EngineUse(Arc<OnceLock<Used>>);
+pub(crate) struct EngineUse {
+    used: Arc<OnceLock<Used>>,
+    lacks_tools: Arc<AtomicBool>,
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Used {
@@ -37,11 +54,15 @@ pub(crate) struct Used {
 
 impl EngineUse {
     pub(crate) fn set(&self, engine: ClaudeEngine, is_second: bool) {
-        let _ = self.0.set(Used { engine, is_second });
+        let _ = self.used.set(Used { engine, is_second });
     }
 
     pub(crate) fn get(&self) -> Option<Used> {
-        self.0.get().copied()
+        self.used.get().copied()
+    }
+
+    pub(crate) fn is_without_tools(&self) -> bool {
+        self.lacks_tools.load(Ordering::Acquire)
     }
 }
 

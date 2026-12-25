@@ -1,12 +1,13 @@
 // What the view itself asks of a tab's conversation, which the daemon runs: answers to its cards,
 // the pane on screen, a stop, a refresh.
 
-import { isBusy } from './chatModel';
+import { isBusy, isWaitedFor } from './chatModel';
 import { useChatStore } from './chatStore';
 import { folderOf } from './chatTabs';
 import type { PermissionOption } from './permission/suggestions';
 import { rememberFolderPrefs } from './prefs/folderPrefs';
 import { skipAsked } from './subSession/subSessionActions';
+import { tabProvider } from './tabProvider';
 import { openTerminalElsewhere } from './terminalOpeners';
 import * as daemon from './viewer/daemonChat';
 
@@ -47,15 +48,13 @@ export function answerWithOption(
 export function escapeChat(tabId: string): boolean {
   const chat = useChatStore.getState().chats[tabId];
   if (chat?.phase !== 'active' || chat.pane !== 'chat') return false;
-  const first = chat.items.find(
-    (item) => item.kind === 'request' && item.state === 'pending' && !item.isAnswering,
-  );
-  if (first?.kind === 'request' && first.request === 'permission') {
+  const first = chat.items.filter(isWaitedFor).find((item) => !item.isAnswering);
+  if (first?.request === 'permission') {
     answerRequest(tabId, first.id, 'deny');
     return true;
   }
   // A sub-session not started yet is skipped, as a permission is refused: the turn goes on.
-  if (first?.kind === 'request' && first.request === 'session') {
+  if (first?.request === 'session') {
     skipAsked(tabId, first.id);
     return true;
   }
@@ -72,7 +71,7 @@ export function answerQuestion(
   itemId: string,
   answers: Record<string, string>,
 ): void {
-  daemon.answerQuestion(tabId, itemId, Object.values(answers).join('、'), answers);
+  daemon.answerQuestion(tabId, itemId, answers);
 }
 
 /** Shows chat or terminal; cards stay in the chat either way, until answered in the terminal. */
@@ -83,11 +82,15 @@ export function showChatPane(tabId: string, pane: 'chat' | 'terminal'): void {
 
 /**
  * The effort the person picks is kept for the folder too; a choice the app makes for them is not.
- * The model is not: `/model` keeps it as the CLI's own default for new sessions.
+ * The model is only where its agent does not keep it: `/model` does, as the CLI's own default for
+ * new sessions.
  */
-export function rememberChoice(tabId: string, patch: { effort?: string | null }): void {
+export function rememberChoice(
+  tabId: string,
+  patch: { model?: string | null; effort?: string | null },
+): void {
   const folder = folderOf(tabId);
-  if (folder) rememberFolderPrefs(folder.instance, folder.cwd, patch);
+  if (folder) rememberFolderPrefs(folder.instance, folder.cwd, patch, tabProvider(tabId));
 }
 
 export function refreshContext(tabId: string): void {

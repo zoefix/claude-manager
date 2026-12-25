@@ -1,0 +1,38 @@
+/* The switch, and once it is on what keeps it from doing anything: one group, as its neighbours. */
+.group {
+  overflow: hidden;
+  border-radius: var(--radius-list);
+  background: var(--color-sheet-group);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 9px 0 13px;
+}
+
+/* Its name is a sentence: in a narrow window it goes on in a second line. The input a switch hides
+   stays in here: this far down the sheet, its focus would scroll the sheet's frame. */
+.switch {
+  position: relative;
+  flex: 1;
+  min-height: 46px;
+  padding: 7px 0;
+  line-height: var(--leading-body);
+}
+
+.note {
+  margin: -8px 0 0;
+  padding: 0 13px 10px;
+  color: var(--color-text-tertiary);
+  font-size: 11.5px;
+  line-height: 15px;
+  text-wrap: pretty;
+}
+
+@media (prefers-contrast: more) {
+  .group {
+    box-shadow: inset 0 0 0 1px var(--color-border);
+  }
+}

@@ -359,10 +359,7 @@ impl Crew {
             .view
             .members
             .iter()
-            .find(|member| {
-                member.is_lead
-                    && matches!(member.worker, cm_proto::TeamMemberRef::Account(account) if Some(account) == found.lead)
-            })
+            .find(|member| member.is_lead && Some(&member.worker) == found.lead.as_ref())
             .map(|member| member.name.clone())
     }
 }

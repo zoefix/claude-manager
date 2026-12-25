@@ -1,6 +1,7 @@
 // What the mock's 協作 holds (docs/crew.md), on the sample data of `samples.ts`, and how it changes:
 // enough of the rules to try every state and action in the preview and the tests.
 
+import { accountOf, providerOfWorker, runsInTerminal } from '@/features/crew/model/workers';
 import { apiError, DaemonError } from '../../errors';
 import type { Methods } from '../../methods';
 import type {
@@ -225,17 +226,20 @@ export class CrewState {
 
   /** An account's task has a conversation, which runs while the task works or asks. */
   seedChat(task: CrewTask, now: number): void {
-    if (!task.session || !('account' in task.worker)) return;
+    const provider = providerOfWorker(task.worker);
+    if (!task.session || !provider) return;
     const [items, status] = taskSample(task, now);
-    leadChatsOf(this.runtime).put(task.session, items, status);
+    leadChatsOf(this.runtime).put(task.session, items, status, provider);
     this.holdChat(task);
   }
 
   holdChat(task: CrewTask): void {
-    if (!task.session || !('account' in task.worker)) return;
+    const instance = accountOf(task.worker);
+    if (!task.session || !instance) return;
     if (task.state === 'working' || task.state === 'asking') {
-      task.chat = { instance: task.worker.account, session: task.session };
-      task.host = leadHostOf(task.session);
+      task.chat = { instance, session: task.session };
+      if (runsInTerminal(task.worker)) task.host = leadHostOf(task.session);
+      else delete task.host;
     } else {
       delete task.chat;
       delete task.host;

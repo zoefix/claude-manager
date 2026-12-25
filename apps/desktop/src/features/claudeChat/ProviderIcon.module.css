@@ -1,0 +1,15 @@
+/* A color of its own for each: with the shape, a list tells them apart at a glance, and the shape
+   alone still does. Darker on light, so its thin lines stand out on a selected row too. */
+.claude {
+  color: light-dark(
+    color-mix(in srgb, var(--hue-orange) 82%, black),
+    color-mix(in srgb, var(--hue-orange) 85%, var(--color-text-secondary))
+  );
+}
+
+.codex {
+  color: light-dark(
+    color-mix(in srgb, var(--hue-teal) 86%, black),
+    color-mix(in srgb, var(--hue-teal) 88%, var(--color-text-secondary))
+  );
+}

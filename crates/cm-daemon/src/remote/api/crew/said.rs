@@ -1,6 +1,7 @@
 //! A phone's words before they reach 駕駛員 or a member: held to what the person's are in the app
 //! (`crew::words`), their mentions defused.
 
+use cm_model::Provider;
 use cm_remote::api::ApiError;
 
 use super::errors::to_phone;
@@ -12,7 +13,7 @@ pub(super) fn said(field: &str, text: &str) -> Result<String, ApiError> {
     Ok(defuse_mentions(&text))
 }
 
-/// [`said`] for a goal's conversation, whose slash commands are the desktop's alone.
+/// [`said`] for a goal's conversation, whoever leads it: slash commands are the desktop's alone.
 pub(super) fn said_to_lead(text: &str) -> Result<String, ApiError> {
     said_to_lead_as("text", text)
 }
@@ -20,7 +21,7 @@ pub(super) fn said_to_lead(text: &str) -> Result<String, ApiError> {
 /// [`said_to_lead`] of the request's `field`.
 pub(super) fn said_to_lead_as(field: &str, text: &str) -> Result<String, ApiError> {
     let text = said(field, text)?;
-    if words::no_command(&text).is_err() {
+    if words::no_command(&text, Provider::Claude).is_err() {
         return Err(ApiError::Unsupported {
             what: "slashCommand".to_owned(),
         });

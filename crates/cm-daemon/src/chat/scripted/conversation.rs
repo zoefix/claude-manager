@@ -3,13 +3,16 @@
 
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
+use std::time::Duration;
 
 use cm_chat::conversation::{Fact, Input, Observation};
-use cm_proto::chat::{ChatAppRequest, ChatRef};
+use cm_model::Provider;
+use cm_proto::chat::desktop::AppRequestKind;
+use cm_proto::chat::{ChatAppRequest, ChatRef, PermissionModeId};
 use serde_json::{Value, json};
 
 use super::runner::{Scripted, lock};
-use crate::chat::runners::{LaunchStart, Runner, RunnerEvent};
+use crate::chat::runners::{LaunchChoice, LaunchStart, Runner, RunnerEvent};
 
 #[derive(Clone)]
 pub struct ScriptedConversation(pub(super) Arc<Scripted>);
@@ -26,6 +29,7 @@ impl ScriptedConversation {
     /// The session `claude` was to start or take up, and how.
     pub fn started_with(&self) -> Value {
         let config = &self.0.config;
+        let worktree = config.launch.worktree.as_ref();
         json!({
             "session": config.start.session(),
             "isResumed": config.start.is_resumed(),
@@ -33,7 +37,8 @@ impl ScriptedConversation {
             "mode": config.launch.mode,
             "model": config.launch.model,
             "effort": config.launch.effort,
-            "worktree": config.launch.worktree.as_ref().and_then(|worktree| worktree.name.clone()),
+            "worktree": worktree.and_then(|worktree| worktree.name.clone()),
+            "isInNewWorktree": worktree.is_some_and(|worktree| !worktree.is_existing),
             "parent": config.parent,
             "isSubSession": config.is_sub_session,
             "size": config.size.map(|size| [size.cols, size.rows]),
@@ -41,6 +46,11 @@ impl ScriptedConversation {
             "readySeconds": config.owned.as_ref().map(|owned| owned.ready_within.as_secs()),
             "leadInstructions": config.owned.as_ref().map(|owned| owned.instructions.clone()),
         })
+    }
+
+    /// Whether it says that Claude Code asks to trust its folder (`runner::start_prompt`).
+    pub fn tells_trust(&self) -> bool {
+        self.0.config.tells_trust
     }
 
     /// The lead's server a 駕駛員 conversation was started with.
@@ -81,9 +91,46 @@ impl ScriptedConversation {
             .input(Input::Screen(Observation::ImageMarkers(count)));
     }
 
+    /// It runs in `mode` now, with `model` and `effort`.
+    pub fn runs_with(&self, mode: PermissionModeId, model: &str, effort: &str) {
+        let mut engine = lock(&self.0.engine);
+        engine.runs_with = LaunchChoice {
+            mode: Some(mode),
+            model: Some(model.to_owned()),
+            effort: Some(effort.to_owned()),
+            ..LaunchChoice::default()
+        };
+        self.0.refresh(&engine);
+    }
+
+    /// Its `claude` asks in the terminal whether to trust its folder, or no more.
+    pub fn asks_trust(&self, is_asked: bool) {
+        let asked = is_asked.then(|| cm_chat_proto::TerminalPrompt {
+            title: "Is this a project you created or one you trust?".to_owned(),
+            options: Vec::new(),
+        });
+        self.0.input(Input::Screen(Observation::Trust(asked)));
+    }
+
+    /// Its `claude` has not begun and stays at something nobody can read.
+    pub fn stays_in_terminal(&self) {
+        let unread = cm_chat_proto::TerminalPrompt {
+            title: String::new(),
+            options: Vec::new(),
+        };
+        let asked = Observation::Trust(Some(unread));
+        self.0.input(Input::Screen(asked));
+    }
+
     /// The conversation it runs now.
     pub fn chat(&self) -> ChatRef {
         self.0.status.borrow().chat.clone()
+    }
+
+    /// Its program has it under `session` from now on, whatever it went by: Codex names a new
+    /// one first once its server made it, and again where that server lost it.
+    pub fn named(&self, session: &str) {
+        self.0.name(session);
     }
 
     /// The bridge writes `raw`; an answer to a question goes to whoever asked it.
@@ -118,6 +165,23 @@ impl ScriptedConversation {
         self.0.input(Input::Fact(Fact::BridgeExited));
     }
 
+    /// Its `claude` was not started, or its account's Codex not reached, as its tools did not get
+    /// ready.
+    pub fn tools_late(&self) {
+        let error = crate::mcp::session::tools_late();
+        match self.0.config.launch.provider {
+            Provider::Claude => self.0.host.never_started(error),
+            Provider::Codex => self.0.host.refuse_bridge(error),
+        }
+        self.ended();
+    }
+
+    /// Its `claude`, or what its account's Codex runs in, broke off and is begun again at once: it
+    /// is reached once it says `hello` again, and tells no end of the turn it was in.
+    pub fn broke_off(&self) {
+        self.0.begin_again();
+    }
+
     /// The bridge commands of `kind` the engine sent.
     pub fn sent(&self, kind: &str) -> Vec<Value> {
         lock(&self.0.engine)
@@ -130,21 +194,38 @@ impl ScriptedConversation {
 
     /// Claude asks the app `kind` (`sessions`, `startSession`, …).
     pub fn app_request(&self, id: &str, kind: Value, is_withdrawn: bool) {
-        let request = ChatAppRequest {
+        self.ask_app(ChatAppRequest {
             id: id.to_owned(),
-            kind: serde_json::from_value(kind)
-                .unwrap_or(cm_proto::chat::desktop::AppRequestKind::Unknown),
+            kind: serde_json::from_value(kind).unwrap_or(AppRequestKind::Unknown),
             input: None,
             is_withdrawn,
-        };
+        });
+    }
+
+    /// Claude asks to start the sub-session that `input` describes: the app hears of it, then
+    /// the card shows, as D's runner has it.
+    pub fn start_request(&self, id: &str, input: Value) {
+        self.ask_app(ChatAppRequest {
+            id: id.to_owned(),
+            kind: AppRequestKind::StartSession,
+            input: Some(input.clone()),
+            is_withdrawn: false,
+        });
+        self.line(json!({
+            "type": "permission", "id": id, "kind": "session", "tool": "mcp__cm__start_session",
+            "input": input,
+        }));
+    }
+
+    fn ask_app(&self, request: ChatAppRequest) {
         {
             let mut pending = lock(&self.0.requests);
-            pending.retain(|kept| kept.id != id);
-            if !is_withdrawn {
+            pending.retain(|kept| kept.id != request.id);
+            if !request.is_withdrawn {
                 pending.push(request.clone());
             }
         }
-        let _ = self.0.events.send(RunnerEvent::AppRequest(request));
+        let _ = lock(&self.0.events).send(RunnerEvent::AppRequest(request));
     }
 
     /// The bridge answers question `request_id` with `raw`.
@@ -189,6 +270,11 @@ impl ScriptedConversation {
         lock(&self.0.at_next_read).extend(raws);
     }
 
+    /// It takes `wait` to close once it is told to, as one with Codex that stops what it runs.
+    pub fn closes_after(&self, wait: Duration) {
+        *lock(&self.0.closes_after) = wait;
+    }
+
     /// Its `claude` ends before its plugin said `hello`, its terminal showing `words`.
     pub fn claude_refused(&self, words: &str) {
         lock(&self.0.engine).last_words = Some(words.to_owned());
@@ -197,7 +283,7 @@ impl ScriptedConversation {
     }
 
     pub fn desktop_changed(&self) {
-        let _ = self.0.events.send(RunnerEvent::DesktopChanged);
+        let _ = lock(&self.0.events).send(RunnerEvent::DesktopChanged);
     }
 
     /// What the conversation is to say it holds.

@@ -160,8 +160,8 @@ impl Team {
         self.sub_sessions.open(account)
     }
 
-    /// What counts toward `account`'s limit of Claude's own work at once now: its open
-    /// sub-sessions and 協作's runs.
+    /// What counts toward `account`'s limit of Claude's own work at once now, beside 協作's tasks
+    /// (`Crew::working_in`): its open sub-sessions and its leads' conversations.
     pub(crate) fn sub_session_count(&self, account: InstanceId) -> usize {
         self.sub_sessions.count(account)
     }

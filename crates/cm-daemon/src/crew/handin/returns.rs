@@ -52,6 +52,7 @@ async fn reports(fixture: &Fixture, task: &str, run: &Played) {
 /// Its member reports the fix and the lead merges it.
 async fn fixed(fixture: &Fixture, task: &str, mut run: Played) -> Value {
     reports(fixture, task, &run).await;
+    fixture.until(task, CrewTaskState::Done).await;
     let crew = Arc::clone(&fixture.crew);
     let (goal, id) = (fixture.goal.clone(), task.to_owned());
     let merging = tokio::spawn(async move {

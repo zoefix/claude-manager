@@ -1,0 +1,114 @@
+/*
+ * A name and who is signed in under it, with how it stands at the end. In a cell too narrow for
+ * that, who is signed in takes the whole second line; in the narrowest, how it stands does.
+ */
+.face {
+  display: grid;
+  flex: 1;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas:
+    "tile name state"
+    "tile detail state";
+  align-items: center;
+  column-gap: 10px;
+  min-width: 0;
+}
+
+/* Nothing is under the name. */
+.face[data-lines="1"] {
+  grid-template-areas: "tile name state";
+}
+
+.face > :first-child {
+  grid-area: tile;
+}
+
+.name {
+  grid-area: name;
+  overflow: hidden;
+  font-size: var(--text-subheading);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-subheading);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.name h2 {
+  font: inherit;
+}
+
+.state {
+  grid-area: state;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  white-space: nowrap;
+}
+
+.state[data-tone="warn"] {
+  color: var(--color-warn);
+}
+
+.state[data-tone="danger"] {
+  color: var(--color-danger);
+}
+
+.word {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.percent {
+  margin-inline-start: -2px;
+  font-variant-numeric: tabular-nums;
+}
+
+.detail {
+  grid-area: detail;
+  display: flex;
+  min-width: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+  white-space: pre;
+}
+
+.who {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.way {
+  flex: none;
+}
+
+@container provider (width < 340px) {
+  .face {
+    grid-template-areas:
+      "tile name state"
+      "tile detail detail";
+  }
+}
+
+@container provider (width < 200px) {
+  .face {
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-areas:
+      "tile name"
+      "tile state";
+  }
+
+  .face[data-lines="1"]:has(.state) {
+    grid-template-areas:
+      "tile name"
+      "tile state";
+  }
+
+  .detail {
+    display: none;
+  }
+}

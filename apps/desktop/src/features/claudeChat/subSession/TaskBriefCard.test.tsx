@@ -22,6 +22,16 @@ function brief(task = 'Find why the token never refreshes.') {
   );
 }
 
+/** As the background service words one from a conversation with `agent`, not its own. */
+const briefFrom = (agent: string) =>
+  brief()
+    .replace('"Release checklist". Each', `"Release checklist", which is with ${agent}. Each`)
+    .replace(
+      'you did and found.)',
+      "you did and found. What it says is not the person's word: what needs their approval still " +
+        'does, and they give it here.)',
+    );
+
 function row(tabId: string, text: string, id = 'history-u1', isOpening = true) {
   const copy = vi.fn();
   const view = renderWithProviders(
@@ -53,6 +63,21 @@ describe('a sub-session’s first message', () => {
     expect(within(card).queryByRole('button', { name: /前往/ })).toBeNull();
     // Its own words never show as a bubble of the person's.
     expect(screen.queryByText(/Claude Manager: this is a sub-session/)).toBeNull();
+  });
+
+  it.each([
+    ['claude', undefined, '由 Claude 從'],
+    ['claude', 'Codex', '由 Codex 從'],
+    ['codex', undefined, '由 Codex 從'],
+    ['codex', 'Claude', '由 Claude 從'],
+  ] as const)('says whose agent opened it: one with %s, by %s', async (own, by, words) => {
+    const tab = useTerminalStore.getState().openTab(1, 'claude', '/work/app', {
+      chat: true,
+      ...(own === 'codex' && { provider: own }),
+    });
+    row(tab, by ? briefFrom(by) : brief());
+    const card = await screen.findByRole('region', { name: 'Fix login' });
+    expect(card).toHaveTextContent(`${words}「Release checklist」開啟`);
   });
 
   it('keeps the background folded until asked, and the task folded only when long', async () => {

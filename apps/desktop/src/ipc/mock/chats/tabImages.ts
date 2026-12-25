@@ -53,6 +53,10 @@ export class TabImages {
     });
   }
 
+  has(id: string): boolean {
+    return this.kept.has(id);
+  }
+
   read(id: string): ChatImageChunk {
     const kept = this.kept.get(id);
     if (!kept) throw new DaemonError(apiError('not_found', 'no such image', { what: 'image' }));

@@ -16,7 +16,7 @@ import { ChatTranscript } from './ChatTranscript';
 import styles from './ChatView.module.css';
 import { Composer, type ComposerHandle } from './Composer';
 import { showChatPane } from './chatActions';
-import type { ChatItem } from './chatModel';
+import { type ChatItem, isWaitedFor, openCards } from './chatModel';
 import { useChatStore } from './chatStore';
 import { EmptyChat } from './EmptyChat';
 import { useHistoryStore } from './history/historyStore';
@@ -28,18 +28,23 @@ import {
   SessionPreviewView,
 } from './history/SessionPreview';
 import { useAwaitedPast } from './history/useAwaitedPast';
-import { savedImage } from './history/useSavedImages';
 import { isShown } from './kit/isShown';
+import { addInTurn, readSaved } from './mention/arrivals';
 import { useRepairNotice } from './org/useRepairNotice';
-import { RequestCard, type RequestItem } from './PermissionCard';
+import { RequestCard } from './PermissionCard';
+import { canDo } from './provider';
 import { RecoveryNote } from './recovery/RecoveryNote';
+import { ToolsNote } from './recovery/ToolsNote';
 import { RewindFollowUp } from './rewind/RewindFollowUp';
+import { StartPromptNote } from './startPrompt/StartPromptNote';
 import { ReadTab } from './stopped/EndedPast';
 import { ReadOnlyContext } from './stopped/readOnly';
 import { focusStoppedBar } from './stopped/StoppedBar';
+import { useAgentName, useHasTabTerminal, useTabProvider } from './tabProvider';
 import { TasksPanel } from './tasks/TasksPanel';
 import { useTasksPanelStore } from './tasks/tasksPanelStore';
 import { useChatEscape } from './useChatEscape';
+import { sayImagesLost } from './viewer/backInBox';
 
 const NO_ITEMS: readonly ChatItem[] = [];
 
@@ -75,6 +80,7 @@ export function ChatView({
   stopped?: ReactNode;
 }) {
   const { t } = useTranslation();
+  const name = useAgentName(tabId);
   const openWebLink = useOpenWebLink();
   // Whose links these are: on a Mac they open in the account's own Chrome.
   const account = useAccountInSlot(useTerminalStore((state) => state.tabs[tabId]?.slot));
@@ -100,11 +106,7 @@ export function ChatView({
       (state.chats[tabId]?.items ?? NO_ITEMS).every((item) => item.kind === 'worktree'),
   );
   const pending = useChatStore(
-    useShallow((state) =>
-      (isOver ? NO_ITEMS : (state.chats[tabId]?.items ?? NO_ITEMS)).filter(
-        (item): item is RequestItem => item.kind === 'request' && item.state === 'pending',
-      ),
-    ),
+    useShallow((state) => openCards(isOver ? NO_ITEMS : (state.chats[tabId]?.items ?? NO_ITEMS))),
   );
   // What waits in the terminal waits on the person just as a card here does.
   const isAwaitedInTerminal = useChatStore((state) => state.chats[tabId]?.attention != null);
@@ -112,7 +114,10 @@ export function ChatView({
     const panel = state.tabs[tabId];
     return panel?.isOpen === true && panel.isWide;
   });
-  const showTerminal = useCallback(() => showChatPane(tabId, 'terminal'), [tabId]);
+  const hasTerminal = useHasTabTerminal(tabId);
+  const openTerminal = useCallback(() => showChatPane(tabId, 'terminal'), [tabId]);
+  // Every row and notice offers the terminal by this alone: with none, they have no button for it.
+  const showTerminal = hasTerminal ? openTerminal : undefined;
   useRepairNotice(tabId);
   useChatEscape(tabId, root, isOver);
 
@@ -133,19 +138,27 @@ export function ChatView({
     // What the person had already typed stays, after what was handed over.
     composer.current?.fill(joinDraft(handover.text, composer.current.read().text));
     // The files are at hand; saved photos are read from the old session first.
-    composer.current?.attachFiles(handover.files);
-    void (async () => {
-      const images: Blob[] = [];
-      const { saved } = handover;
-      for (let index = 0; saved && index < saved.count; index += 1) {
-        const image = await savedImage(tabId, saved, index);
-        if (image) images.push(image);
-      }
-      composer.current?.attach([...images, ...handover.waiting]);
-    })();
+    const box = composer.current;
+    box?.attachFiles(handover.files);
+    const { saved, waiting } = handover;
+    if (!saved) {
+      box?.attach(waiting);
+      return;
+    }
+    addInTurn(
+      tabId,
+      readSaved(tabId, saved, waiting),
+      // Into this tab's draft, even once the view shows another tab.
+      (files) => box?.attach(files.map(({ file }) => file)) ?? false,
+      (count, first) => {
+        // Closed meanwhile, the tab misses none: the old session still has them.
+        if (first) sayImagesLost(count);
+      },
+    );
   }, [isActive, tabId, handoverSerial]);
 
   const branching = useMemo(() => ({ readDraft: () => composer.current?.read() ?? null }), []);
+  const canBranch = canDo(useTabProvider(tabId), 'branch');
 
   // Typing anywhere in the view goes to the message box.
   useEffect(() => {
@@ -181,13 +194,15 @@ export function ChatView({
   ) : isEmpty && !hasEarlier ? (
     <EmptyChat tabId={tabId} />
   ) : (
-    <BranchContext.Provider value={isOver ? null : branching}>
+    <BranchContext.Provider value={isOver || !canBranch ? null : branching}>
       <ReadTab.Provider value={tabId}>
         <ReadOnlyContext.Provider value={isOver}>
           <ChatTranscript
             tabId={tabId}
             isRunning={isRunning}
-            isAwaiting={pending.some((item) => !item.isAnswering) || isAwaitedInTerminal}
+            isAwaiting={
+              pending.some((item) => isWaitedFor(item) && !item.isAnswering) || isAwaitedInTerminal
+            }
             onShowTerminal={showTerminal}
           />
         </ReadOnlyContext.Provider>
@@ -197,9 +212,9 @@ export function ChatView({
 
   return (
     <LinkAccountProvider value={account}>
-      <section ref={root} className={styles.chat} aria-label={t('chat.region')}>
+      <section ref={root} className={styles.chat} aria-label={t('chat.region', { name })}>
         <div className={styles.main} data-covered={isCovered || undefined}>
-          {!isOver && <AccountSwitchNotice tabId={tabId} />}
+          {!isOver && hasTerminal && <AccountSwitchNotice tabId={tabId} />}
           {body}
           <div className={styles.bottom}>
             <div ref={keepsToastsAbove} className={styles.stack}>
@@ -221,6 +236,8 @@ export function ChatView({
                     onClosed={returnFocus}
                   />
                   <RecoveryNote tabId={tabId} />
+                  <StartPromptNote tabId={tabId} />
+                  <ToolsNote tabId={tabId} />
                   {preview && <PreviewBar tabId={tabId} preview={preview} />}
                   {/* Hidden, not removed: what the person was writing waits here for them. */}
                   <div hidden={isPreviewing}>

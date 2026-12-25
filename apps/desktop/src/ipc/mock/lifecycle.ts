@@ -37,6 +37,10 @@ const AT_REST: Partial<InstanceStatus> = {
   claudeCode: undefined,
 };
 
+/** All it needs is in the account's Linux. */
+const isProvisioned = ({ instance, provisioned, withoutClaude }: MockInstance) =>
+  provisioned && (instance.hasClaude === false || !withoutClaude);
+
 /** Simulates starting and stopping accounts, one boot at a time per account. */
 export class Lifecycle {
   private readonly boots = new Map<string, Boot>();
@@ -127,18 +131,31 @@ export class Lifecycle {
     // A pinned version with no release behind it fails to install, and retrying won't help.
     const missing = missingClaudeVersion(entry);
     const claudeCode = claudeCodeAtStart(entry);
+    const isSetUp = isProvisioned(entry);
     this.finish(entry, boot, {
       state: { kind: 'running' },
       pendingRestart: false,
       setup: missing
         ? { kind: 'failed', error: missing }
-        : entry.provisioned
+        : isSetUp
           ? { kind: 'done' }
           : { kind: 'pending' },
-      claudeCode: entry.provisioned && !missing ? installedClaudeCode(claudeCode) : claudeCode,
+      claudeCode: claudeCode && isSetUp && !missing ? installedClaudeCode(claudeCode) : claudeCode,
     });
     reportProxyHealth(runtime, entry);
-    if (!entry.provisioned && !missing) void this.setup.run(entry);
+    if (!isSetUp && !missing) void this.setup.run(entry);
+  }
+
+  /** Installs what an account lacks now that it runs; one that is off does so when it starts. */
+  setUp(entry: MockInstance): void {
+    if (entry.status.state.kind !== 'running') return;
+    const missing = missingClaudeVersion(entry);
+    if (missing) {
+      this.runtime.setStatus(entry, { setup: { kind: 'failed', error: missing } });
+      return;
+    }
+    this.runtime.setStatus(entry, { claudeCode: claudeCodeAtStart(entry) });
+    void this.setup.run(entry);
   }
 
   private async runPhase(

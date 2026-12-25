@@ -51,7 +51,7 @@ async fn list(app: &mut App, json: bool) -> Result<i32, Failure> {
         instances
             .iter()
             .find(|view| view.instance.id == *id)
-            .map_or_else(|| id.to_string(), |view| view.instance.slot.command())
+            .map_or_else(|| id.to_string(), |view| view.instance.command())
     };
     for server in &servers {
         anstream::println!("{BOLD}{}{BOLD:#}  {DIM}{}{DIM:#}", server.name, server.id);

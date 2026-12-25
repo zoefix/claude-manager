@@ -29,10 +29,15 @@ pub(in crate::crew) fn from_json<T: DeserializeOwned>(text: &str) -> Option<T> {
 }
 
 pub(in crate::crew) fn worker_of(key: &str) -> Option<TeamMemberRef> {
-    TeamWorkerRecord::from_key(key).map(|worker| match worker {
+    TeamWorkerRecord::from_key(key).map(kept_worker)
+}
+
+pub(in crate::crew) fn kept_worker(worker: TeamWorkerRecord) -> TeamMemberRef {
+    match worker {
         TeamWorkerRecord::Account(id) => TeamMemberRef::Account(id),
+        TeamWorkerRecord::Codex(id) => TeamMemberRef::Codex(id),
         TeamWorkerRecord::Agent(id) => TeamMemberRef::Agent(id),
-    })
+    }
 }
 
 impl Task {

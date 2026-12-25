@@ -2,8 +2,11 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
-use cm_model::{Instance, InstanceId, Preferences, SessionId};
-use cm_proto::{ApiError, ClientKind, InstanceStatus, NoticeCode, SessionInfo, SessionKind};
+use cm_model::{Instance, InstanceId, Preferences, Provider, SessionId};
+use cm_proto::{
+    ApiError, ClientKind, Event, InstanceState, InstanceStatus, InstanceView, NoticeCode,
+    SessionInfo, SessionKind, StatusChanged,
+};
 use jiff::Timestamp;
 use tokio::sync::{RwLock, RwLockWriteGuard, mpsc, oneshot, watch};
 use tokio_util::sync::{CancellationToken, DropGuard};
@@ -11,9 +14,13 @@ use tokio_util::sync::{CancellationToken, DropGuard};
 use super::activity::ActivityGuard;
 use super::actor::{Actor, ActorParts};
 use super::command::{Command, Moving, Reply};
+use super::providers::SharedProviders;
 use super::running_stop::RunningStop;
 use crate::events::EventBus;
 use crate::runtime::{Account, NoRuntime, ReportFn, Runtime, SessionIo, SessionRequest};
+
+/// How long a change waits at most for its account to take it in.
+const CATCH_UP: Duration = Duration::from_secs(1);
 
 /// What every account actor shares.
 pub(crate) struct ActorContext {
@@ -44,6 +51,14 @@ impl ActorContext {
             .unwrap_or(&NoRuntime::Failed)
             .error()
     }
+}
+
+/// What an earlier daemon last saw of an account, shown until its Linux says it anew.
+#[derive(Default)]
+pub(crate) struct LastSeen {
+    pub(crate) engines: Option<cm_proto::ClaudeEngines>,
+    /// Shown only where the account still has Codex.
+    pub(crate) codex: Option<cm_proto::CodexStatus>,
 }
 
 /// A request to open a session in a running account.
@@ -83,6 +98,7 @@ impl OpenedSession {
                 id,
                 instance,
                 kind: SessionKind::Claude,
+                provider: None,
                 client: ClientKind::Gui,
                 cwd: "/Users/someone/app".into(),
                 origin: "app".into(),
@@ -112,9 +128,24 @@ pub(crate) struct InstanceHandle {
     account: Option<Account>,
     running_stop: RunningStop,
     engine_setting: crate::engines::standing::SharedSetting,
+    providers: SharedProviders,
 }
 
 impl InstanceHandle {
+    /// Whether the account has `provider` now.
+    pub(crate) fn has(&self, provider: Provider) -> bool {
+        self.providers.has(provider)
+    }
+
+    /// Returns once a change of that ([`Self::config_changed`]) reached the account, or the account
+    /// is gone.
+    pub(crate) async fn until_has(&self, provider: Provider, has: bool) {
+        tokio::select! {
+            () = self.providers.until(provider, has) => {}
+            () = self.commands.closed() => {}
+        }
+    }
+
     /// Which engine the account's conversations take when they choose none.
     pub(crate) fn engine_setting(&self) -> cm_model::ClaudeEngineSetting {
         self.engine_setting.get()
@@ -301,11 +332,26 @@ impl InstanceHandle {
         let _ = self.send(Command::SetOldDisk(old.map(Box::new)));
     }
 
+    /// Shows clients how the account's Codex is, while it has one.
+    pub(crate) fn set_codex(&self, codex: cm_proto::CodexStatus) {
+        let _ = self.send(Command::SetCodex(Box::new(codex)));
+    }
+
     pub(crate) fn config_changed(&self, instance: Instance, needs_restart: bool) {
         let _ = self.send(Command::ConfigChanged {
             instance: Box::new(instance),
             needs_restart,
         });
+    }
+
+    /// Waits until the account's status shows what it was told before, such as a change of its
+    /// settings; for [`CATCH_UP`] at most, and not at all while the account stops.
+    pub(crate) async fn caught_up(&self) {
+        if self.with_status(|status| status.state == InstanceState::Stopping) {
+            return;
+        }
+        // Commands are carried out in turn: the answer to any of them says so.
+        let _ = tokio::time::timeout(CATCH_UP, self.sessions()).await;
     }
 
     async fn shutdown(&self, force: CancellationToken) {
@@ -352,15 +398,12 @@ impl InstanceRegistry {
 
     /// Starts the actor for an account, initially stopped.
     pub(crate) fn spawn(&self, instance: Instance) -> InstanceHandle {
-        self.spawn_seen(instance, None)
+        self.spawn_seen(instance, LastSeen::default())
     }
 
-    /// [`Self::spawn`] with the account's sign-ins as an earlier daemon last read them.
-    pub(crate) fn spawn_seen(
-        &self,
-        instance: Instance,
-        engines: Option<cm_proto::ClaudeEngines>,
-    ) -> InstanceHandle {
+    /// [`Self::spawn`] with the account as an earlier daemon last saw it.
+    pub(crate) fn spawn_seen(&self, instance: Instance, seen: LastSeen) -> InstanceHandle {
+        let LastSeen { engines, codex } = seen;
         let id = instance.id;
         let (commands, receiver) = mpsc::unbounded_channel();
         if let Some(engines) = &engines {
@@ -370,7 +413,10 @@ impl InstanceRegistry {
                 .observe_second(id, engines.second_email.as_deref());
         }
         let mut stopped = InstanceStatus::stopped(Timestamp::now());
-        stopped.engines = engines.map(Box::new);
+        stopped.engines = engines.filter(|_| instance.has_claude).map(Box::new);
+        stopped.codex = instance
+            .has_codex
+            .then(|| codex.unwrap_or_else(crate::codex::unseen));
         let (status, status_receiver) = watch::channel(stopped);
         let myself = commands.downgrade();
         let report: ReportFn = {
@@ -390,6 +436,7 @@ impl InstanceRegistry {
         let running_stop = RunningStop::default();
         let engine_setting = crate::engines::standing::SharedSetting::default();
         engine_setting.set(instance.engine);
+        let providers = SharedProviders::of(&instance);
         let actor = Actor::new(ActorParts {
             instance,
             context: Arc::clone(&self.context),
@@ -399,6 +446,7 @@ impl InstanceRegistry {
             myself,
             running_stop: running_stop.clone(),
             engine_setting: engine_setting.clone(),
+            providers: providers.clone(),
         });
         tokio::spawn(actor.run());
         let handle = InstanceHandle {
@@ -407,6 +455,7 @@ impl InstanceRegistry {
             account,
             running_stop,
             engine_setting,
+            providers,
         };
         self.handles().insert(id, handle.clone());
         handle
@@ -454,6 +503,24 @@ impl InstanceRegistry {
         )
     }
 
+    /// Tells clients about a changed account. Its status may have changed since `view` was read
+    /// and that news be out already: the newest is then said once more, as the last word.
+    pub(crate) fn tell_changed(&self, view: &InstanceView) {
+        let id = view.instance.id;
+        let events = &self.context.events;
+        events.publish(Event::InstanceChanged(Box::new(view.clone())));
+        let Some(handle) = self.get(id) else { return };
+        let mut said = view.status.clone();
+        while let Some(status) = handle.with_status(|now| (*now != said).then(|| now.clone())) {
+            said = status.clone();
+            let changed = StatusChanged {
+                instance: id,
+                status,
+            };
+            events.publish(Event::InstanceStatus(Box::new(changed)));
+        }
+    }
+
     /// Stops every account in parallel: gracefully at first, forcibly after `grace` and the
     /// time Claude Desktop gets to end where it is open.
     pub(crate) async fn shutdown_all(&self, grace: Duration) {
@@ -489,20 +556,25 @@ impl InstanceRegistry {
 
 #[cfg(test)]
 #[cfg(all(feature = "fake", unix))]
+#[path = "change_tests.rs"]
+mod change_tests;
+
+#[cfg(test)]
+#[cfg(all(feature = "fake", unix))]
 #[path = "stop_tests.rs"]
 mod stop_tests;
 
 #[cfg(test)]
 #[cfg(all(feature = "fake", unix))]
-mod tests {
+pub(crate) mod tests {
     use cm_model::{Color, Environment, InstanceName, Locale, ProxyId, Resources, Slot, Timezone};
-    use cm_proto::{ErrorCode, InstanceState};
+    use cm_proto::{CodexSetup, CodexStatus, ErrorCode, InstanceState};
 
     use super::*;
     use crate::children::ChildRegistry;
     use crate::options::Timing;
 
-    pub(super) fn instance() -> Instance {
+    pub(crate) fn instance() -> Instance {
         Instance {
             id: InstanceId::generate(),
             slot: Slot::FIRST,
@@ -525,6 +597,8 @@ mod tests {
             task_limit: None,
             build_place: Default::default(),
             engine: Default::default(),
+            has_claude: true,
+            has_codex: false,
             claude_version: None,
             avatar: None,
             disk_location: None,
@@ -534,23 +608,27 @@ mod tests {
         }
     }
 
-    #[tokio::test]
-    async fn accounts_neither_start_nor_get_deleted_while_paused() {
-        let dir = tempfile::TempDir::new().unwrap();
+    /// Simulated accounts, which may all start.
+    pub(crate) fn registry(dir: &std::path::Path) -> InstanceRegistry {
         let timing = Timing::default();
-        let children = ChildRegistry::new(dir.path().to_owned());
-        let (_preferences, receiver) = watch::channel(Preferences::default());
-        let registry = InstanceRegistry::new(ActorContext {
+        let children = ChildRegistry::new(dir.to_owned());
+        InstanceRegistry::new(ActorContext {
             events: EventBus::new(),
             auth: crate::auth::Auth::unchecked(),
             runtime: Ok(Arc::new(Runtime::simulated(timing.fake_step, children))),
-            preferences: receiver,
+            preferences: watch::channel(Preferences::default()).1,
             idle_unit: timing.idle_unit,
             stop_timeout: timing.stop_timeout,
             lifecycle: RwLock::default(),
             desktop: Default::default(),
             regions: crate::region::Regions::new(timing.region),
-        });
+        })
+    }
+
+    #[tokio::test]
+    async fn accounts_neither_start_nor_get_deleted_while_paused() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let registry = registry(dir.path());
         let handle = registry.spawn(instance());
 
         let paused = registry.pause_lifecycle().await;
@@ -563,6 +641,50 @@ mod tests {
         drop(paused);
         let status = handle.start(false).await.unwrap();
         assert!(matches!(status.state, InstanceState::Starting { .. }));
-        registry.shutdown_all(timing.stop_timeout).await;
+        registry.shutdown_all(Timing::default().stop_timeout).await;
+    }
+
+    /// An installed Codex.
+    fn codex() -> CodexStatus {
+        CodexStatus {
+            setup: CodexSetup::Ready,
+            version: Some("0.180.0".into()),
+            ..crate::codex::unseen()
+        }
+    }
+
+    #[tokio::test]
+    async fn an_account_shows_its_codex_exactly_while_it_has_one() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let registry = registry(dir.path());
+        let seen = || LastSeen {
+            codex: Some(codex()),
+            ..LastSeen::default()
+        };
+        let mut account = instance();
+        let without = registry.spawn_seen(account.clone(), seen());
+        assert_eq!(without.status().codex, None);
+
+        (account.id, account.has_codex) = (InstanceId::generate(), true);
+        let handle = registry.spawn_seen(account.clone(), seen());
+        assert_eq!(handle.status().codex, Some(codex()));
+
+        // Its actor answers one thing after the other.
+        let now = async || {
+            handle.sessions().await.unwrap();
+            handle.status().codex
+        };
+        account.has_codex = false;
+        handle.config_changed(account.clone(), false);
+        assert_eq!(now().await, None);
+        handle.set_codex(codex());
+        assert_eq!(now().await, None, "late news of what is gone");
+        account.has_codex = true;
+        handle.config_changed(account.clone(), false);
+        assert_eq!(now().await, Some(crate::codex::unseen()));
+        handle.set_codex(codex());
+        assert_eq!(now().await, Some(codex()));
+        handle.config_changed(account, false);
+        assert_eq!(now().await, Some(codex()), "another change leaves it");
     }
 }

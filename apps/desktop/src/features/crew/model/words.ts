@@ -1,10 +1,20 @@
 // How a member, an account or agent stands, in the same words wherever it is said: on a card, in
 // the task list, the goals column and the `@` list. `Named` forms say whose state it is.
 import type { TFunction } from 'i18next';
-import type { CrewMember, CrewProblem, CrewShortage, CrewWorker, PluginActor } from '@/ipc/types';
+import { providerName } from '@/features/claudeChat/provider';
+import type {
+  CrewMember,
+  CrewProblem,
+  CrewShortage,
+  CrewWorker,
+  PluginActor,
+  TeamMemberName,
+  TeamMemberRef,
+} from '@/ipc/types';
 import { isWindows } from '@/lib/platform';
 import { spacedName, tightenPunctuation } from '@/lib/quotes';
 import { pluginName } from './plugins';
+import { plainName, providerOfWorker, untoldProvider } from './workers';
 
 /** How a line reads at a glance: at work, the person's move, resting, in trouble, done, just there. */
 export type LineTone = 'live' | 'you' | 'rest' | 'danger' | 'ok' | 'quiet';
@@ -20,6 +30,18 @@ export type Clock = (at: string) => string;
 /** Where an agent runs: this Mac, or this computer on Windows. */
 export function placeWord(t: TFunction): string {
   return t(isWindows() ? 'crewLineup.place.windows.mac' : 'crewLineup.place.mac');
+}
+
+/**
+ * A worker for a sentence about what keeps it from working, such as a sign-in that ended: an
+ * account can have one agent of each provider, so it is said which, whether or not its name tells.
+ * 「Personal 的 Codex」
+ */
+export function fullName(t: TFunction, whose: TeamMemberName): string {
+  const provider = providerOfWorker(whose.worker);
+  if (!provider) return whose.name;
+  const name = spacedName(plainName(whose));
+  return tightenPunctuation(t('crew.state.whose', { name, provider: providerName(provider) }));
 }
 
 /** Why a worker cannot work; `gone` is one no longer here, no problem one that is not known. */
@@ -78,8 +100,11 @@ export function heldWords(t: TFunction, name?: string, by?: PluginActor): string
 }
 
 /** What there is too little of to start on `name`, and what helps. */
-export function shortWords(t: TFunction, short: CrewShortage | undefined, name: string): string {
-  return tightenPunctuation(t(`crew.short.${short ?? 'plain'}`, { name: spacedName(name) }));
+export function shortWords(t: TFunction, short: CrewShortage | undefined, name?: string): string {
+  if (name === undefined && (short === 'linux' || short === 'connections')) {
+    return t(`crew.short.beside.${short}`);
+  }
+  return tightenPunctuation(t(`crew.short.${short ?? 'plain'}`, { name: spacedName(name ?? '') }));
 }
 
 /** A time that has passed says nothing any more; the next `crew.workers` brings the state. */
@@ -102,6 +127,16 @@ function blockWords(
     return { text: restWords(t, stillAhead(worker.until, now), clock), tone: 'rest' };
   }
   return null;
+}
+
+/** After a worker's name in a list of `them`: whose agent it is, where only its face shows that. */
+export function untoldWords(
+  t: TFunction,
+  worker: TeamMemberRef,
+  them: readonly { worker: TeamMemberRef }[],
+): string {
+  const provider = untoldProvider(worker, them);
+  return provider ? `${t('common.listSeparator')}${providerName(provider)}` : '';
 }
 
 /** How a worker stands whatever its cards, for a list to pick from. */

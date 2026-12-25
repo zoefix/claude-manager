@@ -1,0 +1,27 @@
+idle · mode default · model gpt-6.2-sol · effort unknown
+user "how many files are there"
+tool Agent done "counter" · given "{\"description\":\"counter\"}" · gave ""
+says "It found three files"
+end done
+user "write one more"
+tool Agent done "second" · given "{\"description\":\"second\"}" · gave ""
+card Bash "echo 4 > more.txt" · because "子代理「second」要跑一条命令。\n如果选「始终允许」：以后一模一样的命令都不再问，也不受 Codex 自己的限制（能改这个账号能改的任何文件，也能联网），对这个账号的所有 Codex 对话都有效。" · or always rule user "echo 4 > more.txt" · in full "echo 4 > more.txt\n\ncwd: /home/lab/work" → cancelled
+says "Done"
+end done · tokens 33 in 21 out 0/0 cache
+user "start a slow one"
+tool Agent done "slow_one" · given "{\"description\":\"slow_one\"}" · gave ""
+says "I started it"
+end done · tokens 22 in 14 out 0/0 cache
+user "start another and wait"
+tool Agent done "third" · given "{\"description\":\"third\"}" · gave ""
+notice turn_stopped
+end stopped · tokens 22 in 14 out 0/0 cache
+user "start one and stop it"
+tool Agent done "fourth" · given "{\"description\":\"fourth\"}" · gave ""
+says "Stopped it"
+end done · tokens 33 in 21 out 0/0 cache
+task agent done "second" [in the background]
+task agent stopped "slow_one" [in the background]
+task agent done "third" [in the background]
+task agent stopped "fourth" [in the background]
+usage 18 of 475000 tokens

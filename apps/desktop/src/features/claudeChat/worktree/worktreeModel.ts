@@ -1,10 +1,11 @@
-// Git worktrees as the chat view knows them: what a tab's `claude` starts in, what the bridge
-// reports about a folder's repository, and where a running session is.
+// Git worktrees as the chat view knows them: what a tab's agent starts in, what the bridge reports
+// about a folder's repository, and where a running session is.
+import type { Provider } from '@/ipc/types';
 import { nameProblem } from './worktreeName';
 
 export type WorktreeBase = 'fresh' | 'head';
 
-/** What a tab's `claude` starts with. `setsBase`: pass `worktree.baseRef`; `isExisting`: the name was a listed worktree's. */
+/** What a tab's agent starts with. `setsBase`: pass `worktree.baseRef`; `isExisting`: the name was a listed worktree's. */
 export interface WorktreeLaunch {
   name: string | null;
   base: WorktreeBase;
@@ -37,7 +38,12 @@ export interface WorktreeRow {
   changes: number | null;
   ahead: number | null;
   lastActiveAt: number | null;
+  /** The last conversation there, whoever it is with. */
   session: string | null;
+  /** Whom it is with; Claude goes unsaid. */
+  provider?: Provider;
+  /** Whose own program made it, at a place of its own: it is shown and left alone. */
+  keeper?: Provider;
   isBusy: boolean;
   isLocked: boolean;
 }
@@ -69,6 +75,14 @@ const SHORT_NAME_CHARS = 18;
 export function hasWork(work: Pick<WorktreeWork, 'changes' | 'ahead'>): boolean | null {
   if ((work.changes ?? 0) > 0 || (work.ahead ?? 0) > 0) return true;
   return work.changes === 0 && work.ahead === 0 ? false : null;
+}
+
+/** Whether a conversation begun in a worktree of that name opens one that is there already. */
+export function opensListed(
+  rows: readonly Pick<WorktreeRow, 'name' | 'keeper'>[],
+  name: string,
+): boolean {
+  return rows.some((row) => row.keeper === undefined && row.name === name);
 }
 
 /** A worktree the collaboration feature made for itself: `cm-…` on a `cm/…` branch. */

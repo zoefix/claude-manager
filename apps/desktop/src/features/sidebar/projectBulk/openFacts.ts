@@ -3,12 +3,14 @@
 import { accountTabHolding } from '@/features/claudeChat/history/historyActions';
 import type { OpenPlace } from '@/features/claudeChat/history/InUseDialog';
 import { endedSession } from '@/features/claudeChat/ownSession';
+import { sharesConversations } from '@/features/claudeChat/provider';
 import { isRecordGone } from '@/features/claudeChat/recovery/goneRecords';
 import { runsConversation } from '@/features/claudeChat/viewer/daemonJoin';
 import { openPlacesFor } from '@/features/continueInDesktop/goneToDesktop';
 import { moveOf } from '@/features/continueInDesktop/moves';
 import type { DaemonClient } from '@/ipc/client';
 import type { InstanceId } from '@/ipc/types';
+import { rowProvider } from '../rowProvider';
 import type { Candidate, OpenFacts, OpenPlan } from './bulkRules';
 
 /** How many conversations are asked about at a time. */
@@ -42,7 +44,7 @@ export async function planOpening(
   const asked = candidates.filter((candidate) => !runs(candidate));
 
   const places = new Map<string, readonly OpenPlace[]>();
-  const queue = [...asked];
+  const queue = asked.filter(({ node }) => !sharesConversations(rowProvider(node)));
   const ask = async () => {
     for (let next = queue.shift(); next; next = queue.shift()) {
       const { node, session } = next;

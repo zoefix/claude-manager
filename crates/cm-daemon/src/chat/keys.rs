@@ -41,6 +41,24 @@ impl<T: Clone> Remembered<T> {
         self.kept.push_back((key.to_owned(), now, answer));
     }
 
+    /// `key` answers `now` from here on instead of `was`; with none it does everything anew. One
+    /// that answers something else by now stays as it is.
+    pub(crate) fn change(&mut self, key: &str, was: &T, now: Option<T>)
+    where
+        T: PartialEq,
+    {
+        let is_it = |(kept, _, answer): &(String, Instant, T)| kept == key && answer == was;
+        let Some(at) = self.kept.iter().position(is_it) else {
+            return;
+        };
+        match now {
+            Some(now) => self.kept[at].2 = now,
+            None => {
+                self.kept.remove(at);
+            }
+        }
+    }
+
     fn forget_old(&mut self, now: Instant) {
         while self
             .kept
@@ -68,5 +86,20 @@ mod tests {
         }
         assert_eq!(keys.get("k0", start), None, "the oldest made room");
         assert_eq!(keys.get(&format!("k{KEPT_KEYS}"), start), Some(KEPT_KEYS));
+    }
+
+    #[test]
+    fn a_key_answers_what_became_of_its_first_answer() {
+        let now = Instant::now();
+        let mut keys = Remembered::default();
+        keys.put("k1", 7, now);
+        keys.change("k1", &7, Some(8));
+        assert_eq!(keys.get("k1", now), Some(8));
+        for (key, was) in [("k1", 7), ("k2", 8)] {
+            keys.change(key, &was, None);
+            assert_eq!(keys.get("k1", now), Some(8), "{key} {was}");
+        }
+        keys.change("k1", &8, None);
+        assert_eq!(keys.get("k1", now), None);
     }
 }

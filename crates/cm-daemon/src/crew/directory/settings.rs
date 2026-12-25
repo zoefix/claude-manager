@@ -1,7 +1,8 @@
 //! A project's settings that only the person writes (hand-in, worktrees, member commands and
 //! read folders, the machine status and dashboard commands, the goals its leads may open, how
-//! far apart its leads hear news that can wait, the watches each lead keeps) and a card's spec
-//! template: as the store keeps them, and checked.
+//! far apart its leads hear news that can wait, the watches each lead keeps, whether work goes on
+//! with another account's Codex by itself) and a card's spec template: as the store keeps them,
+//! and checked.
 
 use cm_proto::{
     ApiError, CrewBoardMode, CrewHandInCommands, CrewMember, CrewProject,
@@ -50,6 +51,8 @@ struct Settings {
     news_minutes: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     max_watches: Option<u32>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    switch_codex_accounts: bool,
 }
 
 #[derive(Debug, Default, Serialize, Deserialize)]
@@ -80,6 +83,7 @@ pub(super) fn kept(view: &CrewProject) -> Option<String> {
         default_verifier: view.default_verifier.clone(),
         news_minutes: (view.news_minutes != DEFAULT_CREW_NEWS_MINUTES).then_some(view.news_minutes),
         max_watches: (view.max_watches != DEFAULT_CREW_WATCHES).then_some(view.max_watches),
+        switch_codex_accounts: view.switch_codex_accounts,
     }))
 }
 
@@ -108,6 +112,7 @@ pub(super) fn restore(view: &mut CrewProject, kept: Option<&str>) {
         .max_watches
         .unwrap_or(DEFAULT_CREW_WATCHES)
         .clamp(MIN_CREW_WATCHES, MAX_CREW_WATCHES);
+    view.switch_codex_accounts = settings.switch_codex_accounts;
 }
 
 pub(super) fn kept_template(member: &CrewMember) -> Option<String> {
@@ -145,6 +150,7 @@ pub(super) struct Changes {
     default_verifier: Option<Option<String>>,
     news_minutes: Option<u32>,
     max_watches: Option<u32>,
+    switch_codex_accounts: Option<bool>,
 }
 
 impl Changes {
@@ -235,6 +241,7 @@ impl Changes {
                 .map(|card| (!card.trim().is_empty()).then(|| card.trim().to_owned())),
             news_minutes: update.news_minutes,
             max_watches: update.max_watches,
+            switch_codex_accounts: update.switch_codex_accounts,
         })
     }
 
@@ -295,6 +302,9 @@ impl Changes {
         }
         if let Some(most) = self.max_watches {
             view.max_watches = most;
+        }
+        if let Some(switches) = self.switch_codex_accounts {
+            view.switch_codex_accounts = switches;
         }
         Ok(())
     }

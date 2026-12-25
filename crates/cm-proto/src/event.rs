@@ -447,9 +447,10 @@ pub enum NoticeCode {
     /// `percent` and `resetsAt` (when known). Sent once per goal, account and reset of the window.
     CrewLeadNearlyFull,
     /// A crew task's conversation has long waited on what only the person answers (its
-    /// terminal, a permission, a plan): `params.minutes` (`10` or `60`), `project`, `goal`,
-    /// `task`, `title` (the task's), `member`, `question` (its id), `kind` and, for a menu of
-    /// Claude Code's own, `menu` (its title). Sent once per question and stage.
+    /// terminal, a permission, a plan, a question): `params.minutes` (`10` or `60`), `project`,
+    /// `goal`, `task`, `title` (the task's), `member`, `question` (its id), `kind` and, for a
+    /// menu of Claude Code's own, `menu` (its title); `place` is `conversation` for a member
+    /// that has no terminal. Sent once per question and stage.
     CrewTerminalWaits,
     /// Claude Manager ended while the account's Linux disk moved to another place
     /// (`params.path`), so the move was called off: the disk is still where it was.
@@ -585,6 +586,7 @@ mod tests {
         let host = crate::ChatHost {
             id: "h1".into(),
             instance,
+            provider: cm_model::Provider::Claude,
             cwd: "/Users/me/app".into(),
             record: crate::ChatRecord(json!({"v": 1})),
             revision: 0,
@@ -718,6 +720,7 @@ mod chat_tests {
                 instance: instance.as_uuid().into(),
                 session: "33333333-2222-4333-8444-555555555555".into(),
             },
+            provider: crate::chat::Provider::Claude,
             title: "Fix auth".into(),
             project: "app".into(),
             worktree: None,

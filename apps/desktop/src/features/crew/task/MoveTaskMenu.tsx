@@ -4,15 +4,14 @@ import { useTranslation } from 'react-i18next';
 import type { CrewProject, CrewTask, TeamMemberRef } from '@/ipc/types';
 import { Menu, MenuItem } from '@/ui/Menu';
 import { useMemberStanding } from '../chat/useCrewMentions';
-import { workerKey } from '../model/workers';
 import { MemberAvatar } from '../people/MemberAvatar';
-import { movableTo } from '../rail/MoveMenu';
+import { useMovableTo } from '../rail/MoveMenu';
 import { TalkButton } from '../ui/TalkButton';
 import type { TaskActions } from './useTaskActions';
 
 /**
- * Everyone else who could take it, with how each stands and what room it has; those on the
- * account or agent that stopped it come last.
+ * Everyone else who could take it, with how each stands and what room it has; with `avoid`, those
+ * this app offers itself (`useMovableTo`).
  */
 export function MoveTaskMenu({
   project,
@@ -29,11 +28,7 @@ export function MoveTaskMenu({
 }) {
   const { t } = useTranslation();
   const standing = useMemberStanding(project);
-  const isAvoided = (worker: TeamMemberRef) =>
-    avoid !== undefined && workerKey(worker) === workerKey(avoid);
-  const others = movableTo(project, task.member).toSorted(
-    (a, b) => Number(isAvoided(a.worker)) - Number(isAvoided(b.worker)),
-  );
+  const others = useMovableTo(project, task.member, avoid);
   if (others.length === 0) return null;
   return (
     <MenuTrigger>

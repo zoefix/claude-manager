@@ -47,13 +47,42 @@ by the license of the project they change.
 
 ## Downloaded inside accounts' Linux (not redistributed)
 
+Each account's Linux gets these from their makers. Claude Manager does not ship, mirror or modify
+them.
+
+### Claude Code
+
+- **What**: the official Claude Code, which Anthropic's installer (`https://claude.ai/install.sh`)
+  puts into the Linux of an account that uses Claude, or the same steps for a fixed version, from
+  `https://downloads.claude.ai/claude-code-releases`.
+- **License**: proprietary, under Anthropic's terms for Claude Code.
+
+### OpenAI Codex
+
+- **What**: the official Codex CLI 0.180.0, OpenAI's complete package for Linux, from
+  <https://github.com/openai/codex/releases/tag/rust-v0.180.0>. The Linux of an account downloads
+  it when Codex is added to that account, and a later release after an update of the app.
+  `crates/cm-instance/src/codex/release.rs` pins the release and the SHA-256 of its packages.
+- **License**: Apache-2.0. The package also carries software by others under licenses of their
+  own: ripgrep, bubblewrap and, for voice, GStreamer and GLib with the libraries they need
+  (`codex-resources/voice/NOTICE.md` in the package). Codex's `NOTICE`:
+
+```text
+OpenAI Codex
+Copyright 2025 OpenAI
+
+This project includes code derived from [Ratatui](https://github.com/ratatui/ratatui), licensed under the MIT license.
+Copyright (c) 2016-2022 Florian Dehau
+Copyright (c) 2023-2025 The Ratatui Developers
+```
+
 ### Google Chrome
 
 - **What**: the official `google-chrome-stable`, installed inside each account's Linux from
   Google's apt repository (`https://dl.google.com/linux/chrome/deb/`), and updated from there. It
   is the account's browser.
-- **License**: proprietary, under Google's terms for Google Chrome. Claude Manager does not ship,
-  mirror or modify it. Google Chrome is a trademark of Google LLC.
+- **License**: proprietary, under Google's terms for Google Chrome. Google Chrome is a trademark of
+  Google LLC.
 
 ## Included in the released apps
 
@@ -214,7 +243,11 @@ The same sources are available upstream:
 
 ## Trademarks and logos
 
-The app shows the app icons of Claude Code, Codex, Gemini and Antigravity
-(`apps/desktop/src/features/team/icons/`) and the GitHub and Google marks on the sign-in
-buttons. They belong to their owners, aren't covered by the Apache-2.0 license, and are used only
-to name those products.
+The app shows the app icons of Claude Code, Codex, Gemini and Antigravity for the agents of this
+computer that work in a crew (`apps/desktop/src/features/crew/people/icons/`), and the GitHub and
+Google marks on the sign-in buttons (`apps/desktop/src/features/auth/MethodMark.tsx`). They belong
+to their owners, aren't covered by the Apache-2.0 license, and are used only to name those
+products.
+
+Everywhere else the app names the agent of an account in words, beside which it draws marks of its
+own (`apps/desktop/src/features/claudeChat/ProviderIcon.tsx`), never the companies' logos.

@@ -37,6 +37,7 @@ pub(crate) fn task(id: &str, kind: DesktopTaskKind, state: DesktopTaskState) -> 
             output: "STEP-OUTPUT-SECRET".to_owned(),
             started_at: Timestamp::UNIX_EPOCH,
             is_blocked: false,
+            is_refused: false,
             ended_at: None,
         }],
         step_count: 7,
@@ -99,6 +100,7 @@ pub(crate) fn desktop() -> ChatDesktop {
         commands: vec![DesktopSlashCommand {
             name: "review".to_owned(),
             description: "Review the changes".to_owned(),
+            is_skill: false,
         }],
         suggestion: Some("Run the tests".to_owned()),
         session_cwd: Some("/home/CWD-SECRET/app".to_owned()),
@@ -146,5 +148,6 @@ pub(crate) fn desktop() -> ChatDesktop {
             is_switching: false,
         }),
         account_dialog: None,
+        lacks_tools: false,
     }
 }

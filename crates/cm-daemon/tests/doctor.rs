@@ -142,10 +142,11 @@ async fn reports_each_place_accounts_disks_are_in_and_what_is_left_in_others() {
     );
     let there = about(&unused.location.path);
     let ids: Vec<CheckId> = there.iter().map(|(id, ..)| *id).collect();
-    assert_eq!(
-        ids,
-        [CheckId::DiskLocation, CheckId::DiskLocationEncryption]
-    );
+    let mut expected = vec![CheckId::DiskLocation, CheckId::DiskLocationEncryption];
+    if cfg!(target_os = "linux") {
+        expected.pop(); // Nothing there tells whether a disk is encrypted.
+    }
+    assert_eq!(ids, expected);
     let (_, status, outcome) = there[0];
     assert!(
         matches!(

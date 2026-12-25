@@ -1,0 +1,3 @@
+replying · mode acceptedits · model gpt-5.5 · effort unknown
+user "a long answer"
+says "w0 " [still typing]

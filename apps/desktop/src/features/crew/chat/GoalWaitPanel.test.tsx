@@ -1,10 +1,12 @@
 // Where a new conversation helps a goal that waits, the panel offers one: first where another try
 // would stop at the same place, else beside it (docs/crew.md, 駕駛員).
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { i18n } from '@/i18n';
+import type { MockConnection } from '@/ipc/mock';
 import { goalIds } from '@/ipc/mock/crew';
 import type { CrewGoal, CrewGoalWaiting } from '@/ipc/types';
+import { ids } from '@/test/fixtures';
 import { renderWithProviders } from '@/test/renderWithProviders';
 import { crewMock } from '../crewTestKit';
 import { GoalWaitPanel } from './GoalWaitPanel';
@@ -17,9 +19,14 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-async function open(waiting: Omit<CrewGoalWaiting, 'worker'>, patch: Partial<CrewGoal> = {}) {
+async function open(
+  waiting: Omit<CrewGoalWaiting, 'worker'>,
+  patch: Partial<CrewGoal> = {},
+  prepare?: (connection: MockConnection) => void,
+) {
   const { connection, crew } = crewMock();
   dispose = connection.dispose;
+  prepare?.(connection);
   const goal = crew.changeGoal(goalIds.signIn, {
     state: 'waiting',
     chat: undefined,
@@ -131,6 +138,33 @@ describe('a goal that waits', () => {
 
     await user.click(within(panel).getByRole('button', { name: '繼續' }));
     expect(call).toHaveBeenCalledWith('crew.openGoal', { goal: goalIds.signIn });
+  });
+
+  it('names Codex, not Claude Code, where an account’s Codex leads it', async () => {
+    const codex = { worker: { codex: ids.personal }, name: 'Personal · Codex' };
+    const waiting: CrewGoalWaiting = {
+      reason: 'claude_not_ready',
+      why: 'timed_out',
+      worker: codex,
+    };
+    const { panel } = await open(waiting, { waiting, record: LARGE });
+    expect(panel).toHaveTextContent('Personal 的 Codex 沒有準備好');
+    expect(panel).toHaveTextContent('3.6 GB，Codex 要整份讀完才準備得好');
+    expect(panel).not.toHaveTextContent('Claude Code');
+  });
+
+  it('signs in to that Codex in its place, and goes on once it is done', async () => {
+    const codex = { worker: { codex: ids.personal }, name: 'Personal · Codex' };
+    const waiting: CrewGoalWaiting = { reason: 'signed_out', worker: codex };
+    const { call, user, panel } = await open(waiting, { waiting }, ({ scenarios }) =>
+      scenarios.codex.play(2, 'ended'),
+    );
+    expect(panel).toHaveTextContent('Personal 的 Codex 要重新登入');
+    await user.click(await within(panel).findByRole('button', { name: '登入 Codex' }));
+    expect(await screen.findByRole('dialog', { name: '登入 Personal 的 Codex' })).toBeVisible();
+    await waitFor(() =>
+      expect(call).toHaveBeenCalledWith('crew.openGoal', { goal: goalIds.signIn }),
+    );
   });
 
   it.each<[string, CrewGoalWaiting, Partial<CrewGoal>, string[]]>([

@@ -14,6 +14,16 @@ describe('matchingCommands', () => {
     expect(names('tools:rev')).toEqual(['tools:review']);
   });
 
+  it('goes on with a longer name after a space', () => {
+    const longer = ['review commit', 'review', 'reviewer', 'review branch'].map((name) => ({
+      name,
+      description: '',
+    }));
+    const found = (typed: string) => matchingCommands(longer, typed).map((item) => item.name);
+    expect(found('review ')).toEqual(['review', 'review commit', 'review branch']);
+    expect(found('review b')).toEqual(['review branch']);
+  });
+
   it('lists them all, in their order, before anything is typed', () => {
     expect(names('')).toEqual(commands.map((item) => item.name));
     expect(names('nothing')).toEqual([]);

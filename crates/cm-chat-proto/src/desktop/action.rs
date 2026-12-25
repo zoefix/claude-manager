@@ -13,6 +13,7 @@ use crate::validate::{MAX_ID_CHARS, check_chat, check_key, check_line, check_tex
 use crate::version::Capability;
 
 const MAX_STYLE_CHARS: usize = 100;
+const MAX_TIER_CHARS: usize = 32;
 const MAX_SERVER_CHARS: usize = 200;
 
 /// `chat.desktopCommand`: like a [`crate::ChatCommand`], once per `key`; answered with nothing.
@@ -40,6 +41,11 @@ pub enum DesktopAction {
     SetFast {
         is_on: bool,
     },
+    /// The speed the next message goes at: one of `DesktopModes::tiers`, or
+    /// [`crate::STANDARD_TIER`].
+    SetTier {
+        tier: String,
+    },
     SetOutputStyle {
         name: String,
     },
@@ -47,6 +53,8 @@ pub enum DesktopAction {
     StopTask {
         task: String,
     },
+    /// What waits in the queue goes as [`crate::SendWhen::NextStep`] has it, where the CLI can.
+    TellNow,
     /// Runs the CLI's own `/mcp reconnect` for a server the session knows, or `all`.
     ReconnectMcp {
         server: String,
@@ -161,7 +169,9 @@ fn check_action(action: &DesktopAction) -> Result<(), RequestError> {
         | DesktopAction::SetFast { .. }
         | DesktopAction::Refresh { .. }
         | DesktopAction::SetEngine { .. }
+        | DesktopAction::TellNow
         | DesktopAction::CloseMenu => Ok(()),
+        DesktopAction::SetTier { tier } => check_line("tier", tier, MAX_TIER_CHARS),
         DesktopAction::SetOutputStyle { name } => check_line("name", name, MAX_STYLE_CHARS),
         DesktopAction::StopTask { task } => check_line("task", task, MAX_ID_CHARS),
         DesktopAction::ReconnectMcp { server } => check_line("server", server, MAX_SERVER_CHARS),

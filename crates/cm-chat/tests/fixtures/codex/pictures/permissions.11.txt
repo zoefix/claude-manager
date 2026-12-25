@@ -1,0 +1,1 @@
+idle · mode default · model gpt-5.5 · effort unknown

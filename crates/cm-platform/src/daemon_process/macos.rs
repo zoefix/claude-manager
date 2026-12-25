@@ -8,6 +8,7 @@ use std::time::Duration;
 use nix::errno::Errno;
 use nix::sys::signal::{Signal, kill};
 use nix::unistd::{Pid, Uid};
+#[cfg(target_os = "macos")]
 use objc2_foundation::{NSBundle, NSString};
 
 use super::{Current, DaemonProcess, Facts, KILL_WAIT, Location, StopError, Stopped};
@@ -30,7 +31,14 @@ pub(super) fn facts(identity: &ProcessIdentity) -> io::Result<Facts> {
     })
 }
 
+/// Linux has no app bundles.
+#[cfg(target_os = "linux")]
+fn bundle_identifier(_bundle: &Path) -> Option<String> {
+    None
+}
+
 /// `CFBundleIdentifier` from the bundle's `Info.plist`, binary or XML.
+#[cfg(target_os = "macos")]
 fn bundle_identifier(bundle: &Path) -> Option<String> {
     let path = bundle.to_str()?;
     objc2::rc::autoreleasepool(|_| {

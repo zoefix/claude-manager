@@ -220,13 +220,10 @@ impl State {
 
     /// The workers that differ from what was last said of them; the first time, each.
     fn say_workers(&mut self, view: &View) {
-        let now: HashMap<CrewWorkerRef, CrewWorker> = self
-            .told_workers
-            .iter()
-            .map(|worker| {
-                let worker = view.worker(worker);
-                (worker.worker.clone(), worker)
-            })
+        let now: HashMap<CrewWorkerRef, CrewWorker> = view
+            .workers(&self.told_workers)
+            .into_iter()
+            .map(|worker| (worker.worker.clone(), worker))
             .collect();
         let before = self.workers.replace(now.clone()).unwrap_or_default();
         for (key, worker) in &now {

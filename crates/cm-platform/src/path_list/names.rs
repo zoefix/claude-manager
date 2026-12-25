@@ -8,8 +8,8 @@ pub(crate) const NEW: &str = "new";
 /// A replaced copy that was still running, waiting to be deleted.
 pub(crate) const RETIRED: &str = "retired";
 
-/// The command whose file is `file_name` (`cm.exe`, `claude-manager.exe`, or `claudeN.exe`,
-/// in any case), in lowercase and without `.exe`.
+/// The command whose file is `file_name` (`cm.exe`, `claude-manager.exe`, `claudeN.exe` or
+/// `codexN.exe`, in any case), in lowercase and without `.exe`.
 pub(crate) fn command_name(file_name: &str) -> Option<String> {
     let split = file_name.len().checked_sub(4)?;
     let (stem, extension) = (file_name.get(..split)?, file_name.get(split..)?);
@@ -17,10 +17,7 @@ pub(crate) fn command_name(file_name: &str) -> Option<String> {
         return None;
     }
     let stem = stem.to_ascii_lowercase();
-    let is_account_command = stem
-        .strip_prefix("claude")
-        .is_some_and(|digits| !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit()));
-    (is_account_command || stem == "cm" || stem == "claude-manager").then_some(stem)
+    (cm_model::is_command_name(&stem) || stem == "cm" || stem == "claude-manager").then_some(stem)
 }
 
 /// A hidden name for a temporary file next to the command file `file_name`.
@@ -82,6 +79,9 @@ mod tests {
             ("claude1.exe", Some("claude1")),
             ("CLAUDE12.exe", Some("claude12")),
             ("claude007.EXE", Some("claude007")),
+            ("Codex2.exe", Some("codex2")),
+            ("codex.exe", None),
+            ("codexy.exe", None),
             ("claude.exe", None),
             ("claudex.exe", None),
             ("claude1", None),

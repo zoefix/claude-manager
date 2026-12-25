@@ -3,6 +3,7 @@
 use std::path::Path;
 use std::sync::Arc;
 
+use cm_model::{InstanceId, Provider};
 use cm_proto::{
     AddCrewMember, ApiError, CrewCapacity, CrewHandbook, CrewMember, CrewMemberTarget, CrewProject,
     CrewTaskState, DEFAULT_CREW_NEWS_MINUTES, DEFAULT_CREW_OPEN_GOALS, DEFAULT_CREW_WATCHES, Event,
@@ -51,7 +52,7 @@ impl Crew {
         if let Some(account) = params.lead {
             let new = NewCrewMember {
                 name: self.lead_name().to_owned(),
-                worker: TeamMemberRef::Account(account),
+                worker: self.lead_of(account, params.lead_provider).await?,
                 avatar: None,
                 is_lead: true,
                 model: None,
@@ -91,6 +92,7 @@ impl Crew {
                 default_verifier: None,
                 news_minutes: DEFAULT_CREW_NEWS_MINUTES,
                 max_watches: DEFAULT_CREW_WATCHES,
+                switch_codex_accounts: false,
                 created_at: now,
                 updated_at: now,
             },
@@ -285,8 +287,7 @@ impl Crew {
                 .filter(|member| member.id != params.id)
                 .collect();
             if before.is_lead
-                && (!params.member.is_lead
-                    || matches!(params.member.worker, TeamMemberRef::Agent(_)))
+                && (!params.member.is_lead || params.member.worker.account().is_none())
             {
                 keeps_a_lead(project, &before)?;
             }
@@ -462,6 +463,24 @@ impl Crew {
         self.state().card_as_taken(card, before)
     }
 
+    /// Which of `account`'s two leads a new project: the one asked for, else whom its new
+    /// conversations are with.
+    async fn lead_of(
+        &self,
+        account: InstanceId,
+        provider: Option<Provider>,
+    ) -> Result<TeamMemberRef, ApiError> {
+        let provider = match provider {
+            Some(provider) => provider,
+            None => self
+                .store
+                .call(move |store| store.instance(account))
+                .await?
+                .map_or_else(Provider::default, |account| account.default_provider()),
+        };
+        Ok(TeamMemberRef::of(account, provider))
+    }
+
     async fn check_workers(&self, members: &[CrewMember]) -> Result<(), ApiError> {
         for member in members {
             self.check_worker(&member.worker).await?;
@@ -478,10 +497,16 @@ impl Crew {
         let is_there = self
             .store
             .call(move |store| {
-                Ok(match &wanted {
-                    TeamMemberRef::Account(id) => store.instance(*id)?.is_some(),
-                    TeamMemberRef::Agent(id) => store.host_agent(id)?.is_some(),
-                })
+                let has = |id: InstanceId, provider| {
+                    let account = store.instance(id)?;
+                    Ok(account.is_some_and(|account| account.has(provider)))
+                };
+                match &wanted {
+                    TeamMemberRef::Account(id) => has(*id, Provider::Claude),
+                    TeamMemberRef::Codex(id) => has(*id, Provider::Codex),
+                    TeamMemberRef::Agent(id) => Ok(store.host_agent(id)?.is_some()),
+                    TeamMemberRef::Unknown => Ok(false),
+                }
             })
             .await?;
         if is_there {

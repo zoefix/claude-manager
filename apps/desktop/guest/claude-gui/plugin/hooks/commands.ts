@@ -8,6 +8,7 @@ import { answerMcp, reconnectMcp } from './mcp.ts';
 import { switchModel } from './model.ts';
 import { readModes, setFast, setOutputStyle } from './modes.ts';
 import { runPrinting } from './printed.ts';
+import { changeAgents } from './sessions.ts';
 import { sendTaskOutput, stopTask } from './tasks.ts';
 
 const MAX_NOTICE_CHARS = 300;
@@ -27,6 +28,9 @@ interface BridgeCommand {
   server?: string;
   /** What the bridge found configured, with `read_mcp`. */
   configured?: unknown;
+  /** Whom a sub-session can be with and what is said of them, with `session_agents`. */
+  agents?: unknown;
+  about?: unknown;
 }
 
 let runningTurn: string | null = null;
@@ -291,6 +295,8 @@ async function handle($: EngineInterface, command: BridgeCommand) {
     void setUltracode($, command.isOn === true);
   } else if (command.type === 'read_task_output' && typeof command.task === 'string') {
     sendTaskOutput($, command.task);
+  } else if (command.type === 'session_agents') {
+    await changeAgents($, { agents: command.agents, about: command.about });
   } else if (command.type === 'list_models') {
     const rows = await $.config.list();
     const options = rows.find((row) => row.key === 'model')?.options ?? [];

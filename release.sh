@@ -200,22 +200,28 @@ check_xray_source() {
 # The app installs Linux from the image release scripts/linux-packages pins, never the latest one;
 # that release must be out before an app that needs it, or nobody could create an account.
 check_pinned_image() {
-    local target arch image_version url code check archive size
+    local target arch image_version url code check archive size served
     for target in "${targets[@]}"; do
         # Not inside $(...): macOS's bash 3.2 misreads a case there.
         case $target in macos-arm64) arch=arm64 ;; windows-x64) arch=amd64 ;; esac
         read -r _ _ image_version _ <<<"$(py pin "$root/scripts/linux-packages/$arch.json" "$arch")"
         url="$download_base/download/linux-image-$image_version/components-$target.json"
         code="$(fetch "$url" "$tmp/components-$target.json")"
-        if [[ $code != 200 ]]; then
+        if [[ $code == 000 ]]; then
+            unanswered "whether the Linux image $image_version is published for $target"
+            continue
+        elif [[ $code != 200 ]]; then
             stop "the Linux image $image_version is not published for $target ($url: HTTP $code); publish it first with scripts/release/linux-image.sh"
             continue
         fi
         check="$(mktemp -d "$tmp/components.XXXXXX")"
         open_document "$tmp/components-$target.json" "$check" >/dev/null
         read -r archive size <<<"$(py pinned-components "$check/payload.json" "$target" "$image_version" "$github_releases")"
-        [[ $(served_size "$download_base/download/linux-image-$image_version/$archive") == "$size" ]] ||
+        if ! served="$(served_size "$download_base/download/linux-image-$image_version/$archive")"; then
+            unanswered "the size of the Linux image $archive"
+        elif [[ $served != "$size" ]]; then
             stop "the Linux image $archive is not served at $size bytes"
+        fi
     done
 }
 
@@ -630,7 +636,7 @@ fi
 # After publishing: the pointers come back from both public addresses the app may use, byte for
 # byte, and verify; each artifact is served at its full size.
 check_served() {
-    local platform url target size served
+    local platform url target size
     for platform in "${platforms[@]}"; do
         [[ -f $out/latest-$platform.json ]] || continue
         for url in "$download_base/download/$tag/latest-$platform.json" \
@@ -642,21 +648,15 @@ check_served() {
     done
     for target in "${targets[@]}"; do
         read -r size _ <"$tmp/checked-$target"
-        url="$download_base/download/$tag/$(artifact_name "$target")"
-        served="$(served_size "$url")"
-        [[ $served == "$size" ]] || die "$url serves ${served:-no} bytes, not $size"
+        check_size "$download_base/download/$tag/$(artifact_name "$target")" "$size"
         [[ -f $tmp/patches-$target.txt ]] || continue
         while read -r _ name size _ <&3; do
-            url="$download_base/download/$tag/$name"
-            served="$(served_size "$url")"
-            [[ $served == "$size" ]] || die "$url serves ${served:-no} bytes, not $size"
+            check_size "$download_base/download/$tag/$name" "$size"
         done 3<"$tmp/patches-$target.txt"
     done
     for name in "$qemu_source_name" "$licenses_name"; do
         size="$(wc -c <"$out/$name" | tr -d ' ')"
-        url="$download_base/download/$tag/$name"
-        served="$(served_size "$url")"
-        [[ $served == "$size" ]] || die "$url serves ${served:-no} bytes, not $size"
+        check_size "$download_base/download/$tag/$name" "$size"
     done
     say "  the pointers, artifacts, patches, QEMU source and license texts are served from $download_base"
 }
@@ -681,6 +681,7 @@ if ((dry_run)); then
 fi
 check_assets "$tag" published "$commit"
 check_tag "$tag" "$commit"
-[[ $(latest_tag) == "$tag" ]] || die "GitHub's latest release is not $tag"
+latest="$(latest_tag)" || unanswered "the latest release"
+[[ $latest == "$tag" ]] || die "GitHub's latest release is not $tag"
 check_served
 say "Published $tag: $github_releases/tag/$tag"

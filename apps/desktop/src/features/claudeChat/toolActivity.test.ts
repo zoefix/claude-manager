@@ -6,6 +6,7 @@ import {
   inputDiff,
   isAllRefused,
   isFailed,
+  isStopped,
   paramRows,
   permissionDetail,
   toolTitle,
@@ -66,6 +67,13 @@ describe('tool activity lines', () => {
     expect(toolTitle(tool('Write', { file_path: '/w/hello.txt' }, 'stopped'), false, t)).toBe(
       '建立了 hello.txt',
     );
+  });
+
+  it('tells a command that was turned away from one that was cut short', () => {
+    const cut = { ...tool('Bash', { command: 'make' }, 'stopped'), output: 'half of it' };
+    expect([toolTitle(cut, false, t), isStopped(cut)]).toEqual(['執行了 make', true]);
+    const heldBack = { ...cut, input: undefined };
+    expect([toolTitle(heldBack, false, t), isStopped(heldBack)]).toEqual(['擋下了指令', false]);
   });
 
   it('says the same in English', async () => {

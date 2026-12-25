@@ -56,6 +56,11 @@ pub enum Capability {
     /// `chat.start` looks whether a Claude Desktop has the conversation it takes up open, and
     /// takes `resume.takeOver`.
     TakeOver,
+    /// A conversation may be with OpenAI's Codex ([`crate::Provider`]): `chat.start` takes one as
+    /// `provider`. The desktop is given it beside [`Capability::DESKTOP`], as `imageParts` is. No
+    /// phone asks for it in a hello: the computer gives it to one whose remote session was given
+    /// the feature `codex`, which reads a card's [`crate::CardWords`] and hides what is secret.
+    Codex,
     #[serde(other)]
     Unknown,
 }

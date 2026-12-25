@@ -2,7 +2,7 @@
 //! private folders under the target directory.
 
 use std::net::SocketAddr;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -24,7 +24,7 @@ pub struct Fixture {
     pub hypervisor: Arc<FakeHypervisor>,
     pub events: broadcast::Receiver<InstanceEvent>,
     pub root: PathBuf,
-    _dir: TempDir,
+    _dir: Option<TempDir>,
 }
 
 impl Fixture {
@@ -47,10 +47,19 @@ impl Fixture {
             .prefix("lifecycle-")
             .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
             .unwrap();
-        let root = std::fs::canonicalize(dir.path()).unwrap();
         // The folder rules need a real, canonical home.
+        let root = std::fs::canonicalize(dir.path()).unwrap();
+        std::fs::create_dir(root.join("home")).unwrap();
+        Self {
+            _dir: Some(dir),
+            ..Self::on(&root, configure, has_packages)
+        }
+    }
+
+    /// Another daemon's, on the data folder of one that is there.
+    pub fn on(root: &Path, configure: impl FnOnce(&mut InstanceSpec), has_packages: bool) -> Self {
+        let root = root.to_owned();
         let home = root.join("home");
-        std::fs::create_dir(&home).unwrap();
         let images = Arc::new(fake_image(
             &root.join("components/linux"),
             &root.join("downloads"),
@@ -70,6 +79,8 @@ impl Fixture {
             proxy: Some(proxy_at(refusing_socks())),
             lan_access: false,
             build_place: Default::default(),
+            has_claude: true,
+            has_codex: false,
             claude_version: None,
             guest_browser: false,
             projects: Vec::new(),
@@ -108,7 +119,7 @@ impl Fixture {
             hypervisor,
             events,
             root,
-            _dir: dir,
+            _dir: None,
         }
     }
 

@@ -1,8 +1,10 @@
 import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
+import { providerName, providersOf } from '@/features/claudeChat/provider';
 import type { InstanceView, TaskLimitChange } from '@/ipc/types';
 import { Select, SelectItem } from '@/ui/Select';
 import { SettingsGroup, SettingsRow } from '@/ui/SettingsGroup';
+import { useNames } from '../useNames';
 import { usePendingInstancePatch } from '../usePendingInstancePatch';
 import styles from './taskLimit.module.css';
 import {
@@ -13,9 +15,9 @@ import {
 } from './taskLimitChoices';
 
 /**
- * How much of Claude's own work the account runs at once: the sub-sessions it opens and the 協作
- * tasks that run in it, together. An account setting, so it works whether or
- * not Linux runs; it applies at once and never stops what already runs.
+ * How much the account runs at once by itself: the sub-sessions its agents open and the 協作
+ * tasks that run in it, together. It works whether or not Linux runs, applies at once, and never
+ * stops what already runs.
  */
 export function TaskLimitGroup({
   view,
@@ -29,10 +31,15 @@ export function TaskLimitGroup({
   const pending = usePendingInstancePatch()(view.instance.id);
   const choice = taskLimitChoice(pending.taskLimit, view.instance.taskLimit);
   const label = t('accountSettings.taskLimit.label');
+  const names = useNames()(providersOf(view.instance).map(providerName));
   return (
     <SettingsGroup
       title={t('accountSettings.taskLimit.title')}
-      description={t('accountSettings.taskLimit.description')}
+      description={
+        <span className={styles.counted}>
+          {t('accountSettings.taskLimit.description', { names })}
+        </span>
+      }
     >
       <SettingsRow
         label={label}

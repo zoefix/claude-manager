@@ -43,6 +43,7 @@ pub const MAX_LINE_CHARS: usize = 200;
 
 /// Cards beyond these can be answered on the desktop only.
 pub const MAX_QUESTIONS: usize = 4;
+/// How many options there are is no matter to a phone given `codex`.
 pub const MIN_QUESTION_OPTIONS: usize = 2;
 pub const MAX_QUESTION_OPTIONS: usize = 4;
 pub const MAX_PERMISSION_OPTIONS: usize = 8;

@@ -8,6 +8,7 @@ import { useCrewGoals } from '@/ipc/crewQueries';
 import { apiError, DaemonError } from '@/ipc/errors';
 import { createMockConnection } from '@/ipc/mock';
 import { latestMockCrew, type MockCrew } from '@/ipc/mock/crew';
+import { codexIds } from '@/ipc/mock/crew/codex';
 import { crewIds, goalIds } from '@/ipc/mock/crew/samples';
 import { ids } from '@/ipc/mock/fixtures';
 import type { CrewFlow, CrewGoal } from '@/ipc/types';
@@ -328,6 +329,19 @@ describe('the flow card', () => {
     );
     await waitFor(() =>
       expect(card).not.toHaveTextContent('忘記密碼的信要不要附上登入裝置的資訊？'),
+    );
+    view.unmount();
+  });
+
+  it('leads to the conversation where an account’s Codex asked, to answer it there', async () => {
+    const view = await open({ prepare: (crew) => crew.showCodex('asking') });
+    act(() => view.connection.scenarios.codex.play(2, 'signedIn'));
+    const decide = await within(await findCard()).findByRole('region', { name: /^等你決定/ });
+    const row = (await within(decide).findByText('在對話裡問了一件事，等你回答')).closest('li');
+    if (!row) throw new Error('no row for the question');
+    await view.user.click(within(row).getByRole('button', { name: '打開任務' }));
+    await waitFor(() =>
+      expect(view.router.state.location.search).toMatchObject({ task: codexIds.task }),
     );
     view.unmount();
   });

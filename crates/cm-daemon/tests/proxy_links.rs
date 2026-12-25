@@ -505,7 +505,7 @@ async fn deleting_an_account_with_its_node_removes_the_secret_too() {
     client
         .call::<method::InstanceDelete>(cm_proto::DeleteInstance {
             id: account.instance.id,
-            confirm: account.instance.slot.command(),
+            confirm: account.instance.command(),
             delete_proxy: true,
         })
         .await

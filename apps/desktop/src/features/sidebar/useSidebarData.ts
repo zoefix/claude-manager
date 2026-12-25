@@ -170,6 +170,7 @@ export function useSidebarData(view: InstanceView): SidebarData {
           thisComputer: t('tabs.thisComputer'),
           newConversation: t('sidebar.newConversation'),
           shell: t('sidebar.shell'),
+          terminal: t('chat.paneTerminal'),
         },
       }),
     [tree, tabs, facts, index, labels, givenTitles, links, isHere, t],

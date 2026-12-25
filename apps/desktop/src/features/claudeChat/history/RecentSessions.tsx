@@ -2,7 +2,7 @@ import { ChevronRight } from 'lucide-react';
 import { useId, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { projectKey } from '@/features/sidebar/projectPaths';
-import { revealProject, useShowHeadless } from '@/features/sidebar/sidebarStore';
+import { revealProject, setShowHeadless, useShowHeadless } from '@/features/sidebar/sidebarStore';
 import { useConversationLabel } from '@/features/terminal/conversationLabel';
 import { useTerminalStore } from '@/features/terminal/terminalStore';
 import { useInstanceBySlot } from '@/ipc/queries';
@@ -71,7 +71,8 @@ export function RecentSessions({
   const listState = useHistoryStore((state) => state.tabs[tabId]?.listState);
   const tab = useTerminalStore((state) => state.tabs[tabId] ?? null);
   const { place } = useConversationLabel(tab);
-  const showHeadless = useShowHeadless(useInstanceBySlot(tab?.slot ?? -1)?.instance.id);
+  const account = useInstanceBySlot(tab?.slot ?? -1)?.instance.id;
+  const showHeadless = useShowHeadless(account);
   const sessions = useMemo(() => listed(all, showHeadless), [all, showHeadless]);
   const origins = useOrigins(tabId, sessions);
   if (sessions.length === 0) {
@@ -82,6 +83,17 @@ export function RecentSessions({
           <p>{t('chat.history.failed')}</p>
           <ChatButton size="small" onPress={() => refreshSessions(tabId)}>
             {t('chat.history.retry')}
+          </ChatButton>
+        </div>
+      );
+    }
+    if (all.length > 0 && account) {
+      // As the conversation list says it: none is missing, and they are a click away.
+      return (
+        <div className={styles.message}>
+          <p>{t('sidebar.filter.onlyHeadless', { count: all.length })}</p>
+          <ChatButton size="small" onPress={() => setShowHeadless(account, true)}>
+            {t('sidebar.filter.showHeadless')}
           </ChatButton>
         </div>
       );

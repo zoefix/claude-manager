@@ -1,6 +1,7 @@
 // What a sidebar row's menu offers, from what is known about the row. A conversation offers more
 // than a shell; one with no tab is continued rather than closed; deleting needs the account's
 // Linux. Groups run from the conversation itself to its tab, with deleting last on its own.
+import type { Provider } from '@/ipc/types';
 
 export type ConversationAction =
   | 'rename'
@@ -37,6 +38,9 @@ export interface ConversationFacts {
   isLinuxOnly: boolean;
   /** Going on with it in the account's Claude Desktop: never, not right now, or whenever. */
   desktop: 'none' | 'blocked' | 'ready';
+  /** Whether a copy of it can be gone on in, and it can be deleted: both, when left out. */
+  canBranch?: boolean;
+  canDelete?: boolean;
 }
 
 export interface MenuEntry<A extends string> {
@@ -51,7 +55,7 @@ const entry = <A extends string>(action: A, isDisabled = false): MenuEntry<A> =>
 
 /** The conversation menu's groups, top to bottom; empty ones are left out. */
 export function conversationGroups(facts: ConversationFacts): MenuEntry<ConversationAction>[][] {
-  const { isClaude, session, hasTranscript } = facts;
+  const { isClaude, session, hasTranscript, canBranch = true, canDelete = true } = facts;
   const isKnown = session !== null;
   const hasRecord = isKnown && hasTranscript;
   const own: MenuEntry<ConversationAction>[] = [];
@@ -70,9 +74,9 @@ export function conversationGroups(facts: ConversationFacts): MenuEntry<Conversa
     if (hasRecord && facts.desktop !== 'none') {
       continuing.push(entry('continueInDesktop', facts.desktop === 'blocked'));
     }
-    if (hasRecord) continuing.push(entry('duplicate'));
+    if (hasRecord && canBranch) continuing.push(entry('duplicate'));
     if (isKnown) place.push(entry('copySession'));
-    if (hasRecord) danger.push(entry('delete', !facts.isAccountRunning));
+    if (hasRecord && canDelete) danger.push(entry('delete', !facts.isAccountRunning));
   }
   if (facts.tab !== null) {
     tabs.push(entry('close'));
@@ -94,8 +98,18 @@ export type ProjectAction =
   | 'moveDown'
   | 'resetOrder';
 
+/** What one row does for all of a folder's conversations at once. */
+export type BulkAction = Extract<ProjectAction, 'openAll' | 'stopOpening' | 'closeAll'>;
+
+export interface ProjectEntry extends MenuEntry<ProjectAction> {
+  /** Whom it starts a conversation with, where there are several to choose from. */
+  provider?: Provider;
+}
+
 export interface ProjectFacts {
   isLinuxOnly: boolean;
+  /** Whom a new conversation can be with. */
+  providers: readonly Provider[];
   /** Its conversations that can be opened now, and those with a tab to close. */
   openable: number;
   closable: number;
@@ -110,17 +124,21 @@ export interface ProjectFacts {
   isSearching: boolean;
 }
 
-export function projectGroups(facts: ProjectFacts): MenuEntry<ProjectAction>[][] {
-  const { isLinuxOnly, position, total, isSearching, opening } = facts;
-  const create = [entry('newConversation', isLinuxOnly), entry('newShell', isLinuxOnly)];
-  const all: MenuEntry<ProjectAction>[] = [
+export function projectGroups(facts: ProjectFacts): ProjectEntry[][] {
+  const { isLinuxOnly, providers, position, total, isSearching, opening } = facts;
+  const start = entry<ProjectAction>('newConversation', isLinuxOnly);
+  const create: ProjectEntry[] = [
+    ...(providers.length > 1 ? providers.map((provider) => ({ ...start, provider })) : [start]),
+    entry('newShell', isLinuxOnly),
+  ];
+  const all: ProjectEntry[] = [
     opening === 'here'
       ? entry('stopOpening')
       : entry('openAll', isLinuxOnly || facts.openable === 0 || opening !== null),
     entry('closeAll', facts.closable === 0),
   ];
   const place = [...(isLinuxOnly ? [] : [entry<ProjectAction>('reveal')]), entry('copyPath')];
-  const order: MenuEntry<ProjectAction>[] = [
+  const order: ProjectEntry[] = [
     entry('moveUp', position <= 0 || isSearching),
     entry('moveDown', position >= total - 1 || isSearching),
   ];

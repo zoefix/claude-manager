@@ -6,6 +6,8 @@ use url::{Host, Url};
 
 /// Sign-in pages live on these sites or their subdomains.
 const SIGN_IN_SITES: &[&str] = &["claude.ai", "claude.com", "anthropic.com"];
+/// Where OpenAI signs people in: this host alone.
+const OPENAI_HOST: &str = "auth.openai.com";
 pub(crate) const MAX_PAGE_LEN: usize = 4 * 1024;
 /// Where a sign-in without a listener sends the browser: a page that shows the code to paste into
 /// Claude Code.
@@ -13,12 +15,15 @@ const MANUAL_REDIRECT: &str = "https://platform.claude.com/oauth/code/callback";
 
 /// An `https` page on a sign-in site, at most 4 KiB, without credentials or an unusual port.
 pub(crate) fn is_sign_in_page(url: &Url) -> bool {
+    is_plain_page(url) && matches!(url.host(), Some(Host::Domain(host)) if is_sign_in_site(host))
+}
+
+fn is_plain_page(url: &Url) -> bool {
     url.as_str().len() <= MAX_PAGE_LEN
         && url.scheme() == "https"
         && url.username().is_empty()
         && url.password().is_none()
         && url.port().is_none()
-        && matches!(url.host(), Some(Host::Domain(host)) if is_sign_in_site(host))
 }
 
 /// The page `claude auth login` asks for (`…/oauth/authorize`), naming `email` as the account it
@@ -39,6 +44,14 @@ pub(crate) fn is_authorization(url: &Url, email: Option<&str>) -> bool {
         && email.is_none_or(|email| {
             hint.is_some_and(|hint| hint.to_lowercase() == email.trim().to_lowercase())
         })
+}
+
+/// The page `codex login` asks for, which signs in to OpenAI. It is no sign-in page of Claude's
+/// ([`is_sign_in_page`]), nor is any of those this.
+pub(crate) fn is_openai_authorization(url: &Url) -> bool {
+    is_plain_page(url)
+        && url.host() == Some(Host::Domain(OPENAI_HOST))
+        && url.path() == "/oauth/authorize"
 }
 
 fn is_sign_in_site(host: &str) -> bool {
@@ -163,6 +176,44 @@ mod tests {
     }
 
     #[test]
+    fn only_openais_own_page_signs_in_to_codex() {
+        let is = |text: &str| is_openai_authorization(&Url::parse(text).unwrap());
+        for text in [
+            "https://auth.openai.com/oauth/authorize?response_type=code&state=s\
+                &redirect_uri=http%3A%2F%2F127.0.0.1%3A1455%2Fauth%2Fcallback",
+            "https://AUTH.OpenAI.com:443/oauth/authorize",
+        ] {
+            assert!(is(text), "{text}");
+            assert!(!page(text), "Claude's sign-in takes none of it: {text}");
+        }
+        for text in [
+            "http://auth.openai.com/oauth/authorize",
+            "https://auth.openai.com.example.com/oauth/authorize",
+            "https://login.auth.openai.com/oauth/authorize",
+            "https://openai.com/oauth/authorize",
+            "https://xauth.openai.com/oauth/authorize",
+            "https://auth-openai.com/oauth/authorize",
+            "https://auth.openai.com./oauth/authorize",
+            // A Cyrillic letter that looks like the first.
+            "https://\u{430}uth.openai.com/oauth/authorize",
+            "https://auth.openai.com:8443/oauth/authorize",
+            "https://user:pw@auth.openai.com/oauth/authorize",
+            "https://auth.openai.com@example.com/oauth/authorize",
+            "https://example.com/https://auth.openai.com/oauth/authorize",
+            "https://auth.openai.com/codex/device",
+            "https://auth.openai.com/oauth/authorize/more",
+            "https://auth.openai.com/",
+            "https://claude.ai/oauth/authorize?state=s",
+        ] {
+            assert!(!is(text), "{text}");
+        }
+        let query = "a".repeat(MAX_PAGE_LEN);
+        assert!(!is(&format!(
+            "https://auth.openai.com/oauth/authorize?{query}"
+        )));
+    }
+
+    #[test]
     fn a_page_that_returns_to_the_listener_is_told_apart() {
         for text in [
             "https://claude.ai/oauth/authorize?state=s&redirect_uri=http%3A%2F%2Flocalhost%3A54545%2Fcallback",
@@ -204,5 +255,7 @@ mod tests {
     fn logs_never_see_the_query() {
         let url = Url::parse("https://claude.ai/oauth/authorize?code=secret&state=s").unwrap();
         assert_eq!(redacted(&url), "claude.ai/oauth/authorize");
+        let url = Url::parse("https://auth.openai.com/oauth/authorize?state=secret").unwrap();
+        assert_eq!(redacted(&url), "auth.openai.com/oauth/authorize");
     }
 }

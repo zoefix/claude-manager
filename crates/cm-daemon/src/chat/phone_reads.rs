@@ -80,8 +80,8 @@ impl ChatService {
     }
 
     /// What background command `task` (its CLI id) has written lately, read again from the
-    /// account's Linux as the desktop's open task row does; none when the bridge says nothing
-    /// of it in time.
+    /// account's Linux as the desktop's open task row does; none when it can be read no more,
+    /// or the bridge says nothing of it in time.
     pub(crate) async fn task_tail(&self, chat: &ChatRef, task: &str) -> Option<String> {
         let Found::Live(live) = self.find(&self.resolve(chat)) else {
             return None;
@@ -98,11 +98,16 @@ impl ChatService {
             .ok()?;
         loop {
             if let BridgeMessage::Event {
-                event: BridgeEvent::TaskOutput { task: of, text },
+                event:
+                    BridgeEvent::TaskOutput {
+                        task: of,
+                        text,
+                        is_unreadable,
+                    },
             } = timeout_at(deadline, answers.recv()).await.ok()??
                 && of == task
             {
-                return Some(text);
+                return (!is_unreadable).then_some(text);
             }
         }
     }

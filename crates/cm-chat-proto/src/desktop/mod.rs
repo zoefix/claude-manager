@@ -21,7 +21,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::engine::ClaudeEngine;
 use crate::id::ChatRef;
-use crate::status::AttentionReason;
+use crate::status::{AttentionReason, ModelTier};
 
 pub use account_dialog::{AccountDialogReason, DesktopAccountDialog};
 pub use action::{
@@ -126,6 +126,11 @@ pub struct ChatDesktop {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub account_dialog: Option<DesktopAccountDialog>,
+    /// It goes on without this computer's MCP servers, which did not get ready in time: it has
+    /// them once the conversation is closed and opened again.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[cfg_attr(feature = "ts", ts(as = "Option<bool>", optional))]
+    pub lacks_tools: bool,
 }
 
 /// A used-up limit that ended a turn. The messages behind that turn are kept until the person
@@ -355,6 +360,10 @@ pub struct DesktopSlashCommand {
     pub name: String,
     #[serde(default)]
     pub description: String,
+    /// A skill of the person's or the project's, where the CLI tells those from its commands.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[cfg_attr(feature = "ts", ts(as = "Option<bool>", optional))]
+    pub is_skill: bool,
 }
 
 /// Fast mode and the output style, as the CLI last said, and the switches on their way.
@@ -368,6 +377,19 @@ pub struct DesktopModes {
     pub is_fast: Option<bool>,
     #[serde(default)]
     pub is_switching_fast: bool,
+    /// The speeds the model of the next message may run at beside its standard one; empty where
+    /// speed is not chosen so.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[cfg_attr(feature = "ts", ts(as = "Option<Vec<ModelTier>>", optional))]
+    pub tiers: Vec<ModelTier>,
+    /// The one of them the next message goes at; absent for the standard speed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub tier: Option<String>,
+    /// The turn that runs goes at another speed than the next message will.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[cfg_attr(feature = "ts", ts(as = "Option<bool>", optional))]
+    pub is_switching_tier: bool,
     /// The style in force; absent for the CLI's default.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]

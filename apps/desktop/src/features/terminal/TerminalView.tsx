@@ -4,6 +4,7 @@ import { useOpenWebLink } from '@/features/accounts/browser/webLinks';
 import { useErrorToast } from '@/features/errors/useErrorToast';
 import { useDaemon, useHost } from '@/ipc/DaemonProvider';
 import type { InstanceView } from '@/ipc/types';
+import { programOf } from './besideChat';
 import { startChatTab } from './chatTabStart';
 import { paneStyle } from './paneStyle';
 import styles from './TerminalView.module.css';
@@ -22,8 +23,19 @@ import { useTerminalConfig } from './useTerminalConfig';
 
 const FIT_DEBOUNCE_MS = 50;
 
-/** Shows one tab's terminal; its session keeps running while the view is gone. */
-export function TerminalView({ tab, view }: { tab: TerminalTab; view: InstanceView }) {
+/**
+ * Shows one tab's terminal; its session keeps running while the view is gone. `onFocus` takes the
+ * keyboard in its place, in a tab that has no terminal to type in.
+ */
+export function TerminalView({
+  tab,
+  view,
+  onFocus,
+}: {
+  tab: TerminalTab;
+  view: InstanceView;
+  onFocus?: () => void;
+}) {
   const { t } = useTranslation();
   const container = useRef<HTMLDivElement>(null);
   const client = useDaemon();
@@ -47,6 +59,8 @@ export function TerminalView({ tab, view }: { tab: TerminalTab; view: InstanceVi
   // So is the mode, which follows the conversation's: a switch must not take the terminal away.
   const latestMode = useRef(tab.mode);
   latestMode.current = tab.mode;
+  const latestFocus = useRef(onFocus);
+  latestFocus.current = onFocus;
 
   useLayoutEffect(() => {
     const element = container.current;
@@ -55,7 +69,7 @@ export function TerminalView({ tab, view }: { tab: TerminalTab; view: InstanceVi
     const stopFocus = subscribeTerminalFocus(
       tab.id,
       element,
-      () => focusTerminal(tab.id),
+      () => (latestFocus.current ? latestFocus.current() : focusTerminal(tab.id)),
       () => useTerminalStore.getState().active[tab.slot] === tab.id,
     );
     // Only a new tab connects on its own; ended tabs wait for 「重新開啟」, and a tab the
@@ -83,7 +97,8 @@ export function TerminalView({ tab, view }: { tab: TerminalTab; view: InstanceVi
         worktree: latestWorktree.current,
       });
     } else {
-      connectTerminal(tab.id, target, { kind: tab.kind, cwd: tab.cwd });
+      const program = programOf({ kind: tab.kind, cwd: tab.cwd, continues: tab.continues });
+      connectTerminal(tab.id, target, program);
     }
     return () => {
       stopFocus();
@@ -95,6 +110,7 @@ export function TerminalView({ tab, view }: { tab: TerminalTab; view: InstanceVi
     tab.kind,
     tab.cwd,
     tab.chat,
+    tab.continues,
     client,
     host,
     copyFromLinux,

@@ -2,7 +2,7 @@
 //! conversation. 駕駛員 names the member of every task; nothing is ever moved to another member
 //! by the program.
 
-use cm_model::{FolderId, InstanceId};
+use cm_model::{FolderId, InstanceId, Provider};
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
@@ -147,6 +147,12 @@ pub struct CrewProject {
     #[serde(default = "watches")]
     #[cfg_attr(feature = "ts", ts(as = "Option<u32>", optional))]
     pub max_watches: u32,
+    /// Once the usage of an account's Codex is used up, work goes on with another account's
+    /// Codex among the project's cards by itself (`docs/crew.md`〈額度用完自動換帳號〉). Off unless
+    /// the person turned it on, on this computer.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[cfg_attr(feature = "ts", ts(as = "Option<bool>", optional))]
+    pub switch_codex_accounts: bool,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 }
@@ -778,10 +784,14 @@ pub struct NewCrewProject {
     #[cfg_attr(feature = "ts", ts(optional))]
     pub name: Option<String>,
     pub folders: Vec<String>,
-    /// The first lead.
+    /// The account of the first lead.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub lead: Option<InstanceId>,
+    /// Which of that account's two leads. Absent: its Claude, or its Codex where it has no Claude.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub lead_provider: Option<Provider>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -857,6 +867,9 @@ pub struct UpdateCrewProject {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
     pub max_watches: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub switch_codex_accounts: Option<bool>,
 }
 
 /// A member card as the person or a lineup writes it.

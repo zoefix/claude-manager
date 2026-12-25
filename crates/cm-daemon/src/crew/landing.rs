@@ -29,7 +29,8 @@ impl Crew {
         let project = state
             .project(&found.project)
             .ok_or_else(|| super::directory::project_not_found(&found.project))?;
-        let mut accounts: Vec<InstanceId> = found.lead.into_iter().collect();
+        let lead = found.lead.iter().filter_map(TeamMemberRef::account);
+        let mut accounts: Vec<InstanceId> = lead.collect();
         for account in project.accounts() {
             if !accounts.contains(&account) {
                 accounts.push(account);
@@ -132,14 +133,14 @@ impl Crew {
 
     /// Gives the folder to the account that is to work on the task.
     pub(super) async fn share_with(&self, task: &Task, repository: &Path) -> Result<(), String> {
-        if !matches!(task.worker, TeamMemberRef::Account(_)) {
+        if task.worker.account().is_none() {
             return Ok(());
         }
         let leader = self
             .state()
             .goals
             .get(&task.goal)
-            .and_then(|goal| goal.lead);
+            .and_then(|goal| goal.lead.as_ref()?.account());
         let goal = self.goal_git(&task.goal).map_err(|error| error.message)?;
         self.repos
             .share(

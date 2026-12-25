@@ -192,6 +192,7 @@ fn an_accounts_list_of_conversations_leaves_the_teams_out() {
         prompt: String::new(),
         updated_at: 0.0,
         is_headless: false,
+        provider: cm_proto::chat::Provider::Claude,
     };
     let listed = BridgeMessage::History(HistoryMessage::HistoryList {
         request_id: "r1".into(),

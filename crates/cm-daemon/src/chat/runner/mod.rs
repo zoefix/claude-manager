@@ -17,11 +17,12 @@ mod lifecycle;
 mod offered;
 mod opener;
 mod plugin_start;
-mod questions;
+pub(crate) mod questions;
 mod records;
 mod side;
 mod spawn;
-mod timers;
+mod start_prompt;
+pub(crate) mod timers;
 
 use std::collections::{HashMap, VecDeque};
 use std::sync::Arc;
@@ -38,7 +39,7 @@ pub(crate) use self::inbox::Message;
 pub(crate) use self::opener::{DaemonOpener, RoleLink, RoleOpener, RoleSpec};
 use self::questions::Questions;
 pub(crate) use self::side::folder_name;
-pub(crate) use self::spawn::{Generation, spawn};
+pub(crate) use self::spawn::{EVENT_DEPTH, Generation, INBOX_DEPTH, spawn};
 use self::timers::Timers;
 use super::effects::images::SendImages;
 use super::follow::{ByteFollower, LineFollower};
@@ -82,8 +83,8 @@ pub(crate) struct Runner {
     pub(crate) lead_start: Option<lead_start::LeadStart>,
     /// Claude Code's question about a conversation another account started (`docs/cross-account.md`).
     pub(crate) account_switch: Option<account_switch::AccountSwitch>,
-    /// When a plugin's `claude` that has not got going is looked at next (`plugin_start`).
-    pub(crate) plugin_look_at: Option<Instant>,
+    /// How a `claude` that has not begun is looked at.
+    pub(crate) start_prompt: start_prompt::StartPrompt,
     /// What the bridge said once ready, which every `claude` of this conversation starts with.
     pub(crate) ready: Option<Ready>,
     /// How `claude` was last started, as the bridge's `ready` made it.
@@ -118,8 +119,9 @@ pub(crate) struct Runner {
     pub(crate) first_words: Option<String>,
     pub(crate) cli_title: Option<String>,
     pub(crate) ended: Option<cm_proto::chat::ChatEndReason>,
-    /// The desktop's revision when it was last said to have changed.
-    pub(crate) desktop_shown: Option<u64>,
+    /// The desktop's revision when it was last said to have changed, and whether its `claude`
+    /// lacked its tools then.
+    pub(crate) desktop_shown: Option<(u64, bool)>,
     /// The desktop's revision when the running tasks in the status were last worked out.
     pub(crate) tasks_shown: Option<u64>,
     pub(crate) persisted: Option<SavedConversation>,
@@ -142,7 +144,7 @@ pub(crate) struct Runner {
     pub(crate) bridge_at: Option<Instant>,
 }
 
-async fn sleep_until(deadline: Option<Instant>) {
+pub(crate) async fn sleep_until(deadline: Option<Instant>) {
     match deadline {
         Some(deadline) => tokio::time::sleep_until(deadline).await,
         None => std::future::pending().await,
@@ -178,7 +180,7 @@ impl Runner {
         while !self.is_done {
             let poll_at = self.screen.next_poll().map(Instant::from_std);
             let lead_due = self.lead_start_due();
-            let plugin_due = self.plugin_start_due();
+            let start_due = self.start_prompt_due();
             let switch_due = self.account_switch_due();
             tokio::select! {
                 message = messages.recv() => match message {
@@ -199,8 +201,8 @@ impl Runner {
                     self.bridge_at = None;
                     self.open_bridge().await;
                 }
-                () = sleep_until(lead_due) => self.look_at_lead_start(),
-                () = sleep_until(plugin_due) => self.look_at_plugin_start().await,
+                () = sleep_until(lead_due) => self.look_at_lead_start().await,
+                () = sleep_until(start_due) => self.look_at_start_prompt().await,
                 () = sleep_until(switch_due) => self.look_at_account_switch(),
                 () = self.offered.changed() => {
                     self.offer_models();

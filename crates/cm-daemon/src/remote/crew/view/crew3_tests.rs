@@ -25,6 +25,7 @@ async fn viewing() -> (Fixture, View) {
         crew2: true,
         crew3: true,
         crew4: false,
+        codex: false,
     };
     (fixture, view)
 }
@@ -212,6 +213,7 @@ async fn a_phone_with_crew2_alone_reads_none_of_it() {
         crew2: true,
         crew3: false,
         crew4: false,
+        codex: false,
     });
     let task = serde_json::to_value(view.task(&local(input::task()))).expect("JSON");
     for at in [
@@ -249,6 +251,7 @@ async fn a_stop_for_files_open_names_its_cause_to_a_phone_with_crew3_alone() {
         crew2: true,
         crew3: false,
         crew4: false,
+        codex: false,
     });
     let stop = view.task(&task).stop.expect("a stop");
     assert_eq!(
@@ -304,6 +307,7 @@ async fn a_stop_for_a_disk_that_moves_or_is_missing_reads_as_one_without_a_cause
                 crew2,
                 crew3,
                 crew4,
+                codex: false,
             });
             let read = view.task(&task);
             assert_eq!(is_kept(&read), is_kept(&view.task(&without)), "{cause}");

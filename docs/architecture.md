@@ -1,11 +1,11 @@
 # 架構總覽
 
-Claude Manager 讓一台 Mac 同時使用多個 Claude Code 帳號。每個帳號（程式內稱 instance）有以下獨立環境：
+Claude Manager 讓一台 Mac 或 Windows 電腦同時使用多個 AI 程式設計帳號，每個帳號裡可以執行 Claude Code、Codex，或兩個都有。每個帳號（程式內稱 instance）有以下獨立環境：
 
 - 一台背景常駐的 Debian VM。
 - 一個指定的代理：VM 的所有流量只能經由它出去。單獨的 SOCKS5 由閘道直連；其他協定（HTTP(S)、Shadowsocks、VMess、VLESS、Trojan、Hysteria 2、WireGuard）與經前置節點的 SOCKS5，經 daemon 在這台電腦上啟動的 Xray-core（見 `docs/proxies.md`）。
-- 使用者授權的共用資料夾：在 VM 內的路徑與 Mac 上相同。
-- 一個 `claudeN` 指令：可以從任何 Mac 終端機使用。
+- 使用者授權的共用資料夾：在 Mac 上，VM 內的路徑與這台電腦相同；在 Windows 上是 `/mnt/cm-host/<磁碟>/…`。
+- 有哪一家就有哪一家的指令：`claudeN`、`codexN`，可以從任何終端機使用。
 - 一個瀏覽器：帳號 Linux 裡的 Google Chrome（以自己的 App 顯示在 Dock／工作列），見 `docs/browser.md`。
 
 ## 程序模型
@@ -22,7 +22,7 @@ Claude Manager App ──┘   （每位使用者一個）         └─ SSH ov
 | 程序 | 角色 |
 |---|---|
 | `cm-daemon` | 唯一的狀態擁有者：設定資料庫、帳號狀態、VM、網路閘道，以及 Claude Manager 的登入與帳號登記（唯一和帳號伺服器說話的程序，見 `docs/membership.md`）、團隊納管帳號的狀態回報（`docs/monitoring.md`）。由 GUI 或 CLI 依需要自動啟動，以檔案鎖保證只有一個。 |
-| `cm`／`claudeN` | 命令列客戶端。`claudeN` 是指向 `cm` 的 symlink，依 argv[0] 判斷要用哪個帳號。 |
+| `cm`／`claudeN`／`codexN` | 命令列客戶端。`claudeN` 與 `codexN` 是指向 `cm` 的 symlink，依 argv[0] 判斷要用哪個帳號、開哪一家的程式。 |
 | App（Tauri） | 圖形客戶端。關閉視窗不影響 daemon 或執行中的 VM。 |
 | `cm-vmhelper` | 每台 VM 一個：在沙箱裡啟動 QEMU、提供共用資料夾（virtio-fs）。控制通道一斷就停 QEMU 並結束（fail-closed）。Windows 改由 `cm-runtime-service` 啟動 QEMU。 |
 | `cm-plugin-host` | 每個執行中的 WebAssembly 插件一個：在作業系統的沙箱裡用 Wasmtime 執行插件，經標準輸入輸出與 daemon 講插件通道（`docs/plugin-host.md`）。 |
@@ -62,7 +62,7 @@ Claude Manager App ──┘   （每位使用者一個）         └─ SSH ov
 | `cm-crew-news` | 把駕駛員對話裡的 `[Crew update]` 讀回一則則消息，讓手機用使用者的語言顯示；和 App 照同一份 `newsLines.json`，也放著兩邊共用的指令風險提示規則 `command_risk.json`（`docs/crew.md`） |
 | `cm-remote` | 手機遙控兩端共用的部分（不做 I/O）：配對、端對端加密的工作階段、手機的 API、推播內容的加密（`docs/daemon-chat/remote.md`） |
 | `cm-daemon` | 背景服務本體 |
-| `cm-cli` | `cm` 與 `claudeN` |
+| `cm-cli` | `cm`、`claudeN` 與 `codexN` |
 | `cm-plugin-channel` | daemon 與插件程序之間的通道：框架、訊息與保留給官方插件的名稱 |
 | `cm-plugin-host` | 插件執行程式：載入預先編譯的元件、宿主函式、上限與沙箱 |
 | `cm-plugin-cli` | `cm-plugin`：插件的檢查、建置與打包 |
@@ -105,7 +105,8 @@ Claude Manager App ──┘   （每位使用者一個）         └─ SSH ov
   chats/<host>/conversation.json  背景服務跑的對話（0.1.56 起每個對話分頁都是，`docs/daemon-chat/stage2.md`）：id 鏈、啟動時的選擇、等待中訊息的全文、有沒有沒看過的結尾、標題與怎麼結束的；佇列或狀態一變就整份換掉，跨背景服務重新啟動保留，［繼續］依它接著跑
   chats/<host>/images/         同一個對話分頁的草稿與等待中訊息的相片（每個 32 張、64 MiB，全部 256 MiB）
   trash/                       刪除中的資料（每次啟動時清空；資料庫裡還有的帳號先放回去）
-  run/                         daemon.lock、cm.sock、pids/（每次啟動時清空）
+  run/                         daemon.lock、cm.sock、pids/（每次啟動時清空，只留鎖與 host-builds/）
+  run/host-builds/             建置名額與隊伍的檔案鎖（`docs/host-control.md`〈建置排隊與較低優先順序〉）
   run/chats/<host>/            保管中對話的橋接紀錄 `bridge.jsonl`、`bridge.old.jsonl`（約 32 MiB；每次啟動時清空，對話結束即刪）
 ~/Library/Logs/dev.zoe.claude-manager/
 ~/Library/Caches/dev.zoe.claude-manager/
@@ -124,12 +125,12 @@ Claude Manager App ──┘   （每位使用者一個）         └─ SSH ov
 
 ## 主要流程
 
-### `claude1`
+### `claude1` 與 `codex1`
 
 1. `cm` 連上 daemon；daemon 不在就自動啟動它。
 2. 確認目前資料夾已分享給該帳號。尚未分享時：互動終端會詢問，非互動情境直接報錯。
 3. VM 沒開就開機，並在 stderr 顯示開機階段。
-4. 透過 SSH PTY，在 VM 內相同的路徑執行 `claude`。
+4. 透過 SSH PTY，在 VM 內相同的路徑執行 `claude`，`codex1` 則是 `codex`（先等什麼見 `docs/codex.md`〈終端機裡的 `codex`〉）。
 5. 原樣轉送按鍵、輸出、視窗大小與離開碼。只有兩種輸出序列會在主機端先被挑出：登入連結（OSC 7701，見下方「登入」）與剪貼簿寫入（OSC 52）。
 
 ### 從 Linux 拷貝
@@ -137,7 +138,7 @@ Claude Manager App ──┘   （每位使用者一個）         └─ SSH ov
 1. VM 沒有圖形介面，Linux 裡的 Claude Code 拷貝時寫一段 OSC 52 給終端機；macOS 的「終端機」App 會忽略它，所以 `cm-guest` 在轉送前把它從 PTY 輸出中挑出來。
 2. daemon 決定去向：用戶端宣告會寫剪貼簿（`clipboard`）、偏好 `copyFromLinux` 開啟、使用者 10 秒內操作過這個工作階段、沒超過頻率上限，才以 `clipboard` 事件把文字送給用戶端；用戶端沒宣告或偏好關閉時，序列照原樣送出，和以前一樣交給終端機（Ghostty、iTerm2 這類會自己處理）。
 3. cm-cli 寫進這台電腦的剪貼簿（macOS 用 `/usr/bin/pbcopy`，Windows 用 Win32 API），不在終端機顯示任何東西；App 經 `clipboard_write` 寫入並顯示提示。
-4. 只寫不讀：讀取剪貼簿的查詢一律移除、不回答，主機剪貼簿的內容從不送進 Linux（`docs/security.md`）。
+4. 只寫不讀：讀取剪貼簿的查詢一律移除、不回答，主機剪貼簿的內容只在使用者貼上時才送進 Linux（`docs/security.md`）。這裡說的是終端機與桌面；「控制這台電腦」的工具讀得到，見 `docs/host-control.md`。
 
 ### VM 網路
 
@@ -183,6 +184,7 @@ Claude Manager App ──┘   （每位使用者一個）         └─ SSH ov
 | `docs/data-model.md` | 資料表、驗證規則、刪除流程 |
 | `docs/crew.md` | 協作：專案、成員、目標、任務、駕駛員對話 |
 | `docs/delegation.md` | 協作的底層：自動共用資料夾、這台電腦上的 agent、額度、這台電腦的資源 |
+| `docs/codex.md` | 帳號裡的 Codex：登入、模型與額度、加入與移除，一段對話是哪一家、由誰來跑，對話用得到的工具，跟著官方換版本，離線試驗台，還沒有的部分 |
 | `docs/netstack.md` | 網路閘道規格 |
 | `docs/vm.md` | VM、helper、映像、seed、guest 存取、共用資料夾 |
 | `docs/mcp.md` | 主機的 MCP 伺服器：探索、route、Linux 裡的橋接、安全 |

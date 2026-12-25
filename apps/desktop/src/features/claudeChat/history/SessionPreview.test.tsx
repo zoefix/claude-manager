@@ -58,6 +58,13 @@ describe('SessionPreviewView', () => {
     await userEvent.click(await screen.findByRole('button', { name: '再試一次' }));
     expect(previewSession).toHaveBeenCalledWith(TAB, SESSION);
   });
+
+  it('offers none for one that its agent has no more, of which nothing was kept here', async () => {
+    const lost = preview({ state: 'failed', items: [], isMissing: true });
+    renderWithProviders(<SessionPreviewView tabId={TAB} preview={lost} />);
+    expect(await screen.findByText('這台電腦上沒有留下這段對話的內容。')).toBeInTheDocument();
+    expect(screen.queryByRole('button')).not.toBeInTheDocument();
+  });
 });
 
 describe('PreviewBar', () => {
@@ -95,6 +102,41 @@ describe('PreviewBar', () => {
     renderWithProviders(<PreviewBar tabId={TAB} preview={preview()} />);
     await userEvent.click(await screen.findByRole('button', { name: '前往開著它的分頁' }));
     expect(screen.queryByRole('button', { name: '繼續這段對話' })).not.toBeInTheDocument();
+    expect(continueSession).toHaveBeenCalledWith(TAB, SESSION, {});
+  });
+
+  it('says up to when it is, where that is what this computer kept of it', async () => {
+    const kept = preview({ keptUntil: new Date(2026, 11, 20, 9, 30).toISOString() });
+    renderWithProviders(<PreviewBar tabId={TAB} preview={kept} />);
+    const note = await screen.findByRole('status');
+    expect(note).toHaveTextContent(/^看到的是留在這台電腦上的內容，到 .*9:30.* 為止$/);
+    expect(screen.getByRole('button', { name: '繼續這段對話' })).toBeEnabled();
+  });
+
+  it('has nothing more to say of any other', async () => {
+    renderWithProviders(<PreviewBar tabId={TAB} preview={preview()} />);
+    await screen.findByRole('region', { name: 'A past talk' });
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+  });
+});
+
+describe('the bar of one that its agent has no more', () => {
+  it('says so, and offers no way to go on, nor a shortcut to it', async () => {
+    renderWithProviders(<PreviewBar tabId={TAB} preview={preview({ isMissing: true })} />);
+    const note = await screen.findByRole('status');
+    expect(note).toHaveTextContent('Claude 那邊已經沒有這段對話的紀錄');
+    const buttons = screen.getAllByRole('button').map((button) => button.textContent);
+    expect(buttons).toEqual(['返回']);
+    fireEvent.keyDown(window, { key: 'Enter', metaKey: true });
+    expect(continueSession).not.toHaveBeenCalled();
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(closePreview).toHaveBeenCalledWith(TAB);
+  });
+
+  it('leads to the tab that has it open all the same', async () => {
+    vi.mocked(tabHolding).mockReturnValue('other');
+    renderWithProviders(<PreviewBar tabId={TAB} preview={preview({ isMissing: true })} />);
+    await userEvent.click(await screen.findByRole('button', { name: '前往開著它的分頁' }));
     expect(continueSession).toHaveBeenCalledWith(TAB, SESSION, {});
   });
 });

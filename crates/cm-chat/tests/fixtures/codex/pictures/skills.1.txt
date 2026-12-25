@@ -1,0 +1,29 @@
+idle · mode bypass · model gpt-5.5 · effort unknown
+user "/tidy-up only the pictures"
+says "tidied"
+end done · tokens 11 in 7 out 0/0 cache
+user "/ship-it"
+says "shipped"
+end done · tokens 11 in 7 out 0/0 cache
+user "$tidy-up please"
+says "fine"
+end done · tokens 11 in 7 out 0/0 cache
+user "/gone do it"
+says "fine"
+end done · tokens 11 in 7 out 0/0 cache
+user "take your time"
+says "slow slow slow slow "
+user "/ship-it now"
+says "heard"
+end done · tokens 11 in 7 out 0/0 cache
+skill ship-it "Ships the project"
+skill newcomer "A new one"
+skill of-the-home "One in ~/.agents"
+skill tidy-up "Tidies the folder"
+skill create-statusline "Build and enable a custom MCP statusline for the Codex CLI. Use when someone wants a provi" … "lays information in the terminal footer." (143 characters)
+skill imagegen "Generate or edit images for websites, games, and more"
+skill openai-docs "Codex and ChatGPT Work Q&A, plus first-time API setup"
+skill review-agent "Find actionable bugs in code changes"
+skill skill-creator "Create or update a skill"
+skill skill-installer "Install curated skills from openai/skills or other repos"
+usage 18 of 258400 tokens

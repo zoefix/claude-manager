@@ -72,7 +72,7 @@ async fn keep(inner: &Arc<Inner>, machine: &Machine) {
         }
     }
     // A new Linux gets it once its setup is done (`provision`).
-    if !machine.was_set_up.load(Ordering::Acquire) {
+    if !machine.is_set_up() {
         return;
     }
     match crate::desktop::keep_chrome_installed(inner).await {

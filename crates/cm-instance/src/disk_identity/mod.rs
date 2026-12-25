@@ -63,7 +63,7 @@ pub async fn initialize_disk_identity(
         ))??;
     let initialized = worker::initialize(hypervisor, &plan).await;
     // Reaping precedes cleanup, including every command, proof and startup error.
-    plan.worker.remove().await?;
+    plan.worker.finish().await;
     let output = initialized?;
     validate_proof(&output)?;
     let dir = dir.clone();

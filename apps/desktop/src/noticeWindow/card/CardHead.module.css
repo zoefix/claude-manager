@@ -77,8 +77,10 @@
   color: var(--color-text-secondary);
 }
 
-/* What tells an account's two sign-ins apart is never cut: a long name before it is. */
-.name:has(+ .which) {
+/* What tells an account's two sign-ins apart is never cut, nor when a limit is back: a long name
+ * before it is. */
+.name:has(+ .which),
+.name:has(~ .back) {
   flex-shrink: 1;
   min-width: 0;
   max-width: 24%;
@@ -112,6 +114,20 @@
 
 .which ~ .what {
   flex: 1 1 0;
+}
+
+/* The words before it give way first, but for a few letters: those of whose limit it is. */
+.what:has(+ .back) {
+  flex: 1 0 3em;
+  max-width: max-content;
+}
+
+.back {
+  flex: none;
+  margin-inline-start: -6px;
+  color: var(--color-text-secondary);
+  white-space: pre;
+  animation: var(--motion-fade-in);
 }
 
 .place {

@@ -6,10 +6,11 @@
 use std::time::Duration;
 
 use cm_model::InstanceId;
-use cm_proto::{InstanceState, TeamMemberRef};
+use cm_proto::InstanceState;
 
 use crate::crew::Crew;
 use crate::crew::engine::{READY, is_slow_start, ready_wait};
+use crate::mcp::session::TOOLS_LATE;
 
 /// Waits before the next try; the last one again and again.
 const WAITS: [Duration; 3] = [
@@ -57,7 +58,9 @@ impl Crew {
     /// How long a task whose start failed with `detail` waits for Linux; `None` when that is
     /// not what it failed for, or has been for too long.
     pub(super) async fn busy_wait(&self, id: &str, detail: &str) -> Option<Duration> {
-        if !is_slow_start(detail) || !self.is_start_slowed(id, detail).await {
+        // Its tools can only be late as Linux, or this computer, had too much to do.
+        let is_late = detail == TOOLS_LATE;
+        if !is_late && !(is_slow_start(detail) && self.is_start_slowed(id, detail).await) {
             return None;
         }
         wait_after(self.count(id, |live| &mut live.busy_starts))
@@ -74,14 +77,14 @@ impl Crew {
         let Some((worker, goal)) = found else {
             return false;
         };
-        let account = match worker {
-            // `team/git.rs` says so of git and the scripts it runs, and nothing else does.
-            _ if detail.contains("took longer than") => match self.goal_git(&goal) {
+        // `team/git.rs` says so of git and the scripts it runs, and nothing else does.
+        let account = if detail.contains("took longer than") {
+            match self.goal_git(&goal) {
                 Ok(goal) => self.repos.account(goal).await,
                 Err(_) => None,
-            },
-            TeamMemberRef::Account(account) => Some(account),
-            TeamMemberRef::Agent(_) => None,
+            }
+        } else {
+            worker.account()
         };
         match account {
             Some(account) => self.is_linux_busy(account).await,

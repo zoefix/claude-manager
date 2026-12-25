@@ -16,6 +16,7 @@ import { EmptyState } from '@/ui/EmptyState';
 import { CopyBlockedNotice } from './CopyBlockedNotice';
 import { NetworkCutBanner } from './NetworkCutBanner';
 import { RestartNotice } from './RestartNotice';
+import { useNewTabInMenuBar } from './useNewTabInMenuBar';
 import { useOpenTab } from './useOpenTab';
 import { useWorkspaceShortcuts } from './useWorkspaceShortcuts';
 import styles from './WorkspacePage.module.css';
@@ -101,6 +102,7 @@ function Workspace({ view }: { view: InstanceView }) {
   const [findOpen, setFindOpen] = useState(false);
 
   useWorkspaceShortcuts({ view, actions, tabs, openFind: () => setFindOpen(true) });
+  useNewTabInMenuBar(tabs.usual);
 
   const { pendingRestart, state } = view.status;
   return (

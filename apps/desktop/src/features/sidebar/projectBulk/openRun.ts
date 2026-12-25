@@ -2,11 +2,12 @@
 // conversation on screen stays there. Kept outside React, so it outlives the page that began it.
 import { create } from 'zustand';
 import { accountTabHolding } from '@/features/claudeChat/history/historyActions';
-import { refusedEngine } from '@/features/engines/engineRefusal';
+import { providerOf, saidProvider } from '@/features/claudeChat/provider';
 import { resumeConversation } from '@/features/terminal/conversationActions';
 import { closeTab } from '@/features/terminal/tabActions';
 import { useTerminalStore } from '@/features/terminal/terminalStore';
-import type { ApiError, ErrorCode, InstanceId } from '@/ipc/types';
+import type { ApiError, InstanceId, Provider } from '@/ipc/types';
+import { type Refusal, reachOf } from './refusal';
 import { GROWS_FOR_MS, type Short } from './room';
 import { accountSettled, isUp, type StartingAccount, tabStarted } from './tabStart';
 
@@ -24,11 +25,15 @@ export interface OpenItem {
   tabId: string | null;
   /** The person had it taken over though it is open elsewhere. */
   takesOver: boolean;
+  /** Whose agent it is with; left out it is Claude. */
+  provider?: Provider;
 }
 
 export interface OpenTools extends StartingAccount {
   /** Whose memory is too short for one more, `growing` having started lately. */
   shortOf(growing: number): Promise<Short | null>;
+  /** Why no conversation with `agent` starts in the account; null as long as one may. */
+  troubleWith(agent: Provider): ApiError | null;
 }
 
 export type StopReason =
@@ -38,7 +43,7 @@ export type StopReason =
   | { kind: 'memory'; of: Short }
   /** No other one would start either: too many run, the account needs its sign-in, or the
    *  background service is away. */
-  | { kind: 'refused'; error: ApiError }
+  | ({ kind: 'refused' } & Refusal)
   /** The account's Linux stopped meanwhile, or its start was called off. */
   | { kind: 'accountDown' }
   /** It never came up. */
@@ -59,6 +64,8 @@ export interface OpenEnd {
   /** Not tried any more. */
   left: number;
   stop: StopReason | null;
+  /** What else kept some of them back. */
+  also?: readonly Refusal[];
 }
 
 export interface OpenRun {
@@ -67,6 +74,8 @@ export interface OpenRun {
   /** `projectKey` of the folder, and what the list calls it. */
   project: string;
   name: string;
+  /** Only those with this agent open; left out, all of them. */
+  agent?: Provider | undefined;
   /** `checking`: whether they are open somewhere else, before anything opens. */
   phase: 'checking' | 'opening';
   total: number;
@@ -99,13 +108,6 @@ export function stopOpening(instance: InstanceId, reason: StopReason = { kind: '
   else dropRun(instance);
 }
 
-/** Errors that keep every other conversation of the account from starting too. */
-const REFUSES_ALL: readonly ErrorCode[] = ['chat_limit_reached', 'disconnected'];
-
-function refusesAll(error: ApiError | null): error is ApiError {
-  return error !== null && (REFUSES_ALL.includes(error.code) || refusedEngine(error) !== null);
-}
-
 /** The new tab: out of sight, unless nothing is on screen or it takes up the one that is. */
 function takeUp(slot: number, item: OpenItem): { tabId: string; isNew: boolean } | null {
   const { session, path, takesOver } = item;
@@ -118,13 +120,14 @@ function takeUp(slot: number, item: OpenItem): { tabId: string; isNew: boolean }
     chat: true,
     resume: session,
     isBackground: true,
+    ...saidProvider(item.provider),
     ...(takesOver ? { takesOver } : {}),
   });
   return { tabId, isNew: true };
 }
 
 export async function openMany(
-  subject: Pick<OpenRun, 'instance' | 'slot' | 'project' | 'name'>,
+  subject: Pick<OpenRun, 'instance' | 'slot' | 'project' | 'name' | 'agent'>,
   items: readonly OpenItem[],
   tools: OpenTools,
 ): Promise<OpenEnd> {
@@ -138,6 +141,17 @@ export async function openMany(
   let done = 0;
   let refused = 0;
   let stop = null as StopReason | null;
+  const isMixed = new Set(items.map(({ provider }) => providerOf(provider))).size > 1;
+  /** What keeps back those with one agent while the others go on. */
+  const refusals = new Map<Provider, Refusal>();
+  const mayTry = (agent: Provider) => !stop && !refusals.has(agent);
+  /** Why others start no more either, once one with `agent` failed with `error`. */
+  const refusalBy = (agent: Provider, error: ApiError | null): Refusal | null => {
+    const reach = reachOf(error);
+    if (error && reach === 'all') return { error };
+    const its = reach === 'agent' ? error : tools.troubleWith(agent);
+    return its && { error: its, ...(isMixed ? { agent } : {}) };
+  };
   /** The account was up, or had its try: down from then on, it stopped or would not start. */
   let hadItsTry = false;
   let hasRun = false;
@@ -168,7 +182,7 @@ export async function openMany(
     if (!isOver) showRun({ ...subject, phase: 'opening', total, done });
   };
 
-  const settle = async ({ session, title }: OpenItem, tabId: string, isNew: boolean) => {
+  const settle = async ({ session, title, provider }: OpenItem, tabId: string, isNew: boolean) => {
     const outcome = await tabStarted(tabId, tools, over.signal);
     if (outcome.kind === 'opened') opened += 1;
     if (outcome.kind !== 'failed') {
@@ -176,41 +190,57 @@ export async function openMany(
       return;
     }
     const { error, isSlow } = outcome;
+    const agent = providerOf(provider);
     hadItsTry = true;
-    if (!refusesAll(error)) {
+    let refusal = refusalBy(agent, error);
+    if (!refusal) {
       // It keeps its place until then: the next one would start again what was called off.
       unexplained += 1;
       await accountSettled(tools, over.signal);
       if (isOver) return;
       unexplained -= 1;
+      refusal = refusalBy(agent, error);
     }
     const down = lookAtAccount();
-    if (!down && !refusesAll(error)) {
+    if (!down && !refusal) {
       failed.push({ session, title, tabId, ...(isSlow ? { isSlow } : {}) });
       count();
       return;
     }
     refused += 1;
-    stop ??= error ? { kind: 'refused', error } : down;
+    if (!down && refusal?.agent) {
+      if (!refusals.has(agent)) refusals.set(agent, refusal);
+      count();
+      return;
+    }
+    const why = down ? error : (refusal?.error ?? error);
+    stop ??= why ? { kind: 'refused', error: why } : down;
     // One too many: its row is again as it was, and what its box holds waits for it (`keptDrafts.ts`).
     if (isNew && error?.code === 'chat_limit_reached') closeTab(tabId);
   };
 
   /** Memory that looks short only for what the latest ones may yet take is read again. */
-  const shortNow = async (): Promise<Short | null> => {
+  const shortNow = async (agent: Provider): Promise<Short | null> => {
     for (;;) {
       const growing = begun.filter((at) => Date.now() - at < GROWS_FOR_MS).length;
       const short = await tools.shortOf(growing);
-      if (short !== 'account' || growing === 0 || stop) return short;
+      if (short !== 'account' || growing === 0 || !mayTry(agent)) return short;
       await Promise.race([new Promise((resolve) => setTimeout(resolve, READ_AGAIN_MS)), stopped]);
     }
   };
 
   showRun({ ...subject, phase: 'opening', total, done });
   let tried = 0;
-  for (const item of items) {
-    while (starting.size >= AT_ONCE && !stop) await Promise.race([...starting, stopped]);
-    const short = stop ? null : await shortNow();
+  /** Those whose agent is still being installed come last: no other has to wait for that. */
+  const comesLate = ({ provider }: OpenItem) => Number(tools.isSettingUp(providerOf(provider)));
+  for (const item of items.toSorted((one, other) => comesLate(one) - comesLate(other))) {
+    const agent = providerOf(item.provider);
+    while (starting.size >= AT_ONCE && mayTry(agent)) await Promise.race([...starting, stopped]);
+    const short = mayTry(agent) ? await shortNow(agent) : null;
+    if (!stop && refusals.has(agent)) {
+      count();
+      continue;
+    }
     if (!stop && short) stop = { kind: 'memory', of: short };
     const down = lookAtAccount();
     if (!stop && hadItsTry) stop = down;
@@ -242,5 +272,12 @@ export async function openMany(
   };
   over.abort();
   // Stopped with nothing left to stop.
-  return { ...end, stop: end.left === 0 && stop?.kind === 'person' ? null : stop };
+  const cause = end.left === 0 && stop?.kind === 'person' ? null : stop;
+  const also = [...refusals.values()];
+  const first = cause ? undefined : also.shift();
+  return {
+    ...end,
+    stop: first ? { kind: 'refused', ...first } : cause,
+    ...(also.length > 0 ? { also } : {}),
+  };
 }

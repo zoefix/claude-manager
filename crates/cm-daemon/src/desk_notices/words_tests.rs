@@ -39,6 +39,7 @@ fn question(text: &str) -> DeskNoticeBody {
             options: Vec::new(),
             is_multi: false,
         }],
+        words: Vec::new(),
     }
 }
 
@@ -49,6 +50,24 @@ fn approval(tool: Option<&str>) -> DeskNoticeBody {
         is_cut: false,
         why: None,
         advice: None,
+    }
+}
+
+const PROBLEMS: [Option<CrewProblem>; 7] = [
+    Some(CrewProblem::SignedOut),
+    Some(CrewProblem::NeedsAuthorization),
+    Some(CrewProblem::ProgramMissing),
+    Some(CrewProblem::VersionNotAllowed),
+    Some(CrewProblem::CannotStart),
+    Some(CrewProblem::OrgSettings),
+    None,
+];
+
+fn down(provider: Option<Provider>, problem: Option<CrewProblem>) -> DeskNoticeBody {
+    DeskNoticeBody::MemberDown {
+        provider,
+        problem,
+        text: None,
     }
 }
 
@@ -67,20 +86,58 @@ fn moved_to(place: &str) -> DeskNoticeBody {
 
 fn restored(window: &str, waiting: Option<u32>, is_desktop: bool) -> DeskNoticeBody {
     DeskNoticeBody::QuotaRestored {
+        provider: None,
         window: window.to_owned(),
         waiting,
         is_desktop,
     }
 }
 
+fn sign_in_to(provider: Provider) -> DeskNoticeBody {
+    DeskNoticeBody::SignInNeeded {
+        provider,
+        chat: None,
+    }
+}
+
 fn nearly_full(sign_in: &str) -> DeskNoticeBody {
     DeskNoticeBody::QuotaNearlyFull {
+        provider: None,
         name: sign_in.to_owned(),
         window: "seven_day".to_owned(),
         percent: 95,
         resets_at: None,
         holds: true,
     }
+}
+
+fn reached(window: &str) -> DeskNoticeBody {
+    DeskNoticeBody::QuotaReached {
+        provider: None,
+        window: window.to_owned(),
+        until: at(),
+    }
+}
+
+/// Reached, and nobody says until when.
+fn reached_undated(window: &str) -> DeskNoticeBody {
+    DeskNoticeBody::QuotaReachedUndated {
+        provider: None,
+        window: window.to_owned(),
+    }
+}
+
+/// `body`, which tells of a limit, with whose it is.
+fn of(whose: Provider, mut body: DeskNoticeBody) -> DeskNoticeBody {
+    let (DeskNoticeBody::QuotaReached { provider, .. }
+    | DeskNoticeBody::QuotaReachedUndated { provider, .. }
+    | DeskNoticeBody::QuotaRestored { provider, .. }
+    | DeskNoticeBody::QuotaNearlyFull { provider, .. }) = &mut body
+    else {
+        panic!("{body:?}");
+    };
+    *provider = Some(whose);
+    body
 }
 
 fn every_body() -> Vec<DeskNoticeBody> {
@@ -99,6 +156,7 @@ fn every_body() -> Vec<DeskNoticeBody> {
             text: "Write them".to_owned(),
             is_cut: false,
             is_worktree: true,
+            provider: None,
         },
         DeskNoticeBody::Terminal { menu: None },
         DeskNoticeBody::Report {
@@ -119,8 +177,10 @@ fn every_body() -> Vec<DeskNoticeBody> {
         moved_to("/Volumes/T7"),
         DeskNoticeBody::DiskNotMoved { why: None },
         DeskNoticeBody::DiskNotStarted,
-        DeskNoticeBody::SignInNeeded { chat: None },
+        sign_in_to(Provider::Claude),
+        sign_in_to(Provider::Codex),
         DeskNoticeBody::QuotaReached {
+            provider: None,
             window: "five_hour".to_owned(),
             until: at(),
         },
@@ -142,6 +202,20 @@ fn every_body() -> Vec<DeskNoticeBody> {
         },
         DeskNoticeBody::Hidden,
     ];
+    for provider in Provider::ALL {
+        for window in ["five_hour", "seven_day", "other", "workspace"] {
+            all.extend(
+                [
+                    reached(window),
+                    reached_undated(window),
+                    restored(window, None, false),
+                    restored(window, Some(20), false),
+                    nearly_full("Work"),
+                ]
+                .map(|body| of(provider, body)),
+            );
+        }
+    }
     all.push(DeskNoticeBody::Waits {
         what: CrewInboxKind::HandIn,
         text: Some("It is not in main yet.".to_owned()),
@@ -159,19 +233,10 @@ fn every_body() -> Vec<DeskNoticeBody> {
         ]
         .map(waits_for),
     );
-    let problems = [
-        Some(CrewProblem::SignedOut),
-        Some(CrewProblem::NeedsAuthorization),
-        Some(CrewProblem::ProgramMissing),
-        Some(CrewProblem::VersionNotAllowed),
-        Some(CrewProblem::CannotStart),
-        Some(CrewProblem::OrgSettings),
-        None,
-    ];
-    all.extend(problems.map(|problem| DeskNoticeBody::MemberDown {
-        problem,
-        text: None,
-    }));
+    all.extend(PROBLEMS.map(|problem| down(None, problem)));
+    for provider in Provider::ALL {
+        all.extend(PROBLEMS.map(|problem| down(Some(provider), problem)));
+    }
     all
 }
 
@@ -202,6 +267,41 @@ fn chinese_words_are_of_their_own_script() {
         for character in "這個對話終給問設錄運權載討論規則啟動許組織發".chars()
         {
             assert!(!simplified.contains(character), "{simplified}");
+        }
+    }
+}
+
+#[test]
+fn a_sign_in_says_whose_it_is() {
+    for provider in Provider::ALL {
+        let name = provider.name();
+        let words = [
+            format!("需要重新登入 {name}"),
+            format!("需要重新登录 {name}"),
+            format!("{name} への再サインインが必要です"),
+            format!("needs to sign in to {name} again"),
+        ];
+        assert_eq!(said(sign_in_to(provider)), words);
+        assert_eq!(
+            said(down(Some(provider), Some(CrewProblem::SignedOut))),
+            words
+        );
+    }
+}
+
+/// An account can have one of each provider; a program of this computer is who the card is about.
+#[test]
+fn what_keeps_an_account_s_agent_from_working_names_it_once() {
+    for problem in PROBLEMS {
+        for provider in Provider::ALL {
+            for what in said(down(Some(provider), problem)) {
+                assert_eq!(what.matches(provider.name()).count(), 1, "{what}");
+                assert!(!what.contains('{'), "{what}");
+            }
+        }
+        for what in said(down(None, problem)) {
+            let is_named = Provider::ALL.iter().any(|each| what.contains(each.name()));
+            assert!(!is_named, "{what}");
         }
     }
 }
@@ -262,6 +362,60 @@ fn a_limit_of_the_second_sign_in_says_so() {
 }
 
 #[test]
+fn a_limit_says_whose_it_is_where_that_is_to_be_said() {
+    let codex = |body| said(of(Provider::Codex, body));
+    assert_eq!(
+        codex(restored("five_hour", Some(2), false)),
+        [
+            "Codex 的 5 小時額度恢復了，可以繼續使用，有 2 則訊息還沒送出",
+            "Codex 的 5 小时额度恢复了，可以继续使用，有 2 条消息还没有发送",
+            "Codex の 5 時間の利用枠が回復しました。2 件のメッセージはまだ送信していません",
+            "Codex 5-hour limit is back. 2 messages unsent",
+        ]
+    );
+    assert_eq!(
+        codex(nearly_full("Work")),
+        [
+            "Codex 的本週額度已用 95%",
+            "Codex 的本周额度已用 95%",
+            "Codex の週間の利用枠を 95% 使いました",
+            "Codex weekly limit is 95% used",
+        ]
+    );
+    let claudes = said(of(Provider::Claude, restored("seven_day", None, false)));
+    assert_eq!(claudes[1], "Claude 的本周额度恢复了，可以继续使用");
+    let month = codex(reached_undated("other"));
+    assert_eq!(
+        (&*month[1], &*month[3]),
+        ("Codex 的额度用完了", "Codex usage limit reached")
+    );
+}
+
+/// None of the account's own windows, and nobody says until when.
+#[test]
+fn what_the_workspace_allows_is_no_limit_of_the_account_s_own() {
+    let codex = |body| said(of(Provider::Codex, body));
+    assert_eq!(
+        codex(reached_undated("workspace")),
+        [
+            "Codex：公司或工作區的上限到了",
+            "Codex：公司或工作区的上限到了",
+            "Codex：上限に達しました（会社またはワークスペース）",
+            "Codex limit reached (company/workspace)",
+        ]
+    );
+    assert_eq!(
+        codex(restored("workspace", None, false)),
+        [
+            "Codex：公司或工作區的上限解除了，可以繼續使用",
+            "Codex：公司或工作区的上限解除了，可以继续使用",
+            "Codex：上限が解除されました（会社またはワークスペース）",
+            "Codex limit lifted (company/workspace)",
+        ]
+    );
+}
+
+#[test]
 fn an_end_is_said_by_its_last_line() {
     let body = DeskNoticeBody::ChatFinished {
         text: Some("Done.\nAll tests pass.".to_owned()),
@@ -287,6 +441,17 @@ fn a_reminder_says_what_it_reminds_of() {
     notice.reminder = Some(DeskNoticeReminder::Waited { minutes: 10 });
     let what = brief(&notice, Language::ZhCn, true).what;
     assert_eq!(what, "在终端里等你 10 分钟了");
+    // An account's Codex has no terminal.
+    notice.body = DeskNoticeBody::Waits {
+        what: CrewInboxKind::ChatCard,
+        text: None,
+    };
+    let what = |language| brief(&notice, language, true).what;
+    assert_eq!(what(Language::ZhCn), "在对话里等你 10 分钟了");
+    assert_eq!(
+        what(Language::En),
+        "has waited 10 minutes in its conversation"
+    );
 }
 
 #[test]

@@ -106,6 +106,46 @@ async fn where_claude_sees_the_exit_counts_and_is_located() {
 }
 
 #[tokio::test]
+async fn without_claude_the_exit_other_sites_see_counts() {
+    let socks = MockSocks::start().await;
+    socks.reply(CLAUDE_HOST, 80, trace("198.51.100.138", "US"));
+    socks.reply("trace.cm-test.invalid", 80, trace("203.0.113.7", "JP"));
+    let (exit, geolocation) = services();
+    let endpoint = Endpoint {
+        config: socks.proxy(),
+        lease: None,
+    };
+    let exits = ExitWatch::new(Duration::MAX);
+    let question = Question {
+        is_for_claude: false,
+        ..Question::test("account proxy", &exits)
+    };
+    let found = check_through(&endpoint, &exit, &geolocation, question)
+        .await
+        .unwrap();
+    assert_eq!(found.check.exit_ip, "203.0.113.7");
+    assert_eq!(found.check.country.as_deref(), Some("JP"));
+    assert_eq!(found.check.others_ip, None);
+    assert!(!found.check.is_split && !found.awaits_claude);
+    let connects = socks.connects();
+    assert!(connects.iter().all(|connect| connect.host != CLAUDE_HOST));
+}
+
+#[tokio::test]
+async fn a_server_is_asked_for_the_site_that_the_accounts_agent_needs() {
+    let socks = MockSocks::start().await;
+    for (provider, site) in [
+        (Provider::Claude, "api.anthropic.com"),
+        (Provider::Codex, "chatgpt.com"),
+    ] {
+        socks.reply(site, 443, SocksReply::Refuse(0x05));
+        assert!(is_server_up(&socks.proxy(), provider).await, "{provider}");
+        let connects = socks.connects();
+        assert_eq!(connects.last().unwrap().host, site);
+    }
+}
+
+#[tokio::test]
 async fn the_exit_other_sites_see_counts_while_claudes_does_not_answer() {
     let socks = MockSocks::start().await;
     socks.reply("trace.cm-test.invalid", 80, trace("203.0.113.7", "JP"));

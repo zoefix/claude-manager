@@ -2,8 +2,9 @@
 import type { InstanceId } from "./InstanceId";
 
 /**
- * One worker: an account (Claude Code in its Linux) or an agent
- * on this computer (`HostAgent::id`). On the wire `{"account": "<uuid>"}` or
- * `{"agent": "a7k2"}`.
+ * One worker: an account's Claude (Claude Code in its Linux), an account's Codex (OpenAI's, in
+ * the same Linux) or an agent on this computer (`HostAgent::id`). On the wire
+ * `{"account": "<uuid>"}`, `{"codex": "<uuid>"}` or `{"agent": "a7k2"}`. An account with both is
+ * two workers, each with tasks and usage of its own.
  */
-export type TeamMemberRef = { "account": InstanceId } | { "agent": string };
+export type TeamMemberRef = { "account": InstanceId } | { "codex": InstanceId } | { "agent": string };

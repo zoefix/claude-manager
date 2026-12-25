@@ -4,8 +4,16 @@
 // resize leaves the CLI's screen less readable to the daemon. App-engine tabs resize as before.
 import { useChatStore } from '@/features/claudeChat/chatStore';
 import { isDaemonTab } from '@/features/claudeChat/viewer/daemonTabs';
-import type { ApiError, ChatHost } from '@/ipc/types';
+import type { ChatHost } from '@/ipc/types';
 import { chatHostOf, onHeldHostChange, watchChatHost } from './chatHosts';
+import {
+  endWithoutTerminal,
+  isComingWithoutTerminal,
+  isOverWithoutTerminal,
+  isUpWithoutTerminal,
+  openWithoutTerminal,
+} from './chatOnlyTab';
+import { failureOf } from './hostFailure';
 import type { Entry, GridSize } from './terminalEntries';
 import { entries } from './terminalEntries';
 import type { SessionTarget } from './terminalRegistry';
@@ -17,18 +25,6 @@ const RESIZE_SETTLE_MS = 150;
 
 const waits = new Map<string, () => void>();
 
-/**
- * Why the daemon could not start the conversation, as when its account does not come up. A start
- * that was called off is none; nor is an account still on its way down, whose error offers to stop
- * every account.
- */
-function failureOf(host: ChatHost | null): ApiError | null {
-  const state = host?.bridge?.state;
-  if (state?.kind !== 'failed') return null;
-  const { code } = state.error;
-  return code === 'cancelled' || code === 'busy' ? null : state.error;
-}
-
 /** `host` ended before its `claude` ran: so did the tab, which says why. */
 function endWithHost(tabId: string, host: string, last: ChatHost | null): void {
   const { tabs, updateTab } = useTerminalStore.getState();
@@ -36,6 +32,10 @@ function endWithHost(tabId: string, host: string, last: ChatHost | null): void {
   if (phase !== 'connecting' && phase !== 'starting') return;
   // It may have gone on in another one by then.
   if ((chatHostOf(tabId)?.id ?? host) !== host) return;
+  if (last && isOverWithoutTerminal(last)) {
+    endWithoutTerminal(tabId, last, false);
+    return;
+  }
   const error = failureOf(last);
   updateTab(tabId, {
     ...(error ? { phase: 'failed', error } : { phase: 'exited' }),
@@ -44,7 +44,8 @@ function endWithHost(tabId: string, host: string, last: ChatHost | null): void {
 }
 
 /**
- * Watches the tab's terminal in `host` once the daemon has started it; at once when it has.
+ * Watches the tab's terminal in `host` once the daemon has started it; at once when it has. A
+ * conversation without a terminal is ready as it is, once it runs (`chatOnlyTab.ts`).
  * Resolves once watched, or once it will not be (the host ended, maybe before this; the tab
  * closed; too long).
  */
@@ -59,6 +60,10 @@ export function attachWhenStarted(
   const now = chatHostOf(tabId);
   if (now?.id === host) {
     if (now.terminal !== null) return attach();
+    if (isUpWithoutTerminal(now)) {
+      openWithoutTerminal(tabId, host);
+      return Promise.resolve();
+    }
     if (now.state.kind === 'ended') {
       // Refused before the tab came to watch it: nothing more is said of it.
       endWithHost(tabId, host, now);
@@ -76,6 +81,10 @@ export function attachWhenStarted(
       void Promise.resolve(then()).then(() => resolve());
     };
     const giveUp = () => {
+      if (isComingWithoutTerminal(tabId, host)) {
+        limit = setTimeout(giveUp, START_WAIT_MS);
+        return;
+      }
       useTerminalStore.getState().updateTab(tabId, { phase: 'exited', held: undefined });
       done(() => {});
     };
@@ -90,6 +99,9 @@ export function attachWhenStarted(
     const stopHost = onHeldHostChange((id, changed) => {
       if (id !== tabId || changed.id !== host) return;
       if (changed.terminal !== null) done(attach);
+      else if (isUpWithoutTerminal(changed)) done(() => openWithoutTerminal(tabId, host));
+      // Read in a list, as after the connection dropped, no event says that it ended.
+      else if (isOverWithoutTerminal(changed)) done(() => endWithHost(tabId, host, changed));
       else count(changed.bridge);
     });
     const stopEnd = watchChatHost(host, (changed) => {

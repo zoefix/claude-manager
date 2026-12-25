@@ -49,8 +49,8 @@
         "thisComputer": "开启的账号能以你的权限在这台电脑上运行它",
         "forwarded": "开启的账号能通过它操作这台电脑上的软件"
       },
-      "claudeFeedback": "默认开启。Claude 遇到 Claude Manager 本身的问题时，可以不经询问，直接把问题或建议连同清理过的日志发送给开发团队。每次发送都会通知你，也能在“关于与诊断”查看发送的完整内容。",
-      "claudePages": "默认开启。Claude 可以把网页发布到 Claude Manager 服务器并生成分享链接，任何拿到链接的人都能打开。发布的页面可以在“设置 › 分享链接”停用、设置期限或删除。"
+      "claudeFeedback": "默认开启。编程助手遇到 Claude Manager 本身的问题时，可以不经询问，直接把问题或建议连同清理过的日志发送给开发团队。每次发送都会通知你，也能在“关于与诊断”查看发送的完整内容。",
+      "claudePages": "默认开启。编程助手可以把网页发布到 Claude Manager 服务器并生成分享链接，任何拿到链接的人都能打开。发布的页面可以在“设置 › 分享链接”停用、设置期限或删除。"
     },
     "unavailable": "无法使用",
     "problem": {
@@ -61,6 +61,7 @@
     },
     "recheck": "重新检查",
     "access": "可以使用的账号",
+    "terminalHint": "在终端里自己运行 {program} 时，暂时用不到这个带密钥的服务器；在 App 的对话里照常能用。",
     "accessToggle": "{name} 可以使用",
     "accessSummary": "可以使用：{accounts}",
     "noAccess": "没有账号可以使用",

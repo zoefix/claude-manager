@@ -8,6 +8,7 @@ import {
   formatLatency,
   formatList,
   formatMeterSize,
+  formatNames,
   formatPercent,
   formatRate,
   formatRelativeTime,
@@ -82,6 +83,18 @@ describe('format', () => {
     expect(formatCountry('jp', 'en-US')).toBe('Japan');
     expect(formatList(['Work', 'Personal'], 'zh-Hant-TW')).toBe('Work、Personal');
     expect(formatList(['Work', 'Personal'], 'en-US')).toBe('Work and Personal');
+  });
+
+  it('says the word before the last of a few names, a space away from Latin letters', () => {
+    const three = ['Work', 'Personal', 'Lab'];
+    const two = three.slice(0, 2);
+    expect(formatNames(two, 'zh-Hans-CN', 'conjunction')).toBe('Work 和 Personal');
+    expect(formatNames(two, 'zh-Hant-TW', 'disjunction')).toBe('Work 或 Personal');
+    expect(formatNames(three, 'zh-Hant-TW', 'conjunction')).toBe('Work、Personal 和 Lab');
+    expect(formatNames(two, 'en-US', 'disjunction')).toBe('Work or Personal');
+    expect(formatNames(two, 'ja-JP', 'conjunction')).toBe('Work、Personal');
+    expect(formatNames(three, 'ja-JP', 'disjunction')).toBe('Work、Personal、または Lab');
+    expect(formatNames(['Work'], 'zh-Hans-CN', 'disjunction')).toBe('Work');
   });
 
   it('says just now for anything under a minute', () => {

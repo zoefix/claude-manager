@@ -1,5 +1,5 @@
 import type { CrewMember, CrewProject, NewCrewMember } from '@/ipc/types';
-import { isAccount } from '../../model/workers';
+import { hasEngines, isAccount } from '../../model/workers';
 import { isVerifier, withVerifier } from '../../verify/fields';
 
 /** What an edit changes of a card; `undefined` leaves a choice to the worker again. */
@@ -17,11 +17,9 @@ export function inOrder(members: readonly CrewMember[]): CrewMember[] {
 
 export function patched(member: CrewMember, patch: MemberPatch): CrewMember {
   const next = { ...member, ...patch } as CrewMember;
-  // Only an account leads, or has sign-ins to choose from.
-  if (!isAccount(next.worker)) {
-    delete next.isLead;
-    delete next.engine;
-  }
+  // Only an account leads, and only its Claude has sign-ins to choose from.
+  if (!isAccount(next.worker)) delete next.isLead;
+  if (!hasEngines(next.worker)) delete next.engine;
   // A lead takes no tasks, so it verifies none.
   return next.isLead && isVerifier(next) ? withVerifier(next, false) : next;
 }

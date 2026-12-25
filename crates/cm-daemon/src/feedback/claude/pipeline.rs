@@ -99,7 +99,7 @@ async fn send(
 ) -> Result<Delivered, ApiError> {
     let staged = if outgoing.include_logs {
         let summary = format!(
-            "Sent by Claude in the Linux of the account \"{}\" with the built-in cm-feedback tool.\nClaude Manager {} · protocol {}\n",
+            "Sent by the coding agent in the Linux of the account \"{}\" with the built-in cm-feedback tool.\nClaude Manager {} · protocol {}\n",
             outgoing.account,
             cm_proto::VERSION,
             cm_proto::PROTOCOL_VERSION

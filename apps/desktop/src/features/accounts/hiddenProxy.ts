@@ -1,5 +1,5 @@
 import { i18n } from '@/i18n';
-import { describeError, type ErrorText } from '@/i18n/errorText';
+import { describeError, type ErrorText, isProxyNotStored } from '@/i18n/errorText';
 import type { ApiError, ErrorCode, InstanceView, Language } from '@/ipc/types';
 
 /**
@@ -46,6 +46,8 @@ export function describeAccountError(
   const named = { ...error, params: { ...error.params, proxy: t('managedProxy.name') } };
   // Choosing the time zone is up to the person, whoever manages the proxy.
   if (error.code === 'proxy_location_unknown') return describeError(named, language);
-  if (!PROXY_PROBLEMS.has(error.code)) return describeError(error, language);
+  if (!PROXY_PROBLEMS.has(error.code) && !isProxyNotStored(error)) {
+    return describeError(error, language);
+  }
   return { title: describeError(named, language).title, hint: t('managedProxy.problemHint') };
 }

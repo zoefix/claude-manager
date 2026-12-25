@@ -6,7 +6,7 @@ import { resetHostRecords } from '@/features/terminal/hostRecord';
 import { closeTab } from '@/features/terminal/tabActions';
 import { useTerminalStore } from '@/features/terminal/terminalStore';
 import { DaemonError } from '@/ipc/errors';
-import type { ChatHost } from '@/ipc/types';
+import type { ChatHost, ErrorCode, Provider } from '@/ipc/types';
 import { detach } from './chatRoute';
 import { restartTab, startTab } from './chatStart';
 import { useChatStore } from './chatStore';
@@ -62,7 +62,10 @@ const ENDING = {
 } as ChatHost;
 
 /** Opens the tab on what ran in `host`. */
-function open(options: { resume?: string }, host: ChatHost | null) {
+function open(
+  options: { resume?: string; fork?: boolean; provider?: Provider },
+  host: ChatHost | null,
+) {
   tabId = useTerminalStore.getState().openTab(7, 'claude', '/work', { chat: true, ...options });
   if (!host) return;
   holdChatHost(tabId, host, fake as never);
@@ -247,4 +250,61 @@ it('keeps the host it ran in for the next try when the start is refused', async 
   await restartTab(tab(), target(), PROGRAM);
   expect(starts().map(({ resume }) => resume)).toEqual([TAKEN_UP, TAKEN_UP]);
   await expect.poll(order).toEqual(['start', 'start', 'end h-old']);
+});
+
+describe('a conversation Codex will not go on with', () => {
+  const viewer = () => useChatStore.getState().viewers[tabId]?.viewer;
+  const refuse = (code: ErrorCode) =>
+    fake.answer('chat.start', () => {
+      throw new DaemonError({ code, message: code });
+    });
+
+  beforeEach(() => {
+    hosts = [];
+    fake.answer('chatHost.create', () => {
+      const made: ChatHost = { ...freshHost(`h-${hosts.length}`, INSTANCE), provider: 'codex' };
+      hosts.push(made);
+      return made;
+    });
+  });
+
+  it.each([
+    ['codex_conversation_archived', 'archived'],
+    ['codex_conversation_missing', 'missing'],
+  ] as const)('is there to read after %s, and nothing new begins in its place', async (...told) => {
+    const [code, why] = told;
+    refuse(code);
+    open({ resume: SESSION, provider: 'codex' }, null);
+    await startTab(tab(), target(), { resume: SESSION });
+    expect(tab()).toMatchObject({ phase: 'exited', isPast: true, error: null, resume: SESSION });
+    expect(viewer()).toMatchObject({ chat: chatRef(), status: { cannotResume: why } });
+    expect(useChatStore.getState().chats[tabId]).toMatchObject({
+      phase: 'unavailable',
+      pane: 'chat',
+    });
+    expect(starts().map(({ resume }) => resume)).toEqual([TAKEN_UP]);
+  });
+
+  it('comes back only once the person says so in its tab', async () => {
+    refuse('codex_conversation_archived');
+    open({ resume: SESSION, provider: 'codex' }, null);
+    await startTab(tab(), target(), { resume: SESSION });
+    fake.answer('chat.start', () => ({ chat: chatRef(), host: 'h-0' }));
+    await restartTab(tab(), target(), PROGRAM);
+    const asked = starts().map(({ resume }) => resume);
+    expect(asked).toEqual([TAKEN_UP, { ...TAKEN_UP, unarchive: true }]);
+    expect(viewer()?.status.cannotResume).toBeUndefined();
+  });
+
+  it.each<[string, { fork?: boolean }, ErrorCode]>([
+    ['a copy of it could not be made', { fork: true }, 'codex_conversation_missing'],
+    ['something else is in the way', {}, 'codex_signed_out'],
+  ])('says only why it could not start when %s', async (_why, more, code) => {
+    refuse(code);
+    open({ resume: SESSION, provider: 'codex', ...more }, null);
+    await startTab(tab(), target(), { resume: SESSION, ...more });
+    expect(tab()).toMatchObject({ phase: 'failed', error: { code } });
+    expect(tab()).not.toHaveProperty('isPast');
+    expect(viewer()).toBeUndefined();
+  });
 });

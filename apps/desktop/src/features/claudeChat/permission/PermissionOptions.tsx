@@ -9,6 +9,9 @@ import { ChatButton } from '../kit/ChatButton';
 import { ChatMenuItem, ChatPopover, menuClass } from '../kit/ChatMenu';
 import { ChatTooltip } from '../kit/ChatTooltip';
 import { ICON_XS } from '../kit/icons';
+import { useTabProvider } from '../tabProvider';
+import { toolLabel } from '../toolSummary';
+import { ruleWords } from './cardLines';
 import styles from './PermissionOptions.module.css';
 import { offeredOptions, type PermissionOption } from './suggestions';
 
@@ -34,6 +37,11 @@ function subjectsOf(option: PermissionOption, t: TFunction): string {
 
 /** What choosing the option does, in the words the conversation keeps afterwards. */
 export function optionLabel(option: PermissionOption, t: TFunction): string {
+  if (option.keeper) {
+    // How a command begins, or a tool: which of the two the card says.
+    const subject = option.subjects.map(toolLabel).join(t('chat.permission.subjectSeparator'));
+    return t('codex.chat.permission.always', { subject });
+  }
   if (option.kind === 'mode') {
     const mode = MODE_NAMES.find((name) => name === option.subjects[0]);
     return t('chat.permission.option.mode', {
@@ -45,11 +53,28 @@ export function optionLabel(option: PermissionOption, t: TFunction): string {
   return t(`chat.permission.option.${option.scope}`, { subject });
 }
 
-/** How long it lasts, or which file keeps it. */
+/** How long it lasts, and who or which file keeps it. */
 export function optionDetail(option: PermissionOption, t: TFunction): string {
+  if (option.keeper) return t('codex.chat.permission.everywhere', { name: option.keeper });
   return option.file
     ? t('chat.permission.savedTo', { file: option.file })
     : t('chat.permission.sessionOnly');
+}
+
+/**
+ * What allowing it from now on would mean, over the button that does so, where the agent keeps
+ * that itself: for a command the daemon says it, for a tool it is every use of it.
+ */
+export function RuleNote({ tabId, item }: { tabId: string; item: RequestItem }) {
+  const { t } = useTranslation();
+  const provider = useTabProvider(tabId);
+  const words = item.words ? ruleWords(item.words, t) : null;
+  const isOfTool = offeredOptions(item.suggestions, provider).some(
+    ({ keeper, subjects }) => keeper && subjects.includes(item.tool),
+  );
+  const always = t('chat.permission.remember');
+  const note = words ?? (isOfTool ? t('codex.chat.card.ruleTool', { always }) : null);
+  return note && <p className={styles.note}>{note}</p>;
 }
 
 /**
@@ -58,7 +83,11 @@ export function optionDetail(option: PermissionOption, t: TFunction): string {
  */
 export function PermissionOptions({ tabId, item }: { tabId: string; item: RequestItem }) {
   const { t } = useTranslation();
-  const options = useMemo(() => offeredOptions(item.suggestions), [item.suggestions]);
+  const provider = useTabProvider(tabId);
+  const options = useMemo(
+    () => offeredOptions(item.suggestions, provider),
+    [item.suggestions, provider],
+  );
   const choose = (option: PermissionOption) =>
     answerWithOption(tabId, item.id, option, optionLabel(option, t));
 

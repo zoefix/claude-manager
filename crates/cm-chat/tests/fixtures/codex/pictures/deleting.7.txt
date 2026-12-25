@@ -1,0 +1,14 @@
+idle · mode bypass · model gpt-5.5 · effort unknown
+user "Csaid one"
+says "Canswer to one"
+end done
+user "Csaid two"
+says "Canswer to two"
+end done
+user "Dsaid four"
+says "Danswer to four"
+end done
+user "go on"
+says "still here"
+end done · tokens 11 in 7 out 0/0 cache
+usage 18 of 258400 tokens

@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 use cm_proto::{
     ApiError, CrewEventKind, CrewGoal, CrewMember, CrewTask, CrewTaskState, CrewWorkspace,
-    TeamMemberRef, UpdateCrewGoal,
+    UpdateCrewGoal,
 };
 
 use super::actions::By;
@@ -46,10 +46,9 @@ fn not_now(why: String) -> ApiError {
 
 /// The lead card `goal`'s lead works as, else the one wanted for it.
 fn lead_card<'a>(project: &'a Project, goal: &Goal) -> Option<&'a CrewMember> {
-    let working = goal.lead.and_then(|account| {
-        let worker = TeamMemberRef::Account(account);
+    let working = goal.lead.as_ref().and_then(|worker| {
         let mut cards = project.view.members.iter();
-        cards.find(|card| card.is_lead && card.worker == worker)
+        cards.find(|card| card.is_lead && card.worker == *worker)
     });
     working.or_else(|| project.member(goal.wanted.as_deref()?))
 }

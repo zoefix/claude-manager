@@ -21,6 +21,7 @@ fn build_as(
         computer: COMPUTER_ID,
         account: [0; 16],
         conversation: None,
+        provider: Provider::Claude,
         title,
         collapse_tag: TAG,
         created_at_millis: 1,

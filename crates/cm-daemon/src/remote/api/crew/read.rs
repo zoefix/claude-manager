@@ -107,7 +107,7 @@ pub(super) async fn overview(
             .iter()
             .map(|project| view.project(project))
             .collect(),
-        workers: workers.iter().map(|worker| view.worker(worker)).collect(),
+        workers: view.workers(&workers),
         goals,
         tasks: crew
             .needing_person()

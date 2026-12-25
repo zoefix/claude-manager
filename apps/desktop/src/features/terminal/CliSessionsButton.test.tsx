@@ -1,5 +1,6 @@
 import { screen, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { createMockConnection } from '@/ipc/mock';
 import { sampleInstance } from '@/test/fixtures';
 import { renderWithProviders } from '@/test/renderWithProviders';
 import { CliSessionsButton } from './CliSessionsButton';
@@ -18,6 +19,34 @@ describe('sessions opened from a terminal', () => {
     expect(sessions).toHaveLength(3);
     expect(sessions[0]).toHaveTextContent('~/Developer/app');
     expect(sessions[0]).toHaveTextContent('ttys001');
+    unmount();
+  });
+
+  it('say whose program each runs, and call every other command a shell', async () => {
+    const connection = createMockConnection({ live: false, latency: 0 });
+    const { client } = connection;
+    const real = client.call.bind(client);
+    const view = sampleInstance('work');
+    const opened = await real('instance.sessions', { instance: view.instance.id });
+    const first = opened.find((session) => session.client === 'cli');
+    if (!first) throw new Error('no session');
+    const sessions = [
+      { ...first, id: 'a', kind: 'claude' as const },
+      { ...first, id: 'b', kind: 'shell' as const, provider: 'codex' as const },
+      { ...first, id: 'c', kind: 'shell' as const },
+      { ...first, id: 'd', kind: 'shell' as const, provider: 'unknown' as const },
+    ];
+    vi.spyOn(client, 'call').mockImplementation(((method: string, params: never) =>
+      method === 'instance.sessions'
+        ? Promise.resolve(sessions)
+        : real(method as never, params)) as typeof client.call);
+    const { user, unmount } = renderWithProviders(<CliSessionsButton view={view} />, {
+      connection,
+    });
+    await user.click(await screen.findByRole('button', { name: '另有 4 個工作階段在終端機' }));
+    const rows = within(await screen.findByRole('dialog')).getAllByRole('listitem');
+    const said = rows.map((row) => /(Claude|Codex|Shell) · /.exec(row.textContent ?? '')?.[1]);
+    expect(said).toEqual(['Claude', 'Codex', 'Shell', 'Shell']);
     unmount();
   });
 });

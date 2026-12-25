@@ -269,7 +269,7 @@ impl Lead<'_> {
         };
         let held = lead_held::held(self.crew, self.goal, &project.view);
         Ok(answers::members(
-            &project.view,
+            &project,
             &workers,
             &seconds,
             &running,
@@ -307,10 +307,10 @@ impl Lead<'_> {
             }
         }
         self.crew.pass().await;
-        let has_verifiers = self
-            .crew
-            .project(&self.project()?)
-            .is_ok_and(|project| project.view.members.iter().any(|member| member.is_verifier));
+        let project = self.crew.project(&self.project()?).ok();
+        let has_verifiers = project
+            .as_ref()
+            .is_some_and(|project| project.view.members.iter().any(|member| member.is_verifier));
         let mut rows = Vec::with_capacity(items.len());
         let mut tasks = Vec::with_capacity(items.len());
         for ((item, title), made) in items.into_iter().zip(titles).zip(&made) {
@@ -341,7 +341,8 @@ impl Lead<'_> {
             });
         }
         let failed = made.iter().filter(|made| made.is_none()).count();
-        Ok(json!({"tasks": rows, "next": answers::after_start(&tasks, failed)}))
+        let next = answers::after_start(&tasks, failed, project.as_ref());
+        Ok(json!({"tasks": rows, "next": next}))
     }
 
     async fn start_one(&self, item: Value, made: &[Option<String>]) -> Result<CrewTask, ApiError> {

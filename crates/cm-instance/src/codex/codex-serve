@@ -1,0 +1,44 @@
+# Becomes Codex's shared server, `codex app-server` with these arguments: for cm-codex.service,
+# as the account's user. What it starts, such as the person's MCP servers, finds what it would in
+# a terminal: the environment of the app's sessions, and what the login shell adds to that.
+# Told: root (empty but in tests), uid and home of the account's user.
+# Every step takes this one's place, so that systemd knows the server by its process number.
+set -u
+session=$root/usr/local/libexec/cm/session
+place=$root$home
+
+runtime=$root/run/user/$uid
+if [ -d "$runtime" ]; then
+    export XDG_RUNTIME_DIR="$runtime" DBUS_SESSION_BUS_ADDRESS="unix:path=$runtime/bus"
+fi
+
+# The last step, whatever the profile did: the app looks for the server below ~/.codex, and
+# nothing that runs in it is to take itself for a part of a terminal or of systemd. What
+# codex-service takes for Codex's words comes after the line this says.
+last='HOME=$1
+shift
+export HOME
+cd -- "$HOME"
+echo "codex-serve: it is up to Codex now" >&2
+unset CODEX_HOME TERM_PROGRAM TERM_PROGRAM_VERSION INVOCATION_ID JOURNAL_STREAM \
+    SYSTEMD_EXEC_PID MEMORY_PRESSURE_WATCH MEMORY_PRESSURE_WRITE
+exec "$@"'
+codex=$root/usr/local/lib/cm/codex/current/bin/codex
+set -- /bin/sh -c "$last" codex-serve "$place" "$codex" app-server "$@"
+
+shell=${SHELL:-}
+case "${shell##*/}" in
+bash | zsh | sh | dash | ksh) ;;
+*) shell=/bin/bash ;;
+esac
+[ -x "$shell" ] || shell=/bin/bash
+
+# A profile can hang, fail or start something else in its place, so it has to get through once
+# before it is relied on: soon enough for both to fit into the service's TimeoutStartSec.
+timeout -k 2 7 "$session" -- "$place" "$shell" -l -c 'exec "$@"' sh /bin/sh -c 'exit 42' \
+    </dev/null >/dev/null 2>&1
+if [ "$?" = 42 ]; then
+    exec "$session" -- "$place" "$shell" -l -c 'exec "$@"' sh "$@"
+fi
+echo "codex-serve: $shell does not get through its profile, so Codex starts without it" >&2
+exec "$session" -- "$place" "$@"

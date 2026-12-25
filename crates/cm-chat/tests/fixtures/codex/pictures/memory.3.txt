@@ -1,0 +1,5 @@
+idle · mode bypass · model gpt-6.2-sol · effort unknown
+user "hi"
+says "hello"
+end done · tokens 11 in 7 out 0/0 cache
+usage 18 of 475000 tokens

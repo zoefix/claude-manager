@@ -8,7 +8,7 @@ use cm_remote::api::limits::{
 };
 
 use super::text::Places;
-use super::{View, account, name_of, words, worker};
+use super::{View, account, name_of, words};
 
 impl View {
     pub(crate) fn project(&self, project: &cm_proto::CrewProject) -> phone::CrewProject {
@@ -39,6 +39,8 @@ impl View {
             // The person's own, on this computer: a phone neither reads nor changes it.
             news_minutes: _,
             max_watches,
+            // The person turns it on where they read what it means: on this computer.
+            switch_codex_accounts: _,
         } = project;
         let places = self.places();
         // What runs on this computer is shown verbatim, and set only there.
@@ -65,10 +67,13 @@ impl View {
             name: name.as_deref().map(name_of),
             from_account: from_account.map(account),
             from_account_name: from_account
-                .and_then(|id| self.crew.name_of(&cm_proto::TeamMemberRef::Account(id)))
+                .and_then(|id| self.crew.account_name(id))
                 .map(|name| name_of(&name)),
             folders: folders.iter().map(|path| self.folder(path)).collect(),
-            members: members.iter().map(|card| member(card, &places)).collect(),
+            members: members
+                .iter()
+                .map(|card| self.member(card, &places))
+                .collect(),
             capacities: capacities
                 .iter()
                 .map(|capacity| phone::CrewCapacity {
@@ -129,46 +134,82 @@ impl View {
             before: before.map(|before| places.words(&before)),
         }
     }
-}
 
-fn member(member: &cm_proto::CrewMember, places: &Places) -> phone::CrewMember {
-    let cm_proto::CrewMember {
-        id,
-        name,
-        avatar: look,
-        worker: who,
-        worker_name,
-        is_lead,
-        model,
-        effort,
-        tier,
-        seats,
-        note,
-        engine,
-        is_held,
-        // Phones have no word yet for the plugin that holds it: they show it held.
-        held_by: _,
-        spec_template,
-        handbook_sections,
-        // Read on a task's `verification`, not on its card (`docs/crew-board.md`〈驗證員〉).
-        is_verifier: _,
-    } = member;
-    phone::CrewMember {
-        id: id.clone(),
-        name: name_of(name),
-        avatar: avatar(look),
-        worker: worker(who),
-        worker_name: name_of(worker_name),
-        is_lead: *is_lead,
-        model: model.clone(),
-        effort: effort.clone(),
-        tier: tier.clone(),
-        seats: *seats,
-        note: note.as_deref().map(|note| places.words(note)),
-        engine: engine.map(words::engine),
-        is_held: *is_held,
-        spec_template: titles(spec_template, MAX_CREW_TEMPLATE_PARTS),
-        handbook_sections: titles(handbook_sections, MAX_CREW_HANDBOOK_SECTIONS),
+    fn member(&self, member: &cm_proto::CrewMember, places: &Places) -> phone::CrewMember {
+        let cm_proto::CrewMember {
+            id,
+            name,
+            avatar: look,
+            worker: who,
+            worker_name,
+            is_lead,
+            model,
+            effort,
+            tier,
+            seats,
+            note,
+            engine,
+            is_held,
+            // Phones have no word yet for the plugin that holds it: they show it held.
+            held_by: _,
+            spec_template,
+            handbook_sections,
+            // Read on a task's `verification`, not on its card (`docs/crew-board.md`〈驗證員〉).
+            is_verifier: _,
+        } = member;
+        phone::CrewMember {
+            id: id.clone(),
+            name: name_of(name),
+            avatar: avatar(look),
+            worker: self.worker_ref(who),
+            worker_name: name_of(worker_name),
+            is_lead: *is_lead,
+            model: model.clone(),
+            effort: effort.clone(),
+            tier: tier.clone(),
+            seats: *seats,
+            note: note.as_deref().map(|note| places.words(note)),
+            engine: engine.map(words::engine),
+            is_held: *is_held,
+            spec_template: titles(spec_template, MAX_CREW_TEMPLATE_PARTS),
+            handbook_sections: titles(handbook_sections, MAX_CREW_HANDBOOK_SECTIONS),
+        }
+    }
+
+    /// A card as a lineup says it; whether it verifies only to a phone given `crew4`.
+    pub(super) fn draft(
+        &self,
+        card: &cm_proto::NewCrewMember,
+        places: &Places,
+    ) -> phone::CrewMemberDraft {
+        let cm_proto::NewCrewMember {
+            name,
+            worker: who,
+            avatar: look,
+            is_lead,
+            model,
+            effort,
+            tier,
+            seats,
+            note,
+            engine,
+            spec_template: _,
+            handbook_sections: _,
+            is_verifier,
+        } = card;
+        phone::CrewMemberDraft {
+            name: name_of(name),
+            worker: self.worker_ref(who),
+            avatar: look.as_ref().map(avatar),
+            is_lead: *is_lead,
+            model: model.clone(),
+            effort: effort.clone(),
+            tier: tier.clone(),
+            seats: *seats,
+            note: note.as_deref().map(|note| places.words(note)),
+            engine: engine.map(words::engine),
+            is_verifier: is_verifier.filter(|_| self.crew4),
+        }
     }
 }
 
@@ -252,40 +293,4 @@ pub(crate) fn new_member(
         handbook_sections,
         is_verifier,
     })
-}
-
-/// A card as a lineup says it; whether it verifies only to a phone given `crew4`.
-pub(super) fn draft(
-    card: &cm_proto::NewCrewMember,
-    places: &Places,
-    crew4: bool,
-) -> phone::CrewMemberDraft {
-    let cm_proto::NewCrewMember {
-        name,
-        worker: who,
-        avatar: look,
-        is_lead,
-        model,
-        effort,
-        tier,
-        seats,
-        note,
-        engine,
-        spec_template: _,
-        handbook_sections: _,
-        is_verifier,
-    } = card;
-    phone::CrewMemberDraft {
-        name: name_of(name),
-        worker: worker(who),
-        avatar: look.as_ref().map(avatar),
-        is_lead: *is_lead,
-        model: model.clone(),
-        effort: effort.clone(),
-        tier: tier.clone(),
-        seats: *seats,
-        note: note.as_deref().map(|note| places.words(note)),
-        engine: engine.map(words::engine),
-        is_verifier: is_verifier.filter(|_| crew4),
-    }
 }

@@ -7,6 +7,7 @@ use std::cmp::Reverse;
 use std::sync::Arc;
 use std::time::Duration;
 
+use cm_model::Provider;
 use cm_proto::chat::{ChatRef, ClaudeEngine, InstanceId, Timestamp};
 
 use super::persist::{self, SavedConversation};
@@ -15,6 +16,7 @@ use super::runner::config::LaunchChoice;
 use super::service::{ChatService, Live};
 use crate::chat_host::team_owned::is_teams;
 use crate::chat_host::{ChatHosts, Host};
+use crate::remote::accounts::whose;
 
 /// The files are small: a disk that takes longer than this does not answer.
 const READ_WAIT: Duration = Duration::from_secs(3);
@@ -26,6 +28,16 @@ enum Place {
     Ended,
     /// A fork that ended before its plugin named it: only its own tab knows it by what it goes by.
     Unnamed,
+}
+
+/// The limit that messages wait for.
+#[derive(Debug, Clone, Copy)]
+struct Limit<'a> {
+    provider: Provider,
+    /// The plain name of its window, as conversations have it.
+    window: &'a str,
+    /// Of Claude's: 桌面版's sign-in is a second one, as far as is known.
+    is_desktop_second: bool,
 }
 
 /// The messages one conversation keeps.
@@ -40,16 +52,23 @@ struct Kept {
 impl ChatService {
     /// The account's conversations with messages kept for its `window`, used up until now, and
     /// how many each has: the open ones, then those that ended, of either the one used last
-    /// first. Those on its second sign-in keep theirs for limits of that one's;
-    /// `is_desktop_second`: 桌面版's sign-in is one, as far as is known.
+    /// first. Only those with the provider whose window it is ([`whose`]). Those on the account's
+    /// second sign-in keep theirs for limits of that one's; `is_desktop_second`: 桌面版's sign-in
+    /// is one, as far as is known.
     pub(crate) async fn kept_for_window(
         &self,
         instance: InstanceId,
         window: &str,
         is_desktop_second: bool,
     ) -> Vec<(ChatRef, u32)> {
+        let (provider, window) = whose(window);
+        let limit = Limit {
+            provider,
+            window,
+            is_desktop_second,
+        };
         let hosts = &self.surroundings.hosts;
-        let mut kept = in_time(by_ended(hosts, instance, window, is_desktop_second)).await;
+        let mut kept = in_time(by_ended(hosts, instance, limit)).await;
         // Looked at after the files: one taken up again meanwhile runs before it is open here, so
         // that its messages never count twice.
         let lives = self.lives();
@@ -60,7 +79,7 @@ impl ChatService {
         kept.extend(
             lives
                 .iter()
-                .filter_map(|live| by_open(live, instance, window)),
+                .filter_map(|live| by_open(live, instance, limit)),
         );
         kept.sort_by_key(|kept| (kept.place, Reverse(kept.used_at)));
         kept.into_iter()
@@ -78,14 +97,14 @@ async fn in_time<T: Default>(reading: impl Future<Output = T>) -> T {
     })
 }
 
-fn by_open(live: &Live, instance: InstanceId, window: &str) -> Option<Kept> {
-    if live.host.is_second_sign_in() {
+fn by_open(live: &Live, instance: InstanceId, limit: Limit<'_>) -> Option<Kept> {
+    if live.host.is_second_sign_in() || live.host.provider != limit.provider {
         return None;
     }
     let status = live.runner.status();
     let status = status.borrow();
     let kept = status.kept.as_ref()?;
-    let is_of_it = is_for(kept.window.as_deref(), window) && status.chat.instance == instance;
+    let is_of_it = is_for(kept.window.as_deref(), limit.window) && status.chat.instance == instance;
     is_of_it.then(|| Kept {
         host: Arc::clone(&live.host),
         chat: status.chat.clone(),
@@ -95,25 +114,25 @@ fn by_open(live: &Live, instance: InstanceId, window: &str) -> Option<Kept> {
     })
 }
 
-async fn by_ended(
-    hosts: &ChatHosts,
-    instance: InstanceId,
-    window: &str,
-    is_desktop_second: bool,
-) -> Vec<Kept> {
+async fn by_ended(hosts: &ChatHosts, instance: InstanceId, limit: Limit<'_>) -> Vec<Kept> {
     let all = hosts.every().await;
     let account = cm_model::InstanceId::from(instance.as_uuid());
     let ended: Vec<Arc<Host>> = all
         .iter()
-        .filter(|host| host.instance == account && may_keep(host))
+        .filter(|host| host.instance == account && host.provider == limit.provider)
+        .filter(|host| may_keep(host))
         .cloned()
         .collect();
-    let window = window.to_owned();
+    let window = limit.window.to_owned();
     // In one go and with nothing locked: there may be hundreds.
     let reading = tokio::task::spawn_blocking(move || {
+        let limit = Limit {
+            window: &window,
+            ..limit
+        };
         let kept_in = |host: Arc<Host>| {
             let saved = persist::load(&host.folder)?;
-            let count = count_in(&saved, &window, is_desktop_second)?;
+            let count = count_in(&saved, limit)?;
             Kept::of_ended(host, &saved, count)
         };
         ended.into_iter().filter_map(kept_in).collect::<Vec<Kept>>()
@@ -167,25 +186,33 @@ fn ran_it_last(kept: &Kept, all: &[Arc<Host>]) -> bool {
     })
 }
 
-/// How many messages `saved` keeps for `window`, counted as an open conversation counts its own.
-fn count_in(saved: &SavedConversation, window: &str, is_desktop_second: bool) -> Option<u32> {
-    let limit = saved.limit.as_ref()?;
+/// How many messages `saved` keeps for `limit`, counted as an open conversation counts its own.
+fn count_in(saved: &SavedConversation, limit: Limit<'_>) -> Option<u32> {
+    let reached = saved.limit.as_ref()?;
     let launch = &saved.launch;
     // Though a tab shows it, nobody but the plugin said anything in it.
     let is_still_a_plugins = launch
         .plugin
         .as_ref()
         .is_some_and(|plugin| !plugin.is_taken_over);
-    let is_of_it = is_for(limit.window.as_deref(), window)
-        && ran_on_own_sign_in(launch, is_desktop_second)
-        && !is_still_a_plugins;
+    let is_own_sign_ins = match limit.provider {
+        Provider::Claude => ran_on_own_sign_in(launch, limit.is_desktop_second),
+        // Its only one.
+        Provider::Codex => true,
+    };
+    let is_of_it =
+        is_for(reached.window.as_deref(), limit.window) && is_own_sign_ins && !is_still_a_plugins;
     let count = u32::try_from(saved.queue.len()).unwrap_or(u32::MAX);
     (is_of_it && count > 0).then_some(count)
 }
 
 /// Whether a limit is the one on `window`; one that did not say its window may be.
 fn is_for(named: Option<&str>, window: &str) -> bool {
-    named.is_none_or(|named| named == window)
+    named.is_none_or(|named| match window {
+        // Conversations say how long one is that is neither.
+        "other" => !matches!(named, "five_hour" | "seven_day"),
+        window => named == window,
+    })
 }
 
 /// Whether it last ran with the sign-in whose limits the account's readings tell of. One that does

@@ -1,0 +1,12 @@
+idle · mode bypass · model gpt-6.2-sol · effort unknown
+user "how many files are there"
+tool Agent done "counter" · given "{\"description\":\"counter\"}" · gave ""
+says "Three files, one folder"
+end done · tokens 55 in 35 out 0/0 cache
+user "start a slow one"
+tool Agent done "slow_one" · given "{\"description\":\"slow_one\"}" · gave ""
+says "I started it"
+end done · tokens 22 in 14 out 0/0 cache
+task agent done "counter" [in the background]
+task agent stopped "slow_one" [in the background]
+usage 18 of 475000 tokens

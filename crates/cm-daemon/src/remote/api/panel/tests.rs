@@ -1,14 +1,22 @@
-use cm_chat_proto::Usd;
-use cm_chat_proto::desktop::{DesktopTaskKind, DesktopTaskState};
+use cm_chat_proto::desktop::{ChatDesktop, DesktopCardInput, DesktopTaskKind, DesktopTaskState};
 use cm_chat_proto::limits::encoded_len;
+use cm_chat_proto::{ChatRef, ModelTier, Usd};
+use cm_model::Provider;
 use cm_remote::api::limits::{MAX_BODY_BYTES, MAX_PANEL_TASKS, PANEL_TASK_RESULT_BYTES};
-use cm_remote::api::{PanelMcpStatus, PanelPlanStatus, PanelTaskKind, PanelTaskState, SlashRoute};
+use cm_remote::api::{
+    ChatPanel, PanelMcpStatus, PanelPlanStatus, PanelTaskKind, PanelTaskState, PanelTier,
+    SlashRoute,
+};
 
 use super::fit::fit;
-use super::made::panel_of;
+use super::made;
 use crate::remote::api::shown::Sight;
 use crate::remote::testing::chats::chat;
 use crate::remote::testing::desktop::{desktop, task};
+
+fn panel_of(chat: ChatRef, desktop: Option<ChatDesktop>, sight: Sight) -> ChatPanel {
+    made::panel_of(chat, Provider::Claude, desktop, sight)
+}
 
 fn words(panel: &cm_remote::api::ChatPanel, mark: &str) -> Vec<String> {
     let text = serde_json::to_string(panel).unwrap();
@@ -103,6 +111,7 @@ fn each_command_says_where_it_lands_as_the_computers_app_sorts_it() {
         .map(|name| cm_chat_proto::desktop::DesktopSlashCommand {
             name: name.to_owned(),
             description: String::new(),
+            is_skill: false,
         })
         .collect();
     let panel = panel_of(chat(), Some(shown), Sight::Lines);
@@ -117,6 +126,82 @@ fn each_command_says_where_it_lands_as_the_computers_app_sorts_it() {
             SlashRoute::Terminal
         ]
     );
+}
+
+/// What a command is called says nothing of where it lands with Codex, which opens no screens;
+/// and what the computer says on a card a phone reads in the card, with either.
+#[test]
+fn a_panel_of_codexs_sends_every_command_and_either_tells_a_card_once() {
+    let mut shown = desktop();
+    shown.commands = ["config", "review", "Login"]
+        .into_iter()
+        .map(|name| cm_chat_proto::desktop::DesktopSlashCommand {
+            name: name.to_owned(),
+            description: String::new(),
+            is_skill: false,
+        })
+        .collect();
+    shown.cards = ["request-1", "request-1/words"]
+        .into_iter()
+        .map(|card| DesktopCardInput {
+            card: card.to_owned(),
+            input: None,
+            can_remember: false,
+        })
+        .collect();
+    let of = |provider| {
+        let panel = made::panel_of(chat(), provider, Some(shown.clone()), Sight::Full);
+        let routes: Vec<SlashRoute> = panel.commands.iter().map(|command| command.route).collect();
+        (routes, panel.cards.len())
+    };
+    let sent = vec![SlashRoute::Conversation; 3];
+    assert_eq!(of(Provider::Codex), (sent, 1));
+    let (routes, cards) = of(Provider::Claude);
+    assert_eq!(routes[0], SlashRoute::Terminal);
+    assert_eq!(cards, 1);
+}
+
+#[test]
+fn a_panel_of_codexs_lists_the_speeds_and_says_which_the_next_message_goes_at() {
+    let mut shown = desktop();
+    assert_eq!(
+        panel_of(chat(), Some(shown.clone()), Sight::Full)
+            .modes
+            .tiers,
+        []
+    );
+    let fast = ModelTier {
+        id: "priority".to_owned(),
+        label: "Fast".to_owned(),
+        description: Some("1.5x speed, increased usage".to_owned()),
+    };
+    shown.modes.tiers = vec![fast];
+    shown.modes.tier = Some("priority".to_owned());
+    shown.modes.is_switching_tier = true;
+    let panel = made::panel_of(chat(), Provider::Codex, Some(shown), Sight::Lines);
+    let listed = PanelTier {
+        id: "priority".to_owned(),
+        label: "Fast".to_owned(),
+        description: Some("1.5x speed, increased usage".to_owned()),
+    };
+    assert_eq!(panel.modes.tiers, [listed]);
+    assert_eq!(panel.modes.tier.as_deref(), Some("priority"));
+    assert!(panel.modes.is_switching_tier);
+}
+
+/// What the daemon says on a card of its own is no tool's input, whoever the conversation is with.
+#[test]
+fn a_panel_tells_the_daemons_own_card_once() {
+    let mut shown = desktop();
+    shown.cards = vec![DesktopCardInput {
+        card: "own-exchanges-1/words".to_owned(),
+        input: Some(serde_json::json!([])),
+        can_remember: false,
+    }];
+    for provider in Provider::ALL {
+        let panel = made::panel_of(chat(), provider, Some(shown.clone()), Sight::Full);
+        assert_eq!(panel.cards.len(), 0, "{provider:?}");
+    }
 }
 
 #[test]

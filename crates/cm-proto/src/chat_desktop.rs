@@ -292,6 +292,11 @@ pub enum ChatQuestion {
     ReadTaskOutput {
         task: String,
     },
+    /// What the subagent did that call `item` started, for a conversation whose tasks do not
+    /// have it (Codex): a `subagent` with its `task`, as `chat.desktop` lists one, or with none.
+    ReadSubagent {
+        item: String,
+    },
     /// Copies a session to rewind or branch it: up to the prompt `at`, or whole with `all`.
     CopySession {
         id: String,
@@ -415,6 +420,7 @@ impl AskChat {
                 check_line("ref", reference, MAX_REF_CHARS)
             }
             ChatQuestion::ReadTaskOutput { task } => check_line("task", task, MAX_TASK_CHARS),
+            ChatQuestion::ReadSubagent { item } => check_line("item", item, MAX_TASK_CHARS),
             ChatQuestion::CopySession { id, at, .. } => {
                 check_session("id", id)?;
                 at.as_deref()
@@ -462,6 +468,7 @@ mod tests {
             json!({"type": "read_title", "id": SESSION}),
             json!({"type": "read_image", "id": SESSION, "ref": "u-1", "index": 0}),
             json!({"type": "read_task_output", "task": "bash_1"}),
+            json!({"type": "read_subagent", "item": "call_1@turn-1"}),
             json!({"type": "copy_session", "id": SESSION, "at": "u-1", "mode": "before"}),
             json!({"type": "copy_session", "id": SESSION, "at": null, "mode": "all"}),
             json!({"type": "repo_info"}),
@@ -503,6 +510,7 @@ mod tests {
             json!({"type": "read_session", "id": "--resume"}),
             json!({"type": "worktree_status", "path": "/w\u{0}x", "detail": false}),
             json!({"type": "read_task_output", "task": ""}),
+            json!({"type": "read_subagent", "item": "a\u{1b}b"}),
         ] {
             let asked = read(question.clone()).unwrap();
             assert!(asked.validate().is_err(), "{question}");

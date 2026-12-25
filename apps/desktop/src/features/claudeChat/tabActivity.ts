@@ -2,7 +2,7 @@
 // ended that nobody has seen, or only what it left in the background still runs. Nothing is asked
 // of the CLI: the chat already knows them all.
 import { useTerminalStore } from '@/features/terminal/terminalStore';
-import { type ChatState, isBusy } from './chatModel';
+import { type ChatState, isBusy, isWaitedFor } from './chatModel';
 import { useChatStore } from './chatStore';
 import { runningCount } from './tasks/panelTasks';
 import * as daemon from './viewer/daemonChat';
@@ -14,17 +14,18 @@ function isWaiting(chat: ChatState): boolean {
   // Cards that wait are the newest rows: looking from the end finds them first.
   for (let index = chat.items.length - 1; index >= 0; index -= 1) {
     const item = chat.items[index];
-    if (item?.kind === 'request' && item.state === 'pending' && !item.isAnswering) return true;
+    if (item && isWaitedFor(item) && !item.isAnswering) return true;
   }
   return false;
 }
 
 /**
- * Waiting, then working, then unseen, then background tasks; null unless the chat is active. A
- * task may run for days (a dev server), so it never hides that a turn ended. What ended on screen
- * is no news.
+ * Waiting, then working, then unseen, then background tasks; null unless the chat is active, or
+ * waits for an answer in its terminal to become so. A task may run for days (a dev server), so it
+ * never hides that a turn ended. What ended on screen is no news.
  */
 export function tabActivityOf(chat: ChatState | undefined, isOnScreen = false): TabActivity | null {
+  if (chat?.startPrompt) return 'waiting';
   if (chat?.phase !== 'active') return null;
   if (isWaiting(chat)) return 'waiting';
   if (isBusy(chat)) return 'working';

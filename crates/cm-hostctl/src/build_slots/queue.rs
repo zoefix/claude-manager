@@ -95,8 +95,20 @@ impl Drop for Ticket {
     }
 }
 
-/// The right to change the line; `None` when it stayed taken.
-pub(super) fn lock_queue(folder: &Path) -> io::Result<Option<File>> {
+/// The right to look at the line and change it, until it is dropped.
+#[derive(Debug)]
+pub(super) struct Line(pub(super) File);
+
+impl Drop for Line {
+    /// Closing the file alone would leave it locked for as long as a child that is starting in
+    /// this moment still has a copy of it.
+    fn drop(&mut self) {
+        let _ = self.0.unlock();
+    }
+}
+
+/// `None` when the line stayed taken.
+pub(super) fn lock_queue(folder: &Path) -> io::Result<Option<Line>> {
     let file = OpenOptions::new()
         .read(true)
         .write(true)
@@ -105,7 +117,7 @@ pub(super) fn lock_queue(folder: &Path) -> io::Result<Option<File>> {
         .open(folder.join(QUEUE_LOCK))?;
     for _ in 0..LOCK_TRIES {
         match file.try_lock() {
-            Ok(()) => return Ok(Some(file)),
+            Ok(()) => return Ok(Some(Line(file))),
             Err(TryLockError::WouldBlock) => std::thread::sleep(LOCK_PAUSE),
             Err(TryLockError::Error(error)) => return Err(error),
         }

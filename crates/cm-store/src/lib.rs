@@ -5,6 +5,9 @@
 
 mod approval_rules_test_build;
 mod claude_models;
+mod claude_records;
+mod codex;
+mod codex_threads;
 mod company;
 mod conversation_index;
 mod conversation_labels;
@@ -69,6 +72,8 @@ mod test_builds;
 mod vm_mcp;
 mod workspaces;
 
+pub use codex::{CodexAccountRecord, CodexSeen};
+pub use codex_threads::{CodexThreadRecord, CodexThreadsChange};
 pub use company::CompanyRevision;
 pub use conversation_index::{ConversationLinkRecord, MAX_CONVERSATION_LINKS};
 pub use conversation_labels::{ConversationLabelRecord, MAX_CONVERSATION_LABELS};

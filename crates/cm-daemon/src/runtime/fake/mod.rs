@@ -5,6 +5,8 @@
 
 mod attachments;
 mod boot;
+mod claude;
+mod codex;
 mod command;
 mod conversations;
 mod desktop;
@@ -15,8 +17,10 @@ mod process;
 mod programs;
 mod pty;
 mod question;
+mod restart;
 mod setup;
 mod timezone;
+mod tools;
 
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -28,7 +32,11 @@ use cm_proto::{ApiError, DesktopApp, ErrorCode, Program, SetupState};
 use tokio::sync::{mpsc, oneshot, watch};
 use tokio_util::sync::{CancellationToken, DropGuard};
 
-use super::{ProgressFn, ReportFn, SessionInput, SessionIo, SessionOutput, SessionRequest};
+pub use self::codex::{CodexPerson, CodexTroubles};
+pub use self::tools::ToolsStanding;
+use super::{
+    CommandName, ProgressFn, ReportFn, SessionInput, SessionIo, SessionOutput, SessionRequest,
+};
 use crate::children::ChildRegistry;
 
 /// Sessions read at most this much per chunk.
@@ -50,6 +58,13 @@ pub(crate) struct FakeRuntime {
     booted: Mutex<HashSet<InstanceId>>,
     /// Accounts whose simulated setup finished, like Linux's record that it did.
     provisioned: Mutex<HashSet<InstanceId>>,
+    /// Those whose Linux has Claude Code.
+    claude_code: Mutex<HashSet<InstanceId>>,
+    /// Accounts Claude cannot be taken out of, where a test says.
+    claude_kept: Mutex<HashSet<InstanceId>>,
+    /// What ends each account's Claude Desktop stand-ins.
+    claude_desktops: Mutex<HashMap<InstanceId, Vec<CancellationToken>>>,
+    codex: Mutex<HashMap<InstanceId, codex::Held>>,
     /// The receiver plugins each account's Linux holds.
     plugins: Mutex<HashMap<InstanceId, Vec<cm_instance::InstalledPlugin>>>,
     /// The newest files attached to messages in each account's Linux, by path.
@@ -64,6 +79,7 @@ pub(crate) struct FakeRuntime {
     chrome_launches: Mutex<HashMap<InstanceId, Vec<String>>>,
     /// Accounts whose Google Chrome does not install, where a test says.
     no_chrome: Mutex<HashSet<InstanceId>>,
+    tools: tools::Tools,
     /// This computer's MCP servers, which decide Claude Desktop's features as for a real one.
     mcp: Option<Arc<crate::mcp::McpHost>>,
     /// Runs as `claude` instead of the built-in stand-in while it is an executable file, so
@@ -78,6 +94,9 @@ pub(crate) struct FakeRuntime {
     open_desktops: Mutex<HashMap<InstanceId, usize>>,
     /// How long a graceful stop of each account takes, where a test says.
     stop_times: Mutex<HashMap<InstanceId, Duration>>,
+    /// How long each account takes over a change of its settings, where a test says.
+    slow_changes: Mutex<HashMap<InstanceId, Duration>>,
+    settings: Mutex<HashMap<InstanceId, restart::Settings>>,
     /// Accounts whose last stop was forced before it finished.
     forced: Mutex<HashSet<InstanceId>>,
     /// Why accounts do not start, where a test says.
@@ -94,14 +113,17 @@ pub(crate) struct FakeRuntime {
 pub(crate) struct FakeAccount {
     runtime: Arc<FakeRuntime>,
     id: InstanceId,
-    /// `claudeN`, which names the account in errors.
-    command: String,
+    /// Names the account in errors.
+    command: CommandName,
     report: Arc<ReportFn>,
     /// Claude Code's setup while the account runs; `claude` sessions wait for `Done`.
     setup: watch::Sender<Option<SetupState>>,
+    /// The account is to have Claude, by what this runtime was told.
+    has_claude: watch::Sender<bool>,
+    codex: codex::Now,
 }
 
-/// A running simulated account. Dropping it ends its setup.
+/// A running simulated account. Dropping it ends its setup, Codex's included.
 pub(crate) struct FakeMachine {
     _setup: DropGuard,
 }
@@ -122,6 +144,10 @@ impl FakeRuntime {
             children,
             booted: Mutex::new(HashSet::new()),
             provisioned: Mutex::new(HashSet::new()),
+            claude_code: Mutex::default(),
+            claude_kept: Mutex::default(),
+            claude_desktops: Mutex::default(),
+            codex: Mutex::default(),
             plugins: Mutex::new(HashMap::new()),
             attachments: Mutex::default(),
             free_space: Mutex::default(),
@@ -129,6 +155,7 @@ impl FakeRuntime {
             desktop_launches: Mutex::new(HashMap::new()),
             chrome_launches: Mutex::default(),
             no_chrome: Mutex::default(),
+            tools: tools::Tools::default(),
             mcp: None,
             scripted_claude: None,
             sign_ins: Mutex::new(HashMap::new()),
@@ -136,6 +163,8 @@ impl FakeRuntime {
             unverified: Arc::default(),
             open_desktops: Mutex::new(HashMap::new()),
             stop_times: Mutex::new(HashMap::new()),
+            slow_changes: Mutex::default(),
+            settings: Mutex::default(),
             forced: Mutex::new(HashSet::new()),
             refused_starts: Mutex::default(),
             refusals: Mutex::default(),
@@ -168,12 +197,15 @@ impl FakeRuntime {
 
     /// The simulated account behind `instance`; what it does on its own goes to `report`.
     pub(crate) fn account(self: &Arc<Self>, instance: &Instance, report: ReportFn) -> FakeAccount {
+        lock(&self.settings).insert(instance.id, restart::Settings::of(instance));
         FakeAccount {
             runtime: Arc::clone(self),
             id: instance.id,
-            command: instance.slot.command(),
+            command: CommandName::of(instance),
             report: Arc::new(report),
             setup: watch::Sender::new(None),
+            has_claude: watch::Sender::new(instance.has_claude),
+            codex: codex::Now::new(instance.has_codex),
         }
     }
 
@@ -183,6 +215,10 @@ impl FakeRuntime {
 }
 
 impl FakeAccount {
+    pub(crate) fn command(&self) -> String {
+        self.command.get()
+    }
+
     pub(crate) async fn boot(
         &self,
         instance: &Instance,
@@ -193,8 +229,9 @@ impl FakeAccount {
         if let Some(refused) = lock(&runtime.refused_starts).get(&self.id) {
             return Err(refused.clone());
         }
+        self.forget_taken_settings();
         let is_first_boot = !lock(&runtime.booted).contains(&self.id);
-        boot::run(instance, is_first_boot, runtime.step, progress, cancel).await?;
+        boot::run(self, instance, is_first_boot, progress, cancel).await?;
         if cancel.is_cancelled() {
             return Err(ApiError::new(
                 ErrorCode::Cancelled,
@@ -205,7 +242,17 @@ impl FakeAccount {
         // As for a real account, Linux is up without it.
         self.take_timezone();
         let ended = CancellationToken::new();
-        if lock(&runtime.provisioned).contains(&self.id) {
+        self.take_codex(&ended);
+        let simulation = setup::Simulation {
+            runtime: Arc::clone(runtime),
+            id: self.id,
+            report: Arc::clone(&self.report),
+            setup: self.setup.clone(),
+            has_claude: self.has_claude.subscribe(),
+            pause: runtime.step,
+            step: runtime.setup_step(),
+        };
+        if simulation.is_complete() {
             // A Linux set up before it had Google Chrome gets it at its next start.
             if !lock(&runtime.no_chrome).contains(&self.id) {
                 lock(&runtime.desktops).insert((self.id, DesktopApp::Chrome));
@@ -214,18 +261,8 @@ impl FakeAccount {
         } else {
             // As with a real account, setup starts once Linux is ready.
             self.set_setup(SetupState::Pending);
-            tokio::spawn(setup::run(
-                setup::Simulation {
-                    runtime: Arc::clone(runtime),
-                    id: self.id,
-                    report: Arc::clone(&self.report),
-                    setup: self.setup.clone(),
-                    pause: runtime.step,
-                    step: runtime.setup_step(),
-                },
-                ended.clone(),
-            ));
         }
+        tokio::spawn(setup::run(simulation, ended.clone()));
         Ok(FakeMachine {
             _setup: ended.drop_guard(),
         })
@@ -274,6 +311,11 @@ impl FakeAccount {
         }
     }
 
+    /// Its sessions get as far with their tools as `standing` says from now on.
+    pub(crate) fn tools_stand(&self, standing: ToolsStanding) {
+        self.runtime.tools.stand(self.id, standing);
+    }
+
     /// As for a real account: the time Claude Desktop gets to end while a stand-in runs.
     pub(crate) fn extra_stop_time(&self) -> Duration {
         let is_open = lock(&self.runtime.open_desktops)
@@ -284,6 +326,20 @@ impl FakeAccount {
         } else {
             Duration::ZERO
         }
+    }
+
+    /// Makes this account take `takes` over each change of its settings.
+    pub(crate) fn slow_changes(&self, takes: Duration) {
+        lock(&self.runtime.slow_changes).insert(self.id, takes);
+    }
+
+    pub(crate) async fn config_changed(&self, instance: &Instance) {
+        self.command.follow(instance);
+        let takes = lock(&self.runtime.slow_changes).get(&self.id).copied();
+        if let Some(takes) = takes {
+            tokio::time::sleep(takes).await;
+        }
+        self.change_settings(instance);
     }
 
     /// Makes a graceful stop of this account take `takes`.
@@ -308,12 +364,26 @@ impl FakeAccount {
         let (input, input_queue) = mpsc::channel(QUEUE_DEPTH);
         let (output_queue, output) = mpsc::channel(QUEUE_DEPTH);
         let terminate = CancellationToken::new();
+        let is_claude = matches!(request.program, Program::Claude { .. });
+        let ended = self
+            .runtime
+            .programs
+            .add(self.id, is_claude, terminate.clone());
         let ends = SessionEnds {
             input: input_queue,
             output: output_queue,
             terminate: terminate.clone(),
-            ended: self.runtime.programs.add(self.id, terminate.clone()),
+            ended,
         };
+        if codex::is_relay(&request.program) {
+            self.relay_conversation(ends);
+            return Ok(SessionIo {
+                input,
+                output,
+                terminate,
+                ready: None,
+            });
+        }
         let engine = match request.program {
             Program::Claude { .. } => self.engine_env(instance, request),
             Program::Shell { .. } => Ok(Vec::new()),
@@ -345,12 +415,17 @@ impl FakeAccount {
             None => pipes::spawn(command, &children, ends),
         };
         let is_set_up = matches!(*self.setup.borrow(), Some(SetupState::Done));
-        let ready = if matches!(request.program, Program::Claude { .. }) && !is_set_up {
+        let is_ready = is_set_up && self.runtime.tools.are_ready(self.id);
+        let ready = if is_claude && !is_ready {
             let (opened, ready) = oneshot::channel();
             let setup = self.setup.subscribe();
+            let tools = self
+                .runtime
+                .tools
+                .get(self.id, request, ends.terminate.clone());
             tokio::spawn(async move {
                 let result = match wait_for_setup(setup, &ends.terminate).await {
-                    Ok(()) => start(ends),
+                    Ok(()) => tools.await.and_then(|()| start(ends)),
                     Err(error) => Err(error),
                 };
                 let _ = opened.send(result);

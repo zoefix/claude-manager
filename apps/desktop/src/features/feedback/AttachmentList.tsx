@@ -2,6 +2,7 @@ import type { TFunction } from 'i18next';
 import { FolderSearch, ShieldCheck } from 'lucide-react';
 import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
+import { commandOf } from '@/features/accounts/accountStatus';
 import { useHost } from '@/ipc/DaemonProvider';
 import type { FeedbackItem, InstanceView } from '@/ipc/types';
 import { isWindows } from '@/lib/platform';
@@ -187,6 +188,6 @@ export function groupTitle(
   if (!view) return t('feedback.attachments.groups.unknownAccount');
   return t('feedback.account.option', {
     name: view.instance.name,
-    command: `claude${view.instance.slot}`,
+    command: commandOf(view),
   });
 }

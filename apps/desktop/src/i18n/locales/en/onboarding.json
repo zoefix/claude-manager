@@ -10,10 +10,10 @@
     "back": "Back",
     "continue": "Continue",
     "welcome": {
-      "title": "Use several Claude accounts at once",
+      "title": "Use several {agents} accounts at once",
       "pointLinux": "Every account has its own sandbox",
       "pointProxy": "Every account goes online only through its own proxy",
-      "pointCommand": "Open it from any terminal with <code>claude1</code>",
+      "pointCommand": "Open it from any terminal with {commands}",
       "start": "Get started",
       "restore": "Restore from a backup…"
     },
@@ -28,7 +28,7 @@
       "location": "Location: {dir}",
       "onPath": "In your PATH",
       "managerCommand": "Manage accounts, folders, and proxies",
-      "accountCommand": "Open Claude Code with {name}",
+      "accountCommand": "Open {program} with {name}",
       "notOnPath": "{dir} isn’t in your PATH",
       "notOnPathDescription": "Adds a block to {file}. Uninstalling removes it.",
       "conflict": "Already taken: {what}",

@@ -1,12 +1,15 @@
 // What is on its way into a tab's message box. A file is read before it is added: one dropped on
 // the window by the app, by its path; one the web view handed over (a paste, the picker) at once,
 // since a pasted file is read from disk only when asked, which may fail later. Reading a path is
-// also what tells a folder. Each tab's reads are added one after another, so they keep their
-// order, and a message waits for them: it does not go without one of them.
+// also what tells a folder. The pictures of a message gone back to are read out of the old
+// conversation. Each tab's reads are added one after another, so they keep their order, and a
+// message waits for them: it does not go without one of them.
 import { useTerminalStore } from '@/features/terminal/terminalStore';
 import type { HostBridge } from '@/ipc/client';
 import { toApiError } from '@/ipc/errors';
+import type { SavedImages } from '../chatModel';
 import { byteLimit, type NamedFile, sniffImageType } from '../composerFiles';
+import { savedImage } from '../history/useSavedImages';
 import type { DropAttachment, DropRefusal } from './fileDrop';
 
 export interface Refused {
@@ -82,6 +85,19 @@ export function readDrop(
 /** What a paste or the picker gave. */
 export function readHandedOver(files: readonly NamedFile[]): Promise<ReadFiles> {
   return gather(files.map(inMemory));
+}
+
+/** The pictures of the message gone back to, then those that waited in the box it was left for. */
+export function readSaved(
+  tabId: string,
+  saved: SavedImages,
+  waiting: readonly Blob[],
+): Promise<ReadFiles> {
+  const pictures = Array.from({ length: saved.count }, async (_, index): Promise<Read> => {
+    const file = await savedImage(tabId, saved, index);
+    return file ? { name: '', file } : { name: '', reason: 'unreadable' };
+  });
+  return gather([...pictures, ...waiting.map(async (file) => ({ name: '', file }))]);
 }
 
 const arriving = new Map<string, Promise<void>>();

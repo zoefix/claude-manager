@@ -24,7 +24,9 @@
   cursor: default;
 }
 
-.item[data-focused] {
+/* One whose submenu is open stays marked while the pointer or the keys are in there. */
+.item[data-focused],
+.item[data-open] {
   color: var(--color-accent-text);
   background: var(--color-accent-fill);
 }
@@ -130,11 +132,21 @@
 .item[data-focused] .icon,
 .item[data-focused] .detail,
 .item[data-focused] .trailing,
-.item[data-focused] .shortcut {
+.item[data-focused] .shortcut,
+.item[data-open] .icon,
+.item[data-open] .detail,
+.item[data-open] .trailing,
+.item[data-open] .shortcut {
   color: inherit;
 }
 
 .item[data-destructive] .icon {
+  color: inherit;
+}
+
+/* An icon in a color of its own gives it up there, where it would not stand out. */
+.item[data-focused] .icon > :global(.lucide),
+.item[data-disabled] .icon > :global(.lucide) {
   color: inherit;
 }
 

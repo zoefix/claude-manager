@@ -5,6 +5,7 @@ use cm_proto::{
     AgentModel, AgentTier, ApiError, HostAgentKind, TeamMemberRef, TeamQuotaReading,
     TeamQuotaSource, TeamQuotaWindow,
 };
+use jiff::Timestamp;
 
 use super::Team;
 use super::agent_quota::window::{Snapshot, Window};
@@ -26,6 +27,8 @@ impl Team {
                 self.observe_quota(*account, readings).await;
             }
             TeamMemberRef::Agent(agent) => self.observe_agent_readings(agent, readings).await,
+            // Read by the account's own Codex (`crate::codex`).
+            TeamMemberRef::Codex(_) | TeamMemberRef::Unknown => {}
         }
     }
 
@@ -114,7 +117,20 @@ impl Team {
         match worker {
             TeamMemberRef::Account(account) => self.lift_limit(*account).await,
             TeamMemberRef::Agent(agent) => self.lift_agent_limit(agent),
+            TeamMemberRef::Codex(_) | TeamMemberRef::Unknown => {}
         }
+    }
+
+    /// Notes `windows` of `worker`, whose readings are kept elsewhere, and says of each when it
+    /// runs out at the rate it is used.
+    pub(crate) fn forecast_windows(
+        &self,
+        worker: &TeamMemberRef,
+        windows: &mut [TeamQuotaReading],
+        now: Timestamp,
+    ) {
+        self.note_trends(worker, windows);
+        self.forecast(worker, windows, now);
     }
 
     /// The speeds `model` (the agent's own when none) may run at, as the agent last listed
@@ -183,6 +199,8 @@ impl Team {
             match member.worker {
                 cm_store::TeamWorkerRecord::Account(account) => accounts.push(account),
                 cm_store::TeamWorkerRecord::Agent(agent) => agents.push(agent),
+                // What it has left is not Claude's, which is all that is asked for here.
+                cm_store::TeamWorkerRecord::Codex(_) => {}
             }
         }
         (accounts, agents)

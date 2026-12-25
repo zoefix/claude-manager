@@ -1,0 +1,33 @@
+idle · mode bypass · model gpt-6.2-sol · effort unknown
+user "make a page"
+card asks [in passing] · : "Which colour should the page have?" ["Blue", "Red"] · : "What is it called?" [] → ["Red"], [] and "Ada \"the page\"" by unknown
+says "I go on with blue for now"
+end done
+user "Which colour should the page have?\nRed\n\nWhat is it called?\nAda \"the page\""
+says "Red it is"
+end done
+user "again"
+card asks [in passing] · : "Go on?" ["Yes", "No"] → ["Yes"] by unknown
+user "Yes"
+says "Then I do"
+end done
+user "no options"
+says "Your name?"
+says "ok"
+end done
+user "seven"
+says "Which?\n- 0\n- 1\n- 2\n- 3\n- 4\n- 5\n- 6"
+says "ok"
+end done
+user "one option"
+says "Fine?\n- Yes"
+says "ok"
+end done
+user "five questions"
+says "Q0?\n\nQ1?\n\nQ2?\n\nQ3?\n\nQ4?"
+says "ok"
+end done
+user "none"
+says "ok"
+end done
+usage 18 of 475000 tokens

@@ -1,4 +1,5 @@
 use cm_conversations::Folder;
+use cm_model::Provider;
 
 use super::*;
 
@@ -23,6 +24,7 @@ fn found(session: &str, cwd: &str, seconds: i64, is_library: bool) -> Found {
         is_paste_only: false,
         is_headless: false,
         is_library,
+        provider: Provider::Claude,
     }
 }
 
@@ -110,6 +112,75 @@ fn conversations_are_grouped_by_the_folder_they_started_in() {
     assert!(!index.is_arranged);
     assert!(!index.is_partial);
     assert_eq!(index.instance, given.instance);
+}
+
+#[test]
+fn conversations_with_either_are_one_list() {
+    let app = Folder::new("/Users/me/app", "/Users/me/app");
+    let given = Given::new(Rules::new(vec![app]));
+    let with_codex = |session, cwd, seconds| Found {
+        provider: Provider::Codex,
+        ..found(session, cwd, seconds, false)
+    };
+    let index = given.assemble(vec![
+        found(FIRST, "/Users/me/app", 100, true),
+        with_codex(SECOND, "/Users/me/app/.claude/worktrees/fix-login", 300),
+        found(THIRD, "/Users/me/app", 200, true),
+        with_codex(FOURTH, "/home/zoe/notes", 50),
+    ]);
+    let listed: Vec<_> = index
+        .conversations
+        .iter()
+        .map(|listed| (listed.session.as_str(), listed.provider))
+        .collect();
+    assert_eq!(
+        listed,
+        [
+            (SECOND, Provider::Codex),
+            (THIRD, Provider::Claude),
+            (FIRST, Provider::Claude),
+            (FOURTH, Provider::Codex),
+        ]
+    );
+    let in_worktree = &index.conversations[0];
+    assert_eq!(in_worktree.project, "/Users/me/app");
+    assert_eq!(in_worktree.worktree.as_deref(), Some("fix-login"));
+    assert_eq!(in_worktree.origin, None, "nobody else's Codex has it");
+    assert_eq!(
+        index.projects,
+        [
+            project("/Users/me/app", 300, 3, false),
+            project("/home/zoe/notes", 50, 1, true),
+        ]
+    );
+}
+
+/// Codex names a folder as Linux does.
+#[test]
+fn one_with_codex_is_listed_under_this_computers_name_of_its_folder() {
+    let app = Folder::new("/mnt/cm-host/c/Users/me/app", r"C:\Users\me\app");
+    let given = Given::new(Rules::new(vec![app]));
+    let with_codex = |session, cwd, seconds| Found {
+        provider: Provider::Codex,
+        ..found(session, cwd, seconds, false)
+    };
+    let index = given.assemble(vec![
+        with_codex(FIRST, "/mnt/cm-host/c/Users/me/app/src", 200),
+        with_codex(
+            SECOND,
+            "/mnt/cm-host/c/Users/me/app/.claude/worktrees/login",
+            100,
+        ),
+    ]);
+    let [first, second] = &index.conversations[..] else {
+        panic!("{:?}", index.conversations);
+    };
+    assert_eq!(first.cwd, r"C:\Users\me\app\src");
+    assert_eq!(first.project, r"C:\Users\me\app\src");
+    assert_eq!(second.cwd, r"C:\Users\me\app\.claude\worktrees\login");
+    assert_eq!(second.project, r"C:\Users\me\app");
+    assert_eq!(second.worktree.as_deref(), Some("login"));
+    assert!(index.projects.iter().all(|project| !project.is_linux_only));
 }
 
 #[test]

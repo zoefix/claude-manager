@@ -25,6 +25,7 @@ export function useSeenTracking(
 ): void {
   const session = (() => {
     const node = current ? tree.byKey.get(current) : undefined;
+    if (node?.kind === 'shell') return node.tab.continues?.session ?? null;
     return node?.kind === 'conversation' ? node.session : null;
   })();
   const updatedAt = (() => {

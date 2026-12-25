@@ -12,6 +12,7 @@ import { toApiError } from '@/ipc/errors';
 import type { CrewProject, CrewTask } from '@/ipc/types';
 import { baseName, isWithin, tildePath } from '@/lib/paths';
 import { showToast } from '@/ui/Toast';
+import { accountOf } from '../model/workers';
 import { pathInProject, reportRoots } from './reportFiles';
 
 /** What no text editor should be handed. */
@@ -31,9 +32,8 @@ export function shownPath(path: string, folders: readonly string[]): string {
 /** The account whose shared folders decide whether the editor can open a task's files. */
 function editorAccount(task: CrewTask, project: CrewProject): string | null {
   if (task.chat) return task.chat.instance;
-  if ('account' in task.worker) return task.worker.account;
   const lead = project.members.find((member) => member.isLead === true);
-  return lead && 'account' in lead.worker ? lead.worker.account : null;
+  return accountOf(task.worker) ?? (lead && accountOf(lead.worker)) ?? null;
 }
 
 /** `repository` is the goal's folder, where delivered files are. */

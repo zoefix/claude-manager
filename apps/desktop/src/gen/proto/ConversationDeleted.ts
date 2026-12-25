@@ -7,4 +7,9 @@ export type ConversationDeleted = {
 /**
  * Its record and the files that belong to it alone, on this computer and in Linux.
  */
-removed: number, };
+removed: number, 
+/**
+ * Conversations forked from it still need it: it is off the list for now, and goes for good
+ * once they are gone too.
+ */
+isKeptForForks?: boolean, };

@@ -2,6 +2,7 @@ import enAccount from './locales/en/account.json';
 import enAccounts from './locales/en/accounts.json';
 import enAuth from './locales/en/auth.json';
 import enBrowser from './locales/en/browser.json';
+import enCodex from './locales/en/codex.json';
 import enCommon from './locales/en/common.json';
 import enContinueInDesktop from './locales/en/continueInDesktop.json';
 import enCrew from './locales/en/crew.json';
@@ -27,7 +28,9 @@ import enOnboarding from './locales/en/onboarding.json';
 import enOverview from './locales/en/overview.json';
 import enPluginFrames from './locales/en/pluginFrames.json';
 import enPlugins from './locales/en/plugins.json';
+import enProviders from './locales/en/providers.json';
 import enProxies from './locales/en/proxies.json';
+import enQuota from './locales/en/quota.json';
 import enSettings from './locales/en/settings.json';
 import enSharePages from './locales/en/sharePages.json';
 import enSidebar from './locales/en/sidebar.json';
@@ -43,6 +46,7 @@ import jaAccount from './locales/ja/account.json';
 import jaAccounts from './locales/ja/accounts.json';
 import jaAuth from './locales/ja/auth.json';
 import jaBrowser from './locales/ja/browser.json';
+import jaCodex from './locales/ja/codex.json';
 import jaCommon from './locales/ja/common.json';
 import jaContinueInDesktop from './locales/ja/continueInDesktop.json';
 import jaCrew from './locales/ja/crew.json';
@@ -68,7 +72,9 @@ import jaOnboarding from './locales/ja/onboarding.json';
 import jaOverview from './locales/ja/overview.json';
 import jaPluginFrames from './locales/ja/pluginFrames.json';
 import jaPlugins from './locales/ja/plugins.json';
+import jaProviders from './locales/ja/providers.json';
 import jaProxies from './locales/ja/proxies.json';
+import jaQuota from './locales/ja/quota.json';
 import jaSettings from './locales/ja/settings.json';
 import jaSharePages from './locales/ja/sharePages.json';
 import jaSidebar from './locales/ja/sidebar.json';
@@ -84,6 +90,7 @@ import zhCNAccount from './locales/zh-CN/account.json';
 import zhCNAccounts from './locales/zh-CN/accounts.json';
 import zhCNAuth from './locales/zh-CN/auth.json';
 import zhCNBrowser from './locales/zh-CN/browser.json';
+import zhCNCodex from './locales/zh-CN/codex.json';
 import zhCNCommon from './locales/zh-CN/common.json';
 import zhCNContinueInDesktop from './locales/zh-CN/continueInDesktop.json';
 import zhCNCrew from './locales/zh-CN/crew.json';
@@ -109,7 +116,9 @@ import zhCNOnboarding from './locales/zh-CN/onboarding.json';
 import zhCNOverview from './locales/zh-CN/overview.json';
 import zhCNPluginFrames from './locales/zh-CN/pluginFrames.json';
 import zhCNPlugins from './locales/zh-CN/plugins.json';
+import zhCNProviders from './locales/zh-CN/providers.json';
 import zhCNProxies from './locales/zh-CN/proxies.json';
+import zhCNQuota from './locales/zh-CN/quota.json';
 import zhCNSettings from './locales/zh-CN/settings.json';
 import zhCNSharePages from './locales/zh-CN/sharePages.json';
 import zhCNSidebar from './locales/zh-CN/sidebar.json';
@@ -125,6 +134,7 @@ import zhTWAccount from './locales/zh-TW/account.json';
 import zhTWAccounts from './locales/zh-TW/accounts.json';
 import zhTWAuth from './locales/zh-TW/auth.json';
 import zhTWBrowser from './locales/zh-TW/browser.json';
+import zhTWCodex from './locales/zh-TW/codex.json';
 import zhTWCommon from './locales/zh-TW/common.json';
 import zhTWContinueInDesktop from './locales/zh-TW/continueInDesktop.json';
 import zhTWCrew from './locales/zh-TW/crew.json';
@@ -150,7 +160,9 @@ import zhTWOnboarding from './locales/zh-TW/onboarding.json';
 import zhTWOverview from './locales/zh-TW/overview.json';
 import zhTWPluginFrames from './locales/zh-TW/pluginFrames.json';
 import zhTWPlugins from './locales/zh-TW/plugins.json';
+import zhTWProviders from './locales/zh-TW/providers.json';
 import zhTWProxies from './locales/zh-TW/proxies.json';
+import zhTWQuota from './locales/zh-TW/quota.json';
 import zhTWSettings from './locales/zh-TW/settings.json';
 import zhTWSharePages from './locales/zh-TW/sharePages.json';
 import zhTWSidebar from './locales/zh-TW/sidebar.json';
@@ -171,6 +183,7 @@ const zhTW = {
   ...zhTWOverview,
   ...zhTWAccounts,
   ...zhTWWorkspace,
+  ...zhTWProviders,
   ...zhTWProxies,
   ...zhTWFolders,
   ...zhTWLinkedWindow,
@@ -207,6 +220,8 @@ const zhTW = {
   ...zhTWDisks,
   ...zhTWVoice,
   ...zhTWCrossAccount,
+  ...zhTWCodex,
+  ...zhTWQuota,
 };
 
 const zhCN: typeof zhTW = {
@@ -215,6 +230,7 @@ const zhCN: typeof zhTW = {
   ...zhCNOverview,
   ...zhCNAccounts,
   ...zhCNWorkspace,
+  ...zhCNProviders,
   ...zhCNProxies,
   ...zhCNFolders,
   ...zhCNLinkedWindow,
@@ -251,6 +267,8 @@ const zhCN: typeof zhTW = {
   ...zhCNDisks,
   ...zhCNVoice,
   ...zhCNCrossAccount,
+  ...zhCNCodex,
+  ...zhCNQuota,
 };
 
 const ja: typeof zhTW = {
@@ -259,6 +277,7 @@ const ja: typeof zhTW = {
   ...jaOverview,
   ...jaAccounts,
   ...jaWorkspace,
+  ...jaProviders,
   ...jaProxies,
   ...jaFolders,
   ...jaLinkedWindow,
@@ -295,6 +314,8 @@ const ja: typeof zhTW = {
   ...jaDisks,
   ...jaVoice,
   ...jaCrossAccount,
+  ...jaCodex,
+  ...jaQuota,
 };
 
 const en: typeof zhTW = {
@@ -303,6 +324,7 @@ const en: typeof zhTW = {
   ...enOverview,
   ...enAccounts,
   ...enWorkspace,
+  ...enProviders,
   ...enProxies,
   ...enFolders,
   ...enLinkedWindow,
@@ -339,6 +361,8 @@ const en: typeof zhTW = {
   ...enDisks,
   ...enVoice,
   ...enCrossAccount,
+  ...enCodex,
+  ...enQuota,
 };
 
 export const resources = {

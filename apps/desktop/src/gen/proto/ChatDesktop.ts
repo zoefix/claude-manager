@@ -99,4 +99,9 @@ engine?: DesktopEngine,
  * Claude Code asks in the terminal whether to go on with a conversation another account
  * started, and the app left it to the person (`docs/cross-account.md`).
  */
-accountDialog?: DesktopAccountDialog, };
+accountDialog?: DesktopAccountDialog, 
+/**
+ * It goes on without this computer's MCP servers, which did not get ready in time: it has
+ * them once the conversation is closed and opened again.
+ */
+lacksTools?: boolean, };

@@ -10,7 +10,9 @@ use std::fs::File;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use nix::fcntl::{FcntlArg, OFlag, fcntl, open};
+#[cfg(target_os = "macos")]
+use nix::fcntl::{FcntlArg, fcntl};
+use nix::fcntl::{OFlag, open};
 use nix::sys::stat::Mode;
 
 use crate::folder_rules::FolderRules;
@@ -88,11 +90,18 @@ fn open_dir(path: &Path) -> Result<File, Rejection> {
     Ok(File::from(descriptor))
 }
 
+#[cfg(target_os = "macos")]
 fn kernel_path(folder: &File) -> Result<PathBuf, Rejection> {
     let mut actual = PathBuf::new();
     fcntl(folder, FcntlArg::F_GETPATH(&mut actual))
         .map_err(|errno| Rejection::Unavailable(errno.into()))?;
     Ok(actual)
+}
+
+#[cfg(target_os = "linux")]
+fn kernel_path(folder: &File) -> Result<PathBuf, Rejection> {
+    let descriptor = std::os::fd::AsRawFd::as_raw_fd(folder);
+    std::fs::read_link(format!("/proc/self/fd/{descriptor}")).map_err(Rejection::Unavailable)
 }
 
 fn check_text(path: &Path) -> Result<(), Rejection> {
@@ -207,11 +216,14 @@ pub(crate) mod tests {
         let folder = scratch.root.join("App");
         std::fs::create_dir(&folder).unwrap();
         let mut project = project(&folder);
-        project.path = scratch.root.join("app");
-        assert!(matches!(
-            verify_project(&project, &scratch.rules),
-            Err(Rejection::Changed)
-        ));
+        // Linux tells the two apart, so there it is no folder at all.
+        if cfg!(not(target_os = "linux")) {
+            project.path = scratch.root.join("app");
+            assert!(matches!(
+                verify_project(&project, &scratch.rules),
+                Err(Rejection::Changed)
+            ));
+        }
         project.path = scratch.root.join("x/../App");
         assert!(verify_project(&project, &scratch.rules).is_err());
     }
@@ -246,7 +258,10 @@ pub(crate) mod tests {
         std::fs::create_dir(&real).unwrap();
         std::os::unix::fs::symlink(&real, root.join("link")).unwrap();
         assert_eq!(canonical_dir(&root.join("link")).unwrap(), real);
-        assert_eq!(canonical_dir(&root.join("mixed case 專案")).unwrap(), real);
+        // Linux tells upper case from lower.
+        if cfg!(not(target_os = "linux")) {
+            assert_eq!(canonical_dir(&root.join("mixed case 專案")).unwrap(), real);
+        }
     }
 
     #[test]

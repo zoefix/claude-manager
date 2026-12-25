@@ -331,6 +331,9 @@ fn a_start_that_may_only_have_taken_too_long_is_known_by_its_words() {
     for said in [
         NOT_READY_DETAIL,
         "Claude Code did not start",
+        "Codex did not start",
+        "the account's Codex service did not start",
+        "Codex did not open the conversation",
         "Claude Code began no turn within 120 seconds of what it was given",
         "git worktree took longer than 10 minutes",
         "opening a session did not finish within 30s",
@@ -357,6 +360,12 @@ fn codex_errors_go_by_their_code_first() {
         (
             "This content was flagged for possible cybersecurity risk",
             json!("cyberPolicy"),
+            "",
+            "refused",
+        ),
+        (
+            "This request was blocked due to a misalignment policy violation.",
+            json!("other"),
             "",
             "refused",
         ),

@@ -279,10 +279,10 @@ pub(crate) fn new_phone_text(language: Language) -> &'static str {
 
 pub(crate) fn awake_text(language: Language) -> &'static str {
     match language {
-        Language::En => "Claude Is Working, Staying Awake",
-        Language::ZhTw => "Claude 工作中，暫不睡眠",
-        Language::ZhCn => "Claude 工作中，暂不睡眠",
-        Language::Ja => "Claude が作業中のためスリープしません",
+        Language::En => "A Conversation Is Working, Staying Awake",
+        Language::ZhTw => "對話進行中，暫不睡眠",
+        Language::ZhCn => "对话进行中，暂不睡眠",
+        Language::Ja => "会話が進行中のためスリープしません",
     }
 }
 

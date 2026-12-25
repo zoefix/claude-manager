@@ -144,7 +144,7 @@ many things to report, put related ones in one report. After sending, tell the u
                     "type": "string",
                     "minLength": 1,
                     "maxLength": MAX_DETAILS,
-                    "description": "What happened or what you suggest and why: exact error messages, what you tried, versions (Claude Code, Claude Manager if known), the built-in tool and call involved."
+                    "description": "What happened or what you suggest and why: exact error messages, what you tried, versions (Claude Code or Codex, Claude Manager if known), the built-in tool and call involved."
                 },
                 "steps": {
                     "type": "string",

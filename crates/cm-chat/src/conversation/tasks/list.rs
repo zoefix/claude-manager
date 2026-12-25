@@ -27,7 +27,7 @@ impl Tasks {
 
     /// The oldest finished one makes way. One still running goes only when twice as many run,
     /// which no session has: the CLI still runs it, the panel no longer shows it.
-    fn add(&mut self, task: Task) {
+    pub(crate) fn add(&mut self, task: Task) {
         self.list.push(task);
         if self.list.len() <= MAX_TASKS {
             return;
@@ -47,12 +47,17 @@ impl Tasks {
         }
     }
 
-    fn find_mut(&mut self, matches: impl Fn(&Task) -> bool) -> Option<&mut Task> {
+    pub(crate) fn find_mut(&mut self, matches: impl Fn(&Task) -> bool) -> Option<&mut Task> {
         self.list.iter_mut().find(|task| matches(task))
     }
 
     pub(crate) fn find(&self, matches: impl Fn(&Task) -> bool) -> Option<&Task> {
         self.list.iter().find(|task| matches(task))
+    }
+
+    pub(crate) fn remove(&mut self, id: &str) -> Option<Task> {
+        let at = self.list.iter().position(|task| task.id == id)?;
+        Some(self.list.remove(at))
     }
 
     /// `parent`: the subagent whose call it is.
@@ -385,10 +390,10 @@ impl Tasks {
         self.list.retain(|task| task.state == TaskState::Running);
     }
 
-    /// Replaces what a running command has written so far.
+    /// Replaces what a running command has written so far; an ended one keeps what its end said.
     pub(crate) fn set_output(&mut self, cli_id: &str, output: &str) {
         for task in &mut self.list {
-            if task.cli_id.as_deref() == Some(cli_id) {
+            if task.cli_id.as_deref() == Some(cli_id) && task.state == TaskState::Running {
                 task.set_result(output);
             }
         }

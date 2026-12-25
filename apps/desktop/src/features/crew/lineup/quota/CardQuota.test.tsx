@@ -1,9 +1,9 @@
 import { screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
+import { barsOf, cardWindows } from '@/features/quota/quotaBars';
 import type { TeamQuotaReading } from '@/ipc/types';
 import { renderWithProviders } from '@/test/renderWithProviders';
 import { CardQuota } from './CardQuota';
-import { barsOf, cardWindows } from './quotaBars';
 
 const NOW = Date.parse('2026-11-30T10:00:00Z');
 const MINUTE = 60_000;

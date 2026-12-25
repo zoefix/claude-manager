@@ -1,0 +1,6 @@
+idle · mode bypass · model gpt-5.5 · effort unknown
+user "go"
+tool Bash done "echo up; touch c1.begun; until [ -e c1.go ]; do sleep 0.1; done; echo down" · given "{\"command\":\"echo up; touch c1.begun; until [ -e c1.go ]; do sleep 0.1; done; echo down\"}" · gave "up\ndown\n" · a command's
+says "it is done"
+end done · tokens 22 in 14 out 0/0 cache
+usage 18 of 258400 tokens

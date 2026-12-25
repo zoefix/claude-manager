@@ -29,7 +29,7 @@ const MAX_OUTPUT: usize = 4 * 1024;
 /// hour), Linux goes away, or `changed` is closed; changes nobody took yet count once. Dropped or
 /// ended by `changed`, the watcher in Linux is killed too.
 pub(crate) async fn watch(inner: &Arc<Inner>, changed: mpsc::Sender<()>) -> Result<()> {
-    let client = inner.ready_machine()?.connected_client().await?;
+    let client = inner.claude_machine()?.connected_client().await?;
     let closed = changed.clone();
     let options = RunOpts {
         timeout: WATCH_LIMIT,

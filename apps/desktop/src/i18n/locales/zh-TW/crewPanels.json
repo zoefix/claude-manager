@@ -325,12 +325,22 @@
       "waited": "等了{time}"
     },
     "notice": {
+      "conversation": {
+        "hour": "{name}在「{title}」的對話裡等你 1 小時了",
+        "minutes": "{name}在「{title}」的對話裡等你 {minutes} 分鐘了",
+        "permission": "等你在對話裡授權",
+        "plan": "等你核准它的計畫",
+        "question": "等你在對話裡回答"
+      },
       "due": {
         "overdue": "「{title}」的問題已過期限",
         "soon": "「{title}」的問題快到期限了"
       },
       "lead": {
-        "alone": "又沒有其他駕駛員卡能接手，可以加一張或空出一張駕駛員卡",
+        "alone": {
+          "claude": "又沒有其他駕駛員卡能接手，可以加一張或空出一張駕駛員卡",
+          "codex": "用完後這個目標會等它恢復；加一張 Claude 的駕駛員卡就能接著做"
+        },
         "fiveHour": "{name}的 5 小時額度已用 {percent}%",
         "title": "「{title}」的駕駛員額度快用完了",
         "weekly": "{name}的每週額度已用 {percent}%"

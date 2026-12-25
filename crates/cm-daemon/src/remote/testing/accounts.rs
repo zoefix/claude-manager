@@ -55,6 +55,8 @@ pub(crate) fn summary() -> AccountSummary {
         start_blocked: None,
         avatar: None,
         chat_start_blocked: None,
+        has_claude: true,
+        codex: None,
     }
 }
 

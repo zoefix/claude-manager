@@ -71,9 +71,9 @@ impl Store {
     /// [`StoreError::ProxyInUseByProxies`] while another proxy goes through it.
     pub fn delete_proxy(&mut self, id: ProxyId) -> Result<(), StoreError> {
         let tx = self.conn.transaction()?;
-        let users = proxy_users(&tx, id)?;
+        let (users, commands) = crate::instances::using_proxy(&tx, id)?;
         if !users.is_empty() {
-            return Err(StoreError::ProxyInUse { users });
+            return Err(StoreError::ProxyInUse { users, commands });
         }
         let servers = crate::ssh_servers::using_proxy(&tx, id)?;
         if !servers.is_empty() {
@@ -96,7 +96,7 @@ impl Store {
 
     /// Slots of the accounts that use the proxy.
     pub fn proxy_users(&self, id: ProxyId) -> Result<Vec<Slot>, StoreError> {
-        proxy_users(&self.conn, id)
+        crate::instances::using_proxy(&self.conn, id).map(|(users, _)| users)
     }
 }
 
@@ -160,17 +160,6 @@ pub(crate) fn going_through(conn: &Connection, id: ProxyId) -> Result<Vec<String
         .query_map([id.to_string()], |row| row.get(0))?
         .collect::<Result<_, _>>()?;
     Ok(names)
-}
-
-fn proxy_users(conn: &Connection, id: ProxyId) -> Result<Vec<Slot>, StoreError> {
-    let mut statement =
-        conn.prepare("SELECT slot FROM instances WHERE proxy_id = ?1 ORDER BY slot")?;
-    let slots = statement
-        .query_map([id.to_string()], |row| {
-            converted(row, "slot", <Slot as TryFrom<u32>>::try_from)
-        })?
-        .collect::<Result<_, _>>()?;
-    Ok(slots)
 }
 
 fn ensure_name_free(

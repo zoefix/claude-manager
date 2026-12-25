@@ -1,0 +1,3 @@
+failed [not live] · mode default · model unknown · effort unknown
+refused ServerFailed("Invalid request: unknown variant `on-failure`, expected one of `untrusted`, `on-request`, `granular`, `never`")
+ended failed

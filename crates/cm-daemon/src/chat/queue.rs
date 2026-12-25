@@ -68,6 +68,11 @@ impl Batcher {
         &self.epoch
     }
 
+    /// The same log goes on under `chat`.
+    pub(crate) fn rename(&mut self, chat: ChatRef) {
+        self.chat = chat;
+    }
+
     /// The `seq` of the first event the viewer does not have.
     pub(crate) fn next(&self) -> u64 {
         self.pending

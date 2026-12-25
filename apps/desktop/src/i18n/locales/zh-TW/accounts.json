@@ -43,14 +43,14 @@
       }
     },
     "create": "建立帳號",
-    "created": "已建立 {name}，終端機指令是 {command}",
+    "created": "已建立 {name}，{count, plural, other {終端機指令是 {commands}}}",
     "sheetTitle": "新增帳號",
     "nameErrors": {
       "empty": "請輸入名稱。",
       "too_long": "名稱最多 40 個字元。",
       "control_character": "名稱不能包含控制字元。",
       "only_digits": "名稱不能只有數字。",
-      "looks_like_command": "名稱不能像 claude2 這樣的指令名稱。",
+      "looks_like_command": "名稱不能像 claude2、codex2 這樣的指令名稱。",
       "looks_like_id": "名稱不能是一串識別碼。",
       "taken": "已經有帳號叫「{name}」了。"
     }
@@ -72,9 +72,10 @@
     "delete": "刪除帳號…",
     "restartToApply": "有變更要重新啟動後才會生效",
     "saved": "已儲存",
+    "names": "{names} 和 {last}",
     "iconBadge": {
       "hide": "隱藏頭像標識",
-      "description": "此帳號的 Claude 和 Chrome 在 Dock 只顯示 App 圖示",
+      "description": "此帳號的 {apps} 在 Dock 只顯示 App 圖示",
       "windows": {
         "description": "此帳號在工作列只顯示應用程式圖示"
       },
@@ -105,9 +106,9 @@
       "inbound": "要讓區網裝置連進沙箱，請到<ports>{section}</ports>設定"
     },
     "launchOptions": {
-      "title": "Claude 啟動參數",
       "footer": "只套用到之後新開的 Claude 工作階段；已在執行的工作階段維持原本的參數。",
       "experimental": "實驗性",
+      "about": "關於{option}",
       "items": {
         "chrome": {
           "label": "Claude in Chrome",
@@ -237,9 +238,24 @@
       "nicMacFixed": "這個帳號固定不變：VM 內的網路設定綁定這個位址"
     },
     "personalization": {
-      "title": "Claude Code 個人指示",
-      "description": "這個帳號的 Claude Code 在每個專案、每次對話都會遵循這裡的指示，例如回覆語言、寫程式的習慣。內容存在帳號沙箱裡的 ~/.claude/CLAUDE.md。",
-      "editorLabel": "CLAUDE.md 內容",
+      "title": "個人指示",
+      "aboutLabel": "關於個人指示",
+      "whose": "要編輯誰的指示",
+      "claude": {
+        "title": "Claude Code 個人指示",
+        "description": "這個帳號的 Claude Code 在每個專案、每次對話都會遵循這裡的指示，例如回覆語言、寫程式的習慣。內容存在帳號沙箱裡的 ~/.claude/CLAUDE.md。",
+        "editorLabel": "CLAUDE.md 內容",
+        "stoppedDescription": "CLAUDE.md 存在這個帳號的沙箱裡，啟動後才能讀取和編輯。",
+        "changedOutside": "你編輯時，沙箱裡的 CLAUDE.md 被改過了（例如 Claude Code 存了新的記憶）。"
+      },
+      "codex": {
+        "title": "Codex 個人指示",
+        "description": "這個帳號的 Codex 在每個專案、每次對話都會遵循這裡的指示，例如回覆語言、寫程式的習慣。內容存在帳號沙箱裡的 ~/.codex/AGENTS.md。",
+        "editorLabel": "AGENTS.md 內容",
+        "stoppedDescription": "AGENTS.md 存在這個帳號的沙箱裡，啟動後才能讀取和編輯。",
+        "changedOutside": "你編輯時，沙箱裡的 AGENTS.md 被改過了。",
+        "inProjects": "專案裡沒有 AGENTS.md 時，Codex 會讀那裡的 CLAUDE.md，不用另外寫一份。"
+      },
       "placeholder": "例如：\n- 一律使用台灣繁體中文回覆\n- 程式碼註解使用英文\n- 修改前先說明計畫，完成後列出驗證結果",
       "notCreated": "尚未建立，儲存後會建立",
       "unsaved": "尚未儲存",
@@ -250,39 +266,69 @@
       "discard": "捨棄變更",
       "loading": "正在從沙箱讀取…",
       "stoppedTitle": "沙箱沒有在執行",
-      "stoppedDescription": "CLAUDE.md 存在這個帳號的沙箱裡，啟動後才能讀取和編輯。",
       "start": "啟動沙箱",
       "starting": "沙箱正在啟動",
       "stopping": "沙箱正在停止",
       "loadsWhenReady": "啟動完成後會自動讀取。",
       "draftKept": "沙箱已停止。你的修改會保留在這裡，重新啟動後就能儲存。",
-      "changedOutside": "你編輯時，沙箱裡的 CLAUDE.md 被改過了（例如 Claude Code 存了新的記憶）。",
       "reload": "載入新版本",
       "keepMine": "保留我的版本"
     },
     "taskLimit": {
       "title": "同時進行的任務",
-      "description": "Claude 自己開的子對話與協作任務，這個帳號同時最多幾個；你手動開的對話不受限制。",
+      "description": "{names} 自己開的子對話、正在跑的協作任務，合起來同時最多幾個；你手動開的對話不受限制。",
       "label": "上限",
       "auto": "自動",
       "autoMeaning": "自動：不另設上限。協作任務依成員卡的同時數，子對話照舊。"
     },
     "claudeVersion": {
       "title": "Claude Code",
-      "label": "版本",
       "installed": "目前安裝",
       "nextStart": "下次啟動帳號時套用"
+    },
+    "provider": {
+      "list": "程式助手",
+      "standing": "{name}，{state}",
+      "signIn": "登入",
+      "openWith": "開啟方式",
+      "launchOptions": "啟動參數",
+      "version": "版本",
+      "more": "{name} 的更多動作",
+      "about": {
+        "claude": "Anthropic 的程式助手",
+        "codex": "OpenAI 的程式助手"
+      },
+      "state": {
+        "waiting": "還沒安裝",
+        "preparing": "正在準備安裝",
+        "installing": "正在安裝",
+        "notInstalled": "沒有裝好",
+        "notStarted": "沒有啟動成功",
+        "signedOut": "還沒登入",
+        "signingIn": "正在登入",
+        "signedIn": "已登入",
+        "needsAuthorization": "要授權一次",
+        "ended": "需要重新登入",
+        "leftBehind": "需要重新登入",
+        "unsure": "不確定是否登入"
+      },
+      "add": {
+        "title": "再裝一家",
+        "one": "{name}，{about}",
+        "button": "加入 {name}"
+      }
     }
   },
   "deleteAccount": {
     "title": "刪除「{name}」？",
-    "body": "會刪除 {name} 的沙箱與其中的資料（包括 Claude 登入），Mac 上的資料夾不受影響。",
+    "body": "會刪除 {name} 的沙箱與其中的資料（包括登入資料），Mac 上的資料夾不受影響。",
+    "codexConversations": "留在這台電腦上的 Codex 對話也會一起刪除。",
     "alsoDeleteProxy": "同時刪除代理伺服器「{proxy}」",
     "confirmLabel": "輸入 {command} 以確認",
     "confirm": "刪除帳號",
     "deleted": "已刪除 {name}",
     "windows": {
-      "body": "會刪除 {name} 的沙箱與其中的資料（包括 Claude 登入），這台電腦上的資料夾不受影響。"
+      "body": "會刪除 {name} 的沙箱與其中的資料（包括登入資料），這台電腦上的資料夾不受影響。"
     }
   },
   "accountTransfer": {
@@ -334,6 +380,16 @@
       "excludesList": "/resume 對話歷史、舊專案關聯、開著的 Claude 對話、共用資料夾內容",
       "projectLinksExcluded": "保留沙箱裡的軟體與設定；不帶入舊專案關聯、開著的 Claude 對話與共用資料夾內容。",
       "compatibility": "只能匯入 Windows x64 電腦，對方的 App 版本與這台相差 10 版以內即可。"
+    },
+    "codex": {
+      "exportHint": "保留來源帳號，不含對話歷史和 Codex 的登入",
+      "excludesList": "所有對話、舊專案關聯和共用資料夾的內容",
+      "goes": "會帶走你寫的設定、指令、技能和子代理，設定裡寫的金鑰也在內。不帶登入、對話、圖片和工作樹，匯入後要重新登入 Codex。",
+      "exportAnyway": "仍然匯出",
+      "signInAgain": "匯入後要重新登入",
+      "historyExcluded": "不包含對話歷史",
+      "projectLinksExcluded": "保留沙箱裡的軟體與設定；不帶入舊專案關聯、開著的對話與共用資料夾的內容。",
+      "imported": "啟動帳號後，要重新登入 Codex。"
     },
     "progress": {
       "stage": {
@@ -429,6 +485,7 @@
     "versions": "Claude Code 與 Claude Manager 的版本",
     "notReported": "不會回報對話、提示詞、程式碼、檔案名稱或檔案內容。",
     "desktopApp": "桌面版請用這個帳號登入；只回報 Code 分頁，不含 Chat 分頁。",
+    "codex": "Claude Manager 不會回報 Codex 的會話與用量。",
     "desktopOnly": {
       "badge": "桌面版納管",
       "title": "只回報桌面版的對話",
@@ -481,7 +538,7 @@
     "importingUnnamed": "正在匯入公司交付的帳號",
     "importingShort": "匯入中",
     "imported": "公司交付的帳號「{name}」已匯入",
-    "importedCommand": "終端機指令是 {command}",
+    "importedCommand": "{count, plural, other {終端機指令是 {commands}}}",
     "open": "開啟",
     "failed": "無法匯入公司交付的帳號",
     "failedNamed": "無法匯入公司交付的帳號「{name}」",

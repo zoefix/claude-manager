@@ -1,5 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { forgetFolderPrefs } from '@/features/claudeChat/prefs/folderPrefs';
+import { rememberProvider } from '@/features/claudeChat/prefs/startProvider';
 import { openWorktreeTab, showWorktreeList } from '@/features/claudeChat/worktree/worktreeActions';
 import { useTerminalStore } from '@/features/terminal/terminalStore';
 import { createMockConnection } from '@/ipc/mock';
@@ -23,6 +25,7 @@ const tabsOf = (slot: number) => {
 afterEach(() => {
   useTerminalStore.getState().closeAll();
   useTerminalStore.setState({ recentFolders: [] });
+  forgetFolderPrefs();
   vi.mocked(openWorktreeTab).mockClear();
   vi.mocked(showWorktreeList).mockClear();
 });
@@ -93,7 +96,7 @@ function Worktrees({ view }: { view: InstanceView }) {
   const tabs = useOpenTab(view);
   return (
     <>
-      <button type="button" disabled={!tabs.isReady} onClick={tabs.openWorktree}>
+      <button type="button" disabled={!tabs.isReady} onClick={() => tabs.openWorktree()}>
         worktree tab
       </button>
       <button type="button" disabled={!tabs.isReady} onClick={tabs.showWorktrees}>
@@ -116,6 +119,19 @@ describe('worktrees from the tab strip', () => {
     expect(openWorktreeTab).toHaveBeenCalledExactlyOnceWith(1, '/Users/me/Developer/app');
     await user.click(await ready('worktree list'));
     expect(showWorktreeList).toHaveBeenCalledExactlyOnceWith(1, '/Users/me/Developer/app');
+    unmount();
+  });
+
+  it('are with the agent the folder last had', async () => {
+    const work = sampleInstance('work');
+    const both = { ...work, instance: { ...work.instance, hasCodex: true } };
+    const app = '/Users/me/Developer/app';
+    rememberProvider(work.instance.id, app, 'codex');
+    const { user, unmount } = renderWithProviders(<Worktrees view={both} />);
+    await user.click(await ready('worktree tab'));
+    expect(openWorktreeTab).toHaveBeenCalledExactlyOnceWith(1, app, 'codex');
+    await user.click(await ready('worktree list'));
+    expect(showWorktreeList).toHaveBeenCalledExactlyOnceWith(1, app, 'codex');
     unmount();
   });
 

@@ -287,6 +287,13 @@ fn development_builds_keep_their_own_names_and_folder() {
     let slot = Slot::new(7).unwrap();
     assert_eq!(ssh_alias(Profile::Prod, slot), "claude7");
     assert_eq!(ssh_alias(Profile::Dev, slot), "claude7-dev");
+    for (provider, name) in [(Provider::Claude, "claude7"), (Provider::Codex, "codex7")] {
+        assert_eq!(ssh_name(Profile::Prod, slot, provider), name);
+        assert_eq!(
+            ssh_name(Profile::Dev, slot, provider),
+            format!("{name}-dev")
+        );
+    }
 
     let home = Home::with_config(b"Host work\n");
     let dev = SshConfigFiles::new(home.dir.path(), Profile::Dev);

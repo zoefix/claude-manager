@@ -36,15 +36,12 @@ fn a_copy_is_saved_anywhere_but_among_accounts_files() {
     let place = disk_location(&computer.disk).root;
     let own = computer.own_folders(&[&place]);
     let account = computer.accounts.join("account");
-    for among in [&computer.accounts, &account] {
-        assert!(matches!(
-            own.refuse(&among.join("copy.cmaccount")),
-            Err(ArchiveError::Invalid(
-                "archive output must be outside all account directories"
-            ))
-        ));
-    }
-    for among in [place.clone(), place.join("account")] {
+    for among in [
+        computer.accounts.clone(),
+        account,
+        place.clone(),
+        place.join("account"),
+    ] {
         assert!(matches!(
             own.refuse(&among.join("copy.cmaccount")),
             Err(ArchiveError::AmongDisks)

@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use cm_chat_proto::ChatRef;
-use cm_model::InstanceId;
+use cm_model::{InstanceId, Provider};
 use cm_proto::{
     DeskNoticeBody, DeskNoticeGroup, DeskNoticeMember, DeskNoticePlace, DeskNoticePlugin,
     DeskNoticeSource, Notice, NoticeCode, PluginNotice,
@@ -15,7 +15,7 @@ use super::chats::source_of;
 use super::sight::About;
 use super::text;
 use crate::chat::limit_over::LimitOver;
-use crate::remote::accounts::{AlertEvent, QuotaAlert};
+use crate::remote::accounts::{AlertEvent, QuotaAlert, whose};
 
 fn news(
     id: &str,
@@ -48,17 +48,33 @@ fn unsent(chat: &ChatRef, at: Timestamp, source: DeskNoticeSource, body: DeskNot
 }
 
 /// An account's window was used up, or has room again: then it leads to the first of its
-/// conversations with messages `kept` for it, if any.
+/// conversations with messages `kept` for it, if any. It says whose window it is, but of
+/// Claude's ([`naming_claude`]).
 pub(super) fn quota(alert: &QuotaAlert, kept: &[(ChatRef, u32)], at: Timestamp) -> Card {
-    let window = alert.kind.clone();
+    let (owner, name) = whose(&alert.kind);
+    let provider = Some(owner).filter(|owner| !owner.is_claude());
+    let window = name.to_owned();
     let account = DeskNoticePlace::Account {
         instance: alert.account,
+        provider: owner,
     };
     let (body, first) = match alert.event {
-        AlertEvent::Reached { until } => (DeskNoticeBody::QuotaReached { window, until }, None),
+        AlertEvent::Reached { until } => {
+            let body = DeskNoticeBody::QuotaReached {
+                provider,
+                window,
+                until,
+            };
+            (body, None)
+        }
+        AlertEvent::ReachedUndated => (
+            DeskNoticeBody::QuotaReachedUndated { provider, window },
+            None,
+        ),
         AlertEvent::Restored => {
             let waiting: u32 = kept.iter().map(|(_, count)| count).sum();
             let body = DeskNoticeBody::QuotaRestored {
+                provider,
                 window,
                 waiting: (waiting > 0).then_some(waiting),
                 is_desktop: false,
@@ -71,8 +87,20 @@ pub(super) fn quota(alert: &QuotaAlert, kept: &[(ChatRef, u32)], at: Timestamp) 
         Some((chat, _)) => unsent(chat, at, source, body),
         None => news("quota", at, source, body, account),
     };
-    let limit = Matter::Limit(alert.account, alert.kind.clone());
+    let limit = Matter::Limit(alert.account, owner, name.to_owned());
     card.matters.push(limit);
+    card
+}
+
+/// The same `card` in an account that has other providers beside Claude: there Claude's limits
+/// say whose they are too.
+pub(super) fn naming_claude(mut card: Card) -> Card {
+    if let DeskNoticeBody::QuotaReached { provider, .. }
+    | DeskNoticeBody::QuotaReachedUndated { provider, .. }
+    | DeskNoticeBody::QuotaRestored { provider, .. } = &mut card.notice.body
+    {
+        provider.get_or_insert(Provider::Claude);
+    }
     card
 }
 
@@ -81,6 +109,7 @@ pub(super) fn quota(alert: &QuotaAlert, kept: &[(ChatRef, u32)], at: Timestamp) 
 pub(super) fn limit_over(over: &LimitOver, title: &str, at: Timestamp) -> Card {
     let chat = &over.entry.chat;
     let body = DeskNoticeBody::QuotaRestored {
+        provider: None,
         window: over.window.clone(),
         waiting: Some(over.waiting),
         is_desktop: true,
@@ -128,6 +157,7 @@ pub(super) fn notice(notice: &Notice, at: Timestamp) -> Option<Card> {
                 at,
                 source,
                 DeskNoticeBody::QuotaNearlyFull {
+                    provider: params.text("provider").and_then(|name| name.parse().ok()),
                     name,
                     window: claude_name(params.text("window")?).to_owned(),
                     percent: params.number("percent")?,

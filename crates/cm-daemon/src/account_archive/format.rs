@@ -190,8 +190,12 @@ mod browser_archive_tests;
 
 /// The first schema whose proxy is not SOCKS5.
 const NODE_SCHEMA: u32 = 4;
-/// The first schema whose proxy is a SOCKS5 server behind a front node; the newest one.
+/// The first schema whose proxy is a SOCKS5 server behind a front node; the newest one of an
+/// account with Claude.
 const FRONT_NODE_SCHEMA: u32 = 5;
+/// The schema of an account with Codex alone, whatever its proxy. An older App reads the account's
+/// record leniently and would make one with Claude of it, so it has to refuse the copy.
+pub(super) const CODEX_ALONE_SCHEMA: u32 = 6;
 
 /// The account's proxy. The node of one that runs in Xray travels inside the proxy record as
 /// `core`: Apps before schema 4 read that record leniently, so they reach the schema check and
@@ -328,6 +332,8 @@ pub(super) fn platform() -> Result<(&'static str, &'static str)> {
     match (std::env::consts::OS, std::env::consts::ARCH) {
         ("macos", "aarch64") => Ok(("macos", "aarch64")),
         ("windows", "x86_64") => Ok(("windows", "x86_64")),
+        // Only the tests run there.
+        ("linux", architecture) => Ok(("linux", architecture)),
         _ => Err(ArchiveError::Platform),
     }
 }
@@ -459,12 +465,15 @@ impl ArchivedProxy {
         Ok(Some(spec))
     }
 
-    /// Only the schema made for its kind of node carries one, and it always does.
+    /// Only the schema made for its kind of node carries one, and it always does; that of an
+    /// account with Codex alone carries any.
     fn validate_protocol(&self, schema: u32) -> Result<()> {
         self.node()?;
         require(
-            self.needed_schema()
-                .map_or(schema < NODE_SCHEMA, |needed| schema == needed),
+            schema == CODEX_ALONE_SCHEMA
+                || self
+                    .needed_schema()
+                    .map_or(schema < NODE_SCHEMA, |needed| schema == needed),
             "proxy protocol does not match archive schema",
         )?;
         require(
@@ -483,12 +492,22 @@ impl Manifest {
         if self.platform != host || self.architecture != architecture {
             return Err(ArchiveError::Platform);
         }
-        if !matches!(self.schema, 1..=FRONT_NODE_SCHEMA)
+        let has_claude = self.instance.has_claude;
+        let newest = if has_claude {
+            FRONT_NODE_SCHEMA
+        } else {
+            CODEX_ALONE_SCHEMA
+        };
+        if !(1..=newest).contains(&self.schema)
             || !compatible_app_version(&self.app_version, cm_proto::VERSION)
             || (self.schema == 1 && self.instance.share_sessions)
         {
             return Err(ArchiveError::Platform);
         }
+        require(
+            has_claude || (self.instance.has_codex && self.schema == CODEX_ALONE_SCHEMA),
+            "what the account has does not match archive schema",
+        )?;
         require(
             (self.schema >= 3) == self.browser.is_some(),
             "browser metadata does not match archive schema",
@@ -539,7 +558,8 @@ impl Manifest {
             proxy.validate_protocol(self.schema)?;
         } else {
             require(
-                self.instance.proxy_id.is_none() && self.schema < NODE_SCHEMA,
+                self.instance.proxy_id.is_none()
+                    && (self.schema < NODE_SCHEMA || self.schema == CODEX_ALONE_SCHEMA),
                 "missing proxy",
             )?;
         }
@@ -657,6 +677,8 @@ impl Manifest {
                 .iter()
                 .any(|entry| entry.path == "vm/disk.img" || entry.path == "vm/disk.raw"),
             includes_browser: false,
+            has_claude: self.instance.has_claude,
+            has_codex: self.instance.has_codex,
             conversation_scope: if self.schema >= 2 {
                 "excluded"
             } else {

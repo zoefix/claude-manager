@@ -8,6 +8,7 @@ use cm_chat_proto::{
 };
 
 use super::effects::TimerId;
+use super::own_card::OwnCard;
 use super::wanted::WantedSwitch;
 use crate::wire::{BridgeMessage, LineRejected, parse_line};
 
@@ -39,6 +40,8 @@ pub enum Input {
     /// A timer this conversation asked for went off.
     Timer(TimerId),
     Fact(Fact),
+    /// The daemon asks the person something itself, or says how that card stands now.
+    OwnCard(OwnCard),
 }
 
 impl Input {
@@ -103,6 +106,9 @@ pub enum Observation {
     Ultracode(UltracodeOutcome),
     /// The menu of the CLI's own the terminal ends with, or none.
     Menu(Option<TerminalPrompt>),
+    /// What the CLI asks in its terminal before it begins, whether to trust the folder, or none;
+    /// without a title where it stays there at something that could not be read.
+    Trust(Option<TerminalPrompt>),
 }
 
 /// A dialog of the CLI's, from the line under the rule above it to its footer.

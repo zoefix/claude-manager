@@ -108,7 +108,7 @@ impl Crew {
                     continue;
                 }
                 let asked = self
-                    .take_question(id, &line.text, Vec::new(), CrewQuestionTo::Lead, None)
+                    .take_question(id, &line.text, Vec::new(), CrewQuestionTo::Lead, None, None)
                     .await;
                 match asked {
                     Ok(_) => taken += 1,

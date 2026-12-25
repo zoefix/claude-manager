@@ -23,7 +23,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use cm_model::{Instance, InstanceId, Profile};
-use cm_platform::{SshConfigFiles, ssh_alias};
+use cm_platform::{SshConfigFiles, ssh_alias, ssh_name};
 use cm_proto::{ApiError, Event, InstanceState};
 use tokio::sync::broadcast::error::RecvError;
 
@@ -91,7 +91,12 @@ impl LocalSsh {
         self.connections.admit(instance)
     }
 
-    /// The name `ssh` knows the account by.
+    /// The name the account is shown by: `ssh` knows it by this one.
+    fn name(&self, instance: &Instance) -> String {
+        ssh_name(self.profile, instance.slot, instance.default_provider())
+    }
+
+    /// What the account's files and host key go by.
     fn alias(&self, instance: &Instance) -> String {
         ssh_alias(self.profile, instance.slot)
     }
@@ -184,8 +189,9 @@ pub(crate) async fn repair_at_startup(daemon: &Daemon) {
     }
 }
 
-/// After accounts were deleted, restored or imported: the store already took their SSH
-/// access away, and the sections, host keys and private keys on this computer follow.
+/// After accounts were deleted, restored or imported (the store already took their SSH access
+/// away), or got or lost Claude: the sections, host keys and private keys on this computer
+/// follow.
 pub(crate) async fn accounts_changed(daemon: &Daemon) {
     let ssh = &daemon.ssh;
     if !ssh.is_in_use.load(Ordering::Acquire) {

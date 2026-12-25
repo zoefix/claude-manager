@@ -15,6 +15,7 @@ import type {
   LanguagePreference,
   OpenSshTerminal,
   PluginImage,
+  Provider,
   StreamEvent,
   TailLogs,
   WatchChatParams,
@@ -399,6 +400,8 @@ export interface HostBridge {
   requestAttention(): Promise<void>;
   /** macOS: whether the menu bar's item that opens the last closed conversation has one to open. */
   setCanReopen(canReopen: boolean): Promise<void>;
+  /** macOS: whom the menu bar's item for a new conversation opens one with. */
+  setNewTab(provider: Provider): Promise<void>;
   /**
    * Where the person asked to go from the notice window, given once; null when nowhere. Not in a
    * linked window.

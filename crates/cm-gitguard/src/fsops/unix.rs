@@ -2,6 +2,8 @@
 //! symbolic link anywhere in a path, opening a FIFO never blocks, and files are replaced by
 //! renaming a finished copy over them.
 
+#[cfg(target_os = "linux")]
+use super::linux::{open, openat};
 use super::{Contents, Kind, Meta, TEMP_PREFIX};
 use crate::paths;
 use std::ffi::{OsStr, OsString};
@@ -14,7 +16,9 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use nix::dir::{Dir, Type};
 use nix::errno::Errno;
-use nix::fcntl::{AtFlags, OFlag, open, openat, readlinkat};
+use nix::fcntl::{AtFlags, OFlag, readlinkat};
+#[cfg(target_os = "macos")]
+use nix::fcntl::{open, openat};
 use nix::sys::stat::{FileStat, Mode, SFlag, fstat, fstatat, lstat};
 
 impl Meta {
@@ -45,8 +49,15 @@ fn system_time(seconds: i64, nanoseconds: i64) -> SystemTime {
 
 /// No link anywhere in the path, the last part included. (macOS refuses `O_NOFOLLOW`
 /// together with this, which covers it.)
+#[cfg(target_os = "macos")]
 pub(super) fn no_links() -> OFlag {
     OFlag::from_bits_retain(libc::O_NOFOLLOW_ANY) | OFlag::O_CLOEXEC
+}
+
+/// [`open`] and [`openat`] follow none here.
+#[cfg(target_os = "linux")]
+pub(super) fn no_links() -> OFlag {
+    OFlag::O_CLOEXEC
 }
 
 pub(super) fn is_missing(error: Errno) -> bool {

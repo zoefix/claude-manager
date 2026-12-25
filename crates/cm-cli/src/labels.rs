@@ -2,8 +2,8 @@
 
 use cm_proto::catalog::describe;
 use cm_proto::{
-    BootPhase, ComponentId, ComponentState, FolderState, InstanceState, Notice, NoticeCode,
-    RestoredFolderState, SshAccess, SshAccessState,
+    BootPhase, CodexSetup, CodexSignIn, CodexStatus, ComponentId, ComponentState, FolderState,
+    InstanceState, Notice, NoticeCode, RestoredFolderState, SshAccess, SshAccessState,
 };
 
 use crate::i18n::Texts;
@@ -35,6 +35,27 @@ pub(crate) fn phase_label(texts: Texts, phase: BootPhase) -> &'static str {
         BootPhase::Ready => "phase.ready",
     };
     texts.get(key)
+}
+
+/// Who is signed in to an account's Codex, or why nobody is.
+pub(crate) fn codex(texts: Texts, codex: &CodexStatus) -> String {
+    let key = match (&codex.sign_in, &codex.setup) {
+        (
+            CodexSignIn::SignedIn {
+                email: Some(email), ..
+            },
+            _,
+        ) => return email.clone(),
+        (CodexSignIn::SignedIn { is_key: true, .. }, _) => "codex.key",
+        (CodexSignIn::SignedIn { .. }, _) => "codex.signed_in",
+        (CodexSignIn::SignedOut, _) => "codex.signed_out",
+        (CodexSignIn::Ended { .. } | CodexSignIn::LeftBehind, _) => "codex.ended",
+        (_, CodexSetup::Waiting) => "codex.waiting",
+        (_, CodexSetup::Installing { .. }) => "codex.installing",
+        (_, CodexSetup::Failed { .. }) => "codex.failed",
+        (_, CodexSetup::Ready | CodexSetup::Unknown) => "codex.unsure",
+    };
+    texts.get(key).to_owned()
 }
 
 pub(crate) fn folder_state(texts: Texts, state: FolderState) -> &'static str {
@@ -79,6 +100,11 @@ pub(crate) fn notice(texts: Texts, notice: &Notice) -> &'static str {
         .params
         .get("holds")
         .is_some_and(|holds| holds == "true");
+    // A crew member that is Codex has no terminal to wait in.
+    let is_in_conversation = notice
+        .params
+        .get("place")
+        .is_some_and(|place| place == "conversation");
     texts.get(match notice.code {
         NoticeCode::DaemonRecovered => "notice.daemon_recovered",
         NoticeCode::DaemonUpdated => "notice.daemon_updated",
@@ -100,6 +126,7 @@ pub(crate) fn notice(texts: Texts, notice: &Notice) -> &'static str {
         NoticeCode::CrewQuotaNearlyFull => "notice.crew_quota_high",
         NoticeCode::CrewAskDue => "notice.crew_ask_due",
         NoticeCode::CrewLeadNearlyFull => "notice.crew_lead_nearly_full",
+        NoticeCode::CrewTerminalWaits if is_in_conversation => "notice.crew_conversation_waits",
         NoticeCode::CrewTerminalWaits => "notice.crew_terminal_waits",
         NoticeCode::DiskMoveUnfinished => "notice.disk_move_unfinished",
         NoticeCode::DiskLeftover => "notice.disk_leftover",

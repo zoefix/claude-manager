@@ -9,6 +9,7 @@ use base64::engine::general_purpose::STANDARD;
 use cm_chat_proto::{
     ChatAction, ChatCommand, ChatImageChunk, ChatStarted, ItemTextPage, PermissionModeId,
 };
+use cm_model::Provider;
 use cm_proto::RemoteOutcome;
 use cm_remote::api::{
     ApiError, BusyReason, ChatResumed, Method, Missing, PhoneCapability, PhoneCommand,
@@ -22,6 +23,7 @@ use super::gate::{self, Action};
 use super::session::{Allowed, Given, allowed_now, given_now, viewer_of};
 use super::shown;
 use super::text::defuse_mentions;
+use super::whose::{self, Ears};
 use crate::remote::audit;
 use crate::remote::secrets::PhoneId;
 use crate::remote::store::Keep;
@@ -77,18 +79,37 @@ pub(super) async fn start(
     mut request: StartConversation,
     place: StartIn,
 ) -> Result<ChatStarted, ApiError> {
+    Ears::new(Arc::clone(&machine), Arc::clone(given)).check(request.account)?;
     let capabilities = allowed_now(allowed);
-    let options = machine.options(request.account);
+    let as_read = machine.account(request.account);
+    let provider = whose::settle(as_read.as_ref(), request.provider);
+    whose::check_can_begin(as_read.as_ref(), provider)?;
+    let options = machine.options(request.account, provider);
+    // Only one the phone names: its account's settings may say one that no phone is offered.
+    let is_mode_offered = request
+        .mode
+        .is_none_or(|asked| options.modes.iter().any(|offered| offered.id == asked));
     let (mode, launch) = start_mode(request.mode, options.mode, &capabilities);
     request.mode = launch;
-    let models = Some(machine.models_taken(request.account)).filter(|models| !models.is_empty());
+    let models = machine.models_taken(request.account, provider);
+    let models = Some(models).filter(|models| !models.is_empty());
     gate::check_start(
         &capabilities,
         mode,
         request.model.as_deref(),
         models.as_deref(),
     )?;
-    gate::check_slash(&request.text)?;
+    if !is_mode_offered {
+        return Err(ApiError::Unsupported {
+            what: "mode".to_owned(),
+        });
+    }
+    gate::check_reader(&given_now(given), provider)?;
+    gate::check_message(provider, &request.text)?;
+    // Claude's go on as they were asked, which is as they always did.
+    if provider == Provider::Codex {
+        request.provider = Some(cm_chat_proto::Provider::Codex);
+    }
     let path = match place {
         StartIn::Path(path) => path,
         StartIn::Offered => {
@@ -138,7 +159,12 @@ pub(super) async fn resume(
 ) -> Result<ChatResumed, ApiError> {
     let capabilities = allowed_now(&commander.allowed);
     gate::still_allowed(&capabilities, Method::ResumeChat)?;
-    gate::check_slash(&request.text)?;
+    if let Err(refused) = gate::check_slash(&request.text) {
+        match chats.provider_of(&request.chat).await {
+            Provider::Claude => return Err(refused),
+            Provider::Codex => {}
+        }
+    }
     if !chats.are_crews_known() {
         return Err(starting());
     }
@@ -148,12 +174,11 @@ pub(super) async fn resume(
             what: "crew".to_owned(),
         });
     }
-    let viewer = viewer_of(
-        commander.phone,
-        &commander.name,
-        &capabilities,
-        &given_now(&commander.given),
-    );
+    let given = given_now(&commander.given);
+    if !whose::knows_codex(&given) {
+        gate::check_reader(&given, chats.provider_of(&request.chat).await)?;
+    }
+    let viewer = viewer_of(commander.phone, &commander.name, &capabilities, &given);
     let confirmed = request.confirm_dangerous;
     let granted = capabilities.clone();
     let mode_for: ModeFor = Box::new(move |last| resume_mode(last, &granted, confirmed));

@@ -5,23 +5,26 @@
 use std::sync::{Arc, Weak};
 use std::time::Duration;
 
-use cm_instance::{InstanceState, MCP_BRIDGE, MCP_FILES, MCP_REGISTRATION, SessionCommand};
+use cm_instance::{
+    InstanceState, MCP_ACCOUNT, MCP_BRIDGE, MCP_FILES, MCP_REGISTRATION, SessionCommand,
+};
 use cm_model::SessionId;
+use cm_proto::ApiError;
 use futures::future::BoxFuture;
+use serde_json::{Map, Value};
 use tokio::sync::watch;
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 
 use super::RealAccount;
 use crate::errors::Chain;
-use crate::mcp::{self, Ended, GuestPipe, GuestProcess, Launcher};
+use crate::mcp::session::{NoTools, tools_late};
+use crate::mcp::{self, Ended, GuestPipe, GuestProcess, Launcher, SessionTools, codex};
 
 const FIRST_PAUSE: Duration = Duration::from_secs(2);
 const MAX_PAUSE: Duration = Duration::from_secs(300);
 /// A hub that ran this long counts as healthy: the next restart comes quickly again.
 const HEALTHY_RUN: Duration = Duration::from_secs(120);
-/// How long preparing a session's MCP servers may hold up its start.
-const PREPARE_LIMIT: Duration = Duration::from_secs(15);
 
 /// Starts bridge programs in the account's Linux, as long as the account exists.
 struct AccountLauncher(Weak<RealAccount>);
@@ -31,15 +34,11 @@ impl Launcher for AccountLauncher {
         let account = self.0.clone();
         Box::pin(async move {
             let account = account.upgrade().ok_or("the account is gone")?;
-            let label = if matches!(
-                argv.first().map(String::as_str),
-                Some(MCP_REGISTRATION | MCP_FILES)
-            ) {
-                "registration"
-            } else if argv.get(1).map(String::as_str) == Some("attach") {
-                "attach"
-            } else {
-                "write-config"
+            let label = match argv.first().map(String::as_str) {
+                Some(MCP_REGISTRATION | MCP_FILES) => "registration",
+                Some(MCP_ACCOUNT) => "scan",
+                _ if argv.get(1).map(String::as_str) == Some("attach") => "attach",
+                _ => "write-config",
             };
             let handle = account
                 .runtime
@@ -86,6 +85,7 @@ async fn follow(
         let connections = closing.child_token();
         let is_open = tokio::select! {
             () = run_hubs(account.clone(), connections.clone()) => false,
+            () = keep_codex(account.clone()) => false,
             is_open = wait_until(&mut states, &closing, false) => is_open,
         };
         connections.cancel();
@@ -154,34 +154,52 @@ async fn run_hubs(account: Weak<RealAccount>, connections: CancellationToken) {
     }
 }
 
+/// Keeps the account's servers in the settings of its Codex; returns only when the account is
+/// gone.
+async fn keep_codex(account: Weak<RealAccount>) {
+    let Some(current) = account.upgrade() else {
+        return;
+    };
+    let (host, bridge) = (Arc::clone(&current.services.mcp), Arc::clone(&current.mcp));
+    let install = current.codex_install();
+    drop(current);
+    let write = |servers: Map<String, Value>| {
+        let account = account.clone();
+        async move {
+            let account = account.upgrade().ok_or("the account is gone")?;
+            let written = account.runtime.set_codex_servers(&servers).await;
+            written.map_err(|error| Chain(&error).to_string())
+        }
+    };
+    codex::account::keep(&host, &bridge, install, write).await;
+}
+
 impl RealAccount {
-    /// Synchronizes persistent registration before starting Claude, then supplies the
-    /// precise cwd scope through `--mcp-config` as well. Preparation has a bounded wait.
+    /// Gives `claude` this computer's MCP servers for where it works, with `--mcp-config`;
+    /// `false` when they did not get ready in time. One of the crew's own sessions is not
+    /// opened then.
     pub(super) async fn with_mcp(
         self: &Arc<Self>,
         mut request: cm_instance::SessionRequest,
         session: SessionId,
         task_tools: Option<String>,
         lead_tools: Option<String>,
-    ) -> cm_instance::SessionRequest {
+    ) -> Result<(cm_instance::SessionRequest, bool), ApiError> {
         let SessionCommand::Claude(args) = &mut request.command else {
-            return request;
+            return Ok((request, true));
         };
-        let developer = crate::mcp::builtin_developer::is_mounted(args);
+        let tools = SessionTools {
+            task: task_tools.as_deref(),
+            lead: lead_tools.as_deref(),
+            developer: crate::mcp::builtin_developer::is_mounted(args),
+        };
         let launcher = AccountLauncher(Arc::downgrade(self));
-        let name = format!("session-{session}");
-        let preparing = self.services.mcp.session_config(
-            &self.mcp,
-            &launcher,
-            &request.cwd,
-            &name,
-            crate::mcp::SessionTools {
-                task: task_tools.as_deref(),
-                lead: lead_tools.as_deref(),
-                developer,
-            },
-        );
-        match tokio::time::timeout(PREPARE_LIMIT, preparing).await {
+        let prepared = self
+            .services
+            .mcp
+            .prepare_session(&self.mcp, &launcher, session, &request.cwd, tools)
+            .await;
+        match prepared {
             // The `=` form: these options take any number of values otherwise.
             Ok(Some(session)) => {
                 args.insert(0, format!("--mcp-config={}", session.path));
@@ -190,10 +208,9 @@ impl RealAccount {
                 }
             }
             Ok(None) => {}
-            Err(_) => {
-                tracing::warn!(instance = %self.id, "preparing the MCP servers took too long; the session starts without them");
-            }
+            Err(NoTools) if tools.is_crews() => return Err(tools_late()),
+            Err(NoTools) => return Ok((request, false)),
         }
-        request
+        Ok((request, true))
     }
 }

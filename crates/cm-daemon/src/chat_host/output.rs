@@ -86,7 +86,7 @@ impl Host {
         }
         for effect in effects {
             match effect {
-                Effect::Usage(_) if self.is_second_sign_in() => {}
+                Effect::Usage(_) if self.is_second_sign_in() || !self.provider.is_claude() => {}
                 Effect::Usage(limits) => self.signals.send(HostSignal::Usage {
                     instance: self.instance,
                     limits,
@@ -163,10 +163,12 @@ impl Host {
         Some(clamped)
     }
 
-    /// The account is stopping: the viewer is told before the program ends.
+    /// The account is stopping: the viewer is told before the program ends, and so is the one
+    /// waiting for the next `claude`.
     pub(crate) fn notice(&self, role: ChatHostRole, generation: u64, notice: Notice) {
         self.tap.change(|tap| tap.is_account_stopping = true);
         let mut state = self.lock();
+        state.tell_parked(&notice);
         if let Some(viewer) = state
             .session(role, generation)
             .and_then(|filled| filled.viewer.as_ref())

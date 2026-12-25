@@ -4,7 +4,6 @@
 use std::path::{Path, PathBuf};
 
 use cm_model::InstanceId;
-use cm_proto::TeamMemberRef;
 use cm_store::FolderRecord;
 
 use crate::crew::Crew;
@@ -61,11 +60,13 @@ impl Crew {
             .map(PathBuf::from)
             .collect();
         let reader = match task {
-            Some(_) => member.map(|task| match task.worker {
-                TeamMemberRef::Account(account) => Reader::Account(account),
-                TeamMemberRef::Agent(_) => Reader::Agent,
+            Some(_) => member.map(|task| {
+                let account = task.worker.account();
+                account.map_or(Reader::Agent, Reader::Account)
             }),
-            None => found.and_then(|goal| goal.lead).map(Reader::Account),
+            None => found
+                .and_then(|goal| goal.lead.as_ref()?.account())
+                .map(Reader::Account),
         };
         (roots, reader)
     }

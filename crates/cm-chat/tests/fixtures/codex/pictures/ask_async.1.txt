@@ -1,0 +1,10 @@
+idle · mode bypass · model gpt-6.2-sol · effort unknown
+user "make a page"
+says "Which colour should the page have?\n- Blue\n- Red\n\nWhat is it called?"
+says "I go on with blue for now"
+end done · tokens 22 in 14 out 0/0 cache
+user "Which colour should the page have?\nRed"
+says "Half way there"
+says "Finished"
+end done · tokens 22 in 14 out 0/0 cache
+usage 18 of 475000 tokens

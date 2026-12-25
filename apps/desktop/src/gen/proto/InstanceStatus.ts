@@ -2,6 +2,7 @@
 import type { ApiError } from "./ApiError";
 import type { ClaudeCodeStatus } from "./ClaudeCodeStatus";
 import type { ClaudeEngines } from "./ClaudeEngines";
+import type { CodexStatus } from "./CodexStatus";
 import type { DiskMissing } from "./DiskMissing";
 import type { InstanceState } from "./InstanceState";
 import type { MailboxRenewal } from "./MailboxRenewal";
@@ -93,4 +94,9 @@ claudeCode?: ClaudeCodeStatus,
 /**
  * The account's two sign-ins as last read, Linux stopped or not; absent until first read.
  */
-engines?: ClaudeEngines, };
+engines?: ClaudeEngines, 
+/**
+ * The account's Codex as last seen, Linux stopped or not; only where it has Codex.
+ * `signed_in_as` and `engines` are Claude's alone.
+ */
+codex?: CodexStatus, };

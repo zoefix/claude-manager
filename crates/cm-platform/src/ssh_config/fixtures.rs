@@ -20,6 +20,7 @@ bm90IGEgcmVhbCBrZXksIG9ubHkgYSBmaXh0dXJl
 pub(super) fn host(alias: &str, program: &str) -> SshHost {
     SshHost {
         alias: alias.to_owned(),
+        names: vec![alias.to_owned()],
         user: "george".to_owned(),
         instance: INSTANCE.parse().expect("the fixture id is a UUID"),
         program: PathBuf::from(program),

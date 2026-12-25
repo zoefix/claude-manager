@@ -18,17 +18,21 @@ import { ChatIconButton } from '../kit/ChatButton';
 import { DotsSpinner } from '../kit/DotsSpinner';
 import { ICON_XS } from '../kit/icons';
 import { Markdown } from '../Markdown';
+import { tellsOutput } from '../provider';
 import { ReadOnlyContext } from '../stopped/readOnly';
 import { ToolRow } from '../ToolGroup';
-import { toolTitle } from '../toolActivity';
+import { useHasTabTerminal, useTabProvider } from '../tabProvider';
 import { isQuietTool } from '../toolSummary';
 import { exitCodeOnHost } from '../tools/hostCommand';
+import { AgentPrompt } from './AgentPrompt';
+import { stepTitle } from './stepTitle';
 import styles from './TaskCard.module.css';
 import { TaskRun } from './TaskRun';
 import { type BackgroundTask, exitOf, plainOutput, taskDuration } from './taskModel';
 import { latestStep, MAX_SHOWN_DEPTH } from './taskNesting';
 import { canStopTask } from './taskStop';
 import { pendingStop, stopFromPanel } from './tasksActions';
+import { useTaskPrompt } from './useTaskPrompt';
 import { type TaskRunSource, type TaskRunWords, useTaskRun } from './useTaskRun';
 import { useTaskWords } from './useTaskWords';
 import { useToldTask } from './useToldTask';
@@ -81,13 +85,14 @@ export function TaskBranch({ branch, className }: { branch: string; className?: 
 /** What a running command has written so far, read again while its row is open. */
 function useLiveOutput(tabId: string, task: BackgroundTask, isExpanded: boolean): void {
   const { cliId, kind, state } = task;
+  const isTold = tellsOutput(useTabProvider(tabId));
   useEffect(() => {
-    if (!isExpanded || kind !== 'shell' || state !== 'running' || !cliId) return;
+    if (isTold || !isExpanded || kind !== 'shell' || state !== 'running' || !cliId) return;
     const read = () => send(tabId, { type: 'read_task_output', task: cliId });
     read();
     const timer = window.setInterval(read, OUTPUT_POLL_MS);
     return () => window.clearInterval(timer);
-  }, [tabId, cliId, kind, state, isExpanded]);
+  }, [tabId, cliId, kind, state, isExpanded, isTold]);
 }
 
 function Section({ label, children }: { label: string; children: React.ReactNode }) {
@@ -131,8 +136,24 @@ export function RunFacts({ task, run }: { task: TaskRunSource; run: TaskRunWords
   );
 }
 
-function TaskDetails({ task, run }: { task: BackgroundTask; run: TaskRunWords | null }) {
+/**
+ * What a task did. In place, under its line in the conversation: what it is that line says, and
+ * what it was told whoever draws it.
+ */
+export function TaskDetails({
+  tabId,
+  task,
+  run,
+  isInPlace = false,
+}: {
+  tabId: string;
+  task: BackgroundTask;
+  run: TaskRunWords | null;
+  isInPlace?: boolean;
+}) {
   const { t } = useTranslation();
+  const prompt = useTaskPrompt(tabId, task);
+  const hasTerminal = useHasTabTerminal(tabId);
   const host = useHost();
   const openWebLink = useOpenWebLink();
   const words = useTaskWords();
@@ -145,26 +166,33 @@ function TaskDetails({ task, run }: { task: BackgroundTask; run: TaskRunWords | 
   ].filter(Boolean);
   const isCommand = task.kind === 'shell';
   const isEmpty = !task.command && steps.length === 0 && !task.result && !ending;
+  const nothing = hasTerminal ? 'chat.tasks.noDetails' : 'codex.chat.tasks.noDetails';
+  const noOutput = task.isUnreadable ? t('chat.tasks.unreadable') : t('chat.tasks.noOutput');
   return (
-    <div className={styles.details}>
-      <div className={styles.about}>
-        <div className={styles.facts}>
-          {facts.join(' · ')}
-          {task.branch && (
-            <>
-              {' · '}
-              <TaskBranch branch={task.branch} className={styles.branchFact} />
-            </>
+    <div className={styles.details} data-in-place={isInPlace || undefined}>
+      {(!isInPlace || run) && (
+        <div className={styles.about}>
+          {!isInPlace && (
+            <div className={styles.facts}>
+              {facts.join(' · ')}
+              {task.branch && (
+                <>
+                  {' · '}
+                  <TaskBranch branch={task.branch} className={styles.branchFact} />
+                </>
+              )}
+            </div>
           )}
+          {run && <RunFacts task={task} run={run} />}
         </div>
-        {run && <RunFacts task={task} run={run} />}
-      </div>
+      )}
+      {prompt && !isInPlace && <AgentPrompt text={prompt} />}
       {task.command && <pre className={styles.code}>{task.command}</pre>}
       {steps.length > 0 && (
         <Section label={t('chat.tasks.steps')}>
           <div className={styles.steps}>
             {steps.map((step) => (
-              <ToolRow key={step.id} item={step} title={toolTitle(step, false, t)} isCompact />
+              <ToolRow key={step.id} item={step} title={stepTitle(step, false, t)} isCompact />
             ))}
           </div>
         </Section>
@@ -191,12 +219,10 @@ function TaskDetails({ task, run }: { task: BackgroundTask; run: TaskRunWords | 
           </Section>
         ))}
       {isEmpty && (
-        <p className={styles.quiet}>
-          {task.state === 'running' ? t('chat.tasks.noOutput') : t('chat.tasks.noDetails')}
-        </p>
+        <p className={styles.quiet}>{task.state === 'running' ? noOutput : t(nothing)}</p>
       )}
-      {!isEmpty && isCommand && !task.result && task.state === 'running' && (
-        <p className={styles.quiet}>{t('chat.tasks.noOutput')}</p>
+      {!isEmpty && isCommand && (!task.result || task.isUnreadable) && task.state === 'running' && (
+        <p className={styles.quiet}>{noOutput}</p>
       )}
     </div>
   );
@@ -290,7 +316,7 @@ function useLatestLine(task: BackgroundTask, isExpanded: boolean): string | null
   const { t } = useTranslation();
   if (isExpanded || task.state !== 'running' || task.kind !== 'agent') return null;
   const step = latestStep(task);
-  return step ? toolTitle(step, step.state === 'running', t) : null;
+  return step ? stepTitle(step, step.state === 'running', t) : null;
 }
 
 /**
@@ -404,7 +430,9 @@ export function TaskCard({
         {canStop && <StopButton tabId={tabId} task={task} title={title} />}
       </div>
       <div id={panel} className={styles.fold} inert={!isExpanded}>
-        <div className={styles.foldInner}>{hasOpened && <TaskDetails task={told} run={run} />}</div>
+        <div className={styles.foldInner}>
+          {hasOpened && <TaskDetails tabId={tabId} task={told} run={run} />}
+        </div>
       </div>
     </li>
   );

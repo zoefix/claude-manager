@@ -61,6 +61,21 @@ class AccountTests(unittest.TestCase):
     def scan(self, projects=None):
         return self.process(self.request(projects=projects))
 
+    def session(self, cwd, local):
+        folders = [str(cwd), *(str(path) for path in cwd.parents if str(path) != "/")]
+        return self.process(self.request("session", folders, local=str(local)))
+
+    def assert_session_sees_what_the_scan_does(self, cwd, local):
+        """The rows of a whole scan that apply to a session in `cwd`, and no other."""
+        above = {str(cwd), *map(str, cwd.parents)}
+        rows = [row for row in self.scan([str(local)])["servers"]
+                if row["scope"] == "user" or row["scope"] == "local" and row["path"] == str(local)
+                or row["scope"] == "project" and row["path"] in above]
+        seen = self.session(cwd, local)
+        self.assertTrue(seen["complete"])
+        self.assertEqual(seen["servers"], rows)
+        return {(row["scope"], row["name"], row["enabled"]) for row in rows}
+
     def mutate(self, row, operation="setEnabled", enabled=False, **fields):
         target = {key: row[key] for key in ("scope", "path", "name")}
         request = self.request(operation, target=target, key=row["key"], fingerprint=row["fingerprint"], **fields)
@@ -141,6 +156,52 @@ class AccountTests(unittest.TestCase):
         value["mcpServers"]["host"]["command"] = "guest-tool"
         self.write(value)
         self.assertEqual(self.scan()["servers"][0]["transport"]["stdio"]["command"], "guest-tool")
+
+    def test_a_session_gets_its_own_scopes_without_a_walk(self):
+        repo = self.home / "work/repo"
+        cwd = repo / "app"
+        self.write({"mcpServers": {"user": {"command": "a"}},
+                    "projects": {str(repo): {"mcpServers": {"local": {"command": "b"}},
+                                             "disabledMcpServers": ["off"]},
+                                 str(cwd): {"mcpServers": {"of-another-place": {"command": "c"}}}, "/": {}}})
+        for folder, names in ((repo, ("above", "off")), (cwd, ("here",)), (cwd / "below", ("under",)),
+                              (repo / "beside", ("next",))):
+            self.write({"mcpServers": {name: {"command": name} for name in names}}, folder / ".mcp.json")
+        # Too deep for a whole scan to finish.
+        (cwd / "/".join("n" * 12)).mkdir(parents=True)
+        self.assertFalse(self.scan([str(repo)])["complete"])
+        self.assertEqual(self.assert_session_sees_what_the_scan_does(cwd, repo),
+                         {("user", "user", True), ("local", "local", True), ("project", "above", True),
+                          ("project", "off", False), ("project", "here", True)})
+
+    def test_a_session_keeps_the_names_of_what_is_turned_off_and_saves_nothing(self):
+        repo = self.home / "work/repo"
+        self.write({"mcpServers": {"user": {"command": "a"}},
+                    "projects": {str(repo): {"mcpServers": {"local": {"command": "b"}}}}})
+        self.write({"mcpServers": {name: {"command": name} for name in ("project", "removed")}},
+                   repo / ".mcp.json")
+        for row in self.scan([str(repo)])["servers"]:
+            self.mutate(row, "remove" if row["name"] == "removed" else "setEnabled")
+        self.assertEqual(self.assert_session_sees_what_the_scan_does(repo, repo),
+                         {("user", "user", False), ("local", "local", False), ("project", "project", False)})
+        self.write({"mcpServers": {"user": {"command": "back"}}})
+        state = (self.cache / "account.json").read_bytes()
+        self.assertIn(("user", "user", True), {(row["scope"], row["name"], row["enabled"])
+                                               for row in self.session(repo, repo)["servers"]})
+        self.assertEqual((self.cache / "account.json").read_bytes(), state)
+
+    def test_a_session_does_not_take_this_computers_servers_for_linuxs_own(self):
+        repo = self.home / "work/repo"
+        self.write({"mcpServers": {"shared": {"command": "a"}, "own": {"command": "b"}}}, repo / ".mcp.json")
+        self.registration({"host": {"command": "cm-mcp"}},
+                          {str(repo): {"mcpServers": {"shared": {"command": "cm-mcp"}}}})
+        self.assertEqual(self.assert_session_sees_what_the_scan_does(repo, repo), {("project", "own", True)})
+
+    def test_a_session_names_the_folder_of_its_local_scope(self):
+        folders = ["/work/app", "/work"]
+        for request in (self.request("session", folders), self.request("session", folders, local="/other"),
+                        self.request("session", folders, local=None), self.request("scan", folders, local="/work")):
+            self.assertEqual(self.process(request)["error"], "invalid")
 
     def test_external_add_modify_delete_are_reflected(self):
         self.write({"mcpServers": {"first": {"command": "one"}}})

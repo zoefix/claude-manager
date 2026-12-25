@@ -4,9 +4,12 @@ import { lastUsed } from '@/features/terminal/tabRecency';
 import { type TerminalTab, useTerminalStore } from '@/features/terminal/terminalStore';
 import { send } from '../chatRoute';
 import { useChatStore } from '../chatStore';
+import { isReadAnytime, saidProvider } from '../provider';
+import { tabProvider } from '../tabProvider';
 import { isUnusedTab } from '../unusedTab';
 import type { SessionSummary } from './historyProtocol';
-import { beginHistoryRequest, type TabHistory, useHistoryStore } from './historyStore';
+import { beginHistoryRequest, dropRequest, type TabHistory, useHistoryStore } from './historyStore';
+import { readPastPreview } from './pastPreview';
 
 function update(tabId: string, change: (history: TabHistory) => TabHistory): void {
   useHistoryStore.getState().update(tabId, change);
@@ -57,21 +60,30 @@ export function endedTabHolding(slot: number, sessionId: string): string | null 
   return found?.id ?? null;
 }
 
+/** Whatever the tab's preview still waits for is not to come any more. */
+function stopReading(tabId: string): void {
+  const requestId = useHistoryStore.getState().tabs[tabId]?.preview?.requestId;
+  if (requestId) dropRequest(requestId);
+}
+
 /** Shows a past session to read. Nothing starts: it costs no tokens and leaves the CLI alone. */
 export function previewSession(tabId: string, session: SessionSummary): void {
   if (tabHolding(tabId, session.id) === tabId) {
     closePreview(tabId);
     return;
   }
+  stopReading(tabId);
   const requestId = beginHistoryRequest(tabId, 'preview', session.id);
   update(tabId, (history) => ({
     ...history,
     preview: { session, requestId, state: 'loading', items: [], isPartial: false },
   }));
-  send(tabId, { type: 'read_session', requestId, id: session.id });
+  if (isReadAnytime(tabProvider(tabId))) void readPastPreview(tabId, requestId, session.id);
+  else send(tabId, { type: 'read_session', requestId, id: session.id });
 }
 
 export function closePreview(tabId: string): void {
+  stopReading(tabId);
   update(tabId, (history) => ({ ...history, preview: null }));
 }
 
@@ -110,6 +122,7 @@ export function continueSession(
   terminal.openTab(tab.slot, 'claude', tab.cwd, {
     chat: true,
     resume: session.id,
+    ...saidProvider(tabProvider(tabId)),
     ...(fork ? { fork: true } : {}),
     ...(takesOver ? { takesOver: true } : {}),
   });

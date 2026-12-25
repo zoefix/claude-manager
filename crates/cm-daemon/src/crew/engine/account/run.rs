@@ -9,7 +9,7 @@ use std::collections::VecDeque;
 use std::sync::Arc;
 use std::time::Duration;
 
-use cm_model::InstanceId;
+use cm_model::{InstanceId, Provider};
 use cm_proto::chat::desktop::DesktopRateLimit;
 use cm_proto::chat::{ChatOpened, ChatRef, ConversationState, OpenChat};
 use jiff::Timestamp;
@@ -20,12 +20,13 @@ use tokio::time::Instant;
 use super::super::ends::NOT_READY_DETAIL;
 use super::super::program::process::until;
 use super::super::{End, Input, Output, RunSpec, Start, TerminalHold};
-use super::Accounts;
 use super::launch::Launched;
 use super::sent::{Held, Sent};
 use super::turns::{Question, Turns};
+use super::{Accounts, program};
 use crate::chat::handle::ClaudeStuck;
 use crate::chat::runners::RunnerEvent;
+use crate::mcp::session::TOOLS_LATE;
 use crate::team::watchdog::{Patience, Quiet, patience};
 
 /// How often the run looks around: who watches, what still waits.
@@ -47,6 +48,8 @@ const TAKEN_AFTER: Duration = Duration::from_secs(10);
 pub(super) struct Run<'a> {
     accounts: &'a dyn Accounts,
     account: InstanceId,
+    /// Which of the account's two it is.
+    provider: Provider,
     spec: &'a RunSpec,
     output: mpsc::Sender<Output>,
     launched: Launched,
@@ -58,7 +61,7 @@ pub(super) struct Run<'a> {
     /// Something went to the conversation.
     has_begun: bool,
     went_live: bool,
-    /// Claude Code is busy: a turn, or words on their way into its box.
+    /// Its program is busy: a turn, or words on their way into its box.
     is_turn_on: bool,
     /// A turn runs.
     is_in_turn: bool,
@@ -80,7 +83,8 @@ pub(super) struct Run<'a> {
     waits_for: Option<String>,
     /// What holds the conversation in its terminal.
     hold: Option<TerminalHold>,
-    /// When the run says its turn ended, and with what words.
+    /// When the run says its turn ended, and with what words, be they empty; none unless it was
+    /// seen to end by itself.
     turn_over: Option<(Instant, Option<String>)>,
     /// A turn someone stopped by hand, said once nobody watches.
     is_stopped_by_hand: bool,
@@ -94,6 +98,8 @@ pub(super) struct Run<'a> {
     limits: Vec<DesktopRateLimit>,
     quiet: Quiet,
     patience: Patience,
+    /// What the conversation tells.
+    events: Option<broadcast::Receiver<RunnerEvent>>,
     next_seq: Option<(String, u64)>,
     /// An end found among events that fell behind.
     late_end: Option<End>,
@@ -101,14 +107,18 @@ pub(super) struct Run<'a> {
     settings: (Option<String>, Option<String>),
 }
 
-fn is_turn(state: ConversationState) -> bool {
-    matches!(
-        state,
+pub(super) fn is_turn(provider: Provider, state: ConversationState) -> bool {
+    match state {
         ConversationState::Replying
-            | ConversationState::NeedsApproval
-            | ConversationState::NeedsAnswer
-            | ConversationState::NeedsPlanReview
-    )
+        | ConversationState::NeedsApproval
+        | ConversationState::NeedsAnswer => true,
+        ConversationState::NeedsPlanReview => match provider {
+            Provider::Claude => true,
+            // The turn that came to the plan is over before the person is asked about it.
+            Provider::Codex => false,
+        },
+        _ => false,
+    }
 }
 
 fn key() -> String {
@@ -127,10 +137,16 @@ impl<'a> Run<'a> {
             .into_iter()
             .map(|message| Held::message(message, false))
             .collect();
+        let provider = spec.worker.provider().unwrap_or_default();
         Self {
-            chat: launched.live.chat(),
+            // As it was started: Codex may have named it since, which the run sees to first.
+            chat: ChatRef {
+                session: launched.session.clone(),
+                ..launched.live.chat()
+            },
             accounts,
             account,
+            provider,
             spec,
             output,
             launched,
@@ -143,7 +159,7 @@ impl<'a> Run<'a> {
             turn_seen_at: None,
             owes_turn: false,
             turn_due: None,
-            turns: Turns::default(),
+            turns: Turns::new(provider),
             sent: Vec::new(),
             is_picture_refused: false,
             held,
@@ -160,6 +176,7 @@ impl<'a> Run<'a> {
             limits: Vec::new(),
             quiet: Quiet::new(),
             patience: patience(),
+            events: None,
             next_seq: None,
             late_end: None,
             settings: (None, None),
@@ -173,7 +190,7 @@ impl<'a> Run<'a> {
     pub(super) async fn follow(&mut self, input: &mut mpsc::Receiver<Input>) -> End {
         let live = Arc::clone(&self.launched.live);
         let mut status = live.runner.status();
-        let mut events = self.subscribe().await;
+        self.events = self.subscribe().await;
         let started = Output::Started {
             session: self.has_session.then(|| self.launched.session.clone()),
             chat: Some(self.chat.clone()),
@@ -198,16 +215,16 @@ impl<'a> Run<'a> {
             let interrupt_until = self.interrupt_until;
             let turn_over_at = self.turn_over.as_ref().map(|(at, _)| *at);
             let ended = tokio::select! {
-                received = recv(&mut events) => match received {
+                received = recv(&mut self.events) => match received {
                     Ok(event) => self.runner_event(&event).await,
                     Err(RecvError::Lagged(_) | RecvError::Closed) => {
-                        events = self.subscribe().await;
+                        self.events = self.subscribe().await;
                         self.late_end.take()
                     }
                 },
                 changed = status.changed() => {
                     if changed.is_err() {
-                        return self.ended_by_itself();
+                        return self.ended_by_itself().await;
                     }
                     let now = status.borrow_and_update().clone();
                     self.status(&now).await
@@ -226,7 +243,7 @@ impl<'a> Run<'a> {
                         Some(End::Stopped)
                     }
                 },
-                () = &mut finished => Some(self.ended_by_itself()),
+                () = &mut finished => Some(self.ended_by_itself().await),
                 () = until(turn_over_at) => self.turn_is_over().await,
                 () = until(pause_at) => {
                     self.interrupt().await;
@@ -288,7 +305,7 @@ impl<'a> Run<'a> {
         self.interrupt().await;
         let mut status = self.launched.live.runner.status();
         let ended = async {
-            while is_turn(status.borrow_and_update().status.state) {
+            while is_turn(self.provider, status.borrow_and_update().status.state) {
                 if status.changed().await.is_err() {
                     return;
                 }
@@ -319,6 +336,12 @@ impl<'a> Run<'a> {
     /// It asks, and goes on once someone answers.
     fn waits(&self) -> bool {
         self.asked.is_some() || self.waits_for.is_some()
+    }
+
+    /// The same of a card in the conversation, which only the person answers.
+    fn waits_on_card(&self) -> bool {
+        let card = self.waits_for.as_deref();
+        card.is_some_and(|card| card != held::IN_TERMINAL)
     }
 
     /// When the silence of the turn under way is to be told; `None` while it waits on anybody.
@@ -355,7 +378,7 @@ impl<'a> Run<'a> {
                 self.controls(&snapshot.controls).await;
                 let is_again = self.next_seq.is_some();
                 self.next_seq = Some((snapshot.epoch.clone(), snapshot.next));
-                if is_again && self.is_turn_on && !is_turn(snapshot.status.state) {
+                if is_again && self.is_turn_on && !is_turn(self.provider, snapshot.status.state) {
                     // Its turn's end is among what fell behind.
                     self.turns.steps.clear();
                     self.turn_over = Some((Instant::now() + SETTLE, None));
@@ -388,7 +411,7 @@ impl<'a> Run<'a> {
         self.turn_overdue()
     }
 
-    /// Claude Code has words of ours and nothing is in its way, yet it began no turn with them in
+    /// Its program has words of ours and nothing is in its way, yet it began no turn with them in
     /// time (a box that does not take them, a hook that turns them away).
     fn turn_overdue(&mut self) -> Option<End> {
         let owes = self.owes_turn || !self.sent.is_empty() || !self.held.is_empty();
@@ -407,7 +430,8 @@ impl<'a> Run<'a> {
             return None;
         }
         let detail = format!(
-            "Claude Code began no turn within {} seconds of what it was given",
+            "{} began no turn within {} seconds of what it was given",
+            program(self.provider),
             wait.as_secs()
         );
         tracing::info!(
@@ -448,6 +472,7 @@ fn not_ready(stuck: ClaudeStuck) -> End {
             "Claude Code asks whether to turn on Code Mode: open a conversation of that account and choose there"
         }
         ClaudeStuck::NotReady => NOT_READY_DETAIL,
+        ClaudeStuck::NoTools => TOOLS_LATE,
     };
     End::CannotStart {
         detail: detail.into(),

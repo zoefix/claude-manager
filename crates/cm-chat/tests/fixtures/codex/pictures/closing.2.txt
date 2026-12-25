@@ -1,0 +1,6 @@
+idle · mode default · model gpt-5.5 · effort unknown
+user "go"
+tool Bash done "echo x > gone.txt; sleep 1.5" · given "{\"command\":\"echo x > gone.txt; sleep 1.5\"}" · gave "" · a command's
+tool+ Bash done "echo x > second.txt" · given "{\"command\":\"echo x > second.txt\"}" · gave "" · a command's
+says "all done"
+end done

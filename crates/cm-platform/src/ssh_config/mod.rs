@@ -19,7 +19,7 @@ use std::fmt;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use cm_model::{InstanceId, Profile, Slot};
+use cm_model::{InstanceId, Profile, Provider, Slot};
 use thiserror::Error;
 use zeroize::Zeroizing;
 
@@ -32,8 +32,10 @@ const USER_CONFIG_FILE: &str = "config";
 /// One account this computer's `ssh` may reach.
 #[derive(Clone)]
 pub struct SshHost {
-    /// The name given to `ssh`, from [`ssh_alias`].
+    /// What its files and its host key go by, from [`ssh_alias`].
     pub alias: String,
+    /// The names given to `ssh`, from [`ssh_name`]. Each gets a section of its own.
+    pub names: Vec<String>,
     /// The Linux user to sign in as.
     pub user: String,
     pub instance: InstanceId,
@@ -52,6 +54,7 @@ impl fmt::Debug for SshHost {
         formatter
             .debug_struct("SshHost")
             .field("alias", &self.alias)
+            .field("names", &self.names)
             .field("user", &self.user)
             .field("instance", &self.instance)
             .field("program", &self.program)
@@ -101,13 +104,20 @@ impl SshConfigError {
     }
 }
 
-/// The name `ssh` knows the account in `slot` by: the terminal command's name, and a name of
+/// A name `ssh` knows the account in `slot` by: the terminal command's name, and a name of
 /// their own for development builds so that both can be installed.
-pub fn ssh_alias(profile: Profile, slot: Slot) -> String {
+pub fn ssh_name(profile: Profile, slot: Slot, provider: Provider) -> String {
+    let command = slot.command(provider);
     match profile {
-        Profile::Prod => slot.command(),
-        Profile::Dev => format!("{}-dev", slot.command()),
+        Profile::Prod => command,
+        Profile::Dev => format!("{command}-dev"),
     }
+}
+
+/// What the files and the host key of the account in `slot` go by. It is the same whether the
+/// account has Claude, Codex or both, so its key outlives a change.
+pub fn ssh_alias(profile: Profile, slot: Slot) -> String {
+    ssh_name(profile, slot, Provider::Claude)
 }
 
 /// Where the settings of one user and profile live.

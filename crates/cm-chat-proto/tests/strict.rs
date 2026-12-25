@@ -4,7 +4,7 @@ mod common;
 
 use cm_chat_proto::{
     AddChatImage, Capability, ChatAction, ChatCommand, ChatHello, ChatImageQuery, ChatItemsQuery,
-    ChatListQuery, CloseChat, ItemTextQuery, MarkChatSeen, OpenChat, PermissionModeId,
+    ChatListQuery, CloseChat, ItemTextQuery, MarkChatSeen, OpenChat, PermissionModeId, Provider,
     RequestError, StartChat, ViewerRequest, limits, parse_request,
 };
 use common::{INSTANCE, SESSION, chat_json};
@@ -29,6 +29,7 @@ fn refused(value: Value) -> RequestError {
 fn takes_each_sound_action() {
     for action in [
         json!({ "kind": "send", "text": "run the tests", "images": ["img-1"], "when": "now" }),
+        json!({ "kind": "send", "text": "and in French", "when": "nextStep" }),
         json!({ "kind": "stop" }),
         json!({ "kind": "answer", "card": "request-7", "answer": { "kind": "permission", "decision": "allow", "option": 1 } }),
         json!({ "kind": "answer", "card": "q", "answer": { "kind": "question", "answers": [{ "labels": ["A"] }, { "other": "mine" }] } }),
@@ -406,6 +407,43 @@ fn takes_a_conversation_over_only_from_who_was_told_it_may() {
     ))
     .expect("nobody chose anything");
     assert!(resumed.check_rights(&earlier).is_ok());
+}
+
+#[test]
+fn has_a_conversation_back_only_for_who_knows_of_codex() {
+    let back: StartChat = parse(&start(json!({
+        "host": "h1", "resume": { "session": SESSION, "unarchive": true },
+    })))
+    .expect("the person's own choice");
+    let without = desktop();
+    assert!(!without.contains(&Capability::Codex));
+    assert!(matches!(
+        back.check_rights(&without),
+        Err(RequestError::Unsupported("unarchive"))
+    ));
+    assert!(
+        back.check_rights(&[without, vec![Capability::Codex]].concat())
+            .is_ok()
+    );
+}
+
+#[test]
+fn starts_with_codex_only_for_who_was_told_it_may() {
+    let codex: StartChat = parse(&start(json!({ "provider": "codex" }))).expect("a known one");
+    assert_eq!(codex.provider, Some(Provider::Codex));
+    assert!(matches!(
+        codex.check_rights(&desktop()),
+        Err(RequestError::Unsupported("provider"))
+    ));
+    let told = [desktop(), vec![Capability::Codex]].concat();
+    assert!(codex.check_rights(&told).is_ok());
+    // Claude is what every viewer starts with.
+    let claude: StartChat = parse(&start(json!({ "provider": "claude" }))).expect("a known one");
+    assert!(claude.check_rights(Capability::V1).is_ok());
+    assert!(matches!(
+        parse::<StartChat>(&start(json!({ "provider": "later" }))),
+        Err(RequestError::Unsupported("provider"))
+    ));
 }
 
 #[test]

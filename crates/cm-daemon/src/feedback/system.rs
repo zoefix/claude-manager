@@ -126,7 +126,13 @@ pub(super) fn describe(daemon: &Daemon, instances: &[Instance], disks: &[Disk], 
             let mut state = daemon
                 .instances
                 .get(instance.id)
-                .map(|handle| serde_json::to_value(handle.status()).unwrap_or(Value::Null))
+                .map(|handle| {
+                    let mut status = handle.status();
+                    if let Some(codex) = &mut status.codex {
+                        crate::codex::make_nameless(codex);
+                    }
+                    serde_json::to_value(status).unwrap_or(Value::Null)
+                })
                 .unwrap_or(Value::Null);
             if let Some(object) = state.as_object_mut() {
                 let signed_in = object

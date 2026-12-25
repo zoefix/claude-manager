@@ -33,7 +33,7 @@ claudeOptions: Array<string> | null,
  */
 taskLimit: TaskLimitChange | null, 
 /**
- * Where Claude's builds, tests and package installs run (`Instance::build_place`).
+ * Where its agents' builds, tests and package installs run (`Instance::build_place`).
  */
 buildPlace: BuildPlace | null, 
 /**

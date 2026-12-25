@@ -1,0 +1,4 @@
+idle · mode bypass · model gpt-5.5 · effort unknown
+user "go"
+says "over"
+end done

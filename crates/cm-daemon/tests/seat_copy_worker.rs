@@ -78,6 +78,7 @@ async fn export(client: &Client, id: InstanceId, folder: &Path) -> ApiError {
             password: BackupPassword::from("portable account password".to_owned()),
             overwrite: false,
             without_browser: false,
+            without_codex_worktrees: false,
             operation: None,
         })
         .await

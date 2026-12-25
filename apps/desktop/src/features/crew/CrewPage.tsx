@@ -22,6 +22,7 @@ import { LineupTab } from './lineup/LineupTab';
 import { ModeStage } from './motion/ModeStage';
 import { PauseBanner } from './pause/PauseBanner';
 import { usePauseAll } from './pause/usePauseAll';
+import { FacesTogether } from './people/WorkerFace';
 import { lastProject, placeOf, rememberPlace } from './placeMemory';
 import { NewProjectSheet, ProjectSheet } from './project';
 import { CrewUnreadable } from './ui/CrewUnreadable';
@@ -220,18 +221,20 @@ export function CrewPage() {
         panel={panel}
         label={t(`crew.modes.${search.tab}`)}
       >
-        {search.tab === 'chat' ? (
-          <ChatTab
-            project={project}
-            goal={search.goal}
-            task={search.task}
-            thread={search.thread}
-            isTaskInMiddle={search.at === 'middle'}
-            onSettings={() => setIsSettingsOpen(true)}
-          />
-        ) : (
-          <LineupTab project={project} />
-        )}
+        <FacesTogether workers={project.members}>
+          {search.tab === 'chat' ? (
+            <ChatTab
+              project={project}
+              goal={search.goal}
+              task={search.task}
+              thread={search.thread}
+              isTaskInMiddle={search.at === 'middle'}
+              onSettings={() => setIsSettingsOpen(true)}
+            />
+          ) : (
+            <LineupTab project={project} />
+          )}
+        </FacesTogether>
       </ModeStage>
       <ProjectSheet project={project} isOpen={isSettingsOpen} onOpenChange={setIsSettingsOpen} />
       {creating}

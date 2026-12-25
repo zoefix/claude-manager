@@ -1,0 +1,102 @@
+/* A name each, then whoever it is, in line under one another. */
+.several {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  column-gap: 8px;
+  row-gap: 2px;
+  min-width: 0;
+  margin: 0;
+}
+
+.provider {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  /* As tall as the line beside it, with its name or without. */
+  min-height: var(--leading-secondary);
+  color: var(--color-text-tertiary);
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+}
+
+.mark {
+  display: flex;
+  flex: none;
+}
+
+.open {
+  display: flex;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: none;
+  cursor: default;
+}
+
+.provider svg:global(.lucide) {
+  width: 13px;
+  height: 13px;
+}
+
+/* Out of sight, all of them or none; a screen reader still reads them, and a tooltip says them. */
+.several[data-short] .name {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.signIn {
+  min-width: 0;
+  margin: 0;
+}
+
+.login {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  color: var(--color-text-tertiary);
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+}
+
+.login[data-signed-in] {
+  color: var(--color-text-secondary);
+}
+
+.login svg:global(.lucide) {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  color: var(--color-text-tertiary);
+}
+
+.signIn svg:global(.lucide) {
+  width: 14px;
+  height: 14px;
+}
+
+.login[data-ended] svg:global(.lucide) {
+  color: var(--color-warn);
+}
+
+/* Two lines are as tall as the name and the status beside them. */
+.signIn p {
+  font-size: var(--text-secondary);
+  line-height: var(--leading-secondary);
+}
+
+/* The name says as much, and leaves its room to the email; one that warns stays. */
+.signIn > p > svg:global(.lucide-circle-user) {
+  display: none;
+}
+
+.who {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

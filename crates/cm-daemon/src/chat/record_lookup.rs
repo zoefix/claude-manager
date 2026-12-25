@@ -131,7 +131,7 @@ pub(super) async fn here(
         .as_ref()
         .and_then(crate::runtime::Account::conversation_mount);
     let is_sync_wanted =
-        daemon.preferences.borrow().conversation_sync && instance.sync_host_sessions;
+        daemon.preferences.borrow().conversation_sync && instance.syncs_conversations();
     let is_here = match mount {
         Some(cm_instance::ConversationMount::Mounted(_)) => true,
         Some(_) => false,
@@ -189,7 +189,7 @@ pub(crate) async fn sight(daemon: &Daemon, id: cm_model::InstanceId, session: &s
 
 async fn look(daemon: &Daemon, id: cm_model::InstanceId, session: &str) -> Result<Sight, ApiError> {
     let instance = crate::resolve::instance(daemon, &id.to_string()).await?;
-    let is_wanted = daemon.preferences.borrow().conversation_sync && instance.sync_host_sessions;
+    let is_wanted = daemon.preferences.borrow().conversation_sync && instance.syncs_conversations();
     let records = records_in(daemon, id);
     let size = KeptRecord::of(daemon, id, session.to_owned())
         .size()

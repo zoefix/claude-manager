@@ -25,12 +25,14 @@ fn status(is_live: bool, cannot_send: Option<CannotSend>) -> ChatStatus {
         is_unseen: false,
         engine_block: None,
         cannot_start: None,
+        codex_block: None,
     }
 }
 
 fn snapshot(status: ChatStatus, next: u64) -> ChatOpened {
     ChatOpened::Snapshot(Box::new(ChatSnapshot {
         chat: chat(),
+        provider: cm_chat_proto::Provider::Claude,
         epoch: "record".into(),
         next,
         title: "Fix login".into(),
@@ -54,6 +56,7 @@ fn snapshot(status: ChatStatus, next: u64) -> ChatOpened {
             },
         }],
         earlier: None,
+        kept: None,
     }))
 }
 

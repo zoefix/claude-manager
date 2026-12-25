@@ -1,7 +1,8 @@
 // Each tab on the daemon's engine as this window reaches it: the conversation it shows (the latest
 // after `/clear`), its host, its `chat.watch` and the daemon's id for it as a viewer, and the
 // calls every action goes through. Every person's action gets a key of its own, which a retry
-// sends again so the daemon does it once (`protocol.md`, 指令).
+// sends again so the daemon does it once (`protocol.md`, 指令). A conversation that runs nowhere
+// is still read through one, where its agent's past can be read at any time.
 import type { ChatCalls } from '@/ipc/chat';
 import type { ChatWatch, DaemonClient } from '@/ipc/client';
 import { toApiError } from '@/ipc/errors';
@@ -28,6 +29,8 @@ export interface DaemonLink {
   isOpen: boolean;
   /** The daemon's id for this window's tab as a viewer, once the watch said it. */
   viewer: string | null;
+  /** The conversation runs nowhere: what was said in it is read through this, and nothing sent. */
+  readonly isReader: boolean;
   /** The tab let go of the conversation: nothing more is asked or watched. */
   isOver: boolean;
   /** Watches opened since the last one that delivered anything. */
@@ -40,23 +43,40 @@ export interface DaemonLink {
 
 const links = new Map<string, DaemonLink>();
 
-export function linkOf(tabId: string): DaemonLink | null {
+/** What the tab's past is read through: also once its conversation runs nowhere. */
+export function readerOf(tabId: string): DaemonLink | null {
   const link = links.get(tabId);
   return link && !link.isOver ? link : null;
+}
+
+/** The conversation that runs in the tab; null for one that is only read. */
+export function linkOf(tabId: string): DaemonLink | null {
+  const link = readerOf(tabId);
+  return link?.isReader ? null : link;
 }
 
 export function putLink(
   link: Omit<
     DaemonLink,
-    'watch' | 'isOpen' | 'viewer' | 'isOver' | 'retries' | 'stopWaiting' | 'stopPast' | 'standIn'
+    | 'watch'
+    | 'isOpen'
+    | 'viewer'
+    | 'isReader'
+    | 'isOver'
+    | 'retries'
+    | 'stopWaiting'
+    | 'stopPast'
+    | 'standIn'
   > & {
     standIn?: ChatRef | null;
+    isReader?: boolean;
   },
 ): DaemonLink {
   dropLink(link.tabId);
   const made: DaemonLink = {
     ...link,
     standIn: link.standIn ?? null,
+    isReader: link.isReader ?? false,
     watch: null,
     isOpen: false,
     viewer: null,
@@ -81,6 +101,12 @@ export function dropLink(tabId: string): void {
   link.watch = null;
 }
 
+/** The conversation is over: it is watched no more, and what was said in it can still be read. */
+export function endLink(tabId: string): void {
+  const link = linkOf(tabId);
+  if (link) putLink({ ...link, isReader: true });
+}
+
 /** The conversation went on as `chat` (`/clear`, or a fork named): the tab follows it. */
 export function followLink(link: DaemonLink, chat: ChatRef): void {
   link.chat = chat;
@@ -89,7 +115,7 @@ export function followLink(link: DaemonLink, chat: ChatRef): void {
 
 /** Whether `session` is the tab's fork's stand-in, never one to take up again. */
 export function isStandIn(tabId: string, session: string | null): boolean {
-  const standIn = linkOf(tabId)?.standIn;
+  const standIn = readerOf(tabId)?.standIn;
   return standIn !== null && standIn !== undefined && standIn.session === session;
 }
 

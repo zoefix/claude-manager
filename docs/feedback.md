@@ -14,12 +14,12 @@
 | 報告路徑 | 來源 | 保留 |
 |---|---|---|
 | `diagnostics.txt` | App 的「診斷資訊」（版本與狀態，不含系統檢查） | 全部 |
-| `system.json` | 版本、系統、執行環境、登入狀態（不含 email）、每個帳號的狀態（Claude 登入的帳號只記有沒有），以及它的 Linux 磁碟（`disk`：`place` 是 `dataFolder` 或 `elsewhere`，`missing` 是現在讀不到，`external`、`fileSystem` 是那個磁碟的種類；不含路徑）；Windows 另有 `windowsSetup`：安裝程式最後一次更新的 `update-status.txt`（結果、停下的階段、是否已換檔案，路徑只留檔名） | 全部 |
+| `system.json` | 版本、系統、執行環境、登入狀態（不含 email）、每個帳號的狀態（Claude 與 Codex 登入的帳號都只記有沒有；正在進行的 Codex 登入整段不收，Codex 服務的錯誤不帶它的原話），以及它的 Linux 磁碟（`disk`：`place` 是 `dataFolder` 或 `elsewhere`，`missing` 是現在讀不到，`external`、`fileSystem` 是那個磁碟的種類；不含路徑）；Windows 另有 `windowsSetup`：安裝程式最後一次更新的 `update-status.txt`（結果、停下的階段、是否已換檔案，路徑只留檔名） | 全部 |
 | `system-files.json` | macOS：整台 Mac 開啟的檔案（`docs/delegation.md`〈這台 Mac 開啟的檔案〉）：門檻（70／85／80 %）、現在是否暫停 agent、收集當下的讀數與前 5 名、daemon 啟動以來最滿的一次（到 70 % 才記前 5 名）、最近 3 小時每分鐘的讀數（時間、已開、上限）。程式只有名稱、pid 與數量，沒有路徑；Windows 沒有這個檔案 | 全部 |
 | `doctor.json` | 系統檢查 `system.doctor` 的結果 | 全部 |
 | `logs/daemon/daemon.<日期>.log` | 背景服務記錄，最近 3 天 | 每個最後 8 MB |
 | `logs/app/gui*.log` | App 記錄（目前的與最近一份輪替的） | 每個最後 4 MB |
-| `accounts/claudeN/linux/console(.1).log` | macOS：Linux 主控台（開機與核心訊息），從帳號磁碟真正的位置讀；位置不在時沒有 | 每個最後 2 MB |
+| `accounts/claudeN/linux/console(.1).log`（只有 Codex 的帳號是 `accounts/codexN/`，下同） | macOS：Linux 主控台（開機與核心訊息），從帳號磁碟真正的位置讀；位置不在時沒有 | 每個最後 2 MB |
 | `accounts/claudeN/linux/helper(.1).log` | macOS：VM helper 記錄，來源同上 | 每個最後 2 MB |
 | `crash/reports/*` | 系統寫的、本 App 程式的當機報告：macOS `~/Library/Logs/DiagnosticReports`（含 `Retired`）的 `.ips`／`.crash`；Windows `%LOCALAPPDATA%\Microsoft\Windows\WER\ReportArchive`、`ReportQueue` 的 `Report.wer`（UTF-16）。檔名要是本 App 的程式，內容要提到本 App 的安裝或資料位置，避免撿到別的 App（例如使用者自己的 Chromium） | 最多 10 份，每份前 2 MB |
 | `crash/dumps/*` | 原始傾印：Windows 開了本機傾印時 `%LOCALAPPDATA%\CrashDumps` 裡本 App 程式的 `.dmp` | 最多 3 份，每份 ≤ 16 MB（太大就不收，截斷的傾印讀不了） |
@@ -62,7 +62,7 @@
 
 ## Claude 自己送出的回報
 
-帳號 Linux 裡的 Claude Code 可以用內建的 MCP 伺服器 `cm-feedback`（`builtin:feedback`，工具 `mcp__cm-feedback__submit_feedback`）直接送出回報，不經使用者確認；伺服器端與上面的流程相同。daemon 的程式在 `crates/cm-daemon/src/feedback/claude/`，MCP 的部分見 [mcp.md](mcp.md)〈內建的 `cm-feedback`〉，安全取捨見 [security.md](security.md)〈2026-11-17 Claude 自己送出回報〉。
+帳號 Linux 裡的 Claude Code 與 Codex 都可以用內建的 MCP 伺服器 `cm-feedback`（`builtin:feedback`，工具 `mcp__cm-feedback__submit_feedback`）直接送出回報，不經使用者確認；伺服器端與上面的流程相同。daemon 的程式在 `crates/cm-daemon/src/feedback/claude/`，MCP 的部分見 [mcp.md](mcp.md)〈內建的 `cm-feedback`〉，安全取捨見 [security.md](security.md)〈2026-11-17 Claude 自己送出回報〉。
 
 ### 工具
 
@@ -82,7 +82,7 @@
 
 1. 檢查欄位 → 帳號沒有關閉這個工具、有人登入 Claude Manager → 次數與重複（見下）。
 2. 讀截圖：在帳號的 Linux 裡以 `/usr/bin/python3 -I -c` 執行一小段程式（daemon 自己的 exec 工作階段，不算活動），`O_NOFOLLOW|O_NONBLOCK` 開檔、只收一般檔案、≤ 12 MB、30 秒上限；連結、資料夾、管線、不存在、太大各有明確的拒絕訊息。之後和表單一樣解碼、重新編碼成不含中繼資料的 PNG（WebP、GIF 取第一格）。截圖錯誤不算一次嘗試。
-3. 標題與說明：Claude 寫的文字逐行經 `cm_model::redact`（和記錄相同的規則，含隱藏代理），說明後面依 App 的語言加上「重現步驟／預期結果」標題，最後一行註明是哪個帳號的 Claude 透過 cm-feedback 送出。
+3. 標題與說明：Claude 寫的文字逐行經 `cm_model::redact`（和記錄相同的規則，含隱藏代理），說明後面依 App 的語言加上「重現步驟／預期結果」標題，最後一行註明是哪個帳號的程式助手透過 cm-feedback 送出（不分是哪一家）。
 4. `include_logs` 時收集方式與表單相同（`diagnostics.txt` 改由 daemon 寫：送出的帳號、版本），附上表單對「這個帳號的 Bug」的預設勾選：全部，但不含原始當機傾印與其他帳號的檔案。`manifest.json` 多一個 `sentBy: {tool: "cm-feedback", account}`。相關帳號一律是呼叫的帳號。
 5. 每次在快取的 `feedback/claude-<uuid>/` 收集與打包，送完就刪除；不碰表單的草稿，也不算在草稿的上限裡。上傳失敗時取消伺服器上沒完成的回報，不續傳。
 6. 開始送出後，即使 Claude 取消這次呼叫也會送完、記錄並通知。
@@ -99,8 +99,8 @@
 
 ### 通知與紀錄
 
-- 送出後 daemon 發 `feedback.claudeSent`；App 顯示「Claude 已送出回報」（帳號與摘要），按「查看內容」開啟唯讀的檢視：類型、帳號、回報編號、摘要、說明全文、截圖（預覽與「在 Finder 中顯示」送出的 PNG）、附上的檔案清單（大小、遮蔽次數）。
-- 設定 › 關於與診斷 列出「Claude 自動送出的回報」（時間、帳號、摘要），有紀錄時才出現。
+- 送出後 daemon 發 `feedback.claudeSent`；App 顯示「已自動送出一份回報」（帳號與摘要），按「查看內容」開啟唯讀的檢視：類型、帳號、回報編號、摘要、說明全文、截圖（預覽與「在 Finder 中顯示」送出的 PNG）、附上的檔案清單（大小、遮蔽次數）。
+- 設定 › 關於與診斷 列出「自動送出的回報」（時間、帳號、摘要），有紀錄時才出現。
 - 紀錄存在資料夾 `<資料>/feedback/claude/<id>/`（`report.json`、`NN.png` 送出的截圖、`NN.jpg` 預覽），最多 50 份、90 天；`system.reset` 一併刪除。Linux 看不到這個資料夾。
 - 可以在 MCP 伺服器頁面逐帳號關閉（預設開啟），之後的連線與呼叫都會被拒絕。
 

@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use bytes::Bytes;
+use cm_instance::MCP_BRIDGE;
 use cm_model::{
     Environment as AccountEnvironment, Folder, FolderId, FolderIdentity, InstanceName, Locale,
     Resources, Timezone,
@@ -123,6 +124,8 @@ fn new_account(store: &mut Store, name: &str) -> InstanceId {
             sync_host_sessions: false,
             claude_version: None,
             disk_location: None,
+            has_claude: true,
+            has_codex: false,
             created_at: Timestamp::UNIX_EPOCH,
         })
         .unwrap();
@@ -157,7 +160,12 @@ async fn every_request_from_linux_is_checked() {
     else {
         panic!("expected a program");
     };
-    assert_eq!(launch.program, Path::new("/bin/cat"));
+    let cat = if cfg!(target_os = "linux") {
+        "/usr/bin/cat"
+    } else {
+        "/bin/cat"
+    };
+    assert_eq!(launch.program, Path::new(cat));
     assert_eq!(launch.cwd, fixture.home);
     assert!(
         launch
@@ -842,7 +850,7 @@ async fn persistent_registration_keeps_global_and_project_scopes_separate_per_ac
         .await
         .unwrap();
     let loaded = fixture.host.load(true).await.unwrap();
-    let ports = BTreeMap::from([("user:web".to_owned(), 41000)]);
+    let ports = std::collections::BTreeMap::from([("user:web".to_owned(), 41000)]);
     let snapshot = |instance| -> Value {
         let shared = shared_folders(&loaded.folders, instance);
         serde_json::from_str(&registration::snapshot(

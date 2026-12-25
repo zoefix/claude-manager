@@ -51,7 +51,7 @@ pub(super) async fn gather(
         .zip(disks)
         .map(|(instance, disk)| Account {
             id: instance.id,
-            slot: instance.slot,
+            command: instance.command(),
             linux: disk.folder,
         })
         .collect();

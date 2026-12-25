@@ -3,11 +3,12 @@
 // ones this window sends go up first (`chat.addImage`) and show from here, everyone else's and
 // the originals come from `chat.image`; and files, written into the account's Linux before the
 // message that names them (`chat.addFile`).
-import type { ChatImage, ChatItem, ImageType } from '@/gen/proto';
+import type { ChatImage, ChatItem, ErrorCode, ImageType } from '@/gen/proto';
 import { toApiError } from '@/ipc/errors';
 import { imageExtension, type NamedFile, type PendingImage } from '../composerFiles';
 import { imageUrl } from '../kit/imageBlobs';
-import { type DaemonLink, linkOf } from './daemonLink';
+import { readsImagesOnSight } from '../provider';
+import { type DaemonLink, linkOf, readerOf } from './daemonLink';
 import { type DaemonChatState, keepText, withView } from './daemonState';
 import { changeDaemonChat, daemonChatOf } from './daemonStore';
 import { noteSentImage } from './viewState';
@@ -42,7 +43,7 @@ function cutOf(item: ChatItem): number | null {
 const fetching = new Map<string, Set<string>>();
 
 async function fetchText(tabId: string, item: string, total: number): Promise<void> {
-  const link = linkOf(tabId);
+  const link = readerOf(tabId);
   if (!link) return;
   let text = '';
   let offset = 0;
@@ -52,7 +53,7 @@ async function fetchText(tabId: string, item: string, total: number): Promise<vo
     if (got.next === undefined || got.next <= offset) break;
     offset = got.next;
   }
-  if (linkOf(tabId) === link)
+  if (readerOf(tabId) === link)
     changeDaemonChat(tabId, (state) => keepText(state, item, { text, total }));
 }
 
@@ -113,25 +114,33 @@ function fromBase64(data: string): Uint8Array {
   return bytes;
 }
 
+/** Why a picture does not go, as the contract's notice of it says (`notice::REASON`). */
+export type ImageProblem = 'format' | 'size' | 'storage' | 'gone';
+
+/** The id a picture has with the daemon, or why it was not taken. */
+export type ImageAdded = { id: string } | { id: null; problem: ImageProblem };
+
+const notAdded = (problem: ImageProblem): ImageAdded => ({ id: null, problem });
+
 /**
- * Hands the daemon this window's picture for the next `send`; resolves to its id, which shows
- * from this window's own copy from then on. Null when it was not taken.
+ * Hands the daemon this window's picture for the next `send`; it shows from this window's own copy
+ * from then on.
  */
-export async function addImage(tabId: string, image: PendingImage): Promise<string | null> {
+export async function addImage(tabId: string, image: PendingImage): Promise<ImageAdded> {
   const link = linkOf(tabId);
-  if (!link) return null;
+  if (!link) return notAdded('storage');
   try {
     const data = await toBase64(image.file);
     const added = await link.calls.addImage({ instance: link.instance, data });
-    if (added.next !== undefined) return null;
+    if (added.next !== undefined) return notAdded('storage');
     // Of its own, which the tab lets go as it closes: the message may yet go back in the box.
     const sent = { preview: imageUrl(image.file), file: image.file, ext: image.ext };
     changeDaemonChat(tabId, (state) =>
       withView(state, (view) => noteSentImage(view, added.id, sent)),
     );
-    return added.id;
-  } catch {
-    return null;
+    return { id: added.id };
+  } catch (error) {
+    return notAdded(toApiError(error).code === 'invalid_request' ? 'format' : 'storage');
   }
 }
 
@@ -173,25 +182,52 @@ export async function addFile(tabId: string, { name, file }: NamedFile): Promise
   }
 }
 
-/** A picture's original from the daemon; null when it could not be had. */
-export async function fetchImage(tabId: string, image: string): Promise<Blob | null> {
-  const link = linkOf(tabId);
-  if (!link) return null;
+/** Codes for a picture there is none of, however often it is asked for. */
+const NEVER: readonly ErrorCode[] = ['not_found', 'invalid_request'];
+
+/**
+ * Why a picture did not come: there is none, the account whose record it is in is stopped, or
+ * asking again may bring it.
+ */
+export type ImageMiss = 'missing' | 'asleep' | 'later';
+
+function missOf(code: ErrorCode): ImageMiss {
+  if (NEVER.includes(code)) return 'missing';
+  return code === 'instance_not_running' ? 'asleep' : 'later';
+}
+
+/**
+ * A picture's original from the daemon, or why it did not come: one of the link's conversation,
+ * unless `session` says of which.
+ */
+export async function originalOf(
+  link: DaemonLink,
+  image: string,
+  session?: string,
+): Promise<Blob | ImageMiss> {
   const parts: Uint8Array[] = [];
   let type: ImageType = 'unknown';
   let offset = 0;
   try {
     for (let page = 0; page < MAX_PAGES; page += 1) {
-      const chunk = await link.calls.image({ chat: link.chat, image, offset });
+      const chat = session === undefined ? link.chat : { instance: link.instance, session };
+      const chunk = await link.calls.image({ chat, image, offset });
       type = chunk.mediaType;
       parts.push(fromBase64(chunk.data));
       if (chunk.next === undefined || chunk.next <= offset) break;
       offset = chunk.next;
     }
-  } catch {
-    return null;
+  } catch (error) {
+    return missOf(toApiError(error).code);
   }
-  return type === 'unknown' ? null : new Blob(parts as BlobPart[], { type });
+  return type === 'unknown' ? 'missing' : new Blob(parts as BlobPart[], { type });
+}
+
+/** The same for the tab's conversation; null when it could not be had. */
+export async function fetchImage(tabId: string, image: string): Promise<Blob | null> {
+  const link = readerOf(tabId);
+  const file = link && (await originalOf(link, image));
+  return typeof file === 'string' ? null : file;
 }
 
 /** A picture of a message as the box takes it: this window's own copy, else the original. */
@@ -208,8 +244,9 @@ export async function pendingImageOf(
 
 /** Pictures of messages from elsewhere that came without a thumbnail: their originals show. */
 function fillImages(tabId: string, state: DaemonChatState): void {
-  const link = linkOf(tabId);
-  if (!link) return;
+  const link = readerOf(tabId);
+  // Those are fetched by the rows that show them (`pastImages.ts`).
+  if (!link || readsImagesOnSight(state.viewer.provider)) return;
   const asked = requested.get(link) ?? new Set<string>();
   requested.set(link, asked);
   for (const { item } of state.viewer.entries) {
@@ -231,10 +268,10 @@ const IMAGE_RETRY_MS: readonly number[] = [2_000, 10_000, 60_000];
 
 function fetchOriginal(link: DaemonLink, image: ChatImage, asked: Set<string>, tries = 0): void {
   const { tabId } = link;
-  if (linkOf(tabId) !== link) return;
+  if (readerOf(tabId) !== link) return;
   void fetchImage(tabId, image.id).then((file) => {
     // The tab let go meanwhile: nothing would release a preview made now.
-    if (linkOf(tabId) !== link) return;
+    if (readerOf(tabId) !== link) return;
     if (!file) {
       const wait = IMAGE_RETRY_MS[tries];
       // From here on the next event may ask anew.

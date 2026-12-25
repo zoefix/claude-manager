@@ -271,6 +271,21 @@ impl From<ArchiveError> for ApiError {
     }
 }
 
+/// What an export says when it fails. It reads no archive that could be damaged: what is invalid
+/// there is something of the account itself, which no copy can hold.
+pub(super) fn export_failure(error: ArchiveError) -> ApiError {
+    let reason = match &error {
+        ArchiveError::Invalid(reason) => *reason,
+        ArchiveError::Json(_) | ArchiveError::Validation(_) => "its settings are invalid",
+        _ => return error.into(),
+    };
+    tracing::warn!(error = ?error, "account export failed");
+    ApiError::new(
+        ErrorCode::AccountArchiveUnsupported,
+        format!("the account cannot be copied: {reason}"),
+    )
+}
+
 pub(super) type Result<T> = std::result::Result<T, ArchiveError>;
 
 impl ArchiveError {

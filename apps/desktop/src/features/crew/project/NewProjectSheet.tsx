@@ -3,6 +3,7 @@ import { Folder, FolderPlus } from 'lucide-react';
 import { useState } from 'react';
 import { Button as AriaButton, Radio, RadioGroup } from 'react-aria-components';
 import { useTranslation } from 'react-i18next';
+import { saidProvider } from '@/features/claudeChat/provider';
 import { useErrorToast } from '@/features/errors/useErrorToast';
 import { useDaemon, useHost } from '@/ipc/DaemonProvider';
 import type { CrewProject, CrewWorker } from '@/ipc/types';
@@ -12,9 +13,11 @@ import { Button } from '@/ui/Button';
 import { type ModalProps, Sheet } from '@/ui/Sheet';
 import { faceDot } from '../lineup/editor/WhoPanel';
 import { writeProject } from '../lineup/edits/projectEdits';
-import { workerWords } from '../model/words';
-import { isAccount, workerKey } from '../model/workers';
-import { WorkerFace } from '../people/WorkerFace';
+import { untoldWords, workerWords } from '../model/words';
+import { accountOf, isAccount, providerOfWorker, workerKey } from '../model/workers';
+import { FacesTogether, WorkerFace } from '../people/WorkerFace';
+import { WorkerName } from '../people/WorkerName';
+import { useFreshWorkers } from '../useFreshWorkers';
 import { useWhen } from '../useWhen';
 import { useWorkers } from '../useWorkers';
 import styles from './NewProjectSheet.module.css';
@@ -36,6 +39,7 @@ export function NewProjectSheet({
   const showError = useErrorToast();
   const share = useShareFolder();
   const { workers } = useWorkers();
+  useFreshWorkers(workers, props.isOpen);
   const [folder, setFolder] = useState<string | null>(null);
   const [picked, setPicked] = useState<string | null>(null);
   const [isCreating, setCreating] = useState(false);
@@ -50,11 +54,13 @@ export function NewProjectSheet({
     if (!folder) return;
     setCreating(true);
     try {
-      const account = lead && isAccount(lead.worker) ? lead.worker.account : undefined;
+      const account = lead ? accountOf(lead.worker) : undefined;
+      const { provider } = saidProvider(lead && providerOfWorker(lead.worker));
       if (account && !(await share(folder, account))) return;
       const project = await daemon.call('crew.createProject', {
         folders: [folder],
         ...(account ? { lead: account } : {}),
+        ...(provider ? { leadProvider: provider } : {}),
       });
       writeProject(queryClient, project);
       setFolder(null);
@@ -119,19 +125,27 @@ export function NewProjectSheet({
             <div className={styles.list}>
               {accounts.map((worker) => {
                 const words = workerWords(t, worker, now, clock);
+                const untold = untoldWords(t, worker.worker, accounts);
                 return (
                   <Radio
                     key={workerKey(worker.worker)}
                     value={workerKey(worker.worker)}
                     className={styles.lead}
                   >
-                    <WorkerFace
+                    <FacesTogether workers={accounts}>
+                      <WorkerFace
+                        worker={worker.worker}
+                        name={worker.name}
+                        size={24}
+                        dot={faceDot(worker)}
+                      />
+                    </FacesTogether>
+                    <WorkerName
                       worker={worker.worker}
                       name={worker.name}
-                      size={24}
-                      dot={faceDot(worker)}
+                      className={styles.leadName}
                     />
-                    <span className={styles.leadName}>{worker.name}</span>
+                    {untold && <span className="visually-hidden">{untold}</span>}
                     <span className={styles.leadState} data-tone={words.tone}>
                       {words.text}
                     </span>

@@ -12,6 +12,7 @@ workspace = true
 [dependencies]
 cm-chat-proto.workspace = true
 cm-chat-screen.workspace = true
+cm-model.workspace = true
 secrecy.workspace = true
 serde.workspace = true
 serde_json.workspace = true

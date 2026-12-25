@@ -16,6 +16,7 @@ use cm_proto::ArchiveStage;
 use super::error::{ArchiveError, Context, Result, Role, require, unchanged};
 use super::files::{self, Source};
 use super::format::{BLOCK, Entry, MAGIC, MAX_MANIFEST, MAX_STORED, Manifest};
+use super::leftovers::Note;
 use super::pipeline::{self, Block};
 use super::progress::Progress;
 
@@ -40,6 +41,7 @@ pub(super) fn write(
     work_factor: u8,
     token: &CancellationToken,
 ) -> Result<()> {
+    let data = tempfile::tempdir()?;
     write_with_progress(
         &root.into(),
         target,
@@ -49,6 +51,7 @@ pub(super) fn write(
         work_factor,
         token,
         &Progress::silent(),
+        &super::leftovers::staging(data.path()),
     )
 }
 
@@ -74,6 +77,7 @@ fn ensure_room(parent: &Path, needed: u64) -> Result<()> {
     Ok(())
 }
 
+/// `notes` is where exports say what they make outside the data folder (`leftovers`).
 #[allow(clippy::too_many_arguments)]
 pub(super) fn write_with_progress(
     source: &Source,
@@ -84,6 +88,7 @@ pub(super) fn write_with_progress(
     work_factor: u8,
     token: &CancellationToken,
     progress: &Progress,
+    notes: &Path,
 ) -> Result<()> {
     let parent = target
         .parent()
@@ -92,10 +97,9 @@ pub(super) fn write_with_progress(
         .file_name()
         .ok_or(ArchiveError::Invalid("missing output filename"))?;
     let canonical_target = fs::canonicalize(parent).role(Role::Destination)?.join(name);
-    require(
-        !canonical_target.starts_with(fs::canonicalize(source.root()).role(Role::AccountFiles)?),
-        "archive output is inside the account directory",
-    )?;
+    if canonical_target.starts_with(fs::canonicalize(source.root()).role(Role::AccountFiles)?) {
+        return Err(ArchiveError::AmongDisks);
+    }
     manifest.validate()?;
     for entry in &manifest.entries {
         if manifest.schema >= 2 && entry.path == files::DISK {
@@ -111,7 +115,9 @@ pub(super) fn write_with_progress(
     require(json.len() <= MAX_MANIFEST, "manifest exceeds size limit")?;
     let stored = manifest.stored_bytes();
     ensure_room(parent, encrypted_size(json.len(), stored) + SPACE_MARGIN)?;
-    let mut temporary = tempfile::NamedTempFile::new_in(parent).role(Role::Destination)?;
+    // Outlives the file, which has the name the person chose only once it is finished.
+    let note = Note::of_file(notes, parent).role(Role::Workspace)?;
+    let mut temporary = note.create_file().role(Role::Destination)?;
     #[cfg(windows)]
     {
         cm_platform::protect_private_file(temporary.path(), temporary.as_file())

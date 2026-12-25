@@ -67,6 +67,8 @@ fn instance(name: &str, number: u32, proxy_id: Option<ProxyId>) -> Instance {
         task_limit: None,
         build_place: Default::default(),
         engine: Default::default(),
+        has_claude: true,
+        has_codex: false,
         claude_version: None,
         avatar: None,
         disk_location: None,
@@ -129,6 +131,8 @@ fn new_record(name: &str) -> NewInstanceRecord {
         sync_host_sessions: false,
         claude_version: None,
         disk_location: None,
+        has_claude: true,
+        has_codex: false,
         created_at: now(),
     }
 }

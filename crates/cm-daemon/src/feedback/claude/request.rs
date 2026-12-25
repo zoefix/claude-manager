@@ -220,22 +220,22 @@ impl Words {
             Language::ZhTw => Self {
                 steps: "重現步驟：",
                 expected: "預期結果：",
-                footer: "由帳號「{account}」沙箱裡的 Claude 透過 Claude Manager 內建的 cm-feedback 工具送出。",
+                footer: "由帳號「{account}」沙箱裡的程式助手透過 Claude Manager 內建的 cm-feedback 工具送出。",
             },
             Language::ZhCn => Self {
                 steps: "复现步骤：",
                 expected: "预期结果：",
-                footer: "由账号“{account}”沙箱中的 Claude 通过 Claude Manager 内置的 cm-feedback 工具发送。",
+                footer: "由账号“{account}”沙箱中的编程助手通过 Claude Manager 内置的 cm-feedback 工具发送。",
             },
             Language::Ja => Self {
                 steps: "再現手順：",
                 expected: "期待される動作：",
-                footer: "アカウント「{account}」のサンドボックス内の Claude が、Claude Manager 内蔵の cm-feedback ツールで送信しました。",
+                footer: "アカウント「{account}」のサンドボックス内のコーディングアシスタントが、Claude Manager 内蔵の cm-feedback ツールで送信しました。",
             },
             Language::En => Self {
                 steps: "Steps to reproduce:",
                 expected: "Expected:",
-                footer: "Sent by Claude in the sandbox of the account \u{201c}{account}\u{201d} with Claude Manager's built-in cm-feedback tool.",
+                footer: "Sent by the coding agent in the sandbox of the account \u{201c}{account}\u{201d} with Claude Manager's built-in cm-feedback tool.",
             },
         }
     }
@@ -378,7 +378,7 @@ mod tests {
             "{description}"
         );
         assert!(description.ends_with(
-            "帳號「Work」沙箱裡的 Claude 透過 Claude Manager 內建的 cm-feedback 工具送出。"
+            "帳號「Work」沙箱裡的程式助手透過 Claude Manager 內建的 cm-feedback 工具送出。"
         ));
         let (_, english) = request.compose(&scrubber, Language::En, "Work");
         assert!(english.contains("Steps to reproduce:"), "{english}");

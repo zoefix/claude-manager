@@ -1,0 +1,21 @@
+idle · mode bypass · model gpt-5.5 · effort unknown
+user "hi"
+says "hello"
+end done
+user "one long line"
+tool Bash done "head -c 5242880 /dev/zero | tr '\\0' 'x'" · given "{\"command\":\"head -c 5242880 /dev/zero | tr '\\\\0' 'x'\"}" · gave "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" … "xxxxxxxxxxxxxxxxxxxxxxxxxxxxx…(+1048407)" (211 characters) · a command's
+says "done"
+end done · tokens 22 in 14 out 0/0 cache
+user "escapes"
+tool Bash done "head -c 3000000 /dev/zero | tr '\\0' '\\033'" · given "{\"command\":\"head -c 3000000 /dev/zero | tr '\\\\0' '\\\\033'\"}" · gave "\u{1b}\u{1b}\u{1b}\u{1b}\u{1b}\u{1b}\u{1b}\u{1b}\u{1b}\u{1b}\u{1b}\u{1b}\u{1b}\u{1b}\u{1b}\u{1b}\u{1b}\u{1b}\u{1b}\u{1b}\u{1b}\u{1b}\u{1b}\u{1b}\u{1b}\u{1b}\u{1b}\u{1b}\u{1b}\u{1b}\u{1b}\u{1b}\u{1b}\u{1b}\u{1b}\u{1b}\u{1b}\u{1b}\u{1b}\u{1b}\u{1b}\u{1b}\u{1b}\u{1b}\u{1b}\u{1b}\u{1b}\u{1b}\u{1b}\u{1b}\u{1b}\u{1b}\u{1b}\u{1b}\u{1b}\u{1b}\u{1b}\u{1b}\u{1b}\u{1b}\u{1b}\u{1b}\u{1b}\u{1b}\u{1b}\u{1b}\u{1b}\u{1b}\u{1b}\u{1b}\u{1b}\u{1b}\u{1b}\u{1b}\u{1b}\u{1b}\u{1b}\u{1b}\u{1b}\u{1b}\u{1b}\u{1b}\u{1b}\u{1b}\u{1b}\u{1b}\u{1b}\u{1b}\u{1b}\u{1b}" … "\u{1b}\u{1b}\u{1b}\u{1b}\u{1b}\u{1b}\u{1b}\u{1b}\u{1b}\u{1b}\u{1b}\u{1b}\u{1b}\u{1b}\u{1b}\u{1b}\u{1b}\u{1b}\u{1b}\u{1b}\u{1b}\u{1b}\u{1b}\u{1b}\u{1b}\u{1b}\u{1b}\u{1b}\u{1b}…(+1048407)" (211 characters) · a command's
+says "done"
+end done · tokens 22 in 14 out 0/0 cache
+user "many lines"
+tool Bash done "python3 -c \"import sys,time" · given "{\"command\":\"python3 -c \\\"import sys,time\\nfor i in range(10000):\\n    sys.stdout.write(f'l" … "    if i % 50 == 0: time.sleep(0.01)\\\"\"}" (164 characters) · gave "line 0\nline 1\nline 2\nline 3\nline 4\nline 5\nline 6\nline 7\nline 8\nline 9\nline 10\nline 11\nline" … "e 22\nline 23\nline 24\nline 25\nli…(+98690)" (209 characters) · a command's
+says "done"
+end done · tokens 22 in 14 out 0/0 cache
+user "a large file"
+tool Write done "large.txt" · /home/lab/work/large/large.txt +3 -0 [created] · given "{\"content\":\"yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy" … "_path\":\"/home/lab/work/large/large.txt\"}" (272 characters) · gave "" · a patch "+yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy" … "+…(+2999800)\n\\ No newline at end of file" (242 characters) [new file]
+says "done"
+end done · tokens 22 in 14 out 0/0 cache · /home/lab/work/large/large.txt +3 -0 [created]
+usage 18 of 258400 tokens

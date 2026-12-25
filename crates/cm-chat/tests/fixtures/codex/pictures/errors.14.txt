@@ -1,0 +1,10 @@
+idle · mode bypass · model gpt-5.5 · effort unknown
+user "go"
+says "I was about to say"
+notice codex_retrying · detail "Reconnecting... 1/2" · half_said "true" · state "recovered" · in words "连线断过，上面那条没说完，后面重说了一次"
+says "I was about to say it all"
+end done · tokens 11 in 7 out 0/0 cache
+user "and now"
+says "yes"
+end done · tokens 11 in 7 out 0/0 cache
+usage 18 of 258400 tokens · five_hour 64% · seven_day 41%

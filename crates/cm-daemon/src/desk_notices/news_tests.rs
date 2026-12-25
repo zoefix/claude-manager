@@ -25,6 +25,7 @@ fn a_used_up_window_and_its_return_are_news_of_the_account() {
     assert_eq!(
         card.notice.body,
         DeskNoticeBody::QuotaReached {
+            provider: None,
             window: "five_hour".to_owned(),
             until,
         }
@@ -35,6 +36,7 @@ fn a_used_up_window_and_its_return_are_news_of_the_account() {
     assert_eq!(
         card.notice.body,
         DeskNoticeBody::QuotaRestored {
+            provider: None,
             window: "five_hour".to_owned(),
             waiting: None,
             is_desktop: false,
@@ -51,6 +53,7 @@ fn messages_kept_for_a_limit_are_told_until_their_conversation_was_seen() {
     assert_eq!(
         own.notice.body,
         DeskNoticeBody::QuotaRestored {
+            provider: None,
             window: "five_hour".to_owned(),
             waiting: Some(3),
             is_desktop: false,
@@ -70,11 +73,69 @@ fn messages_kept_for_a_limit_are_told_until_their_conversation_was_seen() {
 }
 
 #[test]
+fn a_limit_of_codexs_says_so_and_leads_to_its_part_of_the_account() {
+    let until = at();
+    let codex = Some(Provider::Codex);
+    for (event, body) in [
+        (
+            AlertEvent::Reached { until },
+            DeskNoticeBody::QuotaReached {
+                provider: codex,
+                window: "seven_day".to_owned(),
+                until,
+            },
+        ),
+        (
+            AlertEvent::Restored,
+            DeskNoticeBody::QuotaRestored {
+                provider: codex,
+                window: "seven_day".to_owned(),
+                waiting: None,
+                is_desktop: false,
+            },
+        ),
+    ] {
+        let card = quota(&alert("codex_weekly", event), &[], at());
+        assert_eq!(card.notice.body, body);
+        let account = DeskNoticePlace::Account {
+            instance: instance(),
+            provider: Provider::Codex,
+        };
+        assert_eq!(card.notice.opens, account);
+        assert_eq!(naming_claude(card).notice.body, body);
+    }
+    let capped = alert("codex_workspace", AlertEvent::ReachedUndated);
+    assert_eq!(
+        quota(&capped, &[], at()).notice.body,
+        DeskNoticeBody::QuotaReachedUndated {
+            provider: codex,
+            window: "workspace".to_owned(),
+        }
+    );
+}
+
+/// Beside Codex's nobody could tell whose they are.
+#[test]
+fn an_account_with_several_providers_names_claude_too() {
+    let card = quota(&alert("five_hour", AlertEvent::Restored), &[], at());
+    assert_eq!(
+        naming_claude(card).notice.body,
+        DeskNoticeBody::QuotaRestored {
+            provider: Some(Provider::Claude),
+            window: "five_hour".to_owned(),
+            waiting: None,
+            is_desktop: false,
+        }
+    );
+}
+
+#[test]
 fn the_end_of_a_limit_of_the_second_sign_in_is_news_of_the_conversation() {
     let card = limit_over(&limit_ended("one"), "Fix login", at());
     assert_eq!(
         card.notice.body,
         DeskNoticeBody::QuotaRestored {
+            provider: None,
             window: "five_hour".to_owned(),
             waiting: Some(2),
             is_desktop: true,
@@ -123,6 +184,7 @@ fn a_member_s_quota_is_named_as_claude_code_names_it() {
     assert_eq!(
         card.body,
         DeskNoticeBody::QuotaNearlyFull {
+            provider: None,
             name: "Work".to_owned(),
             window: "seven_day".to_owned(),
             percent: 95,
@@ -137,6 +199,22 @@ fn a_member_s_quota_is_named_as_claude_code_names_it() {
     let source = notice(&told, at()).unwrap().notice.source;
     assert_eq!(source.goal.as_deref(), Some("Ship 1.0"));
     assert!(source.member.unwrap().is_lead);
+}
+
+#[test]
+fn a_quota_nearly_used_up_says_whose_it_is_where_that_was_said() {
+    let params = [
+        ("name", "Work"),
+        ("window", "weekly"),
+        ("percent", "95"),
+        ("provider", "codex"),
+    ];
+    let told = notice(&said(NoticeCode::CrewQuotaNearlyFull, &params), at());
+    let body = told.unwrap().notice.body;
+    let DeskNoticeBody::QuotaNearlyFull { provider, .. } = body else {
+        panic!("{body:?}");
+    };
+    assert_eq!(provider, Some(Provider::Codex));
 }
 
 /// Told by the cards of what they remind of, or by the main window as before.

@@ -13,6 +13,7 @@ use tokio::net::TcpStream;
 use tokio::sync::{mpsc, oneshot, watch};
 use tokio_util::sync::CancellationToken;
 
+use super::codex::ConversationToken;
 use super::connection::splice;
 use super::host_process::HostProcess;
 use super::limits::{Limits, Place, Refusal};
@@ -49,11 +50,15 @@ pub(crate) struct AccountBridge {
     /// The registration the current hub run last wrote, while Linux's files are as it left
     /// them: writing it again would change nothing.
     applied: Mutex<Option<Applied>>,
+    /// The number of the settings (`McpHost::changes`) this hub run last registered.
+    registered: watch::Sender<Option<u64>>,
     /// What the hub listens for: the forwarded MCP servers last asked for, then the SSH
     /// forwards. Held across each request so the last list sent is the latest.
     listening: tokio::sync::Mutex<Listening>,
     /// Counts hub runs, so what one hub confirmed is never taken for the next one's.
     runs: AtomicU64,
+    /// Whether the account has Claude, whose own settings the registration is written into.
+    has_claude: watch::Sender<bool>,
 }
 
 #[derive(Default)]
@@ -96,9 +101,29 @@ impl AccountBridge {
             registration: tokio::sync::Mutex::new(0),
             registration_reads: AtomicU64::new(0),
             applied: Mutex::default(),
+            registered: watch::Sender::new(None),
             listening: tokio::sync::Mutex::default(),
             runs: AtomicU64::new(0),
+            has_claude: watch::Sender::new(true),
         })
+    }
+
+    /// Claude's own settings are left alone from here on, or written again at once.
+    pub(crate) fn set_has_claude(&self, has_claude: bool) {
+        self.has_claude.send_if_modified(|current| {
+            let is_changed = *current != has_claude;
+            *current = has_claude;
+            is_changed
+        });
+    }
+
+    pub(super) fn has_claude(&self) -> bool {
+        *self.has_claude.borrow()
+    }
+
+    /// Returns once nothing is being written into Claude's settings.
+    pub(crate) async fn until_registered(&self) {
+        drop(self.registration.lock().await);
     }
 
     /// How the account's places for connections stand.
@@ -113,6 +138,11 @@ impl AccountBridge {
         self.limits.taken().open
     }
 
+    /// Whether a hub runs in the account's Linux.
+    pub(super) fn hub_runs(&self) -> watch::Receiver<bool> {
+        self.ready.subscribe()
+    }
+
     pub(super) fn applied(&self) -> Option<Applied> {
         self.applied
             .lock()
@@ -122,6 +152,16 @@ impl AccountBridge {
 
     pub(super) fn set_applied(&self, applied: Option<Applied>) {
         *self.applied.lock().unwrap_or_else(PoisonError::into_inner) = applied;
+    }
+
+    pub(super) fn set_registered(&self, revision: Option<u64>) {
+        self.registered.send_replace(revision);
+    }
+
+    /// Waits until Linux holds no registration older than the settings numbered `revision`.
+    pub(super) async fn registers(&self, revision: u64) {
+        let mut registered = self.registered.subscribe();
+        let _ = registered.wait_for(|held| *held >= Some(revision)).await;
     }
 
     /// Has the hub listen for exactly `listen` (and the SSH forwards) and returns their
@@ -211,6 +251,7 @@ impl Drop for HubRun {
         self.0.runs.fetch_add(1, Ordering::SeqCst);
         self.0.set_ports(BTreeMap::new());
         self.0.set_applied(None);
+        self.0.set_registered(None);
     }
 }
 
@@ -301,46 +342,79 @@ async fn update_registration(
 ) {
     let mut changes = host.changes();
     let mut looked_at = host.vm_watch_started();
+    let mut has_claude = bridge.has_claude.subscribe();
     let mut interval =
         tokio::time::interval_at(tokio::time::Instant::now() + REFRESH_EVERY, REFRESH_EVERY);
     interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+    let mut is_changed = false;
     loop {
         changes.borrow_and_update();
         looked_at.borrow_and_update();
-        // First how Linux's registration files are, so a registration they still hold is not
-        // written again: from the scan while someone looks at the MCP list, else from the much
-        // cheaper check alone.
-        let files = if host.is_vm_watched() {
-            tokio::select! {
-                () = cancel.cancelled() => return,
-                result = host.refresh_vm(&bridge, launcher.as_ref(), &cancel) => {
-                    result.unwrap_or_else(|reason| {
-                        tracing::warn!(instance = %bridge.instance, reason, "could not refresh native VM MCP metadata");
-                        None
-                    })
-                }
-            }
-        } else {
-            tokio::select! {
-                () = cancel.cancelled() => return,
-                files = host.vm_files(&bridge, launcher.as_ref(), &cancel) => files,
-            }
+        if *has_claude.borrow_and_update() {
+            update(&bridge, &host, launcher.as_ref(), &cancel, is_changed).await;
+        }
+        is_changed = tokio::select! {
+            () = cancel.cancelled() => return,
+            _ = interval.tick() => false,
+            result = changes.changed() => if result.is_err() { return } else { true },
+            result = looked_at.changed() => if result.is_err() { return } else { false },
+            result = has_claude.changed() => if result.is_err() { return } else { false },
         };
+    }
+}
+
+/// Brings Claude's own settings in line once, unless `cancel` comes first.
+async fn update(
+    bridge: &AccountBridge,
+    host: &McpHost,
+    launcher: &dyn Launcher,
+    cancel: &CancellationToken,
+    is_changed: bool,
+) {
+    if is_changed {
+        // What was just turned off goes before anything else is looked at, which may take
+        // long; where nothing of it is this account's, there is nothing to write.
+        let files = bridge.applied().map(|applied| applied.files);
         tokio::select! {
             biased;
             () = cancel.cancelled() => return,
-            result = host.sync_registration(&bridge, launcher.as_ref(), files.as_deref()) => {
-                if let Err(error) = result {
-                    tracing::warn!(instance = %bridge.instance, %error, "could not synchronize persistent MCP settings");
-                }
-            }
+            () = register(host, bridge, launcher, files.as_deref()) => {}
         }
+    }
+    // First how Linux's registration files are, so a registration they still hold is not
+    // written again: from the scan while someone looks at the MCP list, else from the much
+    // cheaper check alone.
+    let files = if host.is_vm_watched() {
         tokio::select! {
             () = cancel.cancelled() => return,
-            _ = interval.tick() => {},
-            result = changes.changed() => if result.is_err() { return },
-            result = looked_at.changed() => if result.is_err() { return },
+            result = host.refresh_vm(bridge, launcher, cancel) => {
+                result.unwrap_or_else(|reason| {
+                    tracing::warn!(instance = %bridge.instance, reason, "could not refresh native VM MCP metadata");
+                    None
+                })
+            }
         }
+    } else {
+        tokio::select! {
+            () = cancel.cancelled() => return,
+            files = host.vm_files(bridge, launcher, cancel) => files,
+        }
+    };
+    tokio::select! {
+        biased;
+        () = cancel.cancelled() => {}
+        () = register(host, bridge, launcher, files.as_deref()) => {}
+    }
+}
+
+async fn register(
+    host: &McpHost,
+    bridge: &AccountBridge,
+    launcher: &dyn Launcher,
+    files: Option<&str>,
+) {
+    if let Err(error) = host.sync_registration(bridge, launcher, files).await {
+        tracing::warn!(instance = %bridge.instance, %error, "could not synchronize persistent MCP settings");
     }
 }
 
@@ -374,13 +448,17 @@ struct Request {
 /// Refuses at once what the account's limits do not allow; checks and carries the rest on a
 /// task of its own.
 fn admit(
-    request: Request,
+    mut request: Request,
     bridge: &Arc<AccountBridge>,
     host: &Arc<McpHost>,
     launcher: &Arc<dyn Launcher>,
     outbox: &mpsc::Sender<ToHub>,
     connections: &CancellationToken,
 ) {
+    let conversation = request
+        .caller
+        .as_mut()
+        .and_then(|caller| host.conversations().recognize(bridge.instance, caller));
     let holder = request.caller.as_ref().map(|caller| match &caller.session {
         Some(session) => session.clone(),
         None => format!("pid {}", caller.pid),
@@ -404,6 +482,7 @@ fn admit(
     };
     let opening = Opening {
         request,
+        conversation,
         bridge: Arc::clone(bridge),
         instance: bridge.instance,
         host: Arc::clone(host),
@@ -417,6 +496,8 @@ fn admit(
 
 struct Opening {
     request: Request,
+    /// Of a conversation with Codex: what it is known by, for the crew's own servers.
+    conversation: Option<ConversationToken>,
     bridge: Arc<AccountBridge>,
     instance: InstanceId,
     host: Arc<McpHost>,
@@ -436,12 +517,14 @@ impl Opening {
             cwd,
             ..
         } = &self.request;
+        let conversation = self.conversation.as_ref();
         let target = tokio::select! {
             biased;
             () = self.cancel.cancelled() => return,
             target = tokio::time::timeout(
                 PREPARE_LIMIT,
-                self.host.target(self.instance, server, cwd.as_deref()),
+                self.host
+                    .target_of(self.instance, conversation, server, cwd.as_deref()),
             ) => target,
         };
         let target = match target {
@@ -527,6 +610,22 @@ impl Opening {
                     return;
                 };
                 crate::crew::serve_lead(crew, admission, pipe, self.cancel.clone()).await;
+            }
+            Target::CrewOwn { crew, run, is_lead } => {
+                let tools = crate::crew::OwnTools::new(crew, run, is_lead);
+                if let Some(owner) = tools.owner() {
+                    self.note_caller(owner).await;
+                }
+                let Some(pipe) = self.attach(*conn, nonce).await else {
+                    return;
+                };
+                tools.serve(pipe, self.cancel.clone()).await;
+            }
+            Target::Sessions { chats, run } => {
+                let Some(pipe) = self.attach(*conn, nonce).await else {
+                    return;
+                };
+                super::builtin_sessions::serve(chats, run, pipe, self.cancel.clone()).await;
             }
             Target::Ssh { servers, cwd } => {
                 let Some(pipe) = self.attach(*conn, nonce).await else {

@@ -1,6 +1,7 @@
 // `conversations.continueInDesktop` in the preview: the tab's conversation ends, and the
 // stand-in Claude Desktop has it a moment later. `?continueInDesktop=` names another answer of
 // Claude Desktop's, such as `notSignedIn`.
+import { commandOf } from '@/features/accounts/accountStatus';
 import type { Methods } from '../methods';
 import type { DesktopAnswer, InstanceId } from '../types';
 import type { MockChatHosts } from './chatHosts';
@@ -51,7 +52,7 @@ export function continueInDesktopHandler(
     const entry = runtime.findInstance(instance);
     if (entry.status.state.kind !== 'running') {
       runtime.fail('instance_not_running', 'The sandbox is not running', {
-        account: `claude${entry.instance.slot}`,
+        account: commandOf(entry),
       });
     }
     const { id } = entry.instance;

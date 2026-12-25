@@ -1,6 +1,8 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { CircleCheck, SquareTerminal, TriangleAlert } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { commandsOf } from '@/features/accounts/accountCommands';
+import { programName } from '@/features/claudeChat/provider';
 import { ErrorNotice } from '@/features/errors/ErrorNotice';
 import { toApiError } from '@/ipc/errors';
 import { useDaemonMutation } from '@/ipc/mutations';
@@ -84,8 +86,12 @@ export function CommandsStep({ flow }: { flow: ReturnType<typeof useOnboardingFl
 
   const dir = tildePath(status.dir);
   const target = pathTarget(status.rcFile, t);
-  const nameOf = (command: CommandStatus) =>
-    instances?.find((view) => view.instance.id === command.instance)?.instance.name ?? '';
+  /** What an account's command opens, once the account is known. */
+  const opened = (command: CommandStatus) => {
+    const view = instances?.find(({ instance }) => instance.id === command.instance);
+    const agent = view && commandsOf(view).find((each) => each.command === command.name);
+    return agent && { name: view.instance.name, program: programName(agent.provider) };
+  };
   const location = t('onboarding.commands.location', { dir });
 
   return (
@@ -114,6 +120,7 @@ export function CommandsStep({ flow }: { flow: ReturnType<typeof useOnboardingFl
       <ul className={styles.rows}>
         {status.commands.map((command) => {
           const conflict = conflictOf(command);
+          const opens = opened(command);
           return (
             <li key={command.name} className={styles.commandRow}>
               <Chip variant="command" className={styles.commandName}>
@@ -122,7 +129,7 @@ export function CommandsStep({ flow }: { flow: ReturnType<typeof useOnboardingFl
               <span className={styles.commandText}>
                 {command.instance === null
                   ? t('onboarding.commands.managerCommand')
-                  : t('onboarding.commands.accountCommand', { name: nameOf(command) })}
+                  : opens && t('onboarding.commands.accountCommand', opens)}
               </span>
               {command.link === 'installed' && !conflict && (
                 <span

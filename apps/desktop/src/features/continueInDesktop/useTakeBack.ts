@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { desktopStatusesOf } from '@/features/accounts/desktop/desktopStatuses';
 import type { OpenPlace } from '@/features/claudeChat/history/InUseDialog';
 import { endedSession } from '@/features/claudeChat/ownSession';
+import { sharesConversations } from '@/features/claudeChat/provider';
 import { duplicateConversation } from '@/features/terminal/conversationActions';
 import { useEngineRefusal } from '@/features/terminal/hostRefusal';
 import type { TerminalTab } from '@/features/terminal/terminalStore';
@@ -14,8 +15,9 @@ import { hasGoneToDesktop, keptByDesktop, openPlacesFor } from './goneToDesktop'
  * Takes the conversation of a tab that ended, or could not start, up again. While the account's
  * Claude Desktop is open, it may have the conversation open too: the person decides first, as
  * from the list. One that went there, or that never started here, is asked about whatever this
- * window knows, as another Claude Manager may show that Claude Desktop. `reopen` starts it again:
- * `takesOver` once the person chose to, though it is open there.
+ * window knows, as another Claude Manager may show that Claude Desktop. Nobody is asked where more
+ * than one program can have it open. `reopen` starts it again: `takesOver` once the person chose
+ * to, though it is open there.
  */
 export function useTakeBack(
   view: InstanceView,
@@ -64,6 +66,7 @@ export function useTakeBack(
     const { id } = view.instance;
     const session = endedSession(tab);
     const mayBeThere =
+      !sharesConversations(tab.provider) &&
       view.status.state.kind === 'running' &&
       (tab.phase === 'failed' ||
         isRefused ||

@@ -37,6 +37,7 @@ fn task() -> DesktopTask {
             output: "fn login()".to_owned(),
             started_at: at(),
             is_blocked: false,
+            is_refused: false,
             ended_at: None,
         }],
         step_count: 1,
@@ -56,6 +57,7 @@ fn desktop() -> ChatDesktop {
     ChatDesktop {
         engine: None,
         account_dialog: None,
+        lacks_tools: false,
         chat: chat(),
         org: DesktopOrg {
             marketplace: None,
@@ -101,6 +103,7 @@ fn desktop() -> ChatDesktop {
         commands: vec![DesktopSlashCommand {
             name: "review".to_owned(),
             description: "Review the diff".to_owned(),
+            is_skill: false,
         }],
         suggestion: Some("run the tests".to_owned()),
         session_cwd: Some("/Users/me/app".to_owned()),
@@ -294,6 +297,12 @@ fn pins_every_desktop_action() {
             json!({ "kind": "setFast", "isOn": false }),
         ),
         (
+            DesktopAction::SetTier {
+                tier: "priority".to_owned(),
+            },
+            json!({ "kind": "setTier", "tier": "priority" }),
+        ),
+        (
             DesktopAction::SetOutputStyle {
                 name: "Explanatory".to_owned(),
             },
@@ -305,6 +314,7 @@ fn pins_every_desktop_action() {
             },
             json!({ "kind": "stopTask", "task": "toolu_1" }),
         ),
+        (DesktopAction::TellNow, json!({ "kind": "tellNow" })),
         (
             DesktopAction::ReconnectMcp {
                 server: "all".to_owned(),
@@ -356,6 +366,7 @@ fn refuses_anything_unknown_in_a_desktop_command() {
         in_chat,
         command(json!({ "kind": "setFast", "isOn": true, "now": true })),
         command(json!({ "kind": "launchRocket" })),
+        command(json!({ "kind": "setTier" })),
         command(json!({ "kind": "refresh", "what": "everything" })),
         command(json!({ "kind": "answerAppRequest", "request": "p", "decision": "maybe" })),
     ] {
@@ -368,6 +379,11 @@ fn refuses_anything_unknown_in_a_desktop_command() {
     assert!(matches!(
         parse(&bad_task),
         Err(RequestError::ControlCharacter("task"))
+    ));
+    let long_tier = command(json!({ "kind": "setTier", "tier": "t".repeat(33) }));
+    assert!(matches!(
+        parse(&long_tier),
+        Err(RequestError::TooLong { field: "tier", .. })
     ));
     let big = "x".repeat(limits::MAX_APP_ANSWER_BYTES);
     let huge = command(
@@ -425,6 +441,7 @@ fn pins_a_running_task_as_the_sidebar_gets_it() {
             output: String::new(),
             started_at: at(),
             is_blocked: false,
+            is_refused: false,
             ended_at: None,
         }),
     };

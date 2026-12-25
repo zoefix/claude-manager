@@ -3,14 +3,15 @@
 
 use std::time::Duration;
 
+use cm_chat::conversation::OWN_CARD;
 use cm_chat_proto::{
     AttentionReason, CardAsk, ChatNeed, ChatRef, PermissionModeId, Question, QuestionOption,
 };
-use cm_model::InstanceId;
 use cm_model::plain_text::hides_characters;
+use cm_model::{InstanceId, Provider};
 use cm_proto::{
     DeskNoticeAnswer, DeskNoticeBody, DeskNoticeGroup, DeskNoticeOpenFor, DeskNoticeOption,
-    DeskNoticePlace, DeskNoticeQuestion, DeskNoticeSource,
+    DeskNoticePlace, DeskNoticeQuestion, DeskNoticeSource, DeskNoticeWords,
 };
 use jiff::Timestamp;
 
@@ -191,10 +192,11 @@ fn asked(chat: &ChatRef, waiting: &WaitingCard, mode: PermissionModeId) -> Optio
                 .allowed_unless(open_for),
             )
         }
-        CardAsk::Question { questions } => {
+        CardAsk::Question { questions, .. } => {
             let against = questions.iter().find_map(speaks_against);
             let shown = card(DeskNoticeBody::Question {
                 questions: questions.iter().map(question).collect(),
+                words: own_words(waiting),
             });
             Some(match against {
                 Some(against) => shown.only_in_app(against),
@@ -227,6 +229,7 @@ fn asked(chat: &ChatRef, waiting: &WaitingCard, mode: PermissionModeId) -> Optio
             is_worktree,
             session: None,
             refusal: None,
+            provider,
             ..
         } => {
             let fitted = text::verbatim(prompt);
@@ -242,6 +245,7 @@ fn asked(chat: &ChatRef, waiting: &WaitingCard, mode: PermissionModeId) -> Optio
                     is_cut: fitted.is_cut,
                     text: fitted.text,
                     is_worktree: *is_worktree,
+                    provider: provider.and_then(cm_proto::provider::known),
                 })
                 .allowed_unless(open_for),
             )
@@ -270,6 +274,22 @@ fn question(asked: &Question) -> DeskNoticeQuestion {
         options: asked.options.iter().map(option).collect(),
         is_multi: asked.is_multi,
     }
+}
+
+/// What the daemon itself asks, by the codes of its lines; each `text` as [`question`] and
+/// [`option`] leave it, by which the window finds the line it stands for.
+fn own_words(waiting: &WaitingCard) -> Vec<DeskNoticeWords> {
+    if !waiting.card.starts_with(OWN_CARD) {
+        return Vec::new();
+    }
+    let words = waiting.words.iter().filter_map(|line| {
+        Some(DeskNoticeWords {
+            code: line.code.clone()?,
+            params: line.params.clone(),
+            text: text::prose(&line.text),
+        })
+    });
+    words.collect()
 }
 
 fn option(offered: &QuestionOption) -> DeskNoticeOption {
@@ -302,6 +322,10 @@ pub(super) fn label_speaks_against(label: &str) -> Option<DeskNoticeOpenFor> {
 }
 
 fn speaks_against(asked: &Question) -> Option<DeskNoticeOpenFor> {
+    if asked.is_secret {
+        // A card here shows what is typed into it.
+        return Some(DeskNoticeOpenFor::AppOnly);
+    }
     asked
         .options
         .iter()
@@ -338,18 +362,23 @@ pub(super) fn finished(glance: &Glance, source: &DeskNoticeSource, at: Timestamp
     card
 }
 
-/// A turn failed, or Claude Code ended by itself, at `at`. The account's sign-in has a card of
-/// its own, whichever of its conversations stopped for it.
+/// A turn failed, or `provider`'s program ended by itself, at `at`. The account's sign-in has a
+/// card of its own, whichever of its conversations stopped for it.
 pub(super) fn failed(
     chat: &ChatRef,
+    provider: Provider,
     failure: Option<&str>,
     source: &DeskNoticeSource,
     at: Timestamp,
 ) -> Card {
     let about = About::chat(&chat.session);
     let instance = InstanceId::from(chat.instance.as_uuid());
-    if failure.is_some_and(says_signed_out) {
-        return sign_in(instance, at, Some(chat))
+    let has_to_sign_in = match provider {
+        Provider::Claude => says_signed_out,
+        Provider::Codex => says_codex_ended,
+    };
+    if failure.is_some_and(has_to_sign_in) {
+        return sign_in(instance, provider, at, Some(chat))
             .of(source.clone(), about)
             .after(SEEN_AFTER);
     }
@@ -368,24 +397,41 @@ pub(super) fn failed(
     card
 }
 
-pub(super) fn sign_in_id(instance: InstanceId) -> String {
-    format!("sign_in:{instance}")
+/// Whether a Codex conversation stopped because the sign-in is over, in OpenAI's own words. One
+/// nobody was signed in for says "Not logged in", and asks nobody to do so again.
+fn says_codex_ended(said: &str) -> bool {
+    said.to_lowercase().contains("sign in again")
 }
 
-/// The account has to sign in to Claude again.
-pub(super) fn sign_in(instance: InstanceId, at: Timestamp, chat: Option<&ChatRef>) -> Card {
+/// Signing in to one provider ends the card of no other. Claude's stays as it was: the cards
+/// that people put away are kept by their ids.
+pub(super) fn sign_in_id(instance: InstanceId, provider: Provider) -> String {
+    match provider {
+        Provider::Claude => format!("sign_in:{instance}"),
+        Provider::Codex => format!("sign_in:codex:{instance}"),
+    }
+}
+
+/// The account has to sign in to `provider` again.
+pub(super) fn sign_in(
+    instance: InstanceId,
+    provider: Provider,
+    at: Timestamp,
+    chat: Option<&ChatRef>,
+) -> Card {
     let source = DeskNoticeSource {
         account: Some(account(instance)),
         ..DeskNoticeSource::default()
     };
     Card::standing(
-        sign_in_id(instance),
+        sign_in_id(instance, provider),
         DeskNoticeGroup::Failed,
         at,
         DeskNoticeBody::SignInNeeded {
+            provider,
             chat: chat.cloned(),
         },
-        DeskNoticePlace::Account { instance },
+        DeskNoticePlace::Account { instance, provider },
     )
     .of(source, About::default())
     .only_in_app(DeskNoticeOpenFor::AppOnly)

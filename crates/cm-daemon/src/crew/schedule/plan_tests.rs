@@ -67,6 +67,7 @@ fn state(seats: u32, count: usize) -> State {
                 default_verifier: None,
                 news_minutes: 5,
                 max_watches: 32,
+                switch_codex_accounts: false,
                 created_at: Timestamp::UNIX_EPOCH,
                 updated_at: Timestamp::UNIX_EPOCH,
             },
@@ -315,6 +316,20 @@ fn an_accounts_linux_takes_only_as_many_as_fit() {
     };
     assert_eq!(reasons(&state, &full), [Some(Memory); 4]);
     assert_eq!(shorts(&state, &full), [Some(CrewShortage::Connections); 4]);
+    // What an account's Codex starts takes of the same Linux.
+    for (index, task) in state.tasks.values_mut().enumerate() {
+        if index % 2 == 0 {
+            task.worker = TeamMemberRef::Codex(account);
+        }
+    }
+    assert_eq!(
+        reasons(&state, &room(1300 << 20)),
+        [None, None, Some(Memory), Some(Memory)]
+    );
+    assert_eq!(shorts(&state, &full), [Some(CrewShortage::Connections); 4]);
+    for task in state.tasks.values_mut() {
+        task.worker = worker.clone();
+    }
     // This computer is short where the account is not.
     let off = Room {
         host: HostRoom::new(

@@ -13,6 +13,7 @@ mod ending;
 mod features;
 mod flight;
 mod install;
+mod remove;
 mod scope;
 mod script;
 mod status;
@@ -22,7 +23,6 @@ use std::fs::File;
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use bytes::Bytes;
@@ -43,6 +43,7 @@ pub use self::features::{
     PluginProblem,
 };
 pub(crate) use self::flight::Flights;
+pub(crate) use self::remove::remove as remove_claude_desktop;
 pub(crate) use self::updates::Updates;
 use crate::error::{InstanceError, Result, chain};
 use crate::machine::Machine;
@@ -321,10 +322,13 @@ pub(crate) async fn install(
 /// Desktop's once-a-day update where it is installed, in the background (`updates`), and
 /// Google Chrome's for as long as Linux runs.
 pub(crate) fn spawn_update(inner: &Arc<Inner>, machine: &Arc<Machine>) {
-    if machine.was_set_up.load(Ordering::Acquire) {
-        spawn_app_update(inner, &machine.tasks, DesktopApp::Claude);
-        chrome::keep_updated(inner, &machine.tasks);
+    if !machine.is_set_up() {
+        return;
     }
+    if inner.has_claude() {
+        spawn_app_update(inner, &machine.tasks, DesktopApp::Claude);
+    }
+    chrome::keep_updated(inner, &machine.tasks);
 }
 
 /// `app`'s update when it is due, in the background until Linux stops (`tasks`).
@@ -339,8 +343,12 @@ fn spawn_app_update(inner: &Arc<Inner>, tasks: &CancellationToken, app: DesktopA
             }
         };
         match tasks.run_until_cancelled(updating).await {
-            // Linux stopping under it is no news.
-            None | Some(Ok(()) | Err(InstanceError::NotRunning | InstanceError::ShutDown)) => {}
+            // Linux stopping under it is no news, nor is Claude taken away.
+            None
+            | Some(
+                Ok(())
+                | Err(InstanceError::NotRunning | InstanceError::ShutDown | InstanceError::NoClaude),
+            ) => {}
             Some(Err(error)) => {
                 let name = install::name(app);
                 inner.warn(format!("cannot update {name}: {}", chain(&error)));
@@ -364,6 +372,10 @@ pub(crate) async fn open_session(
     inner: &Arc<Inner>,
     session: &DesktopSession,
 ) -> Result<SessionHandle> {
+    let is_claudes = session.app == DesktopApp::Claude;
+    if is_claudes {
+        inner.require_claude()?;
+    }
     let request = SessionRequest {
         cwd: PathBuf::from("/"),
         command: SessionCommand::Exec(session.argv()),
@@ -389,9 +401,13 @@ pub(crate) async fn open_session(
             spawn_app_update(&after, &tasks, app);
         }
     });
-    // A stop that began meanwhile may have ended the sessions it knew of already.
+    // A stop that began meanwhile may have ended the sessions it knew of already, and so may
+    // whoever took Claude away.
     if machine.tasks.is_cancelled() {
         return Err(InstanceError::NotRunning);
+    }
+    if is_claudes {
+        inner.require_claude()?;
     }
     Ok(handle)
 }

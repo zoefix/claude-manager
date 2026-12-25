@@ -3,6 +3,7 @@
 
 mod accounts;
 mod chats;
+mod codex;
 mod crew;
 mod member;
 mod moves;
@@ -15,7 +16,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use cm_chat_proto::{ChatListEntry, ChatRef, InstanceId};
-use cm_model::Language;
+use cm_model::{Language, Provider};
 use cm_proto::{
     ClaudeEngine, CrewGoal, CrewInbox, CrewProject, CrewTask, CrewThread, CrewWatchState, Event,
     TeamMemberRef,
@@ -195,7 +196,7 @@ async fn tell_news(
 /// One account's limit, used up or over, with what its conversations kept for it.
 async fn quota_card(daemon: &Daemon, alert: &QuotaAlert) -> Card {
     let kept = match alert.event {
-        AlertEvent::Reached { .. } => Vec::new(),
+        AlertEvent::Reached { .. } | AlertEvent::ReachedUndated => Vec::new(),
         AlertEvent::Restored => {
             let is_desktop_second = daemon.instances.get(alert.account).is_none_or(|handle| {
                 handle
@@ -209,7 +210,24 @@ async fn quota_card(daemon: &Daemon, alert: &QuotaAlert) -> Card {
                 .await
         }
     };
-    news::quota(alert, &kept, Timestamp::now())
+    let card = news::quota(alert, &kept, Timestamp::now());
+    if has_several_providers(daemon, alert.account).await {
+        news::naming_claude(card)
+    } else {
+        card
+    }
+}
+
+async fn has_several_providers(daemon: &Daemon, account: cm_model::InstanceId) -> bool {
+    let read = daemon
+        .store
+        .call(move |store| store.instance(account))
+        .await;
+    let Ok(Some(account)) = read else {
+        return false;
+    };
+    let had = Provider::ALL.into_iter().filter(|of| account.has(*of));
+    had.count() > 1
 }
 
 async fn follow_accounts(

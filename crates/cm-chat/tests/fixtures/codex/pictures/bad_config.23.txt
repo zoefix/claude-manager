@@ -1,0 +1,23 @@
+idle · mode bypass · model gpt-5.5 · effort unknown
+user "one"
+says "before"
+end done
+user "two"
+says "still here"
+end done
+user "two"
+says "still here"
+end done
+user "two"
+says "still here"
+end done
+user "two"
+says "still here"
+end done
+user "two"
+says "still here"
+end done
+user "two"
+says "still here"
+end done
+usage 18 of 258400 tokens

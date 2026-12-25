@@ -49,12 +49,11 @@ pub(super) fn rename_exclusive(source: &Path, target: &Path) -> std::io::Result<
         Err(std::io::Error::last_os_error())
     }
 }
-#[cfg(all(unix, not(target_os = "macos")))]
-pub(super) fn rename_exclusive(_source: &Path, _target: &Path) -> std::io::Result<()> {
-    Err(std::io::Error::new(
-        std::io::ErrorKind::Unsupported,
-        "unsupported archive platform",
-    ))
+#[cfg(target_os = "linux")]
+pub(super) fn rename_exclusive(source: &Path, target: &Path) -> std::io::Result<()> {
+    use nix::fcntl::{AT_FDCWD, RenameFlags, renameat2};
+    let flags = RenameFlags::RENAME_NOREPLACE;
+    Ok(renameat2(AT_FDCWD, source, AT_FDCWD, target, flags)?)
 }
 #[cfg(windows)]
 const RENAME_RETRY: std::time::Duration = std::time::Duration::from_millis(250);

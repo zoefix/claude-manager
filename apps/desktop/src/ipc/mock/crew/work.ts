@@ -1,7 +1,9 @@
 // The mock's answers on goals and tasks.
-import { isCommand } from '@/features/crew/chat/leadSlash';
+import { takesCommands } from '@/features/claudeChat/provider';
+import { isAgentCommand } from '@/features/claudeChat/slash/agentCommand';
 import { MAX_GOAL_TITLE_CHARS } from '@/features/crew/lineup/model/limits';
-import type { CrewGoal, CrewSent, CrewTask } from '../../types';
+import { accountOf, providerOfWorker } from '@/features/crew/model/workers';
+import type { CrewGoal, CrewSent, CrewTask, TeamMemberRef } from '../../types';
 import { leadChatsOf } from './leadChats';
 import { type CrewState, type Handlers, missing, refused, resultOf } from './state';
 
@@ -53,13 +55,17 @@ function seenNewGoal(goal: CrewGoal): void {
   else delete goal.asks;
 }
 
-/** What a conversation would never take is refused before anything waits for it. */
-function checkWords(text: string) {
+/**
+ * What a conversation of `lead`'s would never take is refused before anything waits for it.
+ * `isFirst`: a goal begins with it, whose agent hears its own app's commands there as words.
+ */
+function checkWords(text: string, lead: TeamMemberRef | undefined, isFirst = false) {
   // biome-ignore lint/suspicious/noControlCharactersInRegex: these are what is looked for.
   if (/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]/.test(text)) {
     throw refused('invalid_request', 'control characters', { field: 'text', reason: 'control' });
   }
-  if (isCommand(text)) {
+  const provider = lead && providerOfWorker(lead);
+  if (isAgentCommand(provider, text) && (takesCommands(provider) || !isFirst)) {
     throw refused('invalid_request', 'not a command', { reason: 'command' });
   }
 }
@@ -70,10 +76,11 @@ export function workHandlers(crew: CrewState) {
     'crew.branches': () => ({ current: BRANCHES[0], branches: [...BRANCHES] }),
     'crew.startGoal': ({ project: id, text, images, folder, base }) => {
       const project = crew.project(id);
-      checkWords(text);
+      const lead = project.members.find((member) => member.isLead);
+      checkWords(text, lead?.worker, true);
       const workBranch = base === undefined ? undefined : chosenBase(base);
       const at = crew.runtime.timestamp();
-      const lead = project.members.find((member) => member.isLead);
+      const instance = lead && accountOf(lead.worker);
       const session = `0192f7a0-0008-7000-8000-${String(crew.goals.length).padStart(12, '0')}`;
       const goal: CrewGoal = {
         id: crew.id('o'),
@@ -82,11 +89,11 @@ export function workHandlers(crew: CrewState) {
         folder: folder ?? project.folders[0] ?? '',
         ...(workBranch ? { workBranch } : {}),
         state: lead ? 'running' : 'waiting',
-        ...(lead && 'account' in lead.worker
+        ...(lead && instance
           ? {
               lead: { worker: lead.worker, name: lead.workerName },
               session,
-              chat: { instance: lead.worker.account, session },
+              chat: { instance, session },
             }
           : {
               waiting: { reason: 'no_lead' },
@@ -108,7 +115,8 @@ export function workHandlers(crew: CrewState) {
         updatedAt: at,
       };
       crew.goals.unshift(goal);
-      if (goal.chat) leadChatsOf(crew.runtime).start(session, text, images);
+      const provider = (lead && providerOfWorker(lead.worker)) ?? undefined;
+      if (goal.chat) leadChatsOf(crew.runtime).start(session, text, images, provider);
       return crew.changedGoal(goal);
     },
     'crew.openGoal': ({ goal: id, anew }) => {
@@ -127,7 +135,7 @@ export function workHandlers(crew: CrewState) {
       if (goal.isArchived) {
         throw refused('invalid_request', 'the goal is archived', { reason: 'archived' });
       }
-      checkWords(text);
+      checkWords(text, (goal.lead ?? goal.waiting?.worker)?.worker);
       if (!crew.heard.has(key)) {
         crew.heard.add(key);
         if (goal.state === 'idle') crew.delays.takeUp(goal);
@@ -298,6 +306,8 @@ export function workHandlers(crew: CrewState) {
       const task = crew.task(id);
       const card = crew.project(task.project).members.find((each) => each.id === member);
       if (!card) throw missing('member');
+      const before = providerOfWorker(task.worker);
+      const provider = providerOfWorker(card.worker);
       task.member = card.id;
       task.memberName = card.name;
       task.worker = card.worker;
@@ -306,6 +316,11 @@ export function workHandlers(crew: CrewState) {
       task.model = card.model;
       task.effort = card.effort;
       task.tier = card.tier;
+      if (before && provider && provider !== before) {
+        // Neither takes up the other's conversation.
+        task.session = crypto.randomUUID();
+        crew.seedChat(task, crew.runtime.now());
+      }
       return crew.goOn(task);
     },
     'crew.mergeTasks': ({ tasks }) =>

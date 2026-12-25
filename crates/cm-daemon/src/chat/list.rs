@@ -145,8 +145,11 @@ pub(crate) fn entry(live: &Live, status: &RunnerStatus) -> ChatListEntry {
     } else {
         status.title.clone()
     };
+    let told = live.told_stand_in().filter(|told| **told != status.chat);
+    let before: Vec<ChatRef> = told.into_iter().chain(&status.chain).cloned().collect();
     ChatListEntry {
         chat: status.chat.clone(),
+        provider: cm_proto::provider::wire(live.host.provider),
         title,
         project: live.host.cwd.clone(),
         worktree: status.worktree.clone(),
@@ -157,11 +160,12 @@ pub(crate) fn entry(live: &Live, status: &RunnerStatus) -> ChatListEntry {
         is_linux_only: false,
         parent: status.parent.clone(),
         is_headless: false,
-        previous: previous(&status.chain),
+        previous: previous(&before),
     }
 }
 
-/// The sessions `/clear` went on from, the newest within the contract's limit.
+/// The sessions `/clear` went on from and the ids it had before, of which a phone may still go by
+/// one, the newest within the contract's limit.
 fn previous(chain: &[ChatRef]) -> Vec<String> {
     let skip = chain.len().saturating_sub(MAX_LIST_PREVIOUS);
     chain[skip..]
@@ -234,6 +238,7 @@ mod tests {
                 instance: "0194e3a0-0000-7000-8000-000000000001".parse().unwrap(),
                 session: "33333333-2222-4333-8444-555555555555".into(),
             },
+            provider: cm_proto::chat::Provider::Claude,
             title: "t".into(),
             project: "/p".into(),
             worktree: None,

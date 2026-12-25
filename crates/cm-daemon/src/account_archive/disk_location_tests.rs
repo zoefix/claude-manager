@@ -87,6 +87,7 @@ fn copied(source: &Source, schema: u32, entries: Vec<Entry>) -> tempfile::TempDi
         4,
         &token,
         &Progress::silent(),
+        &output.path().join("notes"),
     )
     .unwrap();
     let target = tempfile::tempdir().unwrap();
@@ -216,6 +217,8 @@ fn a_copy_does_not_say_where_the_disk_was() {
             sync_host_sessions: false,
             claude_version: None,
             disk_location: Some(disk.id),
+            has_claude: true,
+            has_codex: false,
             created_at: Timestamp::now(),
         })
         .unwrap();

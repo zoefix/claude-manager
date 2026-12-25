@@ -7,11 +7,13 @@ import type {
   AttachParams,
   ChatHost,
   ChatHostDetachReason,
+  ChatHostEndedBy,
   ChatHostPhone,
   ChatHostRecovery,
   ChatHostSlot,
   ChatRecoveryCause,
   ChatRef,
+  Provider,
   TtySize,
 } from '../types';
 import { chatHostHandlers } from './chatHostHandlers';
@@ -31,6 +33,10 @@ export type OpenSession = (params: AttachParams, handlers: TerminalHandlers) => 
 
 /** The `claude` the daemon starts in a host's terminal role. */
 export type OpenProgram = (handlers: TerminalHandlers) => TerminalSession;
+
+/** What broke under a host's conversation, when nobody says. */
+const brokenIn = ({ provider }: MockHost): ChatRecoveryCause =>
+  provider === 'codex' ? 'bridgeEnded' : 'claudeEnded';
 
 /** How the daemon's conversation in a host came to its end: its programs ended, or all went. */
 export type DaemonHostEnd = 'exited' | 'gone';
@@ -59,6 +65,7 @@ export class MockChatHosts {
       changed: (host) => this.changed(host),
       end: (host) => {
         for (const role of Object.values(host.roles)) role?.end();
+        this.endCodex(host, 'exited');
         this.daemonOver(host, 'exited');
       },
     });
@@ -75,7 +82,7 @@ export class MockChatHosts {
       return this.refused(handlers, apiError('not_found', `chat host ${slot.id} is not there`));
     }
     // The daemon starts the programs of a host its engine runs, and nothing runs a bridge here.
-    if (host.engine === 'daemon' || slot.role !== 'terminal') {
+    if (host.engine === 'daemon' || slot.role !== 'terminal' || host.provider === 'codex') {
       return this.refused(handlers, apiError('invalid_request', 'the daemon runs this host'));
     }
     // A new program in a role ends the one it had.
@@ -119,6 +126,33 @@ export class MockChatHosts {
     host.engine = 'daemon';
     host.chat = chat;
     this.changed(host);
+  }
+
+  /** Whom the host's conversation is with. */
+  providerOf(id: string): Provider {
+    return this.find(id).provider;
+  }
+
+  /** The host's link with Codex is made now: the account runs, and has its Codex. */
+  linking(id: string): void {
+    const host = this.hosts.get(id);
+    if (!host || host.isDaemonOver) return;
+    host.bridge = { kind: 'starting' };
+    this.changed(host);
+  }
+
+  /** The host's link with Codex is up. */
+  linked(id: string): void {
+    const host = this.hosts.get(id);
+    if (host?.bridge?.kind !== 'starting') return;
+    host.bridge = { kind: 'running' };
+    this.changed(host);
+  }
+
+  /** The host's account stops, and its link with Codex with it. */
+  endWithAccount(id: string): void {
+    const host = this.hosts.get(id);
+    if (host) this.endCodex(host, 'instance_stopping');
   }
 
   /** The daemon starts the conversation's `claude` in the host's terminal role. */
@@ -235,6 +269,7 @@ export class MockChatHosts {
       const before = state.kind === 'ended' ? state.endedBy : 'daemon_restarted';
       for (const role of Object.values(host.roles)) role?.kill();
       host.roles = {};
+      host.bridge = null;
       host.endedBy = before === 'claude_desktop' ? 'exited' : before;
       host.isRelaunching = false;
       this.daemonOver(host, 'gone');
@@ -249,6 +284,7 @@ export class MockChatHosts {
     const host = this.hosts.get(id);
     if (!host || hostState(host).kind === 'ended') return;
     for (const role of Object.values(host.roles)) role?.stop({ signal: 'HUP' });
+    this.endCodex(host, 'exited');
     this.daemonOver(host, 'exited');
   }
 
@@ -274,7 +310,7 @@ export class MockChatHosts {
   /** Ends every live host's programs while nobody watches, for `reason`. */
   endAll(reason: 'idle' | 'exited'): void {
     for (const host of this.hosts.values()) {
-      if (hostState(host).kind === 'ended') continue;
+      if (hostState(host).kind === 'ended' || this.endCodex(host, reason)) continue;
       for (const role of Object.values(host.roles)) {
         role?.drop();
         role?.end();
@@ -289,21 +325,23 @@ export class MockChatHosts {
    * The daemon rebuilds every live host's conversation after what ran it broke, as the host
    * says until the new `claude` says hello; each rebuild in a row counts.
    */
-  rebuild(cause: ChatRecoveryCause = 'claudeEnded'): void {
+  rebuild(cause?: ChatRecoveryCause): void {
     for (const host of this.hosts.values()) {
       if (hostState(host).kind === 'ended') continue;
       const attempt = Math.min((host.recovery?.attempt ?? 0) + 1, MAX_REBUILDS);
       const recovery: ChatHostRecovery = {
         state: 'rebuilding',
-        cause,
+        cause: cause ?? brokenIn(host),
         attempt,
         at: this.runtime.timestamp(),
       };
       host.recovery = recovery;
+      if (host.bridge) host.bridge = { kind: 'starting' };
       this.changed(host);
       this.runtime.schedule(this.runtime.options.live ? REBUILD_MS : 0, () => {
         if (host.recovery !== recovery) return;
         host.recovery = null;
+        if (host.bridge?.kind === 'starting') host.bridge = { kind: 'running' };
         this.changed(host);
       });
     }
@@ -313,17 +351,18 @@ export class MockChatHosts {
    * It broke too often in a short while: the daemon stops rebuilding, ends the programs, and
    * the host ends with them until the person continues.
    */
-  stopRebuilding(cause: ChatRecoveryCause = 'claudeEnded'): void {
+  stopRebuilding(cause?: ChatRecoveryCause): void {
     for (const host of this.hosts.values()) {
       if (hostState(host).kind === 'ended') continue;
       host.recovery = {
         state: 'stopped',
-        cause,
+        cause: cause ?? brokenIn(host),
         attempt: MAX_REBUILDS,
         at: this.runtime.timestamp(),
       };
       this.changed(host);
       host.roles.terminal?.stop();
+      this.endCodex(host, 'exited');
     }
   }
 
@@ -398,6 +437,20 @@ export class MockChatHosts {
     if (!isCurrent || host.isRelaunching || role.isRunning()) return;
     role.finish();
     this.daemonOver(host, 'exited');
+  }
+
+  /** No terminal ends to say that a host with Codex is over; false for one with Claude. */
+  private endCodex(host: MockHost, endedBy: ChatHostEndedBy): boolean {
+    if (host.provider !== 'codex') return false;
+    if (host.endedBy) return true;
+    host.endedBy = endedBy;
+    if (host.bridge) {
+      const isStopped = endedBy === 'instance_stopping';
+      host.bridge = { kind: 'exited', ...(isStopped ? {} : { status: { signal: 'HUP' } }) };
+    }
+    this.changed(host);
+    this.daemonOver(host, 'exited');
+    return true;
   }
 
   private daemonOver(host: MockHost, end: DaemonHostEnd): void {

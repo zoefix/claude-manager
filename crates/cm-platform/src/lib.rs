@@ -18,7 +18,6 @@ mod child;
 pub mod clipboard_image;
 mod cpu;
 mod daemon_process;
-#[cfg(any(target_os = "macos", windows))]
 mod disk_location;
 #[cfg_attr(windows, path = "windows/disk_usage.rs")]
 mod disk_usage;
@@ -28,7 +27,6 @@ mod file_clone;
 mod file_id;
 #[cfg_attr(windows, path = "windows/folder.rs")]
 mod folder;
-#[cfg(any(target_os = "macos", windows))]
 pub mod folder_events;
 #[cfg_attr(windows, path = "windows/folder_rules.rs")]
 mod folder_rules;
@@ -40,12 +38,16 @@ pub mod ipc;
 mod keychain_wait;
 #[cfg_attr(windows, path = "windows/limits.rs")]
 mod limits;
+#[cfg(target_os = "linux")]
+mod linux;
 mod locale;
 mod lock;
 mod login_session;
+#[cfg_attr(target_os = "linux", path = "linux/machine.rs")]
 #[cfg_attr(windows, path = "windows/machine.rs")]
 mod machine;
 mod mounted_disk;
+#[cfg_attr(target_os = "linux", path = "linux/open_files.rs")]
 #[cfg_attr(windows, path = "windows/open_files.rs")]
 mod open_files;
 mod os_version;
@@ -60,12 +62,15 @@ mod private_access;
 mod private_file;
 #[cfg_attr(windows, path = "windows/process.rs")]
 mod process;
+#[cfg_attr(target_os = "linux", path = "linux/process_memory.rs")]
 #[cfg_attr(windows, path = "windows/process_memory.rs")]
 mod process_memory;
 #[cfg(unix)]
 mod process_tree;
+#[cfg_attr(target_os = "linux", path = "linux/process_usage.rs")]
 #[cfg_attr(windows, path = "windows/process_usage.rs")]
 mod process_usage;
+#[cfg_attr(target_os = "linux", path = "linux/secrets.rs")]
 #[cfg_attr(windows, path = "windows/secrets.rs")]
 mod secrets;
 #[cfg_attr(windows, path = "windows/shell.rs")]
@@ -106,7 +111,6 @@ pub use cpu::{CpuTimes, cpu_times};
 pub use daemon_process::{
     DaemonProcess, Refusal, StopError, Stopped, is_app_process, recorded_daemon_pid,
 };
-#[cfg(any(target_os = "macos", windows))]
 pub use disk_location::{
     DISK_SPARE_BYTES, DiskFacts, DiskFolder, DiskFolderRefusal, DiskFolderRules,
     DiskLocationMarker, PreparedDiskLocation, check_disk_folder, disk_facts, own_disk_folders,
@@ -156,7 +160,7 @@ pub use process::{ProcessIdentity, Termination, child_processes, terminate};
 pub use process_memory::process_footprint;
 pub use process_memory::{available_memory_bytes, physical_memory_bytes};
 #[cfg(unix)]
-pub use process_tree::{ProcessMark, ProcessTree};
+pub use process_tree::{ProcessMark, ProcessTree, group_exists};
 pub use process_usage::{ProcessUsage, process_usage};
 pub use secrets::{
     KeychainStore, MemoryStore, PAIRINGS_LIMIT, SecretError, SecretStore, VOICE_KEY_LIMIT,
@@ -188,6 +192,6 @@ pub use spawn::spawn_hidden_console;
 #[cfg(unix)]
 pub use spawn::{ChildExit, ReapedChild, reaped_child};
 pub use spawn::{reap_in_background, spawn_detached};
-pub use ssh_config::{SshConfigError, SshConfigFiles, SshHost, ssh_alias};
+pub use ssh_config::{SshConfigError, SshConfigFiles, SshHost, ssh_alias, ssh_name};
 #[cfg(target_os = "macos")]
 pub use volumes::{MountedVolume, mounted_volumes, volume_name, volume_space};

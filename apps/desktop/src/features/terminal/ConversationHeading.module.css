@@ -15,6 +15,14 @@
   overflow: clip;
 }
 
+/* The title and whose agent it is with stay together: a long title gives way, never the name. */
+.named {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
 .title {
   min-width: 0;
   margin: 0;
@@ -55,4 +63,16 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/*
+ * Enough of a title in a bar short of room (`useFolded` in TerminalArea): six CJK characters and
+ * the ellipsis. Where it works asks for nothing there.
+ */
+[data-measured] .title {
+  max-width: 7em;
+}
+
+[data-measured] .place {
+  position: absolute;
 }

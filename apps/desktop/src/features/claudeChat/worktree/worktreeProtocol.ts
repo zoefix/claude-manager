@@ -2,6 +2,7 @@
 // (guest/claude-gui/worktrees.py). Like every other line from Linux it is untrusted: an answer
 // whose id, enum or path is not as agreed is dropped, and what is left is only ever drawn as text.
 import { parseSessionId } from '../history/historyProtocol';
+import { isKnownProvider, type SaidProvider, saidProvider } from '../provider';
 import { isRecord } from '../wireValues';
 import type {
   RemoveReason,
@@ -125,7 +126,10 @@ function parseRow(raw: unknown): WorktreeRow | null {
   if (!isRecord(raw)) return null;
   const path = parseGuestPath(raw.path);
   const name = worktreeName(raw.name);
-  if (path === null || name === null) return null;
+  const keeper = raw.keeper ?? undefined;
+  // One kept by who knows whom is not shown as the app's own, which can be removed.
+  const isKept = isKnownProvider(keeper);
+  if (path === null || name === null || (keeper !== undefined && !isKept)) return null;
   return {
     path,
     name,
@@ -134,6 +138,8 @@ function parseRow(raw: unknown): WorktreeRow | null {
     ahead: count(raw.ahead),
     lastActiveAt: time(raw.lastActiveAt),
     session: parseSessionId(raw.session),
+    ...saidProvider(raw.provider as SaidProvider),
+    ...(isKept ? { keeper } : {}),
     isBusy: raw.isBusy === true,
     isLocked: raw.isLocked === true,
   };

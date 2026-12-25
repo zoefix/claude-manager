@@ -7,6 +7,7 @@ import { useTerminalStore } from '@/features/terminal/terminalStore';
 import type { ChatControls } from '@/gen/proto';
 import { DaemonError } from '@/ipc/errors';
 import type { ChatDesktop } from '@/ipc/types';
+import { saidProvider } from '../provider';
 import { startDaemonTab } from '../viewer/daemonStart';
 import { FakeChatClient, freshHost } from '../viewer/daemonTestKit';
 import { chatRef, DaemonLog, INSTANCE } from '../viewer/fixtures/daemonLog';
@@ -126,7 +127,10 @@ export function playBridge(tabId: string) {
       });
     });
   const tab = useTerminalStore.getState().tabs[tabId];
-  const host = { ...freshHost(`host-${tabId}`, INSTANCE, tab?.cwd ?? ROOT) };
+  const host = {
+    ...freshHost(`host-${tabId}`, INSTANCE, tab?.cwd ?? ROOT),
+    ...saidProvider(tab?.provider),
+  };
   const started = startDaemonTab(tabId, client as never, host, {
     ...(tab?.resume ? { resume: tab.resume } : {}),
     ...(tab?.worktree ? { worktree: tab.worktree } : {}),

@@ -15,6 +15,11 @@ pub struct CreateAccountArchive {
     /// copy with this.
     #[serde(default)]
     pub without_browser: bool,
+    /// Go on although folders of `codex --worktree` stay behind, instead of failing with
+    /// `codex_worktrees_left_out`.
+    #[serde(default, skip_serializing_if = "is_false")]
+    #[cfg_attr(feature = "ts", ts(as = "Option<bool>", optional))]
+    pub without_codex_worktrees: bool,
     /// Names this export in `account.archive.progress` and `account.archive.cancel`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "ts", ts(optional))]
@@ -122,11 +127,12 @@ pub struct AccountArchiveProgress {
     pub total: u64,
 }
 
-/// Virtual environments and account-owned state. Schemas 2 and 3 exclude Claude Code
-/// resume history. Schema 3 copies of versions up to 0.1.62 may also hold a browser profile,
+/// Virtual environments and account-owned state. Every schema but the first excludes the
+/// conversations. Schema 3 copies of versions up to 0.1.62 may also hold a browser profile,
 /// which an import leaves out.
 /// Legacy schema 1 may include history inside guest disks. External shared-folder
-/// contents are excluded; copied credentials may still require server revalidation.
+/// contents are excluded; copied credentials may still require server revalidation, and the
+/// sign-in to Codex, which is for one computer, is never copied.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "camelCase")]
@@ -149,10 +155,26 @@ pub struct AccountArchiveSummary {
     /// out.
     #[serde(default)]
     pub includes_browser: bool,
-    /// `excluded` for schemas 2 and 3; legacy schema 1 uses `guest-disk-only`.
+    /// Whether the account has Claude; copies from before there was a choice do not say.
+    #[serde(default = "has_it")]
+    #[cfg_attr(feature = "ts", ts(as = "Option<bool>", optional))]
+    pub has_claude: bool,
+    /// Whether the account has Codex, which somebody has to sign in to once more.
+    #[serde(default)]
+    #[cfg_attr(feature = "ts", ts(as = "Option<bool>", optional))]
+    pub has_codex: bool,
+    /// `excluded`; legacy schema 1 uses `guest-disk-only`.
     pub conversation_scope: String,
     /// References only; import grants no access and requires explicit rebinding.
     pub external_folders: Vec<String>,
+}
+
+fn is_false(value: &bool) -> bool {
+    !value
+}
+
+fn has_it() -> bool {
+    true
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

@@ -11,10 +11,7 @@ use cm_remote::api::limits::{
 };
 
 use super::text::Places;
-use super::{View, name_of, words, worker::quota, worker_name};
-
-/// Usage windows of one worker on a day's page.
-const MAX_WINDOWS: usize = 12;
+use super::{View, name_of, words};
 
 impl View {
     pub(super) fn ask(&self, ask: &local::CrewAsk, places: &Places) -> phone::CrewAsk {
@@ -118,7 +115,7 @@ impl View {
             title: title
                 .as_deref()
                 .map(|title| places.line(title, CREW_LINE_BYTES)),
-            worker: worker.as_ref().map(worker_name),
+            worker: worker.as_ref().map(|named| self.worker_name(named)),
             text: text.as_deref().map(|text| places.text(text, most)),
             command: detail
                 .as_deref()
@@ -190,10 +187,11 @@ impl View {
                 .collect(),
             quota: quotas
                 .iter()
+                .filter(|one| self.lists(&one.worker))
                 .map(|one| phone::CrewDigestQuota {
-                    worker: super::worker(&one.worker),
+                    worker: self.worker_ref(&one.worker),
                     name: name_of(&one.name),
-                    windows: one.windows.iter().take(MAX_WINDOWS).map(quota).collect(),
+                    windows: self.usage_windows(&one.worker, &one.windows),
                     holds_new_starts: one.holds_new_starts,
                 })
                 .collect(),

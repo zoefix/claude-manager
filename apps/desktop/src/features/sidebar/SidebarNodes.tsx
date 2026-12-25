@@ -1,12 +1,14 @@
 // The rows under a project or the pinned heading: each conversation, shell or running task, with
 // what hangs under it, drawn with the guide lines of the tree it is part of.
 import type { ReactNode } from 'react';
+import { namedInList, type ProvidersOfAccount } from '@/features/claudeChat/provider';
 import type { RowGuides } from '@/features/terminal/treeGuides';
 import type { Color, ConversationStart, InstanceView } from '@/ipc/types';
 import { ChatTaskItem, ChatTasksMoreItem } from './ChatTaskItem';
 import { ConversationItem } from './ConversationItem';
 import { foldedRows } from './foldedRows';
 import type { MenuPoint, Origin } from './RowParts';
+import { rowSaid } from './rowProvider';
 import type { RowTitle } from './rowTitles';
 import { isUnseen, type SeenState } from './sidebarStore';
 import {
@@ -33,6 +35,8 @@ export function guideTree(nodes: readonly SidebarNode[], level = 1): GuideNode[]
 
 export interface RowContext {
   account: InstanceView['instance']['id'];
+  /** Whose agents the account has. */
+  has: ProvidersOfAccount;
   color: Color;
   query: string;
   now: number;
@@ -147,6 +151,7 @@ export function NodeRow({
       isOpen={isOpen}
       folded={under ? foldedRows(under, context.runs) : undefined}
       isUnseen={unseen}
+      agent={node.kind === 'conversation' ? namedInList(context.has, rowSaid(node)) : null}
       isChecking={session !== null && context.checking.has(session)}
       origin={runOrigin(run) ?? originOf(indexed?.origin, context)}
       run={isLive(node) ? undefined : run}

@@ -331,6 +331,16 @@ pub enum Said {
         rule: String,
         decision: RuleDecision,
     },
+    /// A task that had not started went to a member of the account `to` by itself, as the usage
+    /// of its own, `worker`, is used up, or nearly.
+    NextAccount {
+        title: String,
+        worker: String,
+        members: Vec<String>,
+        to: String,
+        to_members: Vec<String>,
+        is_nearly: bool,
+    },
 }
 
 /// How far a task's verification is.

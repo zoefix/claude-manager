@@ -1,5 +1,6 @@
 import { screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { useTerminalStore } from '@/features/terminal/terminalStore';
 import { renderWithProviders } from '@/test/renderWithProviders';
 import { toastQueue } from '@/ui/Toast';
 import { type ChatItem, type ChatState, INITIAL_CHAT } from '../chatModel';
@@ -247,5 +248,150 @@ describe('under a turn', () => {
     actions({ kind: 'reply', itemId: 'a1' });
     await screen.findByRole('button', { name: '複製' });
     expect(screen.queryByRole('button', { name: '編輯後重送' })).toBeNull();
+  });
+});
+
+describe('with an agent that copies conversations itself', () => {
+  let tab = '';
+
+  function seedCodex(over: Partial<ChatState> = {}) {
+    const store = useTerminalStore.getState();
+    tab = store.openTab(1, 'claude', '/work', { chat: true, provider: 'codex' });
+    seed({ cli: null, ...over });
+    const { chats } = useChatStore.getState();
+    // Its version is never said, on the daemon's engine either.
+    useChatStore.setState({
+      chats: { [tab]: chats[TAB] as ChatState },
+      viewers: { [tab]: {} as never },
+    });
+  }
+
+  const shown = (target: ActionTarget) =>
+    renderWithProviders(
+      <BranchContext.Provider value={LIVE}>
+        <MessageActions tabId={tab} text="fix it" target={target} onCopy={() => {}} />
+      </BranchContext.Provider>,
+    );
+
+  afterEach(() => {
+    useTerminalStore.getState().closeAll();
+    useChatStore.setState({ chats: {}, viewers: {} });
+  });
+
+  it('offers going back and forking without knowing its version', async () => {
+    seedCodex();
+    const { unmount } = shown({ kind: 'prompt', id: 'p1', ref: REF });
+    await screen.findByRole('button', { name: '複製' });
+    expect(names()).toEqual(['複製', '編輯後重送', '從這裡分出新對話']);
+    expect(screen.getByRole('button', { name: '編輯後重送' })).toBeEnabled();
+    unmount();
+    shown({ kind: 'reply', itemId: 'a1' });
+    await screen.findByRole('button', { name: '複製' });
+    expect(names()).toEqual(['複製', '倒回到這裡', '從這裡分出新對話']);
+  });
+
+  it('only copies a message put into a turn that ran, and what was said before it in there', async () => {
+    const [first, reply, ...later] = items(REF) as [ChatItem, ChatItem, ...ChatItem[]];
+    seedCodex({
+      items: [
+        first,
+        reply,
+        { kind: 'user', id: 'put', text: 'the other page too', images: [] },
+        { kind: 'assistant', id: 'a1b', text: 'That one as well.' },
+        ...later,
+      ],
+    });
+    const under = async (target: ActionTarget) => {
+      const { unmount } = shown(target);
+      await screen.findByRole('button', { name: '複製' });
+      const found = names();
+      unmount();
+      return found;
+    };
+    expect(await under({ kind: 'prompt', id: 'put', ref: undefined })).toEqual(['複製']);
+    expect(await under({ kind: 'reply', itemId: 'a1' })).toEqual(['複製']);
+    // The turn’s own ends are places to go back to, as ever.
+    expect(await under({ kind: 'prompt', id: 'p1', ref: REF })).toEqual([
+      '複製',
+      '編輯後重送',
+      '從這裡分出新對話',
+    ]);
+    expect(await under({ kind: 'reply', itemId: 'a1b' })).toEqual([
+      '複製',
+      '倒回到這裡',
+      '從這裡分出新對話',
+    ]);
+  });
+
+  it('still forks before a message while a turn runs, but does not go back', async () => {
+    seedCodex({ isRunning: true });
+    const { user, unmount } = shown({ kind: 'prompt', id: 'p2', ref: 'r2' });
+    await screen.findByRole('button', { name: '複製' });
+    expect(names()).toEqual(['複製', '從這裡分出新對話']);
+    await user.click(screen.getByRole('button', { name: '從這裡分出新對話' }));
+    expect(branch).toHaveBeenLastCalledWith(
+      tab,
+      { at: 'r2', mode: 'before' },
+      'fork',
+      'prompt',
+      null,
+    );
+    unmount();
+    const reply = shown({ kind: 'reply', itemId: 'a1' });
+    await screen.findByRole('button', { name: '複製' });
+    expect(names()).toEqual(['複製', '從這裡分出新對話']);
+    await reply.user.click(screen.getByRole('button', { name: '從這裡分出新對話' }));
+    expect(branch).toHaveBeenLastCalledWith(
+      tab,
+      { at: 'r2', mode: 'before' },
+      'fork',
+      'reply',
+      null,
+    );
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+
+  it('asks before a fork of everything takes the turn that runs along', async () => {
+    seedCodex({ isRunning: true });
+    const { user } = shown({ kind: 'reply', itemId: 'a2' });
+    await user.click(await screen.findByRole('button', { name: '從這裡分出新對話' }));
+    const dialog = await screen.findByRole('alertdialog', { name: '把正在進行的這一輪也帶過去？' });
+    expect(dialog).toHaveTextContent('新對話會帶上這一輪到目前為止的內容，然後停在那裡');
+    expect(screen.getByRole('button', { name: '取消' })).toHaveFocus();
+    await user.click(screen.getByRole('button', { name: '取消' }));
+    expect(branch).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole('button', { name: '從這裡分出新對話' }));
+    await user.click(await screen.findByRole('button', { name: '分出新對話' }));
+    expect(branch).toHaveBeenCalledExactlyOnceWith(
+      tab,
+      { at: null, mode: 'all' },
+      'fork',
+      'reply',
+      null,
+    );
+  });
+
+  it('forks everything at once while nothing runs', async () => {
+    seedCodex();
+    const { user } = shown({ kind: 'reply', itemId: 'a2' });
+    await user.click(await screen.findByRole('button', { name: '從這裡分出新對話' }));
+    expect(branch).toHaveBeenCalledExactlyOnceWith(
+      tab,
+      { at: null, mode: 'all' },
+      'fork',
+      'reply',
+      null,
+    );
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+
+  it('says what would stop, and of no program that it starts again', async () => {
+    seedCodex({ tasks: [{ id: 't', state: 'running' } as BackgroundTask] });
+    const { user } = shown({ kind: 'prompt', id: 'p1', ref: REF });
+    await user.click(await screen.findByRole('button', { name: '編輯後重送' }));
+    const dialog = await screen.findByRole('alertdialog', { name: '倒回到這則訊息？' });
+    expect(dialog).toHaveTextContent('進行中的 1 個背景任務會停止。原本的對話會留在列表上。');
+    expect(dialog).not.toHaveTextContent('Claude');
   });
 });

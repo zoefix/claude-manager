@@ -275,6 +275,7 @@ async fn chat_host_calls_travel_as_typed_requests() {
     let host = ChatHost {
         id: "h1".into(),
         instance,
+        provider: cm_model::Provider::Claude,
         cwd: "/Users/me/app".into(),
         record: ChatRecord(json!({"v": 1, "tab": "t1"})),
         revision: 2,

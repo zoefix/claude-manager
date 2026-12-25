@@ -1,10 +1,22 @@
+import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { getUiPreferences, rememberNewAccountProviders } from '@/app/uiPreferences';
+import { PROVIDERS, providersOf, saidProviders } from '@/features/claudeChat/provider';
+import { useCodexSupport } from '@/features/codexAccount/useCodexSupport';
+import { saidInTest } from '@/features/proxies/testedFor';
 import { toApiError } from '@/ipc/errors';
 import { useInstanceMutation } from '@/ipc/mutations';
-import { isFailing } from '@/ipc/proxyChecks';
+import { adoptReport, isFailing } from '@/ipc/proxyChecks';
 import { useInstances, usePreferences, useProxies, useProxyReports } from '@/ipc/queries';
-import { type ApiError, COLORS, type Color, type InstanceView, type ProxyId } from '@/ipc/types';
+import {
+  type ApiError,
+  COLORS,
+  type Color,
+  type InstanceView,
+  type Provider,
+  type ProxyId,
+} from '@/ipc/types';
 import { claudeVersionProblem } from '@/lib/claudeVersion';
 import { useFormat } from '@/lib/useFormat';
 import { instanceNameProblem } from '@/lib/validation';
@@ -31,6 +43,8 @@ export interface AccountDraft {
   claudeVersionChoice: ClaudeVersionChoice;
   /** The version to hold Claude Code to, as typed; used only with `claudeVersionChoice: 'pinned'`. */
   claudeVersion: string;
+  /** The agents it gets; an account has at least one. */
+  providers: readonly Provider[];
 }
 
 /** Field errors the form shows in place; anything else is a general problem. */
@@ -42,6 +56,16 @@ export interface DraftErrors {
   resources?: string;
   claudeVersion?: string;
   general?: ApiError;
+}
+
+/** What one gets that says nothing. */
+const UNSAID = providersOf({});
+
+/** Those picked for the last account that was made; for the first one, what it always got. */
+function lastPicked(): readonly Provider[] {
+  const last = getUiPreferences().newAccountProviders;
+  const known = PROVIDERS.filter((provider) => last.includes(provider));
+  return known.length > 0 ? known : UNSAID;
 }
 
 /**
@@ -61,6 +85,9 @@ export function useAccountDraft(
   const [reportsBefore] = useState(reports);
   const { data: preferences } = usePreferences();
   const format = useFormat();
+  const queries = useQueryClient();
+  // Nothing is asked of a background service that has Claude alone to offer.
+  const isChoiceOffered = useCodexSupport();
   const [draft, setDraft] = useState<AccountDraft>(() => ({
     name: '',
     color: null,
@@ -73,6 +100,7 @@ export function useAccountDraft(
     diskGib: null,
     claudeVersionChoice: 'latest',
     claudeVersion: '',
+    providers: lastPicked(),
   }));
   const [touched, setTouched] = useState(false);
   const [timezoneTouched, setTimezoneTouched] = useState(false);
@@ -95,8 +123,10 @@ export function useAccountDraft(
 
   const color = draft.color ?? suggestedColor;
   const proxyId = draft.proxyId ?? suggestedProxy;
-  const isTestingExit = useExitTest(proxyId, draft.followRegion);
-  const report = proxyId ? reports[proxyId] : undefined;
+  // While nobody is picked, what was found for those before stays.
+  const [testedFor, setTestedFor] = useState(draft.providers);
+  if (draft.providers.length > 0 && draft.providers !== testedFor) setTestedFor(draft.providers);
+  const { isTesting: isTestingExit, report } = useExitTest(proxyId, testedFor, draft.followRegion);
   const exit = environmentForNewAccount(report);
   const timezone = (draft.followRegion ? null : draft.timezone) ?? exit.timezone;
   const locale = draft.followRegion ? exit.locale : (draft.locale ?? exit.locale ?? DEFAULT_LOCALE);
@@ -125,6 +155,9 @@ export function useAccountDraft(
 
   // Chosen by hand and not chosen yet: nothing else stands in for it.
   const needsTimezone = !draft.followRegion && timezone === null;
+  const asked = saidProviders(isChoiceOffered ? draft.providers : UNSAID);
+  const takesVersion = asked.hasClaude !== false;
+  const isPinned = takesVersion && draft.claudeVersionChoice === 'pinned';
 
   const errors = useMemo<DraftErrors>(() => {
     const result: DraftErrors = {};
@@ -154,15 +187,15 @@ export function useAccountDraft(
       }
     }
     if (needsTimezone && timezoneTouched) result.timezone = t('accountForm.timezoneMissing');
-    if (draft.claudeVersionChoice === 'pinned' && versionTouched && !result.claudeVersion) {
+    if (isPinned && versionTouched && !result.claudeVersion) {
       const problem = claudeVersionProblem(draft.claudeVersion);
       if (problem) result.claudeVersion = claudeVersionProblemText(t, problem);
     }
     return result;
   }, [
     draft.name,
-    draft.claudeVersionChoice,
     draft.claudeVersion,
+    isPinned,
     touched,
     needsTimezone,
     timezoneTouched,
@@ -174,6 +207,13 @@ export function useAccountDraft(
 
   const create = useInstanceMutation('instance.create', {
     onSuccess(view) {
+      if (isChoiceOffered) rememberNewAccountProviders(draft.providers);
+      // The first one behind its proxy: what was found for it is what the proxy is known by now.
+      const there = [...(instances ?? []), view];
+      const through = view.instance.proxyId;
+      if (through && !saidInTest(testedFor, through, there)) {
+        adoptReport(queries, through, testedFor);
+      }
       onCreated?.(view, gapNote);
     },
     onError(error) {
@@ -188,17 +228,19 @@ export function useAccountDraft(
     setWaiting(false);
   };
 
-  const isPinned = draft.claudeVersionChoice === 'pinned';
   const submit = () => {
     setTouched(true);
     setTimezoneTouched(true);
     if (isPinned) setVersionTouched(true);
     if (instanceNameProblem(draft.name) || errors.name || needsTimezone) return;
+    if (draft.providers.length === 0) return;
     if (isPinned && (claudeVersionProblem(draft.claudeVersion) || errors.claudeVersion)) return;
     if (isTestingExit) {
       setWaiting(true);
       return;
     }
+    // Chosen from here on: once the account is there, others would be suggested.
+    setDraft((current) => ({ ...current, color, proxyId }));
     create.mutate({
       name: draft.name.trim(),
       color,
@@ -209,6 +251,7 @@ export function useAccountDraft(
       resources,
       // Left out, the account follows the latest release.
       ...(isPinned ? { claudeVersion: draft.claudeVersion.trim() } : {}),
+      ...asked,
     });
   };
 
@@ -222,8 +265,12 @@ export function useAccountDraft(
 
   return {
     draft: { ...draft, color, proxyId, timezone, locale, ...resources },
+    /** Claude Code is among what it gets, held to a release or not. */
+    takesVersion,
     /** What is known of where the proxy comes out, for an account that follows it. */
     exitNote,
+    /** Whom a proxy is tested for here. */
+    testedFor,
     isTestingExit,
     update,
     errors,
@@ -232,6 +279,7 @@ export function useAccountDraft(
     // A version left empty is asked for on submit, where 「進階」 may be closed over it.
     canSubmit:
       draft.name.trim().length > 0 &&
+      draft.providers.length > 0 &&
       !errors.name &&
       !errors.claudeVersion &&
       !create.isPending &&

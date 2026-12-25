@@ -1,16 +1,17 @@
 //! `<data>/chats/<host>/conversation.json` (stage2.md, daemon 重新啟動): what a conversation the
 //! daemon runs needs to go on after a restart, replaced whole whenever its queue or its state
 //! changes. The id chain, how `claude` was started, the queue (its images in the host's
-//! `images/`), a switch of the model or the effort that waits, the messages taken back, whether
-//! the last turn's end is unseen or never came, the title and how it ended. It holds the person's
-//! words: owner-only like the host's record, never logged, and gone with the host's folder on
-//! `chatHost.end`.
+//! `images/`), the turn Codex ran, a switch of the model or the effort that waits, the messages
+//! taken back, whether the last turn's end is unseen or never came, the title and how it ended.
+//! It holds the person's words: owner-only like the host's record, never logged, and gone with
+//! the host's folder on `chatHost.end`.
 
 use std::io::{self, Read};
 use std::path::Path;
 use std::sync::Arc;
 
 use cm_chat::conversation::{SwitchReport, WithdrawnKey};
+use cm_model::Provider;
 use cm_proto::chat::desktop::DesktopUsageLimit;
 use cm_proto::chat::{ChatEndReason, Timestamp};
 use serde::{Deserialize, Deserializer, Serialize};
@@ -20,6 +21,7 @@ use tokio_util::sync::CancellationToken;
 use super::runner::config::{LaunchChoice, LaunchStart, RunnerConfig, SavedMessage};
 use crate::chat_host::Host;
 use crate::chat_host::files::replace_file;
+use crate::mcp::codex::ConversationToken;
 
 pub(crate) const FILE: &str = "conversation.json";
 const FORMAT: u32 = 1;
@@ -52,11 +54,21 @@ pub(crate) struct SavedConversation {
     pub(crate) parent: Option<String>,
     #[serde(default)]
     pub(crate) is_sub_session: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) tells_trust: bool,
     #[serde(default)]
     pub(crate) queue: Vec<SavedMessage>,
     /// The used-up limit the queue is kept for.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) limit: Option<DesktopUsageLimit>,
+    /// The turn that ran with Codex, by its server's id: that goes on when only its relay ends,
+    /// and what ended before the next one came is news. Claude's ends with its program.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) running_turn: Option<String>,
+    /// What the MCP programs of a conversation with Codex show: the same for as long as there is
+    /// the conversation.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) mcp_token: Option<ConversationToken>,
     /// Another model or effort its opener asked for: what has yet to go, or how it failed while
     /// the opener has yet to hear of that.
     #[serde(
@@ -95,7 +107,8 @@ impl SavedConversation {
         let mut chats = config.chain.clone();
         // A fork is never the session it came from; its own comes with its `hello`.
         if !matches!(config.start, LaunchStart::Fork { .. }) {
-            chats.push(config.start.session().to_owned());
+            let named = config.named.as_deref();
+            chats.push(named.unwrap_or(config.start.session()).to_owned());
         }
         Self {
             format: FORMAT,
@@ -110,8 +123,11 @@ impl SavedConversation {
             },
             parent: config.parent.clone(),
             is_sub_session: config.is_sub_session,
+            tells_trust: config.tells_trust,
             queue: config.queue.clone(),
             limit: config.limit.clone(),
+            running_turn: config.running_turn.clone(),
+            mcp_token: config.mcp_token.clone(),
             switch: config.switch.clone(),
             withdrawn: config.withdrawn.clone(),
             is_unseen: config.is_unseen,
@@ -127,9 +143,11 @@ impl SavedConversation {
     pub(crate) fn last_known(&self) -> LaunchChoice {
         let last = self.last.clone().unwrap_or_default();
         LaunchChoice {
+            provider: self.launch.provider,
             mode: last.mode.or(self.launch.mode),
             model: last.model.or_else(|| self.launch.model.clone()),
             effort: last.effort.or_else(|| self.launch.effort.clone()),
+            tier: last.tier.or_else(|| self.launch.tier.clone()),
             worktree: None,
             engine: self.launch.engine,
             last_engine: self.launch.last_engine,
@@ -143,6 +161,23 @@ impl SavedConversation {
         let started = self.launch.model.as_ref()?;
         let last = self.last.as_ref().and_then(|last| last.model.as_ref());
         Some(last.unwrap_or(started).clone())
+    }
+
+    /// The speed [繼續] goes on at: the one chosen last.
+    fn chosen_tier(&self) -> Option<String> {
+        let last = self.last.as_ref().and_then(|last| last.tier.as_ref());
+        last.or(self.launch.tier.as_ref()).cloned()
+    }
+
+    /// The id Codex's server gave a new conversation, while no turn of it was heard.
+    fn named_unheard(&self) -> Option<&String> {
+        let is_new = matches!(self.start, LaunchStart::New { .. }) && self.resume.is_none();
+        let last = self.chats.last();
+        last.filter(|last| {
+            is_new
+                && self.launch.provider == Provider::Codex
+                && last.as_str() != self.start.session()
+        })
     }
 
     /// How [繼續] goes on after a restart: the session the conversation writes, resumed (it
@@ -170,6 +205,7 @@ impl SavedConversation {
             LaunchChoice {
                 worktree,
                 model: self.named_model(),
+                tier: self.chosen_tier(),
                 ..self.launch.clone()
             },
         );
@@ -177,8 +213,12 @@ impl SavedConversation {
         config.title = self.title.clone();
         config.parent = self.parent.clone();
         config.is_sub_session = self.is_sub_session;
+        config.tells_trust = self.tells_trust;
         config.queue = self.queue.clone();
         config.limit = self.limit.clone();
+        config.running_turn = self.running_turn.clone();
+        config.named = self.named_unheard().cloned();
+        config.mcp_token = self.mcp_token.clone();
         config.switch = self.switch.clone();
         config.withdrawn = self.withdrawn.clone();
         config.is_unseen = self.is_unseen;

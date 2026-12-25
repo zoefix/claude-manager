@@ -2,6 +2,11 @@
 //! told it to trust, and where its cursor is. The daemon answers it only for the
 //! conversations the crew runs itself (`docs/crew.md`〈執行〉); an ordinary chat leaves it to the person.
 //!
+//! - 2.1.356 to 2.1.358: its title asks, `Trust this folder?`, `Trust this repository?` or, where
+//!   the home folder is a repository, `Trust this repository and your home folder?`. The options
+//!   are unnumbered, No first and the cursor on it: `No, exit`, then `Yes, I trust this folder`,
+//!   in the title's words. The program holds more such words than it was seen to show, so what
+//!   counts is how they begin.
 //! - 2.1.332 (`TrustDialog`): titled `Accessing workspace:`, asking "Quick safety check: Is this
 //!   a project you created or one you trust? …", its options unnumbered with No first and the
 //!   cursor on it: `No, exit` (or `No, continue without these permissions` when the folder
@@ -14,15 +19,28 @@ use crate::js_text;
 /// The rows read: the whole prompt with a folder's warnings above its options.
 pub const TAIL_ROWS: usize = 40;
 
+/// How a title that asks begins.
+const TITLE: &str = "Trust this ";
 const CURRENT_QUESTION: &str = "Quick safety check:";
 const CURRENT_TITLE: &str = "Accessing workspace:";
 const OLD_QUESTION: &str = "Do you trust the files in this folder?";
-const TRUST: [&str; 2] = ["Yes, I trust this folder", "Yes, proceed"];
-const DECLINE: [&str; 2] = ["No, exit", "No, continue without these permissions"];
+const OLD_TRUST: &str = "Yes, proceed";
+/// How the options begin: the one that trusts, and the one that does not.
+const TRUST: &str = "Yes, I trust this ";
+const DECLINE: &str = "No, ";
+/// The options that trust the folder, or the repository it is in, and nothing beside.
+const TRUST_NO_MORE: [&str; 4] = [
+    "Yes, I trust this folder",
+    "Yes, I trust this folder and its repository",
+    "Yes, I trust this repository",
+    OLD_TRUST,
+];
 
 /// Which of the CLI's prompts it is.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TrustWording {
+    /// A title that asks, since 2.1.356: `Trust this folder?`.
+    Titled(String),
     /// 2.1.332's `Accessing workspace:`.
     Current,
     /// `Do you trust the files in this folder?`.
@@ -40,11 +58,21 @@ pub struct TrustPrompt {
 }
 
 impl TrustPrompt {
-    /// The option that trusts the folder, by index.
+    /// What it asks, in the CLI's words.
+    pub fn question(&self) -> &str {
+        match &self.wording {
+            TrustWording::Titled(title) => title,
+            TrustWording::Current => "Is this a project you created or one you trust?",
+            TrustWording::Old => OLD_QUESTION,
+        }
+    }
+
+    /// The option that trusts the folder, by index. One that trusts more, as the home folder
+    /// too, is only the person's to take.
     pub fn trust(&self) -> Option<usize> {
         self.options
             .iter()
-            .position(|option| TRUST.contains(&option.as_str()))
+            .position(|option| TRUST_NO_MORE.contains(&option.as_str()))
     }
 
     /// Whether the cursor is on the option that trusts the folder.
@@ -71,6 +99,14 @@ fn unboxed(row: &str) -> &str {
     js_text::trim(js_text::trim(row).trim_matches('│'))
 }
 
+fn is_trust(option: &str) -> bool {
+    option.starts_with(TRUST) || option == OLD_TRUST
+}
+
+fn is_decline(option: &str) -> bool {
+    option.starts_with(DECLINE)
+}
+
 /// An option row's text and whether the cursor is on it; `None` for any other row.
 fn option_of(row: &str) -> Option<(&str, bool)> {
     let row = unboxed(row);
@@ -86,29 +122,43 @@ fn option_of(row: &str) -> Option<(&str, bool)> {
         }
         _ => row,
     };
-    (TRUST.contains(&text) || DECLINE.contains(&text)).then_some((text, has_cursor))
+    (is_trust(text) || is_decline(text)).then_some((text, has_cursor))
+}
+
+/// The prompt whose question `row` begins.
+fn wording_of(row: &str) -> Option<TrustWording> {
+    let row = unboxed(row);
+    if row.starts_with(CURRENT_QUESTION) || row == CURRENT_TITLE {
+        Some(TrustWording::Current)
+    } else if row.contains(OLD_QUESTION) {
+        Some(TrustWording::Old)
+    } else if row.starts_with(TITLE) && row.ends_with('?') {
+        Some(TrustWording::Titled(row.to_owned()))
+    } else {
+        None
+    }
 }
 
 /// The trust prompt `screen` shows, if it shows one: its question and the options under it.
 pub fn trust_prompt(screen: &str) -> Option<TrustPrompt> {
     let rows: Vec<&str> = screen.split('\n').collect();
-    let (asked, wording) = rows.iter().enumerate().find_map(|(index, row)| {
-        let row = unboxed(row);
-        if row.starts_with(CURRENT_QUESTION) || row == CURRENT_TITLE {
-            Some((index, TrustWording::Current))
-        } else if row.contains(OLD_QUESTION) {
-            Some((index, TrustWording::Old))
-        } else {
-            None
-        }
-    })?;
-    let mut options = Vec::new();
+    let (asked, wording) = rows
+        .iter()
+        .enumerate()
+        .find_map(|(index, row)| Some((index, wording_of(row)?)))?;
+    let mut options: Vec<String> = Vec::new();
     let mut cursor = None;
     for (text, has_cursor) in rows[asked..].iter().filter_map(|row| option_of(row)) {
         if has_cursor {
             cursor = Some(options.len());
         }
         options.push(text.to_owned());
+    }
+    // Anybody may write a line like the title: once there are options, both must be there.
+    let has = |is_one: fn(&str) -> bool| options.iter().any(|option| is_one(option));
+    let is_whole = options.is_empty() || (has(is_trust) && has(is_decline));
+    if matches!(wording, TrustWording::Titled(_)) && !is_whole {
+        return None;
     }
     Some(TrustPrompt {
         wording,
@@ -120,10 +170,7 @@ pub fn trust_prompt(screen: &str) -> Option<TrustPrompt> {
 /// Whether a `Screen::fresh_tail` holds the prompt's question: then it holds everything under
 /// it, its options too.
 pub fn is_fresh_enough(fresh: &str) -> bool {
-    fresh.split('\n').any(|row| {
-        let row = unboxed(row);
-        row.starts_with(CURRENT_QUESTION) || row == CURRENT_TITLE || row.contains(OLD_QUESTION)
-    })
+    fresh.split('\n').any(|row| wording_of(row).is_some())
 }
 
 #[cfg(test)]
@@ -163,6 +210,40 @@ mod tests {
             " Enter to confirm · Esc to cancel".to_owned(),
         ]);
         rows.join("\n")
+    }
+
+    /// `text` from `column` on, each word moved to its place.
+    fn placed(column: usize, text: &str) -> String {
+        let mut at = column;
+        let words = text.split(' ').map(|word| {
+            let placed = format!("\u{1b}[{at}G{word}");
+            at += word.chars().count() + 1;
+            placed
+        });
+        words.collect()
+    }
+
+    /// What 2.1.358 printed, recorded 120 columns wide, for a folder of `about`: its title, the
+    /// rows between that and the options, and its Yes.
+    fn printed((title, about, yes): (&str, &[&str], &str)) -> String {
+        let rule = "─".repeat(120);
+        let mut said = format!(
+            "\u{1b}7\u{1b}[r\u{1b}8\u{1b}[?25h\u{1b}[?25l\u{1b}[?2004h\u{1b}[?2031h\u{1b}[?1004h\r\r\n\
+             \u{1b}[38;5;220m{rule}\u{1b}[39m\r\r\n\
+             \u{1b}[2G\u{1b}[38;5;220m\u{1b}[1m{}\u{1b}[22m\u{1b}[39m\r\r\n\r\r\n",
+            placed(2, title).trim_start_matches("\u{1b}[2G"),
+        );
+        for row in about {
+            said.push_str(&placed(2, row));
+            said.push_str("\r\r\n");
+        }
+        let no = placed(4, "No, exit");
+        let yes = placed(4, yes);
+        let footer = placed(2, "enter to confirm · esc to cancel");
+        said + &format!(
+            "\r\r\n\u{1b}[2G\u{1b}[38;5;153m❯{no}\u{1b}[39m\r\r\n{yes}\r\r\n\r\r\n\
+             \u{1b}[38;5;248m{footer}\u{1b}[39m\r\r\n\u{1b}[1C\u{1b}[4A\u{1b}[>0q\u{1b}[?u\u{1b}]7501;?\u{7}\u{1b}[c"
+        )
     }
 
     fn old() -> String {
@@ -215,6 +296,116 @@ mod tests {
             ]
         );
         assert_eq!(prompt.moves_to_trust(), Some(vec![ARROW_DOWN]));
+    }
+
+    const HERE: &str = "/Users/me/app";
+    const RISK: &str = "Files here can run code without asking. Learn more: https://code.claude.com/docs/en/permissions";
+    const HOME: (&str, &[&str], &str) = (
+        "Trust this repository and your home folder?",
+        &["/home/me", "Opened from /home/me/app", "", RISK],
+        "Yes, I trust this repository and my home folder",
+    );
+
+    /// The rows 2.1.358 shows for `asked`, off a terminal it was printed to.
+    fn shown(asked: (&str, &[&str], &str)) -> String {
+        let mut screen = Screen::new(120, 40).unwrap();
+        screen.feed(printed(asked).as_bytes());
+        screen.tail(TAIL_ROWS)
+    }
+
+    #[test]
+    fn reads_2_1_358s_prompt_in_each_of_its_wordings() {
+        let folder: (&str, &[&str], &str) = (
+            "Trust this folder?",
+            &[HERE, "", RISK],
+            "Yes, I trust this folder",
+        );
+        let home: (&str, &[&str], &str) = (
+            "Trust this folder?",
+            &[
+                "/home/me",
+                "",
+                "This is your home folder, so Yes lasts for this session only.",
+                RISK,
+            ],
+            "Yes, I trust this folder",
+        );
+        let worktree: (&str, &[&str], &str) = (
+            "Trust this repository?",
+            &[HERE, "Opened from /Users/me/beside", "", RISK],
+            "Yes, I trust this repository",
+        );
+        // In the program, never seen.
+        let its_repository: (&str, &[&str], &str) = (
+            "Trust this folder?",
+            &[HERE, "", RISK],
+            "Yes, I trust this folder and its repository",
+        );
+        for asked in [folder, home, worktree, its_repository] {
+            let (title, _, yes) = asked;
+            let screen = shown(asked);
+            assert!(is_fresh_enough(&screen), "{screen}");
+            let prompt = trust_prompt(&screen).unwrap();
+            assert_eq!(prompt.wording, TrustWording::Titled(title.to_owned()));
+            assert_eq!(prompt.question(), title);
+            assert_eq!(prompt.options, ["No, exit", yes]);
+            assert_eq!(prompt.cursor, Some(0));
+            assert!(!prompt.is_on_trust());
+            assert_eq!(prompt.moves_to_trust(), Some(vec![ARROW_DOWN]));
+
+            let on_yes = screen.replace(" ❯ No", "   No").replace("   Yes", " ❯ Yes");
+            let prompt = trust_prompt(&on_yes).unwrap();
+            assert!(prompt.is_on_trust(), "{on_yes}");
+            assert_eq!(prompt.moves_to_trust(), Some(Vec::new()));
+        }
+    }
+
+    #[test]
+    fn leaves_one_that_trusts_the_home_folder_too_to_the_person() {
+        let screen = shown(HOME);
+        let mut prompt = trust_prompt(&screen).unwrap();
+        assert_eq!(prompt.question(), HOME.0);
+        assert_eq!(prompt.options, ["No, exit", HOME.2]);
+        for cursor in [0, 1] {
+            prompt.cursor = Some(cursor);
+            assert_eq!(prompt.trust(), None);
+            assert!(!prompt.is_on_trust());
+            assert_eq!(prompt.moves_to_trust(), None);
+        }
+        // Cut into rows where the terminal is narrow, it is not taken for one of the others.
+        for (columns, title, yes) in [
+            (
+                40,
+                " Trust this repository and your home\n folder?",
+                "   Yes, I trust this repository and my\n   home folder",
+            ),
+            (
+                33,
+                " Trust this repository and your\n home folder?",
+                "   Yes, I trust this repository\n   and my home folder",
+            ),
+        ] {
+            let narrow = format!("{title}\n\n /home/me\n\n ❯ No, exit\n{yes}\n");
+            let moves = trust_prompt(&narrow).and_then(|prompt| prompt.moves_to_trust());
+            assert_eq!(moves, None, "{columns} columns");
+        }
+    }
+
+    #[test]
+    fn takes_a_title_for_the_prompt_only_with_both_its_options() {
+        // Not drawn whole yet.
+        let drawing = trust_prompt(" Trust this folder?\n\n /Users/me/app").unwrap();
+        assert!(drawing.options.is_empty());
+        assert_eq!(drawing.moves_to_trust(), None);
+        let title = " Trust this folder?";
+        for said in [
+            format!("{title}\n No, it came from a stranger."),
+            format!("{title}\n Yes, I trust this folder"),
+            format!("> {title}\n ❯ No, exit\n   Yes, I trust this folder"),
+            " Trust this folder\n ❯ No, exit\n   Yes, I trust this folder".to_owned(),
+        ] {
+            assert_eq!(trust_prompt(&said), None, "{said}");
+        }
     }
 
     #[test]

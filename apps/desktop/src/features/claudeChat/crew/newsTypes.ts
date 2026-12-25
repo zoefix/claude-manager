@@ -189,7 +189,18 @@ export type NewsSaid =
    * answer first when `isRest`, else its answer was lost. */
   | { kind: 'merges'; merged: number; count: number; isRest: boolean }
   /** The person decided on a rule of 駕駛員's; the rule, as its tool writes it, comes first. */
-  | { kind: 'ruleDecided'; rule: string; decision: RuleDecision };
+  | { kind: 'ruleDecided'; rule: string; decision: RuleDecision }
+  /** A task that had not started went to a member of the account `to` by itself, as the usage of
+   * its own, `worker`, is used up, or nearly. */
+  | {
+      kind: 'nextAccount';
+      title: string;
+      worker: string;
+      members: string[];
+      to: string;
+      toMembers: string[];
+      isNearly: boolean;
+    };
 
 export type RuleDecision = 'confirmed' | 'declined' | 'revoked';
 

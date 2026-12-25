@@ -1,0 +1,22 @@
+idle · mode default · model gpt-5.5 · effort unknown
+user "go"
+tool Bash done "ls" · given "{\"command\":\"ls\"}" · gave "in.txt\np-on-request-read-only.txt\np-on-request-workspace-write.txt\np-untrusted-danger-full" … "nly.txt\np-untrusted-workspace-write.txt\n" (160 characters) · a command's
+says "went on"
+end done · tokens 22 in 14 out 0/0 cache
+user "go"
+tool Bash done "touch in.txt" · given "{\"command\":\"touch in.txt\"}" · gave "" · a command's
+says "went on"
+end done · tokens 22 in 14 out 0/0 cache
+user "go"
+tool Bash done "touch /home/lab/out.txt" · given "{\"command\":\"touch /home/lab/out.txt\"}" · gave "" · a command's
+says "went on"
+end done · tokens 22 in 14 out 0/0 cache
+user "go"
+tool Bash done "touch /home/lab/up.txt" · given "{\"command\":\"touch /home/lab/up.txt\"}" · gave "" · a command's
+says "went on"
+end done · tokens 22 in 14 out 0/0 cache
+user "go"
+tool Write done "p-on-request-danger-full-access.txt" · /home/lab/work/p-on-request-danger-full-access.txt +1 -0 [created] · given "{\"content\":\"x\\n\",\"file_path\":\"/home/lab/work/p-on-request-danger-full-access.txt\"}" · gave "" · a patch "+x" [new file]
+says "went on"
+end done · tokens 22 in 14 out 0/0 cache · /home/lab/work/p-on-request-danger-full-access.txt +1 -0 [created]
+usage 18 of 258400 tokens

@@ -2,7 +2,7 @@ use std::fmt;
 
 use cm_chat_proto::{
     ChatAction, ChatCommand, ChatCommandResult, ChatOpened, ChatRef, InstanceId, PermissionModeId,
-    SendWhen, StartChat,
+    Provider, SendWhen, StartChat,
 };
 use serde::{Deserialize, Serialize};
 
@@ -63,7 +63,8 @@ pub struct Folder {
 /// message `text`. Images are ids from `image.finish`. `auto` and full access (`bypass`) need
 /// this phone's full-access switch, and `bypass` needs `confirmDangerous` as well. The key is
 /// the account's, as in the chat contract. `worktree` only to a computer that gave
-/// `worktreeStart`; an older one refuses the request. `Debug` leaves the text out.
+/// `worktreeStart`, `provider` to one that gave `codex`; an older one refuses the request.
+/// `Debug` leaves the text out.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct StartConversation {
@@ -83,6 +84,9 @@ pub struct StartConversation {
     /// Start in a worktree of the folder's project.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub worktree: Option<NewWorktree>,
+    /// Whom it is with, one the account has; absent: Claude, or Codex where it has no Claude.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub provider: Option<Provider>,
 }
 
 impl StartConversation {
@@ -91,6 +95,7 @@ impl StartConversation {
     pub fn into_start_chat(self, folder: String) -> StartChat {
         StartChat {
             engine: None,
+            provider: self.provider,
             instance: self.account,
             folder,
             key: self.key,
@@ -123,6 +128,7 @@ impl fmt::Debug for StartConversation {
             .field("confirm_dangerous", &self.confirm_dangerous)
             .field("model", &self.model)
             .field("worktree", &self.worktree)
+            .field("provider", &self.provider)
             .finish()
     }
 }

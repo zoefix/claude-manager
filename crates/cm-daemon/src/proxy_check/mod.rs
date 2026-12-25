@@ -11,7 +11,7 @@ use cm_instance::{
     ConnectError, ExitIpService, ExitWatch, Exits, GeolocationService, ProxyAuth, ProxyConfig,
     ProxyKind,
 };
-use cm_model::{Host, Proxy, ProxyCredentials};
+use cm_model::{Host, Provider, Proxy, ProxyCredentials};
 use cm_netstack::Socks5;
 use cm_proto::{ApiError, ProxyCheck, ProxyLocation};
 use secrecy::ExposeSecret;
@@ -23,8 +23,13 @@ pub(crate) use self::segments::locate_failure;
 pub(crate) use self::segments::locate_within;
 use crate::proxy_core::Endpoint;
 
-/// Where Claude Code's requests go.
-const CLAUDE_HOST: &str = "api.anthropic.com";
+/// Where the requests of `provider`'s agent go.
+const fn requests_go_to(provider: Provider) -> &'static str {
+    match provider {
+        Provider::Claude => "api.anthropic.com",
+        Provider::Codex => "chatgpt.com",
+    }
+}
 
 /// The settings the SOCKS5 client uses. The password is copied into memory that is wiped.
 pub(crate) fn config(proxy: &Proxy, credentials: Option<&ProxyCredentials>) -> ProxyConfig {
@@ -55,6 +60,9 @@ pub(crate) struct Question<'a> {
     pub(crate) is_hidden: bool,
     /// A person's own test: what is known from earlier will not do.
     pub(crate) is_test: bool,
+    /// Claude is used through the proxy ([`crate::region::is_for_claude`]), or is about to be, so
+    /// its sight of the exit counts. Its site is never asked otherwise.
+    pub(crate) is_for_claude: bool,
     /// Tells which exit counts, and when Claude's site may be asked.
     pub(crate) exits: &'a ExitWatch,
 }
@@ -66,6 +74,7 @@ impl<'a> Question<'a> {
             label,
             is_hidden: false,
             is_test: true,
+            is_for_claude: true,
             exits,
         }
     }
@@ -75,6 +84,8 @@ impl<'a> Question<'a> {
 #[derive(Debug)]
 pub(crate) struct Checked {
     pub(crate) check: ProxyCheck,
+    /// Asked for Claude's sake; `check` says what other sites see otherwise.
+    pub(crate) is_for_claude: bool,
     /// Claude's site has not told yet, so `check` only says what other sites see.
     pub(crate) awaits_claude: bool,
 }
@@ -89,7 +100,7 @@ impl Checked {
                 others_ip: self.check.others_ip.as_deref().map(hide),
                 ..self.check
             },
-            awaits_claude: self.awaits_claude,
+            ..self
         }
     }
 }
@@ -141,11 +152,11 @@ pub(crate) async fn check_hidden(
 }
 
 /// Whether the proxy server at `config` connects, when nobody says through it where it exits:
-/// some let only a few sites through. Asks for the one that Claude Code needs; a refusal is an
-/// answer too.
-pub(crate) async fn is_server_up(config: &ProxyConfig) -> bool {
+/// some let only a few sites through. Asks for the one that `provider`'s agent needs; a refusal
+/// is an answer too.
+pub(crate) async fn is_server_up(config: &ProxyConfig, provider: Provider) -> bool {
     let server = Socks5::new(config.clone());
-    match server.connect_domain(CLAUDE_HOST, 443).await {
+    match server.connect_domain(requests_go_to(provider), 443).await {
         Ok(_) => true,
         Err(error) => matches!(error, ConnectError::Reply(_)) && !error.is_proxy_fault(),
     }
@@ -162,10 +173,18 @@ async fn checked(
         label,
         is_hidden,
         is_test,
+        is_for_claude,
         exits,
     } = question;
     // Boxed, or every request's future would have room for all that it asks at once.
-    let looked = Box::pin(exits.look(config, service, is_test)).await;
+    let looked = Box::pin(async {
+        if is_for_claude {
+            exits.look(config, service, is_test).await
+        } else {
+            exits.look_without_claude(config, service).await
+        }
+    })
+    .await;
     let Exits {
         counts,
         others,
@@ -205,6 +224,7 @@ async fn checked(
             is_split,
             others_ip,
         },
+        is_for_claude,
         awaits_claude,
     })
 }

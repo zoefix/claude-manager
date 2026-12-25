@@ -5,12 +5,13 @@ import { useDaemon } from '@/ipc/DaemonProvider';
 import { toApiError } from '@/ipc/errors';
 import { useProxyMutation } from '@/ipc/mutations';
 import { checkProxy, type ProxyReport, rememberReport, runCheck } from '@/ipc/proxyChecks';
-import { useProxies } from '@/ipc/queries';
+import { useInstances, useProxies } from '@/ipc/queries';
 import type {
   ApiError,
   CredentialsChange,
   DraftProxy,
   FrontChange,
+  Provider,
   ProxyId,
   ProxyLinkPreview,
   ProxyProtocol,
@@ -20,6 +21,7 @@ import { credentialsProblem, isValidPort, normalizeHost, proxyNameProblem } from
 import { isSavedOverUdp } from './proxyFront';
 import { isLinkProxy, nameFromHost, suggestedName } from './proxyLink';
 import { possibleFronts } from './proxyRoute';
+import { saidInTest, usualProviders } from './testedFor';
 import { useProxyPaste } from './useProxyPaste';
 
 export interface ProxyDraftErrors {
@@ -57,6 +59,8 @@ const DEFAULT_PORT = 1080;
 export interface ProxyDraftOptions {
   /** Offers to go through another saved proxy; off, only one that already does shows the choice. */
   offersFront?: boolean;
+  /** The agents of the account a new one is meant for: it is tested for them alone. */
+  providers?: readonly Provider[];
   onSaved?: (proxy: ProxyServer) => void;
 }
 
@@ -67,10 +71,11 @@ export interface ProxyDraftOptions {
  */
 export function useProxyDraft(
   existing?: ProxyServer,
-  { offersFront = true, onSaved }: ProxyDraftOptions = {},
+  { offersFront = true, providers, onSaved }: ProxyDraftOptions = {},
 ) {
   const { t } = useTranslation();
   const { data: proxies } = useProxies();
+  const { data: instances } = useInstances();
   const [name, setName] = useState(existing?.name ?? '');
   const [host, setHost] = useState(existing?.host ?? '');
   const [port, setPort] = useState<number>(existing?.port ?? DEFAULT_PORT);
@@ -215,12 +220,15 @@ export function useProxyDraft(
 
   const client = useDaemon();
   const queries = useQueryClient();
+  const testedFor = existing ? usualProviders(existing.id, instances ?? []) : providers;
+  const saidOf = (saved: ProxyId | null) =>
+    testedFor && saidInTest(testedFor, saved, instances ?? []);
   const onSuccess = (proxy: ProxyServer) => onSaved?.(proxy);
   const onError = (error: unknown) => setServerError(toApiError(error));
   const create = useProxyMutation('proxy.create', {
     onSuccess: (proxy) => {
       // The test ran on exactly these settings: editing any field clears its result.
-      if (testResult) rememberReport(queries, proxy.id, testResult);
+      if (testResult) rememberReport(queries, proxy.id, testResult, saidOf(null));
       onSuccess(proxy);
     },
     onError,
@@ -235,7 +243,14 @@ export function useProxyDraft(
       let definition: DraftProxy = { host: host.trim(), port, credentials };
       if (link) definition = { ...nothingTyped, link: link.text };
       else if (existing && keepsDefinition) definition = { ...nothingTyped, saved: existing.id };
-      return runCheck(() => client.call('proxy.testDraft', { ...definition, front: frontId }));
+      const said = saidOf(definition.saved ?? null);
+      return runCheck(() =>
+        client.call('proxy.testDraft', {
+          ...definition,
+          front: frontId,
+          ...(said && { providers: [...said] }),
+        }),
+      );
     },
     onSuccess: (report) => setTestResult(report),
     onError,

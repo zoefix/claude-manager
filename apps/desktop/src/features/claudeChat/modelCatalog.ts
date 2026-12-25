@@ -2,7 +2,7 @@
 // conversation's controls). Nothing here knows a model or a version: one that comes out later
 // shows by the same rules.
 import type { TFunction } from 'i18next';
-import type { ModelChoice as ListedModel } from '@/gen/proto';
+import type { ModelChoice as ListedModel, ModelTier } from '@/gen/proto';
 
 export interface ModelChoice {
   /** What the CLI takes: an alias it lists, or a full id. */
@@ -14,8 +14,12 @@ export interface ModelChoice {
   model?: string;
   /** The efforts it takes, lowest first: empty for none, absent when Claude Code did not say. */
   efforts?: readonly string[];
+  /** The effort it goes at where nobody chose one; absent when its agent did not say. */
+  defaultEffort?: string;
   /** Whether it has fast mode; absent when Claude Code did not say. */
   hasFast?: boolean;
+  /** The speeds it may run at beside its standard one, where its agent lists any. */
+  tiers?: readonly ModelTier[];
   /** An earlier model: it goes under 「更多模型」. */
   isOlder?: boolean;
 }
@@ -122,13 +126,15 @@ const isChoice = ({ id }: ListedModel): boolean =>
 export function modelRows(listed: readonly ListedModel[]): ModelChoice[] {
   return listed
     .filter(isChoice)
-    .map(({ id, label, description, model, efforts, hasFast, isOlder }) => ({
+    .map(({ id, label, description, model, efforts, defaultEffort, hasFast, tiers, isOlder }) => ({
       value: id,
       name: label && label !== id ? label : (modelName(id) ?? id),
       ...(description ? { description } : {}),
       ...(model ? { model } : {}),
       ...(efforts ? { efforts } : {}),
+      ...(defaultEffort ? { defaultEffort } : {}),
       ...(hasFast === undefined ? {} : { hasFast }),
+      ...(tiers && tiers.length > 0 ? { tiers } : {}),
       ...(isOlder ? { isOlder } : {}),
     }));
 }

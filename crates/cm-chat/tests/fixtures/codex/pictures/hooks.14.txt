@@ -1,0 +1,6 @@
+idle · mode bypass · model gpt-5.5 · effort unknown
+user "go"
+tool Bash done "echo say-slow" · given "{\"command\":\"echo say-slow\"}" · gave "say-slow\n" · a command's
+says "fine"
+end done · tokens 22 in 14 out 0/0 cache
+usage 18 of 258400 tokens
