@@ -6,7 +6,7 @@ import { RestartDaemonButton } from '@/features/settings/RestartDaemonButton';
 import { useHost } from '@/ipc/DaemonProvider';
 import { useStopHost } from '@/ipc/mutations';
 import { useHostStatus } from '@/ipc/queries';
-import type { InstanceView } from '@/ipc/types';
+import type { InstanceView, McpServer } from '@/ipc/types';
 import { isWindows } from '@/lib/platform';
 import { Button } from '@/ui/Button';
 import { InlineError } from '@/ui/InlineError';
@@ -14,18 +14,21 @@ import { KeyHint } from '@/ui/KeyHint';
 import { SettingsGroup, SettingsRow } from '@/ui/SettingsGroup';
 import styles from './HostControlGroup.module.css';
 import { checkFailure, permissionState, type PermissionState as State } from './hostCheck';
+import { isEnabledFor } from './mcpServer';
 
 type Permission = 'screenRecording' | 'accessibility';
 
 export interface HostControlGroupProps {
+  server: McpServer;
   accounts: readonly InstanceView[];
+  onManageAccess: () => void;
 }
 
 /**
- * Claude Manager's own `host` server, which every account has: the macOS permissions it needs,
+ * Claude Manager's own `host` server: per-account access, the macOS permissions it needs,
  * and a way to stop all control at once while it happens.
  */
-export function HostControlGroup({ accounts }: HostControlGroupProps) {
+export function HostControlGroup({ server, accounts, onManageAccess }: HostControlGroupProps) {
   const { t } = useTranslation();
   const windows = isWindows();
   const host = useHost();
@@ -36,6 +39,7 @@ export function HostControlGroup({ accounts }: HostControlGroupProps) {
   const stop = useStopHost({ onError: (error) => showError(error) });
   const names = (views: readonly InstanceView[]) =>
     views.map((view) => view.instance.name).join(t('mcp.host.separator'));
+  const enabledAccounts = accounts.filter((view) => isEnabledFor(server, view.instance.id));
   const active = accounts.filter((view) => status?.active.includes(view.instance.id));
   const failure = checkFailure(status, statusError != null);
   const states = {
@@ -64,11 +68,25 @@ export function HostControlGroup({ accounts }: HostControlGroupProps) {
     </SettingsRow>
   );
 
-  // Windows needs no permissions, so there the group only appears while control happens.
-  if (windows && active.length === 0) return null;
+  // Windows needs no permissions; hide the group only when there are neither accounts to configure nor active control.
+  if (windows && accounts.length === 0 && active.length === 0) return null;
 
   return (
     <SettingsGroup title={t('mcp.host.title')} className={windows ? styles.appearing : undefined}>
+      {accounts.length > 0 && (
+        <SettingsRow
+          label={t('mcp.access')}
+          description={
+            enabledAccounts.length > 0
+              ? t('mcp.accessSummary', { accounts: names(enabledAccounts) })
+              : t('mcp.noAccess')
+          }
+        >
+          <Button size="small" onPress={onManageAccess}>
+            {t('mcp.edit')}
+          </Button>
+        </SettingsRow>
+      )}
       {!windows && permissionRow('screenRecording')}
       {!windows && permissionRow('accessibility')}
       {!windows && shownFailure && (

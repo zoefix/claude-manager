@@ -237,21 +237,44 @@ async fn a_reset_removes_added_servers_and_every_choice() {
 }
 
 #[tokio::test]
-async fn the_host_server_cannot_be_turned_on_or_off_for_an_account() {
+async fn the_host_server_can_be_turned_off_and_on_when_available() {
     let daemon = start_daemon().await;
     let client = daemon.client().await;
-    create_instance(&client, "Work", None).await;
-    for enabled in [false, true] {
-        let refused = client
+    let work = create_instance(&client, "Work", None).await.instance.id;
+    let listed = client.call::<method::McpList>(()).await.unwrap();
+    if listed
+        .servers
+        .iter()
+        .any(|server| server.id == "builtin:hostctl")
+    {
+        let disabled = client
             .call::<method::McpSetEnabled>(SetMcpEnabled {
                 server: "builtin:hostctl".into(),
                 instance: "Work".into(),
-                enabled,
+                enabled: false,
+            })
+            .await
+            .unwrap();
+        assert_eq!(disabled.disabled_for, [work]);
+        let enabled = client
+            .call::<method::McpSetEnabled>(SetMcpEnabled {
+                server: "builtin:hostctl".into(),
+                instance: "Work".into(),
+                enabled: true,
+            })
+            .await
+            .unwrap();
+        assert!(enabled.disabled_for.is_empty());
+    } else {
+        let missing = client
+            .call::<method::McpSetEnabled>(SetMcpEnabled {
+                server: "builtin:hostctl".into(),
+                instance: "Work".into(),
+                enabled: false,
             })
             .await
             .unwrap_err();
-        assert_eq!(refused.code, ErrorCode::InvalidRequest);
-        assert!(refused.message.contains("every account"), "{refused:?}");
+        assert_eq!(missing.code, ErrorCode::NotFound);
     }
     daemon.stop().await;
 }

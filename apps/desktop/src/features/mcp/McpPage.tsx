@@ -95,7 +95,13 @@ export function McpPage() {
         />
       )}
       {!data && !error && <SkeletonRows label={t('common.loading')} lead="icon" rows={4} />}
-      {hostServer && <HostControlGroup accounts={accounts} />}
+      {hostServer && (
+        <HostControlGroup
+          server={hostServer}
+          accounts={accounts}
+          onManageAccess={() => setOpened({ id: hostServer.id, isOpen: true })}
+        />
+      )}
       {data && servers.length === 0 && (
         <EmptyState
           icon={<Plug />}

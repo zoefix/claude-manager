@@ -89,11 +89,7 @@ impl Catalog {
         self.servers.iter().find(|server| server.id == id)
     }
 
-    /// Control of this computer is on for every account, with no choice stored.
     pub(crate) fn is_enabled(&self, id: &str, instance: InstanceId) -> bool {
-        if id == super::builtin::ID {
-            return true;
-        }
         let key = (id.to_owned(), instance);
         if self.is_off_by_default(id) {
             self.enabled.contains(&key)
@@ -102,11 +98,11 @@ impl Catalog {
         }
     }
 
-    /// The other built-in servers are off until turned on, but for `cm-feedback`, which only
-    /// sends reports to the Claude Manager team, and `cm-pages`, which publishes pages the
-    /// person asked Claude for.
+    /// Built-in servers are off until turned on, except `host`, `cm-feedback`, and `cm-pages`,
+    /// which are on by default and can be turned off per account.
     fn is_off_by_default(&self, id: &str) -> bool {
-        id != super::builtin_feedback::ID
+        id != super::builtin::ID
+            && id != super::builtin_feedback::ID
             && id != super::builtin_pages::ID
             && self
                 .get(id)
@@ -644,29 +640,28 @@ mod tests {
     }
 
     #[test]
-    fn the_host_server_is_on_for_every_account_whatever_was_stored() {
-        let first = InstanceId::generate();
-        let second = InstanceId::generate();
+    fn the_host_server_is_on_until_turned_off_for_an_account() {
+        let off = InstanceId::generate();
+        let on = InstanceId::generate();
         let id = super::super::builtin::ID;
         let found = vec![super::super::builtin::discovered(Path::new(
             "/Applications/Claude Manager.app/Contents/MacOS/cm-hostctl",
         ))];
-        // Choices from before every account had it change nothing.
         let disabled = [McpDisabled {
             server: id.into(),
-            instance: first,
+            instance: off,
         }];
-        let catalog = Catalog::build(found, &disabled, &[], &[first, second], &|_: &str| None);
-        assert!(catalog.is_enabled(id, first));
-        assert!(catalog.is_enabled(id, second));
+        let catalog = Catalog::build(found, &disabled, &[], &[off, on], &|_: &str| None);
+        assert!(!catalog.is_enabled(id, off));
+        assert!(catalog.is_enabled(id, on));
         let server = catalog.get(id).unwrap();
         assert_eq!(server.route, McpRoute::ThisComputer);
         assert!(server.problem.is_none());
         let view = catalog.view(server);
         assert_eq!(view.source, McpSource::BuiltIn);
-        assert!(view.disabled_for.is_empty());
-        assert_eq!(ids(&catalog.globals(first)), [id]);
-        assert_eq!(ids(&catalog.globals(second)), [id]);
+        assert_eq!(view.disabled_for, [off]);
+        assert!(catalog.globals(off).is_empty());
+        assert_eq!(ids(&catalog.globals(on)), [id]);
     }
 
     #[test]

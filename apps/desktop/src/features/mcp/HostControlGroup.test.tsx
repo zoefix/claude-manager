@@ -185,7 +185,7 @@ describe('host control permissions', () => {
     unmount();
   });
 
-  it('has no accounts to choose: every account controls this computer', async () => {
+  it('lets each account turn control of this computer off from its sheet', async () => {
     pretendPlatform('mac');
     const connection = createMockConnection({ live: false, latency: 0 });
     answerHostStatus(connection, async () => ({
@@ -194,15 +194,28 @@ describe('host control permissions', () => {
       accessibility: true,
       active: [],
     }));
-    const { unmount } = renderWithProviders(<McpPage />, { connection });
+    const { user, unmount } = renderWithProviders(<McpPage />, { connection });
     const group = await hostGroup();
     expect(await within(group).findAllByText('已允許')).toHaveLength(2);
-    expect(within(group).queryByText('可以控制的帳號')).toBeNull();
-    expect(within(group).queryByRole('button', { name: '選擇帳號' })).toBeNull();
+    expect(within(group).getByText('可以使用的帳號')).toBeVisible();
+    await user.click(within(group).getByRole('button', { name: '編輯…' }));
+    const sheet = await screen.findByRole('dialog', { name: '控制這台電腦' });
+    const work = within(sheet).getByRole('switch', { name: 'Work 可以使用' });
+    expect(work).toBeChecked();
+    await user.click(work);
+    expect(work).not.toBeChecked();
+    await user.click(within(sheet).getByRole('button', { name: '完成' }));
+    const { servers } = await connection.client.call('mcp.list', null);
+    const workAccount = (await connection.client.call('instance.list', null)).find(
+      (view) => view.instance.name === 'Work',
+    );
+    expect(servers.find((server) => server.id === 'builtin:hostctl')?.disabledFor).toEqual([
+      workAccount?.instance.id,
+    ]);
     unmount();
   });
 
-  it('shows the group on Windows only while an account is in control, without permissions', async () => {
+  it('shows access controls on Windows without macOS permissions, and adds live status while active', async () => {
     pretendPlatform('windows');
     const connection = createMockConnection({ live: false, latency: 0 });
     const accounts = await connection.client.call('instance.list', null);
@@ -211,9 +224,11 @@ describe('host control permissions', () => {
     let active: string[] = [];
     const host = answerHostStatus(connection, async () => ({ ...unknown('timedOut'), active }));
     const idle = renderWithProviders(<McpPage />, { connection });
-    await screen.findByRole('button', { name: 'chrome-devtools' }, { timeout: 3000 });
+    const idleGroup = await hostGroup();
     await vi.waitFor(() => expect(host.calls()).toBeGreaterThan(0));
-    expect(screen.queryByRole('region', { name: '控制這台電腦' })).toBeNull();
+    expect(within(idleGroup).getByText('可以使用的帳號')).toBeVisible();
+    expect(within(idleGroup).queryByText('螢幕錄製')).toBeNull();
+    expect(within(idleGroup).queryByText('Work 正在操作')).toBeNull();
     idle.unmount();
 
     active = [work.instance.id];

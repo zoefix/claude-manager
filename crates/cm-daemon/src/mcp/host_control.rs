@@ -152,6 +152,27 @@ impl HostControl {
         }
     }
 
+    /// Ends every open connection belonging to `instance`.
+    pub(crate) fn stop_instance(&self, instance: InstanceId) {
+        let open: Vec<CancellationToken> = self
+            .lock()
+            .open
+            .values()
+            .filter(|(owner, _)| *owner == instance)
+            .map(|(_, cancel)| cancel.clone())
+            .collect();
+        if !open.is_empty() {
+            tracing::info!(
+                %instance,
+                connections = open.len(),
+                "stopping control of this computer for a disabled account"
+            );
+        }
+        for cancel in open {
+            cancel.cancel();
+        }
+    }
+
     pub(crate) async fn status(&self) -> HostControlStatus {
         let active = self.active().into_iter().collect();
         let Some(program) = &self.program else {
