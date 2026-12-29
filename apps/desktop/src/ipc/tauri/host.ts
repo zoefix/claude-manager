@@ -21,6 +21,7 @@ import type {
   UpdateOutcome,
 } from '../client';
 import { DaemonError, toApiError } from '../errors';
+import { toBytes } from './shell';
 import { createWindowFrame } from './windowFrame';
 
 const QUIT_EVENT = 'cm://quit';
@@ -140,12 +141,19 @@ export function createTauriHost(): HostBridge {
       command<BackupDestination | null>('account_archive_destination', { suggestedName }),
     readDroppedImage: async (path, purpose) =>
       new Blob([
-        await command<ArrayBuffer>('dropped_image_read', purpose ? { path, purpose } : { path }),
+        toBytes(
+          await command<ArrayBuffer | number[]>(
+            'dropped_image_read',
+            purpose ? { path, purpose } : { path },
+          ),
+        ),
       ]),
     readDroppedFile: async (path) =>
-      new Blob([await command<ArrayBuffer>('dropped_file_read', { path })]),
+      new Blob([toBytes(await command<ArrayBuffer | number[]>('dropped_file_read', { path }))]),
     readSharedImage: async (instance, path) =>
-      new Blob([await command<ArrayBuffer>('shared_image_read', { instance, path })]),
+      new Blob([
+        toBytes(await command<ArrayBuffer | number[]>('shared_image_read', { instance, path })),
+      ]),
     copyImage: (png) => command('image_copy', png),
     saveImage: (suggestedName, data) =>
       command<string | null>('image_save', data, { headers: { 'x-file-name': suggestedName } }),

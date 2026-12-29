@@ -11,7 +11,12 @@ const host = vi.hoisted(() => ({
   terminalImage: vi.fn(),
   terminalClipboardImage: vi.fn(),
 }));
-vi.mock('./shell', () => ({ shell: host, isBytes: () => false }));
+vi.mock('./shell', () => ({
+  shell: host,
+  isBytes: () => false,
+  toBytes: (value: ArrayBuffer | number[]) =>
+    Array.isArray(value) ? Uint8Array.from(value) : new Uint8Array(value),
+}));
 vi.mock('@tauri-apps/api/core', () => ({ Channel: class {} }));
 
 const params = {

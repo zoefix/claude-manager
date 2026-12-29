@@ -2,7 +2,7 @@ import { Channel } from '@tauri-apps/api/core';
 import type { HeldTerminalSession, TerminalHandlers, TerminalSession } from '../client';
 import { toApiError } from '../errors';
 import type { AttachChatHost, AttachParams, ChatHostSlot, OpenSshTerminal } from '../types';
-import { isBytes, type StreamMessage, shell } from './shell';
+import { isBytes, type StreamMessage, shell, toBytes } from './shell';
 
 /** Larger input (a big paste) goes out in pieces of this size. */
 const WRITE_CHUNK = 64 * 1024;
@@ -80,7 +80,7 @@ function attachStream(
 
   const channel = new Channel<StreamMessage>((message) => {
     if (isClosed) return;
-    if (isBytes(message)) handlers.onData(new Uint8Array(message));
+    if (isBytes(message)) handlers.onData(toBytes(message));
     else handlers.onEvent(message);
   });
 
@@ -205,7 +205,7 @@ function attachStream(
       }
       capturing = true;
       try {
-        const bytes = new Uint8Array(await shell.terminalClipboardImage(handle));
+        const bytes = toBytes(await shell.terminalClipboardImage(handle));
         if (isClosed || bytes.length === 0) return null;
         if (bytes.length > 8 * 1024 * 1024)
           throw toApiError({

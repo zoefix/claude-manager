@@ -117,8 +117,10 @@ describe('the Tauri terminal', () => {
     if (!channel) throw new Error('no channel');
     send(channel, 0, { ready: {} });
     send(channel, 1, new Uint8Array([104, 105]).buffer);
+    send(channel, 2, [111, 107]);
     expect(onEvent).toHaveBeenCalledWith({ ready: {} });
-    expect(onData).toHaveBeenCalledWith(new Uint8Array([104, 105]));
+    expect(onData).toHaveBeenNthCalledWith(1, new Uint8Array([104, 105]));
+    expect(onData).toHaveBeenNthCalledWith(2, new Uint8Array([111, 107]));
 
     mockIPC(() => {
       throw { code: 'folder_not_shared', message: 'not shared', params: { path: '/x' } };

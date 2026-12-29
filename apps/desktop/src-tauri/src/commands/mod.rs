@@ -11,6 +11,7 @@ pub(crate) mod host;
 pub(crate) mod hypervisor;
 pub(crate) mod licenses;
 pub(crate) mod menu_bar;
+pub(crate) mod raw_body;
 pub(crate) mod recovery;
 pub(crate) mod streams;
 
@@ -144,6 +145,15 @@ mod tests {
         command: &str,
         body: tauri::ipc::InvokeBody,
     ) -> Result<tauri::ipc::InvokeResponseBody, serde_json::Value> {
+        invoke_with_headers(webview, command, body, Default::default())
+    }
+
+    fn invoke_with_headers(
+        webview: &tauri::WebviewWindow<tauri::test::MockRuntime>,
+        command: &str,
+        body: tauri::ipc::InvokeBody,
+        headers: tauri::http::HeaderMap,
+    ) -> Result<tauri::ipc::InvokeResponseBody, serde_json::Value> {
         tauri::test::get_ipc_response(
             webview,
             tauri::webview::InvokeRequest {
@@ -152,10 +162,57 @@ mod tests {
                 error: tauri::ipc::CallbackFn(1),
                 url: webview.url().unwrap(),
                 body,
-                headers: Default::default(),
+                headers,
                 invoke_key: tauri::test::INVOKE_KEY.to_owned(),
             },
         )
+    }
+
+    /// When Tauri falls back from custom-protocol IPC to `window.ipc.postMessage`, `Uint8Array`
+    /// payloads arrive as `InvokeBody::Json` byte arrays instead of `InvokeBody::Raw`. Terminal
+    /// input must accept both forms so typing never stops after a fallback.
+    #[test]
+    fn terminal_write_accepts_raw_and_postmessage_json_byte_arrays() {
+        use crate::commands::streams;
+        use crate::streams::terminal::Terminals;
+
+        let app = tauri::test::mock_builder()
+            .manage(Terminals::new())
+            .invoke_handler(tauri::generate_handler![streams::terminal_write])
+            .build(tauri::generate_context!(test = true))
+            .unwrap();
+        let main = tauri::WebviewWindowBuilder::new(&app, "main", Default::default())
+            .build()
+            .unwrap();
+        let mut headers = tauri::http::HeaderMap::new();
+        headers.insert("cm-terminal", tauri::http::HeaderValue::from_static("42"));
+
+        // Both valid encodings pass body decoding and reach the stream registry (`not_found` for
+        // handle 42 rather than `invalid_request` for a rejected body).
+        for body in [
+            tauri::ipc::InvokeBody::Raw(b"ls\r".to_vec()),
+            tauri::ipc::InvokeBody::Json(serde_json::json!([108, 115, 13])),
+        ] {
+            let error =
+                invoke_with_headers(&main, "terminal_write", body, headers.clone()).unwrap_err();
+            assert_eq!(error["code"], "not_found", "{error}");
+        }
+
+        // Non-byte JSON payloads are still rejected before touching the registry.
+        for bad in [
+            serde_json::json!({"data": "ls"}),
+            serde_json::json!([256]),
+            serde_json::json!(["a"]),
+        ] {
+            let error = invoke_with_headers(
+                &main,
+                "terminal_write",
+                tauri::ipc::InvokeBody::Json(bad),
+                headers.clone(),
+            )
+            .unwrap_err();
+            assert_eq!(error["code"], "invalid_request", "{error}");
+        }
     }
 
     /// From a drop on the main window to the page's request, through the app's permissions: the
