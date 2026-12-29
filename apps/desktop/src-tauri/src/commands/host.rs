@@ -10,13 +10,15 @@ use cm_proto::ApiError;
 use image::ImageError;
 use serde::{Deserialize, Serialize};
 use tauri::image::Image;
-use tauri::ipc::{InvokeBody, Request};
+use tauri::ipc::Request;
 use tauri::{AppHandle, Url};
 use tauri_plugin_autostart::ManagerExt as _;
 use tauri_plugin_clipboard_manager::ClipboardExt as _;
 use tauri_plugin_dialog::{DialogExt as _, FileDialogBuilder, FilePath};
 use tauri_plugin_opener::OpenerExt as _;
 use tokio::sync::oneshot;
+
+use super::raw_body;
 
 use crate::error::ShellError;
 use crate::{accessibility, clipboard_png, editor, window};
@@ -147,10 +149,13 @@ pub(crate) async fn image_save(
     app: AppHandle,
     request: Request<'_>,
 ) -> Result<Option<String>, ApiError> {
-    let InvokeBody::Raw(data) = request.body() else {
-        return Err(ApiError::invalid_request("the image is not raw bytes"));
-    };
-    if data.is_empty() || data.len() > MAX_IMAGE_BYTES {
+    let data = raw_body::decode(
+        request.body(),
+        MAX_IMAGE_BYTES,
+        || ApiError::invalid_request("the image is not raw bytes"),
+        || ApiError::invalid_request("the image has an unusable size"),
+    )?;
+    if data.is_empty() {
         return Err(ApiError::invalid_request("the image has an unusable size"));
     }
     let name = request
@@ -167,7 +172,7 @@ pub(crate) async fn image_save(
     let Some(path) = choose(|done| dialog.save_file(done)).await? else {
         return Ok(None);
     };
-    tokio::fs::write(&path, data)
+    tokio::fs::write(&path, data.as_ref())
         .await
         .map_err(|source| ApiError::from(ShellError::SaveImage { source }))?;
     Ok(Some(path))
@@ -288,10 +293,16 @@ pub(crate) fn clipboard_write(app: AppHandle, text: String) -> Result<(), ApiErr
 /// other kind it shows.
 #[tauri::command]
 pub(crate) async fn image_copy(app: AppHandle, request: Request<'_>) -> Result<(), ApiError> {
-    let InvokeBody::Raw(png) = request.body() else {
-        return Err(ApiError::invalid_request("the image is not raw bytes"));
-    };
-    let png = png.clone();
+    let png = raw_body::decode(
+        request.body(),
+        MAX_IMAGE_BYTES,
+        || ApiError::invalid_request("the image is not raw bytes"),
+        || {
+            ApiError::invalid_request("the image is too large to copy")
+                .with_param("reason", "tooLarge")
+        },
+    )?
+    .into_owned();
     let image = tokio::task::spawn_blocking(move || clipboard_image(&png))
         .await
         .map_err(ShellError::from)??;

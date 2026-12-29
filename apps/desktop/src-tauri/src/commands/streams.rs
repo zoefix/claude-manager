@@ -5,10 +5,14 @@
 //! session the daemon holds for a chat host.
 
 use bytes::Bytes;
-use cm_proto::{ApiError, AttachChatHost, AttachTerminal, OpenSshTerminal, TailLogs};
+use cm_proto::{
+    ApiError, AttachChatHost, AttachTerminal, MAX_PASTE_IMAGE_BYTES, OpenSshTerminal, TailLogs,
+};
 use serde_json::Value;
-use tauri::ipc::{Channel, InvokeBody, InvokeResponseBody, Request};
-use tauri::{State, Webview};
+use tauri::ipc::{Channel, InvokeResponseBody, Request};
+use tauri::{Runtime, State, Webview};
+
+use super::raw_body;
 
 use crate::link::DaemonLink;
 use crate::streams::Leave;
@@ -62,8 +66,8 @@ pub(crate) async fn ssh_terminal_open(
 }
 
 #[tauri::command]
-pub(crate) async fn terminal_write(
-    webview: Webview,
+pub(crate) async fn terminal_write<R: Runtime>(
+    webview: Webview<R>,
     terminals: State<'_, Terminals>,
     request: Request<'_>,
 ) -> Result<(), ApiError> {
@@ -73,19 +77,17 @@ pub(crate) async fn terminal_write(
         .and_then(|value| value.to_str().ok())
         .and_then(|value| value.parse::<u32>().ok())
         .ok_or_else(|| ApiError::invalid_request("terminal input needs its session's handle"))?;
-    let InvokeBody::Raw(data) = request.body() else {
-        return Err(ApiError::invalid_request(
-            "terminal input must be raw bytes",
-        ));
-    };
-    if data.len() > MAX_WRITE_BYTES {
-        return Err(ApiError::invalid_request("terminal input is too large"));
-    }
+    let data = raw_body::decode(
+        request.body(),
+        MAX_WRITE_BYTES,
+        || ApiError::invalid_request("terminal input must be raw bytes"),
+        || ApiError::invalid_request("terminal input is too large"),
+    )?;
     terminals
         .send(
             webview.label(),
             handle,
-            Input::Data(Bytes::copy_from_slice(data)),
+            Input::Data(Bytes::from(data.into_owned())),
         )
         .await
 }
@@ -103,12 +105,13 @@ pub(crate) async fn terminal_image(
         .and_then(|value| value.to_str().ok())
         .and_then(|value| value.parse::<u32>().ok())
         .ok_or_else(|| ApiError::invalid_request("image paste needs its terminal's handle"))?;
-    let InvokeBody::Raw(bytes) = request.body() else {
-        return Err(ApiError::invalid_request(
-            "image paste must be raw PNG bytes",
-        ));
-    };
-    let (image, completion) = ImageRequest::png(bytes)?;
+    let bytes = raw_body::decode(
+        request.body(),
+        MAX_PASTE_IMAGE_BYTES,
+        || ApiError::invalid_request("image paste must be raw PNG bytes"),
+        || ApiError::invalid_request("paste a PNG up to 8 MiB"),
+    )?;
+    let (image, completion) = ImageRequest::png(&bytes)?;
     terminals
         .send(webview.label(), handle, Input::Image(image))
         .await?;

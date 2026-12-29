@@ -210,6 +210,25 @@ describe('the Tauri host bridge', () => {
     });
   });
 
+  it('decodes byte-array responses from Tauri’s postMessage fallback', async () => {
+    mockIPC((command) => {
+      if (command === 'dropped_image_read') return [0x89, 0x50, 0x4e, 0x47];
+      if (command === 'dropped_file_read') return [0x25, 0x50, 0x44, 0x46];
+      if (command === 'shared_image_read') return [1, 2, 3];
+      return null;
+    });
+    const host = createTauriHost();
+    expect([
+      ...new Uint8Array(await (await host.readDroppedImage('/a.png')).arrayBuffer()),
+    ]).toEqual([0x89, 0x50, 0x4e, 0x47]);
+    expect([...new Uint8Array(await (await host.readDroppedFile('/a.pdf')).arrayBuffer())]).toEqual(
+      [0x25, 0x50, 0x44, 0x46],
+    );
+    expect([
+      ...new Uint8Array(await (await host.readSharedImage('account-1', '/a.png')).arrayBuffer()),
+    ]).toEqual([1, 2, 3]);
+  });
+
   it('reads any dropped file back by its path, as its bytes', async () => {
     const calls: { command: string; payload: unknown }[] = [];
     mockIPC((command, payload) => {

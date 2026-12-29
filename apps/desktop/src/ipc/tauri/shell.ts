@@ -25,8 +25,8 @@ export interface ShellConnectionState {
   daemonVersion?: string;
 }
 
-/** A stream's output: raw bytes, or a control message. */
-export type StreamMessage = ArrayBuffer | StreamEvent;
+/** A stream's output: raw bytes (ArrayBuffer, or byte array after postMessage fallback), or a control message. */
+export type StreamMessage = ArrayBuffer | number[] | StreamEvent;
 
 /**
  * What a chat watch's Channel carries (`streams/chat.rs`): `watching` first, `error` last. The
@@ -41,9 +41,17 @@ export type ChatWatchMessage =
   | { followed: { previous: ChatRef; chat: ChatRef } }
   | { error: ApiError };
 
-/** Whether a stream message is output; works for buffers from any JavaScript realm. */
-export function isBytes(message: StreamMessage): message is ArrayBuffer {
-  return Object.prototype.toString.call(message) === '[object ArrayBuffer]';
+/** Whether a stream message is output; accepts both ArrayBuffer and postMessage byte arrays. */
+export function isBytes(message: StreamMessage): message is ArrayBuffer | number[] {
+  return (
+    Object.prototype.toString.call(message) === '[object ArrayBuffer]' || Array.isArray(message)
+  );
+}
+
+/** Turns a binary IPC response (`ArrayBuffer`, or `number[]` after postMessage fallback) into bytes. */
+export function toBytes(value: ArrayBuffer | number[]): Uint8Array<ArrayBuffer> {
+  if (Array.isArray(value)) return Uint8Array.from(value);
+  return new Uint8Array(value);
 }
 
 async function command<T>(name: string, args?: InvokeArgs, options?: InvokeOptions): Promise<T> {
@@ -73,7 +81,7 @@ export const shell = {
   terminalImage: (handle: number, data: Uint8Array) =>
     command<void>('terminal_image', data, { headers: { 'cm-terminal': String(handle) } }),
   terminalClipboardImage: (handle: number) =>
-    command<ArrayBuffer>('terminal_clipboard_image', { handle }),
+    command<ArrayBuffer | number[]>('terminal_clipboard_image', { handle }),
 
   terminalResize: (handle: number, cols: number, rows: number) =>
     command<void>('terminal_resize', { handle, cols, rows }),
