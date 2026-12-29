@@ -666,12 +666,6 @@ impl McpHost {
         instance: InstanceId,
         enabled: bool,
     ) -> Result<McpServer, ApiError> {
-        if server == builtin::ID {
-            return Err(ApiError::invalid_request(
-                "the host server is on for every account and cannot be turned on or off",
-            )
-            .with_param("server", server));
-        }
         if server.starts_with("vm:") {
             return self.set_vm_enabled(server, instance, enabled).await;
         }
@@ -684,6 +678,9 @@ impl McpHost {
         self.store
             .call(move |store| store.set_mcp_enabled(&id, instance, enabled))
             .await?;
+        if server == builtin::ID && !enabled {
+            self.host_control.stop_instance(instance);
+        }
         self.changed();
         tracing::info!(%instance, server, enabled, "changed an MCP server for an account");
         self.view(server).await

@@ -27,7 +27,7 @@ export function initialMcpServers(): McpServer[] {
         },
       },
       route: 'thisComputer',
-      // Every account controls this computer; nothing turns it off.
+      // On until turned off.
       disabledFor: [],
     },
     {
@@ -207,13 +207,6 @@ export function mcpHandlers(runtime: MockRuntime) {
   });
 
   const setEnabled: Handler<'mcp.setEnabled'> = ({ server: id, instance, enabled }) => {
-    if (id === 'builtin:hostctl') {
-      runtime.fail(
-        'invalid_request',
-        'the host server is on for every account and cannot be turned on or off',
-        { server: id },
-      );
-    }
     const server = find(id);
     const account = runtime.findInstance(instance).instance.id;
     const owner = ownerOf(server);
@@ -223,6 +216,9 @@ export function mcpHandlers(runtime: MockRuntime) {
     requireRunningOwner(server);
     const others = server.disabledFor.filter((entry) => entry !== account);
     server.disabledFor = enabled ? others : [...others, account];
+    if (id === 'builtin:hostctl' && !enabled) {
+      controlling = controlling.filter((entry) => entry !== account);
+    }
     return structuredClone(server);
   };
 

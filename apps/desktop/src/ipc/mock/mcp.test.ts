@@ -45,17 +45,23 @@ describe('the mock VM MCP settings', () => {
     expect(servers.find((server) => server.id === researchServer)?.disabledFor).toEqual([]);
   });
 
-  it('keeps control of this computer on for every account, as the daemon does', async () => {
+  it('keeps control of this computer on by default and lets each account turn it off', async () => {
     const { handlers } = fixture();
     const { servers } = await handlers['mcp.list'](null);
     expect(servers.find((server) => server.id === 'builtin:hostctl')?.disabledFor).toEqual([]);
-    for (const enabled of [false, true]) {
-      expect(() =>
-        handlers['mcp.setEnabled']({ server: 'builtin:hostctl', instance: ids.work, enabled }),
-      ).toThrowError(
-        expect.objectContaining({ apiError: expect.objectContaining({ code: 'invalid_request' }) }),
-      );
-    }
+    const disabled = await handlers['mcp.setEnabled']({
+      server: 'builtin:hostctl',
+      instance: ids.work,
+      enabled: false,
+    });
+    expect(disabled.disabledFor).toEqual([ids.work]);
+    expect((await handlers['host.status'](null)).active).not.toContain(ids.work);
+    const reenabled = await handlers['mcp.setEnabled']({
+      server: 'builtin:hostctl',
+      instance: ids.work,
+      enabled: true,
+    });
+    expect(reenabled.disabledFor).toEqual([]);
   });
 
   it('refuses offline changes without starting the source account', () => {

@@ -9,6 +9,7 @@ import {
   isClaudeFeedback,
   isClaudePages,
   isEnabledFor,
+  isHostControl,
   isManual,
   pluginMarketplace,
   projectPath,
@@ -93,11 +94,13 @@ export function useServerView(server: McpServer, accounts: readonly InstanceView
     .find((provider) => needsKey && !terminalTakesKeys(provider));
 
   return {
-    name: isClaudeFeedback(server)
-      ? t('mcp.claudeFeedback.name')
-      : isClaudePages(server)
-        ? t('mcp.claudePages.name')
-        : server.name,
+    name: isHostControl(server)
+      ? t('mcp.host.title')
+      : isClaudeFeedback(server)
+        ? t('mcp.claudeFeedback.name')
+        : isClaudePages(server)
+          ? t('mcp.claudePages.name')
+          : server.name,
     vm,
     project,
     transport,
