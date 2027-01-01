@@ -75,6 +75,11 @@
       "sha256": "d560f5c8ef2ff16803f4237f3f9e754cc2cdff61daf14b3d1740b5f1d791896a",
       "built": "2026-12-23",
       "shipped": "0.1.69"
+    },
+    {
+      "sha256": "dbc4d6af1b9882029240d8b7d43a0c2db6fc9cf245f6d1f4151b45c31cf96ff6",
+      "built": "2027-01-01",
+      "shipped": "0.1.74"
     }
   ]
 }
